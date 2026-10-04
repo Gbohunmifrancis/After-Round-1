@@ -48,9 +48,19 @@ export function useMatch(matchId: string | null): MatchController {
   const seqRef = useRef(0);
   const actionCounter = useRef(0);
 
+  const phaseKeyRef = useRef<string | null>(null);
+  const refreshRef = useRef<() => void>(() => undefined);
+
   const applyView = useCallback((view: MatchView) => {
     if (view.sequence < seqRef.current) return; // stale
     seqRef.current = view.sequence;
+    // Socket events carry the shared view only; the private selection must be refetched when the round or phase moves on.
+    const key = `${view.roundIndex}:${view.phase}`;
+    if (phaseKeyRef.current !== null && phaseKeyRef.current !== key) {
+      setMine(null);
+      setTimeout(() => refreshRef.current(), 0);
+    }
+    phaseKeyRef.current = key;
     setMatch(view);
     const serverNow = Date.parse(view.serverTime);
     if (!Number.isNaN(serverNow)) setServerOffset(serverNow - Date.now());
@@ -75,9 +85,14 @@ export function useMatch(matchId: string | null): MatchController {
   }, [matchId, applyEnvelope]);
 
   useEffect(() => {
+    refreshRef.current = () => void refresh();
+  }, [refresh]);
+
+  useEffect(() => {
     if (!matchId) return;
     let cancelled = false;
     seqRef.current = 0;
+    phaseKeyRef.current = null;
     const conn = buildConnection("match");
     connRef.current = conn;
 

@@ -28,7 +28,7 @@ public sealed class TokenService
             new Claim(JwtRegisteredClaimNames.Sub, player.Id),
             new Claim(ClaimTypes.NameIdentifier, player.Id),
             new Claim(ClaimTypes.Name, player.DisplayName),
-            new Claim("guest", "true"),
+            new Claim("guest", player.IsGuest ? "true" : "false"),
         };
         var token = new JwtSecurityToken(
             _options.Issuer,

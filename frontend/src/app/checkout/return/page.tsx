@@ -50,11 +50,11 @@ function CheckoutReturn() {
         <div className="text-5xl" aria-hidden>
           {done ? "🎉" : order?.status === "Failed" ? "😬" : "⏳"}
         </div>
-        <h2 className="display mt-2 text-2xl">{done ? "Coins don land!" : order?.status === "Failed" ? "Payment failed" : "Confirming your payment…"}</h2>
+        <h2 className="title-3d mt-2 text-2xl">{done ? "Coins don land!" : order?.status === "Failed" ? "Payment failed" : "Confirming your payment…"}</h2>
         <p className="text-sm text-muted">
           {done ? `${order?.productName} has been added to your wallet.` : order?.status === "Failed" ? order.failureReason ?? "Your bank did not approve it." : "We only credit coins after your payment provider confirms it. This usually takes a few seconds."}
         </p>
-        <Link href="/shop" className="btn btn-primary mt-4 w-full">
+        <Link href="/shop" className="btn3d mt-4 w-full">
           Back to shop
         </Link>
       </section>

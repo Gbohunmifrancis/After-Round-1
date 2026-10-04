@@ -9,7 +9,7 @@ export default function CheckoutCancelPage() {
         <div className="text-5xl" aria-hidden>
           🙂
         </div>
-        <h2 className="display mt-2 text-2xl">No wahala</h2>
+        <h2 className="title-3d mt-2 text-2xl">No wahala</h2>
         <p className="text-sm text-muted">The payment was cancelled or did not go through. Nothing was charged and no coins were added.</p>
         <Link href="/shop" className="btn btn-ghost mt-4 w-full">
           Back to shop

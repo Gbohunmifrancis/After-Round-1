@@ -3,6 +3,9 @@
 import { useSession } from "./session";
 import type {
   ActionOutcome,
+  AuthResult,
+  DailyClaimResult,
+  DailyRewardStatus,
   Balance,
   ChallengeView,
   LeaderboardView,
@@ -49,6 +52,25 @@ async function request<T>(path: string, init: RequestInit = {}, auth = true): Pr
   return body as T;
 }
 
+export async function register(body: { displayName?: string; username: string; password: string; email?: string; avatarId?: string; acceptTerms: boolean }): Promise<AuthResult> {
+  // If a guest session exists, the server upgrades it so progress carries over.
+  const r = await request<AuthResult>("/auth/register", { method: "POST", body: JSON.stringify(body) });
+  useSession.getState().setSession(r.token, r.player, r.balance);
+  return r;
+}
+
+export async function login(username: string, password: string): Promise<AuthResult> {
+  const r = await request<AuthResult>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }, false);
+  useSession.getState().setSession(r.token, r.player, r.balance);
+  return r;
+}
+
+export async function playAsGuest(displayName?: string): Promise<AuthResult> {
+  const r = await request<AuthResult>("/auth/guest", { method: "POST", body: JSON.stringify({ displayName: displayName || null }) }, false);
+  useSession.getState().setSession(r.token, r.player, r.balance);
+  return r;
+}
+
 /** Creates a guest identity if none is stored, and refreshes profile + balance. */
 export async function ensureSession(displayName?: string): Promise<PlayerView> {
   const s = useSession.getState();
@@ -79,6 +101,9 @@ export async function refreshBalance(): Promise<Balance> {
 }
 
 export const api = {
+  usernameAvailable: (username: string) => request<{ username: string; available: boolean }>(`/auth/username-available?username=${encodeURIComponent(username)}`, {}, false),
+  daily: () => request<DailyRewardStatus>("/rewards/daily"),
+  claimDaily: () => request<DailyClaimResult>("/rewards/daily/claim", { method: "POST" }),
   me: () => request<{ player: PlayerView; balance: Balance }>("/me"),
   updateProfile: (body: { displayName?: string; avatarId?: string; city?: string; tagline?: string }) => request<PlayerView>("/me", { method: "PUT", body: JSON.stringify(body) }),
   ledger: () => request<LedgerEntry[]>("/me/ledger"),

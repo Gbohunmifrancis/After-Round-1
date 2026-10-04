@@ -1,11 +1,15 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element */
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
+import { Icon } from "@/components/Icon";
 import { Shell, TopBar } from "@/components/Shell";
 import { api } from "@/lib/api";
+import { avatarSrc } from "@/lib/assets";
 import { useLobbyEvents } from "@/lib/realtime";
+import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
 import type { ChallengeView, PlayerView } from "@/lib/types";
 
@@ -14,7 +18,7 @@ export default function ChallengePage() {
   const me = useSession((s) => s.player);
   const [players, setPlayers] = useState<PlayerView[]>([]);
   const [rival, setRival] = useState<PlayerView | null>(null);
-  const [scoreTarget, setScoreTarget] = useState(5);
+  const [scoreTarget, setScoreTarget] = useState(3);
   const [useAuction, setUseAuction] = useState(true);
   const [ranked, setRanked] = useState(false);
   const [challenge, setChallenge] = useState<ChallengeView | null>(null);
@@ -30,8 +34,14 @@ export default function ChallengePage() {
   }, [me]);
 
   useLobbyEvents((type, payload) => {
-    if (type === "ChallengeAccepted") router.push(`/match/${(payload as { matchId: string }).matchId}`);
-    if (type === "ChallengeDeclined") setError("Your rival declined. Try someone else or share the link.");
+    if (type === "ChallengeAccepted") {
+      sfx("notify");
+      router.push(`/match/${(payload as { matchId: string }).matchId}`);
+    }
+    if (type === "ChallengeDeclined") {
+      sfx("error");
+      setError("Your rival declined. Try someone else or share the link.");
+    }
   });
 
   useEffect(() => {
@@ -53,8 +63,10 @@ export default function ChallengePage() {
     try {
       const c = await api.createChallenge({ challengedPlayerId: withLinkOnly ? undefined : rival?.id, scoreTarget, ranked, useAuction: ranked ? false : useAuction });
       setChallenge(c);
+      sfx("whoosh");
       if (withLinkOnly) await copyLink(c);
     } catch (e) {
+      sfx("error");
       setError(e instanceof Error ? e.message : "Could not send challenge.");
     }
   }
@@ -72,20 +84,31 @@ export default function ChallengePage() {
 
   return (
     <Shell>
-      <TopBar title="Challenge Player" back="/" />
-      <p className="-mt-2 mb-3 text-[11px] font-bold uppercase tracking-[0.3em] text-muted">Pick a rival. Set the rules. Let’s play!</p>
+      <TopBar back="/" right={<span className="marker -rotate-6 text-right text-xs leading-tight text-cream/80">Same hands
+        <br />bigger vibes</span>} />
+      <div className="-mt-2 text-center">
+        <h1 className="title-3d text-[2.6rem] leading-none">
+          Challenge <span className="text-yellow">Player</span>
+        </h1>
+        <div className="mx-auto mt-2 flex h-1.5 w-40 overflow-hidden rounded-full">
+          <span className="flex-1 bg-green" />
+          <span className="flex-1 bg-yellow" />
+          <span className="flex-1 bg-coral" />
+        </div>
+        <p className="eyebrow mt-2">Pick a rival. Set the rules. Let&apos;s play!</p>
+      </div>
 
-      <section className="card p-4">
-        <h2 className="text-xs font-bold uppercase tracking-[0.3em] text-muted">Online now</h2>
+      <section className="mt-4">
+        <h2 className="eyebrow mb-2">Online now</h2>
         {players.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">Nobody else is online right now. Share a challenge link instead, or play the computer.</p>
+          <div className="panel flat p-4 text-sm text-muted">Nobody else is online right now. Share a challenge link instead, or play the computer.</div>
         ) : (
-          <ul className="scrollbar-none -mx-2 mt-2 flex gap-2 overflow-x-auto px-2">
+          <ul className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pb-2 pt-1">
             {players.map((p) => (
               <li key={p.id}>
-                <button className={`card flex w-24 flex-col items-center p-2 ${rival?.id === p.id ? "!border-yellow shadow-glow-yellow" : ""}`} onClick={() => setRival(p)} aria-pressed={rival?.id === p.id}>
-                  <Avatar id={p.avatarId} name={p.displayName} size={44} ring={p.online ? "#2ed38f" : undefined} />
-                  <span className="mt-1 w-full truncate text-xs font-bold">{p.displayName}</span>
+                <button data-sfx="select" className={`flex w-20 flex-col items-center rounded-2xl p-2 transition ${rival?.id === p.id ? "-translate-y-1 bg-green/30 shadow-[0_0_0_2px_#f6c744]" : "bg-ink-deep/50"}`} onClick={() => setRival(p)} aria-pressed={rival?.id === p.id}>
+                  <Avatar id={p.avatarId} name={p.displayName} size={52} ring={p.online ? "#2ed38f" : undefined} />
+                  <span className="mt-1 w-full truncate text-xs font-black">{p.displayName}</span>
                   <span className="text-[10px] text-muted">Lvl {p.level}</span>
                 </button>
               </li>
@@ -95,95 +118,109 @@ export default function ChallengePage() {
       </section>
 
       {rival && (
-        <section className="card mt-3 flex gap-3 p-4">
-          <Avatar id={rival.avatarId} name={rival.displayName} size={64} ring="#2ed38f" />
-          <div className="flex-1">
-            <div className="flex items-center justify-between">
-              <h3 className="display text-xl">{rival.displayName}</h3>
-              <span className="chip !bg-yellow/20 !text-yellow">👑 Level {rival.level}</span>
+        <section className="panel anim-bounce-in mt-3 flex gap-3 overflow-hidden p-3">
+          <div className="relative w-32 shrink-0 overflow-hidden rounded-2xl bg-gradient-to-b from-green to-green-deep">
+            <img src={avatarSrc(rival.avatarId)} alt={rival.displayName} className="h-full w-full object-cover" />
+            <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-full bg-ink-deep/80 px-2 py-0.5 text-[11px] font-black">
+              <span className="h-2 w-2 rounded-full bg-green-glow" /> Online
+            </span>
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="heading truncate text-xl">{rival.displayName}</h3>
+              <span className="shrink-0 rounded-lg border border-gold px-1.5 text-[10px] font-black leading-4 text-yellow">👑 Lvl {rival.level}</span>
             </div>
-            <p className="text-xs text-muted">
-              🇳🇬 {rival.city ?? "Nigeria"} · “{rival.tagline}”
-            </p>
-            <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-              <Stat label="Wins" value={rival.wins} tone="text-green-glow" />
-              <Stat label="Losses" value={rival.losses} tone="text-soft" />
-              <Stat label="Win streak" value={rival.winStreak} tone="text-yellow" />
+            <p className="text-xs text-muted">🇳🇬 {rival.city ?? "Nigeria"}</p>
+            <p className="text-xs text-cream/80">{rival.tagline}</p>
+            <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
+              <Stat label="Wins" value={rival.wins} tone="from-green to-green-deep" />
+              <Stat label="Losses" value={rival.losses} tone="from-[#2b3366] to-ink-soft" />
+              <Stat label="Streak" value={rival.winStreak} tone="from-[#8a5a16] to-[#4d2c12]" />
             </div>
           </div>
         </section>
       )}
 
-      <section className="mt-4">
-        <h2 className="display text-center text-xl">
-          🎮 Select game <span className="text-yellow">mode</span>
+      <section className="mt-5">
+        <h2 className="heading text-center text-xl">
+          🎮 Select Game <span className="text-yellow">Mode</span>
         </h2>
-        <p className="text-center text-xs text-muted">How many rounds to win?</p>
         <div className="mt-2 grid grid-cols-3 gap-2">
-          {[3, 5, 10].map((n) => (
-            <button key={n} className={`card p-3 text-center ${scoreTarget === n ? "!border-yellow !bg-green/30" : ""}`} onClick={() => setScoreTarget(n)} aria-pressed={scoreTarget === n}>
-              <div className="text-2xl" aria-hidden>
-                {n === 3 ? "🥉" : n === 5 ? "🥈" : "🏆"}
-              </div>
-              <div className="display text-lg">First to {n}</div>
-              <div className="text-[11px] text-muted">{n === 3 ? "Quick game" : n === 5 ? "Classic mode" : "For real ones"}</div>
+          {[
+            [3, "Quick game", "🥉"],
+            [5, "Classic mode", "🥈"],
+            [10, "For real ones", "🏆"],
+          ].map(([n, sub, icon]) => (
+            <button key={n} data-sfx="select" className={`flex flex-col items-center rounded-2xl py-3 transition ${scoreTarget === n ? "-translate-y-1 bg-gradient-to-b from-green to-green-deep shadow-[0_0_0_3px_#f6c744,0_6px_0_#053d2b]" : "panel flat"}`} onClick={() => setScoreTarget(n as number)} aria-pressed={scoreTarget === n}>
+              <span className="text-3xl" aria-hidden>
+                {icon}
+              </span>
+              <span className="heading text-lg leading-tight">First to {n}</span>
+              <span className="text-[11px] font-bold text-cream/70">{sub}</span>
             </button>
           ))}
         </div>
       </section>
 
-      <section className="card mt-3 p-4">
-        <div className="flex items-start gap-3">
-          <span className="text-3xl" aria-hidden>
-            🛡️
-          </span>
+      <section className="panel mt-4 p-4">
+        <div className="flex items-center gap-3">
+          <Icon name="shield" size={44} className="shrink-0 text-green-glow" />
           <div className="flex-1">
-            <h3 className="font-extrabold">Fair play rules</h3>
-            <p className="text-xs text-muted">Let’s keep it real.</p>
-            <ul className="mt-1 text-xs">
-              <li>✅ Zero allowed</li>
-              <li>✅ No repeat fingers</li>
-              <li>✅ Unique targets</li>
-              <li>✅ Server timed</li>
-            </ul>
+            <h3 className="heading text-lg">Fair Play Rules</h3>
+            <p className="text-xs text-muted">Let&apos;s keep it real.</p>
           </div>
+          <ul className="space-y-1 text-xs font-extrabold">
+            {["Zero allowed", "No repeat fingers", "Unique targets"].map((r) => (
+              <li key={r} className="flex items-center gap-1.5">
+                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-green text-ink">
+                  <Icon name="check" size={10} />
+                </span>
+                {r}
+              </li>
+            ))}
+          </ul>
         </div>
-        <label className="mt-3 flex items-center justify-between rounded-xl bg-ink-soft px-3 py-2 text-sm">
+        <p className="marker mt-2 text-right text-sm text-yellow">Skill, not luck</p>
+        <label className="mt-2 flex items-center justify-between gap-3 rounded-xl bg-ink-deep/60 px-3 py-2 text-sm font-bold">
           <span>
-            Ranked match <span className="block text-[11px] text-muted">Counts the same for points; auction is always off.</span>
+            Ranked match <span className="block text-[11px] font-semibold text-muted">Auction is always off in ranked.</span>
           </span>
           <input type="checkbox" checked={ranked} onChange={(e) => setRanked(e.target.checked)} className="h-5 w-5 accent-green" />
         </label>
-        <label className={`mt-2 flex items-center justify-between rounded-xl bg-ink-soft px-3 py-2 text-sm ${ranked ? "opacity-50" : ""}`}>
+        <label className={`mt-2 flex items-center justify-between gap-3 rounded-xl bg-ink-deep/60 px-3 py-2 text-sm font-bold ${ranked ? "opacity-50" : ""}`}>
           <span>
-            Use number reservation auction <span className="block text-[11px] text-muted">{ranked ? "Auction disabled in ranked matches." : "Optional. Bids use Game Coins; lost bids are refunded."}</span>
+            Number reservation auction <span className="block text-[11px] font-semibold text-muted">{ranked ? "Auction disabled in ranked matches." : "Optional. Bids use Game Coins; lost bids are refunded."}</span>
           </span>
           <input type="checkbox" disabled={ranked} checked={!ranked && useAuction} onChange={(e) => setUseAuction(e.target.checked)} className="h-5 w-5 accent-green" />
         </label>
       </section>
 
       {challenge && (
-        <div className="card mt-3 p-3 text-sm">
-          <b>Challenge sent.</b> Waiting for {challenge.challengedName ?? "someone with your link"} to accept… (expires {new Date(challenge.expiresAt).toLocaleTimeString()})
+        <div className="panel flat anim-bounce-in mt-3 flex items-center gap-3 p-3 text-sm">
+          <span className="text-2xl">📨</span>
+          <span>
+            <b>Challenge sent.</b> Waiting for {challenge.challengedName ?? "someone with your link"} to accept…
+          </span>
         </div>
       )}
-      {error && <p className="mt-2 text-sm text-coral">{error}</p>}
+      {error && <p className="mt-2 text-center text-sm font-bold text-coral">{error}</p>}
 
-      <button className="btn btn-primary mt-4 w-full" onClick={() => send(false)} disabled={!rival}>
-        🚀 Send challenge
+      <button className="btn3d xl mt-4 w-full" onClick={() => send(false)} disabled={!rival}>
+        <Icon name="send" size={24} /> Send Challenge <span className="ml-auto">›</span>
       </button>
-      <button className="btn btn-ghost mt-2 w-full" onClick={() => (challenge ? copyLink(challenge) : send(true))}>
-        🔗 {copied ? "Link copied!" : "Copy challenge link"}
+      <button className="btn3d dark mt-3 w-full" onClick={() => (challenge ? copyLink(challenge) : send(true))}>
+        <Icon name="link" size={20} /> {copied ? "Link copied!" : "Copy Challenge Link"}
       </button>
+      <p className="mt-6 text-center text-[10px] font-black uppercase tracking-[0.35em] text-cream/50">Nigerian games · brighter together</p>
     </Shell>
   );
 }
 
 function Stat({ label, value, tone }: { label: string; value: number; tone: string }) {
   return (
-    <div className="rounded-xl bg-ink-soft px-2 py-1">
-      <div className={`display text-xl ${tone}`}>{value}</div>
-      <div className="text-[10px] text-muted">{label}</div>
+    <div className={`rounded-xl bg-gradient-to-b px-1 py-1 ${tone}`}>
+      <div className="heading text-xl leading-none">{value}</div>
+      <div className="text-[10px] font-bold text-cream/80">{label}</div>
     </div>
   );
 }

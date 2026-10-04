@@ -1,18 +1,14 @@
-"use client";
+/* eslint-disable @next/next/no-img-element */
+import { avatarSrc } from "@/lib/assets";
 
-import { avatarEmoji, colorFor } from "@/lib/copy";
-
-export function Avatar({ id, name, size = 44, ring, bot = false }: { id: string; name: string; size?: number; ring?: string; bot?: boolean }) {
-  const emoji = bot ? "🤖" : avatarEmoji[id] ?? "🙂";
-  const color = colorFor(name || id);
+export function Avatar({ id, name, size = 44, ring, bot = false, className = "" }: { id: string; name: string; size?: number; ring?: string; bot?: boolean; className?: string }) {
   return (
-    <div
-      className="flex shrink-0 items-center justify-center rounded-full"
-      style={{ width: size, height: size, background: `radial-gradient(circle at 30% 30%, ${color}, #1a2142 85%)`, boxShadow: ring ? `0 0 0 3px ${ring}` : "0 0 0 2px rgba(255,255,255,0.15)", fontSize: size * 0.5 }}
-      aria-label={name}
+    <span
+      className={`relative inline-flex shrink-0 overflow-hidden rounded-full bg-ink-soft ${className}`}
+      style={{ width: size, height: size, boxShadow: `0 0 0 ${Math.max(2, size / 22)}px ${ring ?? "rgba(255,255,255,0.22)"}, 0 4px 10px rgba(0,0,0,0.45)` }}
       title={name}
     >
-      <span aria-hidden>{emoji}</span>
-    </div>
+      <img src={avatarSrc(id, bot)} alt={name} width={size} height={size} className="h-full w-full object-cover" draggable={false} />
+    </span>
   );
 }

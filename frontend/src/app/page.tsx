@@ -1,33 +1,37 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element */
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
-import { CoinPill, Shell } from "@/components/Shell";
+import { DailyChest } from "@/components/DailyChest";
+import { Icon } from "@/components/Icon";
+import { Logo } from "@/components/Logo";
+import { Modal } from "@/components/Modal";
+import { Shell } from "@/components/Shell";
+import { Tilt } from "@/components/Tilt";
 import { api } from "@/lib/api";
+import { characters, featuredRoomArt, games } from "@/lib/assets";
 import { useLobbyEvents } from "@/lib/realtime";
-import { useSession } from "@/lib/session";
+import { sfx } from "@/lib/sound";
+import { usePrefs, useSession } from "@/lib/session";
 import type { ChallengeView, RoomView } from "@/lib/types";
-import { copy } from "@/lib/copy";
 
-const games = [
-  { name: "After Round 1", emoji: "✋", color: "from-green-deep to-ink-soft", live: true },
-  { name: "Ludo", emoji: "🎲", color: "from-[#3b4bd1] to-ink-soft", live: false },
-  { name: "Ayo", emoji: "🪙", color: "from-[#8a6a1f] to-ink-soft", live: false },
-  { name: "Skipping", emoji: "🪢", color: "from-[#a63a2f] to-ink-soft", live: false },
-  { name: "Five Stones", emoji: "🪨", color: "from-[#2d6ea8] to-ink-soft", live: false },
-  { name: "Hopscotch", emoji: "🦶", color: "from-[#1f7a4b] to-ink-soft", live: false },
-];
+const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
 
 export default function HomePage() {
   const router = useRouter();
   const player = useSession((s) => s.player);
+  const reduced = usePrefs((s) => s.reducedMotion);
   const [rooms, setRooms] = useState<RoomView[]>([]);
+  const [joinOpen, setJoinOpen] = useState(false);
   const [code, setCode] = useState("");
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [incoming, setIncoming] = useState<ChallengeView[]>([]);
+  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (!player) return;
@@ -35,21 +39,31 @@ export default function HomePage() {
     api.incomingChallenges().then(setIncoming).catch(() => undefined);
   }, [player]);
 
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2200);
+    return () => clearTimeout(t);
+  }, [toast]);
+
   useLobbyEvents((type, payload) => {
-    if (type === "ChallengeReceived") setIncoming((list) => [payload as ChallengeView, ...list.filter((c) => c.id !== (payload as ChallengeView).id)]);
-    if (type === "ChallengeAccepted") router.push(`/match/${(payload as { matchId: string }).matchId}`);
-    if (type === "MatchFound") router.push(`/match/${(payload as { matchId: string }).matchId}`);
+    if (type === "ChallengeReceived") {
+      sfx("notify");
+      setIncoming((list) => [payload as ChallengeView, ...list.filter((c) => c.id !== (payload as ChallengeView).id)]);
+    }
+    if (type === "ChallengeAccepted" || type === "MatchFound") router.push(`/match/${(payload as { matchId: string }).matchId}`);
   });
 
   async function join(e: React.FormEvent) {
     e.preventDefault();
-    if (!code.trim()) return;
+    if (code.trim().length < 4) return;
     setJoining(true);
     setError(null);
     try {
       const room = await api.joinRoom(code.trim().toUpperCase());
+      sfx("whoosh");
       router.push(room.matchId ? `/match/${room.matchId}` : `/room/${room.code}`);
     } catch (err) {
+      sfx("error");
       setError(err instanceof Error ? err.message : "Could not join.");
     } finally {
       setJoining(false);
@@ -68,125 +82,159 @@ export default function HomePage() {
   const featured = rooms.find((r) => r.status === "Open" && r.players.length < r.maxPlayers);
 
   return (
-    <Shell>
-      <header className="flex items-center justify-between">
-        <Link href="/profile" className="flex items-center gap-2">
-          <Avatar id={player?.avatarId ?? "avatar-1"} name={player?.displayName ?? "You"} size={40} />
-          <div>
-            <div className="font-extrabold leading-tight">{player?.displayName ?? "…"}</div>
-            <div className="text-[11px] text-muted">{copy.tagline}</div>
-          </div>
-        </Link>
-        <CoinPill />
-      </header>
-
-      <section className="card relative mt-4 overflow-hidden p-5">
-        <div className="absolute -right-6 -top-6 text-[120px] opacity-20" aria-hidden>
-          ✋
+    <Shell hud>
+      {/* Hero with live 3D backdrop */}
+      <section className="relative -mx-4 h-[300px] overflow-hidden">
+        <LobbyScene className="absolute inset-0" reducedMotion={reduced} board={false} hands={4} />
+        <img src={characters.conductor} alt="Danfo conductor waving you in" className="absolute -right-4 bottom-0 h-[290px] w-auto object-contain" style={{ maskImage: "radial-gradient(ellipse 70% 75% at 60% 45%, #000 55%, transparent 80%)" }} />
+        <div className="absolute left-4 top-6">
+          <p className="marker mb-2 -rotate-6 text-sm leading-tight text-cream/85">
+            Same games.
+            <br />
+            Bigger vibes.
+          </p>
+          <Logo size="md" />
         </div>
-        <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-muted">Same games. Bigger vibes.</p>
-        <h1 className="display mt-1 text-5xl leading-[0.95]">
-          <span className="text-soft">After</span>
-          <br />
-          <span className="text-yellow">Round 1</span>
-        </h1>
-        <p className="mt-2 text-xs font-bold uppercase tracking-[0.25em] text-green-glow">Nigerian games forever</p>
-        <p className="mt-3 max-w-[18rem] text-sm text-muted">Everybody gathers. Everybody chooses. Everybody drops. Somebody survives.</p>
+        <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#10163a] to-transparent" />
       </section>
 
-      <Link href="/play" className="btn btn-primary mt-4 w-full flex-col !items-start !py-3 text-left">
-        <span className="text-lg">▶ {copy.playNow}</span>
-        <span className="text-xs font-semibold opacity-80">{copy.jump}</span>
+      <Link href="/play" className="btn3d xl relative z-10 -mt-6 w-full justify-start !pl-5 text-left">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/25 shadow-inner">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="#fff" aria-hidden>
+            <path d="M7 4.5v15l12-7.5z" />
+          </svg>
+        </span>
+        <span>
+          <span className="label-shadow block leading-none">Play Now</span>
+          <span className="sub">Jump into a game</span>
+        </span>
+        <span className="ml-auto mr-1 text-3xl" aria-hidden>
+          ✋
+        </span>
       </Link>
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        <Link href="/room/new" className="btn btn-yellow flex-col !items-start !py-3 text-left">
-          <span>👥 {copy.createRoom}</span>
-          <span className="text-xs font-semibold opacity-80">{copy.hostGame}</span>
+
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <Link href="/room/new" className="btn3d yellow !h-auto flex-col !items-start !py-3 text-left">
+          <Icon name="users" size={26} />
+          <span className="block leading-none">Create Room</span>
+          <span className="sub">Host a game</span>
         </Link>
-        <form onSubmit={join} className="card flex flex-col gap-1 p-2">
-          <label className="text-xs font-bold" htmlFor="code">
-            🔡 {copy.joinCode}
-          </label>
-          <div className="flex gap-1">
-            <input id="code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ABC123" maxLength={6} className="w-full rounded-lg bg-ink-deep px-2 py-1 text-sm uppercase tracking-widest outline-none ring-green focus:ring-2" autoCapitalize="characters" />
-            <button className="btn btn-ghost !min-h-8 !px-2 text-xs" disabled={joining}>
-              Go
-            </button>
-          </div>
-        </form>
+        <button className="btn3d blue !h-auto flex-col !items-start !py-3 text-left" data-sfx="open" onClick={() => setJoinOpen(true)}>
+          <Icon name="grid" size={26} />
+          <span className="block leading-none">Join with Code</span>
+          <span className="sub">Enter a room code</span>
+        </button>
       </div>
-      {error && <p className="mt-2 text-sm text-coral">{error}</p>}
+
+      <DailyChest />
 
       {incoming.length > 0 && (
         <section className="mt-5">
-          <h2 className="mb-2 text-xs font-bold uppercase tracking-[0.3em] text-muted">Challenges for you</h2>
+          <h2 className="eyebrow mb-2">Challenges for you</h2>
           {incoming.map((c) => (
-            <div key={c.id} className="card mb-2 flex items-center justify-between p-3">
-              <div>
-                <div className="font-bold">{c.challengerName} challenged you</div>
+            <div key={c.id} className="panel flat anim-bounce-in mb-2 flex items-center gap-3 p-3">
+              <span className="text-3xl" aria-hidden>
+                ⚔️
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="heading truncate">{c.challengerName} challenged you</div>
                 <div className="text-xs text-muted">
                   First to {c.scoreTarget} · {c.useAuction ? "auction on" : "no auction"}
                 </div>
               </div>
-              <div className="flex gap-2">
-                <button className="btn btn-primary !min-h-9 !px-3 text-sm" onClick={() => accept(c)}>
-                  Accept
-                </button>
-                <button className="btn btn-ghost !min-h-9 !px-3 text-sm" onClick={() => api.declineChallenge(c.id).then(() => setIncoming((l) => l.filter((x) => x.id !== c.id)))}>
-                  Decline
-                </button>
-              </div>
+              <button className="btn3d sm" onClick={() => accept(c)}>
+                Accept
+              </button>
+              <button className="icon-btn !h-9 !w-9" aria-label="Decline" onClick={() => api.declineChallenge(c.id).then(() => setIncoming((l) => l.filter((x) => x.id !== c.id)))}>
+                <Icon name="x" size={14} />
+              </button>
             </div>
           ))}
         </section>
       )}
 
       <section className="mt-5">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-[0.3em] text-muted">Featured room</h2>
-          <Link href="/room/new" className="text-xs font-bold text-green-glow">
-            Host one ›
-          </Link>
-        </div>
-        {featured ? (
-          <div className="card p-4">
-            <span className="chip !bg-green !text-ink">Open room</span>
-            <h3 className="display mt-2 text-xl">{featured.name}</h3>
-            <p className="text-xs text-muted">
-              {featured.mode === "Group" ? `Group · ${featured.rounds} rounds` : `1v1 · first to ${featured.scoreTarget}`} · {featured.players.length}/{featured.maxPlayers} players
-            </p>
-            <div className="mt-2 flex -space-x-2">
-              {featured.players.map((p) => (
-                <Avatar key={p.playerId} id={p.avatarId} name={p.displayName} size={30} bot={p.isBot} />
-              ))}
-            </div>
-            <button className="btn btn-coral mt-3 w-full" onClick={() => api.joinRoom(featured.code).then((r) => router.push(`/room/${r.code}`)).catch((e) => setError(e.message))}>
-              Join room
-            </button>
+        <div className="panel overflow-hidden">
+          <div className="relative p-4 pr-36">
+            <span className="chip !border-0 !bg-green !text-ink">{featured ? "Featured room" : "No open rooms"}</span>
+            <h3 className="heading mt-2 text-[1.4rem] leading-tight">{featured ? featured.name : "Be the first host tonight"}</h3>
+            <p className="text-sm text-muted">{featured ? `${featured.mode === "Group" ? `Group · ${featured.rounds} rounds` : `1v1 · first to ${featured.scoreTarget}`} · ${featured.players.length}/${featured.maxPlayers} players` : "Create a room and share the code with your people."}</p>
+            {featured && (
+              <div className="mt-2 flex -space-x-2">
+                {featured.players.slice(0, 4).map((p) => (
+                  <Avatar key={p.playerId} id={p.avatarId} name={p.displayName} size={34} bot={p.isBot} />
+                ))}
+                {featured.players.length > 4 && <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-ink-soft text-xs font-black">+{featured.players.length - 4}</span>}
+              </div>
+            )}
+            <img src={featuredRoomArt} alt="" className="absolute -right-3 bottom-0 w-44" style={{ maskImage: "radial-gradient(ellipse at 55% 55%, #000 50%, transparent 75%)" }} />
           </div>
-        ) : (
-          <div className="card p-4 text-sm text-muted">No open public rooms right now. Host one, or play the computer while you wait.</div>
-        )}
+          <button
+            className="btn3d coral w-full !rounded-none !rounded-b-[1.4rem]"
+            onClick={() => (featured ? api.joinRoom(featured.code).then((r) => router.push(`/room/${r.code}`)).catch((e) => setError(e.message)) : router.push("/room/new"))}
+          >
+            {featured ? "Join Room" : "Host a Room"}
+          </button>
+        </div>
       </section>
 
-      <section className="mt-5">
+      <section className="mt-6">
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-[0.3em] text-muted">Our games</h2>
-          <span className="text-xs text-muted">More coming</span>
+          <h2 className="heading text-lg tracking-wide">OUR GAMES</h2>
+          <span className="text-xs font-black text-green-glow">More coming ›</span>
         </div>
-        <ul className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+        <ul className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pb-3 pt-1">
           {games.map((g) => (
-            <li key={g.name} className={`relative flex h-36 w-28 shrink-0 flex-col justify-end rounded-2xl bg-gradient-to-b ${g.color} p-2 ${g.live ? "" : "opacity-60"}`}>
-              <span className="absolute left-1/2 top-5 -translate-x-1/2 text-5xl" aria-hidden>
-                {g.emoji}
-              </span>
-              <span className="text-sm font-extrabold">{g.name}</span>
-              <span className="text-[10px] text-muted">{g.live ? "Live now" : "Coming soon"}</span>
+            <li key={g.id} className="shrink-0">
+              <Tilt>
+                <button
+                  className={`relative block h-40 w-32 overflow-hidden rounded-2xl text-left shadow-[0_6px_0_rgba(0,0,0,.35)] ${g.live ? "ring-2 ring-yellow" : ""}`}
+                  data-sfx={g.live ? "select" : "error"}
+                  onClick={() => (g.live ? router.push("/play") : setToast(`${g.name} is coming soon!`))}
+                >
+                  {g.live ? (
+                    <span className="absolute inset-0 bg-gradient-to-b from-green to-green-deep">
+                      <img src={g.src} alt="" className="anim-float absolute left-1/2 top-2 w-28 -translate-x-1/2" />
+                      <span className="heading absolute inset-x-0 bottom-2 text-center text-base text-soft drop-shadow">{g.name}</span>
+                    </span>
+                  ) : (
+                    <>
+                      <img src={g.src} alt={g.name} className="h-full w-full object-cover" />
+                      <span className="absolute inset-0 bg-ink-deep/35" />
+                      <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-ink-deep/80">
+                        <Icon name="lock" size={14} />
+                      </span>
+                    </>
+                  )}
+                  {g.live && <span className="absolute left-2 top-2 rounded-full bg-coral px-2 text-[10px] font-black text-ink">LIVE</span>}
+                </button>
+              </Tilt>
             </li>
           ))}
         </ul>
       </section>
-      <p className="mt-6 text-center text-[10px] uppercase tracking-[0.3em] text-muted">Nigerian childhood lives on</p>
+      <p className="marker mt-4 text-center text-sm text-cream/60">Nigerian childhood lives on</p>
+
+      <Modal open={joinOpen} onClose={() => setJoinOpen(false)} title={<h2 className="title-3d text-3xl">Join with Code</h2>}>
+        <form onSubmit={join}>
+          <p className="mb-3 text-sm text-muted">Abeg enter the 6-letter room code your friend shared.</p>
+          <input
+            autoFocus
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6))}
+            placeholder="ABC123"
+            className="field !h-16 text-center font-[family-name:var(--font-heading)] !text-3xl uppercase tracking-[0.4em]"
+            autoCapitalize="characters"
+            aria-label="Room code"
+          />
+          {error && <p className="mt-2 text-sm font-bold text-coral">{error}</p>}
+          <button className="btn3d mt-4 w-full" disabled={joining || code.length < 4}>
+            {joining ? "Joining…" : "Abeg join room"}
+          </button>
+        </form>
+      </Modal>
+
+      {toast && <div className="anim-pop fixed inset-x-0 bottom-28 z-50 mx-auto w-fit rounded-xl bg-yellow px-4 py-2 text-sm font-black text-ink shadow-lg">{toast}</div>}
     </Shell>
   );
 }

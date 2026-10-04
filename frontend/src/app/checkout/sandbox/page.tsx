@@ -39,7 +39,7 @@ function SandboxCheckout() {
       <TopBar title="Sandbox checkout" />
       <section className="card p-5">
         <span className="chip !bg-yellow !text-ink">Development only</span>
-        <h2 className="display mt-2 text-xl">Bachs hosted checkout (simulated)</h2>
+        <h2 className="title-3d mt-2 text-xl">Bachs hosted checkout (simulated)</h2>
         <p className="mt-1 text-sm text-muted">
           In production you would be on checkout.bachs.io. Here, pressing a button signs and delivers the matching webhook to the API, which is the only thing that fulfils the order.
         </p>
@@ -56,7 +56,7 @@ function SandboxCheckout() {
           </div>
         </div>
         {error && <p className="mt-2 text-sm text-coral">{error}</p>}
-        <button className="btn btn-primary mt-4 w-full" disabled={busy} onClick={() => finish("collection.succeeded")}>
+        <button className="btn3d mt-4 w-full" disabled={busy} onClick={() => finish("collection.succeeded")}>
           Simulate successful payment
         </button>
         <button className="btn btn-ghost mt-2 w-full" disabled={busy} onClick={() => finish("collection.failed")}>

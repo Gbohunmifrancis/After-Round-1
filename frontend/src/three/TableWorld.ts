@@ -1,0 +1,775 @@
+import * as THREE from "three";
+import { sfx } from "@/lib/sound";
+import { fontsReady, glowTexture, loadHands, shadowTexture, tableTopTexture, tokenTexture, woodSideTexture, type TokenState } from "./textures";
+
+export type TablePhase = "lobby" | "targets" | "fingers" | "reveal" | "done";
+export type RevealStage = "ready" | "set" | "drop" | "count" | "done";
+
+export interface SeatSpec {
+  playerId: string;
+  skinTint: [number, number, number];
+  isMe: boolean;
+  locked: boolean;
+  color: string;
+}
+
+export interface RevealSpec {
+  key: string;
+  fingers: Record<string, number>;
+  winners: string[];
+  rawTotal: number;
+}
+
+export interface WorldState {
+  phase: TablePhase;
+  tokens: { target: number; state: TokenState }[];
+  selected: number | null;
+  interactive: boolean;
+  seats: SeatSpec[];
+  reveal: RevealSpec | null;
+  reducedMotion: boolean;
+}
+
+export interface WorldCallbacks {
+  onPick: (target: number) => void;
+  onStage: (stage: RevealStage, info: { running: number; index: number; playerId?: string }) => void;
+}
+
+const TABLE_R = 4.2;
+const TOKEN_R = 2.95;
+const ELEV = THREE.MathUtils.degToRad(54);
+const LOOK = new THREE.Vector3(0, 0, 0.35);
+const T_SET = 450;
+const T_DROP = 900;
+const T_IMPACT = 1040;
+const T_COUNT = 1380;
+const STEP = 380;
+
+interface TokenObj {
+  target: number;
+  group: THREE.Group;
+  mesh: THREE.Mesh;
+  top: THREE.MeshStandardMaterial;
+  side: THREE.MeshStandardMaterial;
+  state: TokenState;
+  y: number;
+  hover: boolean;
+}
+
+interface SeatObj {
+  spec: SeatSpec;
+  angle: number;
+  group: THREE.Group;
+  sprite: THREE.Sprite;
+  glow: THREE.Sprite;
+  shadow: THREE.Mesh;
+  shownFingers: number;
+  r: number;
+  y: number;
+}
+
+const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
+const easeIn = (t: number) => t * t * t;
+const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+const lerp = THREE.MathUtils.lerp;
+
+export class TableWorld {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+  private clock = new THREE.Clock();
+  private raf = 0;
+  private visible = true;
+  private disposed = false;
+  private ready = false;
+  private state: WorldState | null = null;
+  private tokens = new Map<number, TokenObj>();
+  private seats = new Map<string, SeatObj>();
+  private handTex: THREE.Texture[] = [];
+  private glowTex = glowTexture();
+  private selRing!: THREE.Mesh;
+  private centerLight!: THREE.PointLight;
+  private raycaster = new THREE.Raycaster();
+  private pointer = new THREE.Vector2(-9, -9);
+  private parallax = new THREE.Vector2();
+  private down: { x: number; y: number; t: number } | null = null;
+  private shake = 0;
+  private revealKey: string | null = null;
+  private revealStart = 0;
+  private fired = new Set<string>();
+  private labels = new Map<string, HTMLElement>();
+  private dust!: { points: THREE.Points; pos: Float32Array; vel: Float32Array; col: Float32Array; life: Float32Array; next: number };
+  private confetti!: { mesh: THREE.InstancedMesh; pos: THREE.Vector3[]; vel: THREE.Vector3[]; rot: THREE.Euler[]; spin: THREE.Vector3[]; until: number };
+  private fireflies!: { points: THREE.Points; base: Float32Array };
+  private observers: { disconnect(): void }[] = [];
+  private tmp = new THREE.Vector3();
+
+  constructor(private container: HTMLElement, private canvas: HTMLCanvasElement, private cb: WorldCallbacks) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.setClearColor(0x000000, 0);
+  }
+
+  async init() {
+    await fontsReady();
+    this.handTex = await loadHands();
+    if (this.disposed) return;
+    this.buildLights();
+    this.buildTable();
+    this.buildTokens();
+    this.buildFx();
+    this.bindEvents();
+    this.resize();
+    this.ready = true;
+    if (this.state) this.apply(this.state);
+    this.loop();
+  }
+
+  // ---------------------------------------------------------------- build
+
+  private buildLights() {
+    this.scene.add(new THREE.HemisphereLight(0xa8b8ff, 0x3b2410, 0.75));
+    const key = new THREE.DirectionalLight(0xffe2b0, 2.1);
+    key.position.set(3.5, 10, 5.5);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    const sc = key.shadow.camera;
+    sc.left = sc.bottom = -6;
+    sc.right = sc.top = 6;
+    sc.near = 1;
+    sc.far = 25;
+    key.shadow.bias = -0.0008;
+    key.shadow.radius = 4;
+    this.scene.add(key);
+    const green = new THREE.PointLight(0x2ed38f, 18, 14, 1.6);
+    green.position.set(-5.5, 3, -2.5);
+    this.scene.add(green);
+    const coral = new THREE.PointLight(0xf05d4e, 14, 14, 1.6);
+    coral.position.set(5.5, 3, -1.5);
+    this.scene.add(coral);
+    this.centerLight = new THREE.PointLight(0xffd36b, 0, 6, 1.4);
+    this.centerLight.position.set(0, 1.6, 0);
+    this.scene.add(this.centerLight);
+  }
+
+  private buildTable() {
+    const top = new THREE.MeshStandardMaterial({ map: tableTopTexture(), roughness: 0.55, metalness: 0.05 });
+    const side = new THREE.MeshStandardMaterial({ map: woodSideTexture(), roughness: 0.7, color: 0xb98a5a });
+    const bottom = new THREE.MeshStandardMaterial({ color: 0x2a160a });
+    const slab = new THREE.Mesh(new THREE.CylinderGeometry(TABLE_R, TABLE_R + 0.08, 0.45, 96), [side, top, bottom]);
+    slab.position.y = -0.225;
+    slab.receiveShadow = true;
+    slab.castShadow = true;
+    this.scene.add(slab);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(TABLE_R, 0.14, 16, 128), new THREE.MeshStandardMaterial({ color: 0x5a3416, roughness: 0.45 }));
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.0;
+    rim.castShadow = true;
+    this.scene.add(rim);
+    const groundMat = new THREE.ShadowMaterial({ opacity: 0.45 });
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(9, 48), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.46;
+    ground.receiveShadow = true;
+    this.scene.add(ground);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0x2a5cff, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending }));
+    halo.scale.set(13, 13, 1);
+    halo.position.set(0, -1.2, -1);
+    this.scene.add(halo);
+  }
+
+  private buildTokens() {
+    const geo = new THREE.CylinderGeometry(0.52, 0.56, 0.2, 48);
+    const bottom = new THREE.MeshStandardMaterial({ color: 0x2a160a });
+    for (let i = 0; i < 10; i++) {
+      const target = i + 1;
+      const theta = (i / 10) * Math.PI * 2;
+      const group = new THREE.Group();
+      group.position.set(TOKEN_R * Math.sin(theta), 0, -TOKEN_R * Math.cos(theta));
+      const topTex = tokenTexture(target, "free");
+      const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.5, emissive: 0x000000 });
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0x8a5529, roughness: 0.6 });
+      const mesh = new THREE.Mesh(geo, [sideMat, topMat, bottom]);
+      mesh.position.y = 0.1;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData.target = target;
+      group.add(mesh);
+      this.scene.add(group);
+      this.tokens.set(target, { target, group, mesh, top: topMat, side: sideMat, state: "free", y: 0, hover: false });
+    }
+    this.selRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.66, 0.06, 12, 64),
+      new THREE.MeshStandardMaterial({ color: 0xf6c744, emissive: 0xf6c744, emissiveIntensity: 1.2, roughness: 0.3, metalness: 0.4 }),
+    );
+    this.selRing.rotation.x = Math.PI / 2;
+    this.selRing.visible = false;
+    this.scene.add(this.selRing);
+  }
+
+  private buildFx() {
+    // Dust / spark burst pool
+    const N = 260;
+    const pos = new Float32Array(N * 3).fill(-99);
+    const col = new Float32Array(N * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    const points = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.22, map: this.glowTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    points.frustumCulled = false;
+    this.scene.add(points);
+    this.dust = { points, pos, vel: new Float32Array(N * 3), col, life: new Float32Array(N), next: 0 };
+
+    // Confetti (win)
+    const C = 160;
+    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.16, 0.09), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), C);
+    const palette = [0x2ed38f, 0xf6c744, 0xf05d4e, 0xfff9ee, 0x38bdf8, 0xd9a441].map((c) => new THREE.Color(c));
+    for (let i = 0; i < C; i++) mesh.setColorAt(i, palette[i % palette.length]);
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+    this.confetti = {
+      mesh,
+      pos: Array.from({ length: C }, () => new THREE.Vector3()),
+      vel: Array.from({ length: C }, () => new THREE.Vector3()),
+      rot: Array.from({ length: C }, () => new THREE.Euler()),
+      spin: Array.from({ length: C }, () => new THREE.Vector3()),
+      until: 0,
+    };
+
+    // Fireflies
+    const F = 46;
+    const fpos = new Float32Array(F * 3);
+    const fcol = new Float32Array(F * 3);
+    const base = new Float32Array(F * 4);
+    const cols = [new THREE.Color(0x2ed38f), new THREE.Color(0xf6c744), new THREE.Color(0xffb27a)];
+    for (let i = 0; i < F; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 3 + Math.random() * 4;
+      base.set([Math.cos(a) * r, 0.6 + Math.random() * 3.2, Math.sin(a) * r - 1, Math.random() * 10], i * 4);
+      const c = cols[i % cols.length];
+      fcol.set([c.r * 0.7, c.g * 0.7, c.b * 0.7], i * 3);
+    }
+    const fgeo = new THREE.BufferGeometry();
+    fgeo.setAttribute("position", new THREE.BufferAttribute(fpos, 3));
+    fgeo.setAttribute("color", new THREE.BufferAttribute(fcol, 3));
+    const fpoints = new THREE.Points(fgeo, new THREE.PointsMaterial({ size: 0.16, map: this.glowTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    fpoints.frustumCulled = false;
+    this.scene.add(fpoints);
+    this.fireflies = { points: fpoints, base };
+  }
+
+  private makeSeat(spec: SeatSpec): SeatObj {
+    const group = new THREE.Group();
+    const mat = new THREE.SpriteMaterial({ map: this.handTex[0], transparent: true, depthWrite: false });
+    mat.color.setRGB(...spec.skinTint);
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(2.3, 2.3, 1);
+    sprite.renderOrder = 5;
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: new THREE.Color(spec.color), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.scale.set(2.6, 2.6, 1);
+    glow.renderOrder = 4;
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false }));
+    shadow.rotation.x = -Math.PI / 2;
+    group.add(glow, sprite);
+    this.scene.add(group, shadow);
+    return { spec, angle: 0, group, sprite, glow, shadow, shownFingers: 0, r: 3.9, y: 1.4 };
+  }
+
+  // ---------------------------------------------------------------- state
+
+  setState(s: WorldState) {
+    this.state = s;
+    if (this.ready) this.apply(s);
+  }
+
+  private apply(s: WorldState) {
+    // tokens
+    for (const t of s.tokens) {
+      const tok = this.tokens.get(t.target);
+      if (!tok) continue;
+      if (tok.state !== t.state) {
+        tok.state = t.state;
+        tok.top.map = tokenTexture(t.target, t.state);
+        tok.top.map.center.set(0.5, 0.5);
+        tok.top.map.rotation = Math.PI / 2;
+        tok.top.needsUpdate = true;
+        const sideCol = t.state === "selected" ? 0x0e9f6e : t.state === "taken" || t.state === "disabled" ? 0x24242e : t.state === "auction" ? 0xb07f12 : 0x8a5529;
+        tok.side.color.setHex(sideCol);
+        tok.top.emissive.setHex(t.state === "selected" ? 0x0e9f6e : 0x000000);
+        tok.top.emissiveIntensity = t.state === "selected" ? 0.35 : 0;
+      }
+    }
+    // seats: add/remove/update
+    const wanted = new Set(s.seats.map((x) => x.playerId));
+    for (const [id, seat] of this.seats) {
+      if (!wanted.has(id)) {
+        this.scene.remove(seat.group, seat.shadow);
+        this.seats.delete(id);
+      }
+    }
+    const n = s.seats.length;
+    s.seats.forEach((spec, k) => {
+      let seat = this.seats.get(spec.playerId);
+      if (!seat) {
+        seat = this.makeSeat(spec);
+        this.seats.set(spec.playerId, seat);
+      }
+      seat.spec = spec;
+      (seat.sprite.material as THREE.SpriteMaterial).color.setRGB(...spec.skinTint);
+      (seat.glow.material as THREE.SpriteMaterial).color.set(spec.color);
+      // me at the front (+z), everyone else clockwise around the table
+      seat.angle = Math.PI + (k / Math.max(1, n)) * Math.PI * 2;
+    });
+    // reveal
+    if (s.reveal && s.reveal.key !== this.revealKey) {
+      this.revealKey = s.reveal.key;
+      this.revealStart = performance.now();
+      this.fired.clear();
+      if (s.reducedMotion) this.revealStart -= 60_000;
+    }
+    if (!s.reveal && s.phase !== "reveal" && s.phase !== "done") {
+      this.revealKey = null;
+    }
+  }
+
+  registerLabel(key: string, el: HTMLElement | null) {
+    if (el) this.labels.set(key, el);
+    else this.labels.delete(key);
+  }
+
+  // ---------------------------------------------------------------- events
+
+  private bindEvents() {
+    const c = this.canvas;
+    const toNdc = (e: PointerEvent) => {
+      const r = c.getBoundingClientRect();
+      this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      this.parallax.set(this.pointer.x, this.pointer.y);
+    };
+    const onMove = (e: PointerEvent) => toNdc(e);
+    const onDown = (e: PointerEvent) => {
+      toNdc(e);
+      this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
+    };
+    const onUp = (e: PointerEvent) => {
+      toNdc(e);
+      const d = this.down;
+      this.down = null;
+      if (!d || !this.state?.interactive) return;
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14 || performance.now() - d.t > 700) return;
+      const hit = this.pick();
+      if (hit !== null) this.cb.onPick(hit);
+    };
+    const onLeave = () => {
+      this.pointer.set(-9, -9);
+      this.parallax.set(0, 0);
+    };
+    c.addEventListener("pointermove", onMove);
+    c.addEventListener("pointerdown", onDown);
+    c.addEventListener("pointerup", onUp);
+    c.addEventListener("pointerleave", onLeave);
+    const ro = new ResizeObserver(() => this.resize());
+    ro.observe(this.container);
+    const io = new IntersectionObserver((entries) => {
+      this.visible = entries.some((e) => e.isIntersecting);
+    });
+    io.observe(this.container);
+    const onVis = () => {
+      this.visible = document.visibilityState === "visible";
+    };
+    document.addEventListener("visibilitychange", onVis);
+    this.observers.push(ro, io, {
+      disconnect: () => {
+        document.removeEventListener("visibilitychange", onVis);
+        c.removeEventListener("pointermove", onMove);
+        c.removeEventListener("pointerdown", onDown);
+        c.removeEventListener("pointerup", onUp);
+        c.removeEventListener("pointerleave", onLeave);
+      },
+    });
+  }
+
+  private pick(): number | null {
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const meshes = [...this.tokens.values()].map((t) => t.mesh);
+    const hits = this.raycaster.intersectObjects(meshes, false);
+    for (const h of hits) {
+      const target = h.object.userData.target as number;
+      const tok = this.tokens.get(target);
+      if (tok && (tok.state === "free" || tok.state === "auction" || tok.state === "selected")) return target;
+    }
+    // generous touch target: nearest token to the ray on the table plane
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.15);
+    const p = new THREE.Vector3();
+    if (this.raycaster.ray.intersectPlane(plane, p)) {
+      let best: TokenObj | null = null;
+      let bestD = 0.85;
+      for (const t of this.tokens.values()) {
+        const d = Math.hypot(t.group.position.x - p.x, t.group.position.z - p.z);
+        if (d < bestD && (t.state === "free" || t.state === "auction")) {
+          best = t;
+          bestD = d;
+        }
+      }
+      if (best) return best.target;
+    }
+    return null;
+  }
+
+  private resize() {
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    const vf = THREE.MathUtils.degToRad(this.camera.fov / 2);
+    const hf = Math.atan(Math.tan(vf) * this.camera.aspect);
+    const dW = 5.4 / Math.tan(hf);
+    const dH = (5.0 * Math.sin(ELEV) + 1.6) / Math.tan(vf);
+    this.dist = Math.max(dW, dH, 9);
+    this.camera.updateProjectionMatrix();
+  }
+  private dist = 12;
+
+  // ---------------------------------------------------------------- loop
+
+  private loop = () => {
+    if (this.disposed) return;
+    this.raf = requestAnimationFrame(this.loop);
+    if (!this.visible) return;
+    const dt = Math.min(0.05, this.clock.getDelta());
+    const now = performance.now();
+    const t = now / 1000;
+    const s = this.state;
+    const reduced = !!s?.reducedMotion;
+
+    // camera: gentle sway + parallax + shake
+    const sway = reduced ? 0 : Math.sin(t * 0.35) * 0.18;
+    const px = reduced ? 0 : this.parallax.x * 0.35;
+    const py = reduced ? 0 : this.parallax.y * 0.2;
+    this.camera.position.set(LOOK.x + sway + px, LOOK.y + this.dist * Math.sin(ELEV) + py, LOOK.z + this.dist * Math.cos(ELEV));
+    if (this.shake > 0 && !reduced) {
+      const a = this.shake * 0.18;
+      this.camera.position.x += (Math.random() - 0.5) * a;
+      this.camera.position.y += (Math.random() - 0.5) * a;
+      this.shake = Math.max(0, this.shake - dt * 3.2);
+    }
+    this.camera.lookAt(LOOK);
+
+    if (s) {
+      this.updateTokens(s, t, dt);
+      this.updateSeats(s, now, t);
+    }
+    this.updateFx(dt, t);
+    this.renderer.render(this.scene, this.camera);
+    this.updateLabels();
+  };
+
+  private updateTokens(s: WorldState, t: number, dt: number) {
+    let hoverTarget: number | null = null;
+    if (s.interactive && this.pointer.x > -2) {
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const hit = this.raycaster.intersectObjects([...this.tokens.values()].map((x) => x.mesh), false)[0];
+      if (hit) hoverTarget = hit.object.userData.target as number;
+    }
+    this.canvas.style.cursor = hoverTarget !== null && ["free", "auction"].includes(this.tokens.get(hoverTarget)!.state) ? "pointer" : "default";
+    const sunk = s.phase === "reveal" || s.phase === "done";
+    for (const tok of this.tokens.values()) {
+      const selected = s.selected === tok.target;
+      let ty = 0;
+      if (sunk) ty = -0.16;
+      else if (selected) ty = 0.26 + Math.sin(t * 4) * 0.05;
+      else if (tok.target === hoverTarget && (tok.state === "free" || tok.state === "auction")) ty = 0.12;
+      else if (tok.state === "taken" || tok.state === "disabled") ty = -0.08;
+      tok.y = lerp(tok.y, ty, 1 - Math.exp(-dt * 12));
+      tok.group.position.y = tok.y;
+      if (selected && !sunk) tok.group.rotation.y = Math.sin(t * 2) * 0.12;
+      else tok.group.rotation.y = lerp(tok.group.rotation.y, 0, 0.1);
+    }
+    const sel = s.selected !== null ? this.tokens.get(s.selected) : undefined;
+    this.selRing.visible = !!sel && !sunk;
+    if (sel) {
+      this.selRing.position.set(sel.group.position.x, sel.y + 0.12, sel.group.position.z);
+      const k = 1 + Math.sin(t * 5) * 0.06;
+      this.selRing.scale.set(k, k, k);
+    }
+  }
+
+  private seatPose(seat: SeatObj, index: number, now: number, t: number) {
+    const s = this.state!;
+    const beat = Math.sin(t * Math.PI * 2 * (110 / 60) / 2);
+    const idle = { r: 3.95, y: 1.45 + (s.reducedMotion ? 0 : beat * 0.1), sx: 1, sy: 1, fingers: 0, tint: 1, glow: seat.spec.locked ? 0.55 : 0, glowColor: seat.spec.color, rot: 0 };
+    const rv = s.reveal;
+    if (!rv || this.revealKey !== rv.key) return idle;
+    const el = now - this.revealStart;
+    const n = s.seats.length;
+    const fingers = rv.fingers[seat.spec.playerId] ?? 0;
+    const doneAt = T_COUNT + n * STEP + 200;
+    const pose = { ...idle, glow: 0 };
+    if (el < T_SET) {
+      const k = easeOut(clamp01(el / 350));
+      pose.r = lerp(3.95, 4.15, k);
+      pose.y = lerp(1.45, 2.0, k);
+    } else if (el < T_DROP) {
+      const k = easeOut(clamp01((el - T_SET) / 220));
+      pose.r = 4.15;
+      pose.y = lerp(2.0, 2.35, k);
+      pose.rot = Math.sin(el / 30) * 0.05;
+    } else if (el < T_IMPACT) {
+      const k = easeIn(clamp01((el - T_DROP) / (T_IMPACT - T_DROP)));
+      pose.r = lerp(4.15, 3.05, k);
+      pose.y = lerp(2.35, 0.82, k);
+      pose.sy = lerp(1, 1.12, k);
+    } else {
+      pose.r = 3.05;
+      pose.y = 0.82;
+      pose.fingers = fingers;
+      const sq = clamp01((el - T_IMPACT) / 260);
+      const spring = Math.exp(-sq * 5) * Math.cos(sq * 14);
+      pose.sx = 1 + spring * 0.22;
+      pose.sy = 1 - spring * 0.2;
+      const myCount = T_COUNT + index * STEP;
+      if (el >= myCount && el < myCount + 320) {
+        const k = (el - myCount) / 320;
+        const pulse = Math.sin(k * Math.PI);
+        pose.sx *= 1 + pulse * 0.22;
+        pose.sy *= 1 + pulse * 0.22;
+        pose.glow = pulse * 0.95;
+        pose.glowColor = "#ffffff";
+      }
+      if (el >= doneAt) {
+        const won = rv.winners.includes(seat.spec.playerId);
+        const anyWinner = rv.winners.length > 0;
+        const k = easeOut(clamp01((el - doneAt) / 300));
+        if (won) {
+          pose.glow = 0.75 + Math.sin(t * 6) * 0.2;
+          pose.glowColor = "#2ed38f";
+          pose.y = 0.82 + (s.reducedMotion ? 0 : Math.abs(Math.sin(t * 5)) * 0.22);
+        } else if (anyWinner) {
+          pose.tint = lerp(1, 0.45, k);
+          pose.r = lerp(3.05, 3.45, k);
+        }
+      }
+    }
+    return pose;
+  }
+
+  private updateSeats(s: WorldState, now: number, t: number) {
+    const rv = s.reveal && this.revealKey === s.reveal.key ? s.reveal : null;
+    const el = rv ? now - this.revealStart : -1;
+    const n = s.seats.length;
+    // timeline cues (fire once)
+    if (rv) {
+      const fire = (k: string, at: number, fn: () => void) => {
+        if (el >= at && !this.fired.has(k)) {
+          this.fired.add(k);
+          if (!s.reducedMotion || k === "done") fn();
+        }
+      };
+      fire("ready", 0, () => {
+        sfx("ready");
+        this.cb.onStage("ready", { running: 0, index: -1 });
+      });
+      fire("set", T_SET, () => {
+        sfx("set");
+        this.cb.onStage("set", { running: 0, index: -1 });
+      });
+      fire("drop", T_IMPACT, () => {
+        sfx("slam");
+        this.shake = 1;
+        for (const seat of this.seats.values()) this.burst(seat.group.position, seat.spec.color, 16);
+        this.cb.onStage("drop", { running: 0, index: -1 });
+      });
+      let running = 0;
+      s.seats.forEach((spec, k) => {
+        running += rv.fingers[spec.playerId] ?? 0;
+        const value = running;
+        fire(`count:${k}`, T_COUNT + k * STEP, () => {
+          sfx("count", value);
+          this.cb.onStage("count", { running: value, index: k, playerId: spec.playerId });
+        });
+      });
+      fire("done", T_COUNT + n * STEP + 200, () => {
+        const me = s.seats.find((x) => x.isMe);
+        if (!s.reducedMotion) {
+          if (me && rv.winners.includes(me.playerId)) {
+            sfx("win");
+            this.launchConfetti();
+          } else if (rv.winners.length > 0) sfx("lose");
+          else sfx("spotlight");
+          for (const id of rv.winners) {
+            const seat = this.seats.get(id);
+            if (seat) this.burst(seat.group.position, "#2ed38f", 30);
+          }
+        }
+        this.cb.onStage("done", { running: rv.rawTotal, index: n });
+      });
+    }
+    this.centerLight.intensity = rv && el > T_IMPACT ? 6 + Math.sin(t * 8) * 1.5 : lerp(this.centerLight.intensity, 0, 0.1);
+
+    let k = 0;
+    for (const spec of s.seats) {
+      const seat = this.seats.get(spec.playerId);
+      if (!seat) continue;
+      const pose = this.seatPose(seat, k++, now, t);
+      seat.r = pose.r;
+      seat.y = pose.y;
+      const x = Math.sin(seat.angle) * pose.r;
+      const z = -Math.cos(seat.angle) * pose.r;
+      seat.group.position.set(x, pose.y, z);
+      if (pose.fingers !== seat.shownFingers) {
+        seat.shownFingers = pose.fingers;
+        (seat.sprite.material as THREE.SpriteMaterial).map = this.handTex[pose.fingers];
+        (seat.sprite.material as THREE.SpriteMaterial).needsUpdate = true;
+      }
+      seat.sprite.scale.set(2.3 * pose.sx, 2.3 * pose.sy, 1);
+      const sm = seat.sprite.material as THREE.SpriteMaterial;
+      sm.color.setRGB(spec.skinTint[0] * pose.tint, spec.skinTint[1] * pose.tint, spec.skinTint[2] * pose.tint);
+      // fingers point at the table centre in screen space
+      const a = this.tmp.copy(seat.group.position).project(this.camera);
+      const c = new THREE.Vector3(0, 0.4, 0).project(this.camera);
+      sm.rotation = Math.atan2(-(c.x - a.x) * this.camera.aspect, c.y - a.y) + pose.rot;
+      const gm = seat.glow.material as THREE.SpriteMaterial;
+      gm.opacity = lerp(gm.opacity, pose.glow, 0.25);
+      gm.color.set(pose.glowColor);
+      // blob shadow shrinks as the hand lifts
+      seat.shadow.position.set(x * 0.98, 0.02, z * 0.98);
+      const sh = THREE.MathUtils.clamp(1.3 - (pose.y - 0.8) * 0.35, 0.5, 1.3);
+      seat.shadow.scale.set(sh, sh, 1);
+      (seat.shadow.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.clamp(1 - (pose.y - 0.8) * 0.4, 0.25, 1);
+    }
+  }
+
+  private burst(at: THREE.Vector3, color: string, count: number) {
+    const d = this.dust;
+    const c = new THREE.Color(color);
+    for (let i = 0; i < count; i++) {
+      const j = d.next;
+      d.next = (d.next + 1) % d.life.length;
+      d.pos.set([at.x + (Math.random() - 0.5) * 0.6, 0.15 + Math.random() * 0.2, at.z + (Math.random() - 0.5) * 0.6], j * 3);
+      const a = Math.random() * Math.PI * 2;
+      const sp = 1.5 + Math.random() * 2.5;
+      d.vel.set([Math.cos(a) * sp, 1.5 + Math.random() * 2.8, Math.sin(a) * sp], j * 3);
+      d.col.set([c.r, c.g, c.b], j * 3);
+      d.life[j] = 0.7 + Math.random() * 0.5;
+    }
+  }
+
+  private launchConfetti() {
+    const cf = this.confetti;
+    cf.mesh.visible = true;
+    cf.until = performance.now() + 3600;
+    for (let i = 0; i < cf.pos.length; i++) {
+      cf.pos[i].set((Math.random() - 0.5) * 2, 1 + Math.random(), (Math.random() - 0.5) * 2);
+      const a = Math.random() * Math.PI * 2;
+      const sp = 2 + Math.random() * 4;
+      cf.vel[i].set(Math.cos(a) * sp, 5 + Math.random() * 4, Math.sin(a) * sp);
+      cf.rot[i].set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      cf.spin[i].set((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12);
+    }
+  }
+
+  private updateFx(dt: number, t: number) {
+    // dust
+    const d = this.dust;
+    let alive = false;
+    for (let i = 0; i < d.life.length; i++) {
+      if (d.life[i] <= 0) continue;
+      alive = true;
+      d.life[i] -= dt;
+      d.vel[i * 3 + 1] -= 9 * dt;
+      d.pos[i * 3] += d.vel[i * 3] * dt;
+      d.pos[i * 3 + 1] = Math.max(0.05, d.pos[i * 3 + 1] + d.vel[i * 3 + 1] * dt);
+      d.pos[i * 3 + 2] += d.vel[i * 3 + 2] * dt;
+      const f = Math.max(0, d.life[i]) / 1.2;
+      d.col[i * 3] *= 0.97 + f * 0.03;
+      d.col[i * 3 + 1] *= 0.97 + f * 0.03;
+      d.col[i * 3 + 2] *= 0.97 + f * 0.03;
+      if (d.life[i] <= 0) d.pos[i * 3 + 1] = -99;
+    }
+    if (alive) {
+      d.points.geometry.attributes.position.needsUpdate = true;
+      d.points.geometry.attributes.color.needsUpdate = true;
+    }
+    // confetti
+    const cf = this.confetti;
+    if (cf.mesh.visible) {
+      const m = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      const one = new THREE.Vector3(1, 1, 1);
+      for (let i = 0; i < cf.pos.length; i++) {
+        cf.vel[i].y -= 6 * dt;
+        cf.vel[i].multiplyScalar(0.985);
+        cf.pos[i].addScaledVector(cf.vel[i], dt);
+        if (cf.pos[i].y < 0.05) {
+          cf.pos[i].y = 0.05;
+          cf.vel[i].set(0, 0, 0);
+        }
+        cf.rot[i].x += cf.spin[i].x * dt;
+        cf.rot[i].y += cf.spin[i].y * dt;
+        q.setFromEuler(cf.rot[i]);
+        m.compose(cf.pos[i], q, one);
+        cf.mesh.setMatrixAt(i, m);
+      }
+      cf.mesh.instanceMatrix.needsUpdate = true;
+      if (performance.now() > cf.until) cf.mesh.visible = false;
+    }
+    // fireflies
+    const f = this.fireflies;
+    const pos = f.points.geometry.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const bx = f.base[i * 4];
+      const by = f.base[i * 4 + 1];
+      const bz = f.base[i * 4 + 2];
+      const ph = f.base[i * 4 + 3];
+      pos.setXYZ(i, bx + Math.sin(t * 0.4 + ph) * 0.6, by + Math.sin(t * 0.7 + ph * 2) * 0.35, bz + Math.cos(t * 0.3 + ph) * 0.6);
+    }
+    pos.needsUpdate = true;
+  }
+
+  private project(v: THREE.Vector3) {
+    const p = this.tmp.copy(v).project(this.camera);
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    return { x: (p.x * 0.5 + 0.5) * w, y: (-p.y * 0.5 + 0.5) * h };
+  }
+
+  private updateLabels() {
+    const center = this.project(new THREE.Vector3(0, 0.25, 0));
+    this.container.style.setProperty("--cx", `${center.x}px`);
+    this.container.style.setProperty("--cy", `${center.y}px`);
+    for (const [key, el] of this.labels) {
+      let p: { x: number; y: number } | null = null;
+      if (key.startsWith("seat:")) {
+        const seat = this.seats.get(key.slice(5));
+        if (seat) {
+          // Far seats get their label pushed further out so it never covers the slammed hand.
+          const far = Math.cos(seat.angle); // +1 = far side of the table (top of screen)
+          const r = 4.75 + Math.max(0, far) * 1.6;
+          p = this.project(new THREE.Vector3(Math.sin(seat.angle) * r, far > 0.3 ? 1.6 : -0.2, -Math.cos(seat.angle) * r));
+        }
+      } else if (key.startsWith("token:")) {
+        const tok = this.tokens.get(Number(key.slice(6)));
+        if (tok) p = this.project(new THREE.Vector3(tok.group.position.x + 0.42, tok.y + 0.35, tok.group.position.z - 0.3));
+      }
+      if (p) el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
+    }
+  }
+
+  dispose() {
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    this.observers.forEach((o) => o.disconnect());
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose?.();
+    });
+    this.renderer.dispose();
+  }
+}

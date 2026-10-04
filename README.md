@@ -14,7 +14,11 @@ This repository is the first playable vertical slice described in the product do
 | Shop, inventory, equip; weekly / season / all-time leaderboards | ✅ |
 | Bachs.io hosted checkout + signed, idempotent webhook fulfilment | ✅ (sandbox shapes; fake client for dev) |
 | Admin analytics, match replay, auction audit, feature flags | ✅ |
-| Next.js screens: home, play, challenge, room, match (wheel → fingers → reveal → result), shop, leaderboard, profile, checkout | ✅ |
+| Next.js screens: login/sign-up, home, play, challenge, room, match, shop, leaderboard, profile, checkout | ✅ |
+| Accounts: username + password (PBKDF2), guest play, guest-to-account upgrade that keeps progress, rate-limited auth | ✅ |
+| Gamification: XP levels from lifetime Round Points, level-up celebration, 7-day daily reward chest, confetti, 3D buttons | ✅ |
+| three.js: 3D wooden match table with tappable number tokens and hand-slam reveal, 3D lobby backdrop | ✅ |
+| Sound: synthesized afrobeat/highlife music loops and ~20 game sound effects, no audio files | ✅ |
 | Persistence | In-memory (PostgreSQL + Redis are the next step, see below) |
 
 ## Run it
@@ -29,7 +33,7 @@ cd backend && dotnet test && cd src/AfterRound1.Api && dotnet run
 cd frontend && npm install && npm run dev
 ```
 
-Open http://localhost:3000 on a phone-sized viewport. You get a guest account with 300 Game Coins. **Play Now → Play computer** gives a full match against *Baba Byte*; **Create Room** + add computer players gives a group table; **Challenge** lets two browsers play each other (share the link).
+Open http://localhost:3000 on a phone-sized viewport. Sign up, or jump in as a guest, and you start with 300 Game Coins. **Play Now → Play computer** gives a full match against *Baba Byte*; **Create Room** + add computer players gives a group table; **Challenge** lets two browsers play each other (share the link).
 
 Admin endpoints need the `X-Admin-Key` header (`dev-admin-key` by default): `GET /api/v1/admin/analytics/overview`, `/admin/matches/{id}/replay`, `/admin/auctions`, `/admin/rules`, `PUT /admin/feature-flags`.
 
@@ -43,6 +47,13 @@ Admin endpoints need the `X-Admin-Key` header (`dev-admin-key` by default): `GET
 * Phases per round: **target selection (20s, auction runs alongside) → finger selection (15s) → reveal (7s)**. Deadlines are server time; players who do not lock get a legal random choice and the round records `auto_selected`.
 * **1v1**: first to N round wins (3 / 5 / 10, default 5), optional win-by-two. **Group**: fixed rounds, everyone who hits scores, ties share. Disconnecting past the reconnect grace (30s) forfeits a 1v1 and removes you from a group table.
 * Every round result carries the ruleset id/version and a SHA-256 `resultHash`; admin replay shows inputs, auctions and events.
+
+## Look, feel and sound
+
+* **Art.** Everything in `frontend/public/assets` was cut from the generated concept art in `docs/concepts` and the five clay-hand renders. The zero/fist hand was composited from the one-finger render. Hand skins tint the same renders, in CSS and in three.js.
+* **Fonts.** Self-hosted from `src/app/fonts`: Luckiest Guy (titles), Lilita One (headings and numbers), Nunito (UI), Permanent Marker (street-sign accents).
+* **3D table.** `src/three/TableWorld.ts` renders a procedurally textured wooden board with ten number tokens you tap directly. Taken, locked and in-auction states show on the tokens. At the reveal, every hand lifts on "Ready", rises on "Set", and slams down on "Drop" with camera shake and dust. The total then counts up hand by hand and winners glow, with confetti. Without WebGL the 2D wheel and board are used instead.
+* **Sound.** `src/lib/sound.ts` synthesizes everything with WebAudio: kick, rim, shaker, agogo bell, talking drum, amapiano-style log drum and a highlife pluck. These play a lobby loop and a faster match loop, plus effects for taps, locks, coins, countdown ticks, the slam, count-up, win, lose, level-up and the chest. Music, effects, volume and reduced motion are in Settings.
 
 ## Economy and fairness
 
@@ -61,7 +72,7 @@ Admin endpoints need the `X-Admin-Key` header (`dev-admin-key` by default): `GET
 backend/
   src/AfterRound1.Rules      pure, deterministic rules engine + bot policy (no I/O)
   src/AfterRound1.Api        minimal API, SignalR hubs (Lobby/Match/Auction), orchestrator, economy, auction, payments, admin
-  tests/                     xunit: rules (33) and API integration (9, incl. a full bot match and webhook idempotency)
+  tests/                     xunit: rules (33) and API integration (17, incl. a full bot match, webhook idempotency, accounts and daily rewards)
 frontend/                    Next.js 16 App Router, TypeScript strict, Tailwind v4, @microsoft/signalr, zustand
 docs/                        BRD, TRD, design system, wireframes, game modes & number economy, Bachs notes, concept screens
 ```
@@ -71,5 +82,5 @@ Real-time contract: hubs at `/hubs/lobby`, `/hubs/match`, `/hubs/auction` (JWT v
 ## What is deliberately not in this slice
 
 * **Durable storage.** State is in-memory behind one `InMemoryStore` so PostgreSQL (ledger, orders, matches) and Redis (SignalR backplane, presence, locks) can replace it without touching services. Restarting the API clears everything.
-* **Accounts beyond guests**, friends lists and the friends leaderboard, moderation tooling, camera gesture mode, 3D hand assets (hands are procedural SVG), and a commissioned chant audio pack (sounds are synthesized cues).
+* **Password reset by email** (the email is collected but no mailer is wired), friends lists and the friends leaderboard, moderation tooling, camera gesture mode, 3D hand assets (a rigged 3D hand model (the table uses the clay renders as camera-facing sprites), and a commissioned chant recording (music is synthesized).
 * **Live Bachs calls.** The HTTP client is wired, but request/response field names, webhook event names beyond `collection.succeeded`, refunds and disputes must be validated against the signed agreement and sandbox.

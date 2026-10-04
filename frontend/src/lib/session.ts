@@ -32,8 +32,12 @@ export const useSession = create<SessionState>()(
 interface PrefsState {
   reducedMotion: boolean;
   muted: boolean;
+  music: boolean;
+  volume: number;
   toggleReducedMotion: () => void;
   toggleMuted: () => void;
+  toggleMusic: () => void;
+  setVolume: (v: number) => void;
 }
 
 export const usePrefs = create<PrefsState>()(
@@ -41,8 +45,12 @@ export const usePrefs = create<PrefsState>()(
     (set) => ({
       reducedMotion: false,
       muted: false,
+      music: true,
+      volume: 0.8,
       toggleReducedMotion: () => set((s) => ({ reducedMotion: !s.reducedMotion })),
       toggleMuted: () => set((s) => ({ muted: !s.muted })),
+      toggleMusic: () => set((s) => ({ music: !s.music })),
+      setVolume: (volume) => set({ volume }),
     }),
     { name: "ar1-prefs", skipHydration: true },
   ),

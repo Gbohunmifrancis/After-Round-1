@@ -1,28 +1,46 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Avatar } from "@/components/Avatar";
+/* eslint-disable @next/next/no-img-element */
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { Confetti } from "@/components/Confetti";
 import { Hand } from "@/components/Hand";
-import { CoinPill, Shell, TopBar } from "@/components/Shell";
+import { Icon, type IconName } from "@/components/Icon";
+import { Shell } from "@/components/Shell";
+import { Tilt } from "@/components/Tilt";
 import { api, refreshBalance } from "@/lib/api";
+import { characters, itemArt } from "@/lib/assets";
+import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
 import type { ShopItemView } from "@/lib/types";
 
-const tabs: { key: ShopItemView["category"]; label: string; icon: string; tagline: string }[] = [
-  { key: "Outfit", label: "Wardrobe", icon: "👗", tagline: "Show your style. Rep your roots." },
-  { key: "HandSkin", label: "Hand Skins", icon: "✋", tagline: "Different hands. Same energy." },
-  { key: "RoomTheme", label: "Room Themes", icon: "🛋️", tagline: "Set the table your way." },
-  { key: "ChantPack", label: "Chant Packs", icon: "🥁", tagline: "Original beats, no borrowed music." },
-  { key: "CoinPack", label: "Coins", icon: "🪙", tagline: "Top up through secure hosted checkout." },
+const tabs: { key: ShopItemView["category"]; label: string; icon: IconName | "coin"; title: string; tagline: string }[] = [
+  { key: "Outfit", label: "Wardrobe", icon: "user", title: "Outfits", tagline: "Show your style. Rep your roots." },
+  { key: "HandSkin", label: "Hand Skins", icon: "sparkle", title: "Hand Skins", tagline: "Different hands. Same energy." },
+  { key: "RoomTheme", label: "Room Themes", icon: "home", title: "Room Themes", tagline: "Set the table your way." },
+  { key: "ChantPack", label: "Chant Packs", icon: "music", title: "Chant Packs", tagline: "Original beats, no borrowed music." },
+  { key: "CoinPack", label: "Coins", icon: "coin", title: "Game Coins", tagline: "Top up through secure hosted checkout." },
 ];
 
 export default function ShopPage() {
+  return (
+    <Suspense fallback={null}>
+      <Shop />
+    </Suspense>
+  );
+}
+
+function Shop() {
+  const params = useSearchParams();
+  const router = useRouter();
   const player = useSession((s) => s.player);
   const setPlayer = useSession((s) => s.setPlayer);
   const [items, setItems] = useState<ShopItemView[]>([]);
-  const [tab, setTab] = useState<ShopItemView["category"]>("HandSkin");
+  const initialTab = (tabs.find((t) => t.key === params.get("tab"))?.key ?? "Outfit") as ShopItemView["category"];
+  const [tab, setTab] = useState<ShopItemView["category"]>(initialTab);
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [burst, setBurst] = useState<number | null>(null);
 
   const load = () => api.catalog().then(setItems).catch(() => undefined);
   useEffect(() => {
@@ -35,15 +53,19 @@ export default function ShopPage() {
     try {
       if (item.category === "CoinPack") {
         const order = await api.createOrder(item.id);
+        sfx("whoosh");
         if (order.checkoutUrl) window.location.assign(order.checkoutUrl);
         return;
       }
       await api.purchase(item.id);
       await refreshBalance();
       await load();
-      setMsg(`${item.name} is yours. Equip it!`);
+      sfx("purchase");
+      setBurst((b) => (b ?? 0) + 1);
+      setMsg({ ok: true, text: `${item.name} is yours! Equip it to show it off.` });
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : "Purchase failed.");
+      sfx("error");
+      setMsg({ ok: false, text: e instanceof Error ? e.message : "Purchase failed." });
     } finally {
       setBusy(null);
     }
@@ -56,9 +78,11 @@ export default function ShopPage() {
       const me = await api.me();
       setPlayer(me.player);
       await load();
-      setMsg(`${item.name} equipped.`);
+      sfx("levelUp");
+      setMsg({ ok: true, text: `${item.name} equipped.` });
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : "Could not equip.");
+      sfx("error");
+      setMsg({ ok: false, text: e instanceof Error ? e.message : "Could not equip." });
     } finally {
       setBusy(null);
     }
@@ -68,65 +92,106 @@ export default function ShopPage() {
   const list = items.filter((i) => i.category === tab);
 
   return (
-    <Shell>
-      <TopBar
-        title="Shop"
-        right={
-          <>
-            <span className="chip !text-soft" title="Round Points are earned, never sold">
-              ⭐ {useSession.getState().balance?.roundPoints ?? 0} RP
-            </span>
-            <CoinPill />
-          </>
-        }
-      />
-      <section className="card flex items-center gap-3 p-4">
-        <Avatar id={player?.avatarId ?? "avatar-1"} name={player?.displayName ?? ""} size={56} ring="#d9a441" />
-        <div className="flex-1">
-          <div className="font-extrabold">{player?.displayName}</div>
-          <div className="text-xs text-muted">Level {player?.level} · {player?.wins} wins</div>
-        </div>
-        <Hand fingers={5} skin={player?.equippedHandSkin} size={44} />
+    <Shell hud>
+      <Confetti fireKey={burst} count={90} />
+      <section className="relative -mx-4 h-56 overflow-hidden">
+        <img src={characters.kechi} alt="" className="absolute left-1/2 top-0 h-[115%] -translate-x-1/2 object-contain" style={{ maskImage: "linear-gradient(180deg,#000 65%,transparent)" }} />
+        <p className="marker absolute left-4 top-6 -rotate-6 text-2xl leading-[0.95] text-green-glow/80">
+          Good
+          <br />
+          people
+          <br />
+          great
+          <br />
+          games
+        </p>
+        <p className="marker absolute right-4 top-16 rotate-6 text-right text-lg leading-[0.95] text-cream/70">
+          Same culture
+          <br />
+          more wins
+        </p>
+        <button className="btn3d dark sm absolute bottom-3 right-4" onClick={() => router.push("/profile")}>
+          <Icon name="user" size={16} /> Edit Profile
+        </button>
       </section>
 
-      <div className="scrollbar-none -mx-4 mt-3 flex gap-2 overflow-x-auto px-4" role="tablist">
+      <div className="scrollbar-none -mx-4 flex gap-1.5 overflow-x-auto px-4" role="tablist">
         {tabs.map((t) => (
-          <button key={t.key} role="tab" aria-selected={tab === t.key} className={`chip shrink-0 ${tab === t.key ? "!bg-green !text-ink" : ""}`} onClick={() => setTab(t.key)}>
-            {t.icon} {t.label}
+          <button
+            key={t.key}
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => {
+              setTab(t.key);
+              setMsg(null);
+            }}
+            className={`flex min-w-[5.6rem] shrink-0 flex-col items-center gap-0.5 rounded-t-2xl px-2 pb-2 pt-2.5 text-[11px] font-black transition ${tab === t.key ? "bg-gradient-to-b from-green to-green-deep text-soft shadow-[inset_0_-3px_0_#f6c744]" : "bg-ink-soft text-muted"}`}
+          >
+            {t.icon === "coin" ? <i className="coin" style={{ ["--s" as string]: "1.4rem" }} /> : <Icon name={t.icon} size={22} />}
+            {t.label}
           </button>
         ))}
       </div>
-      <h2 className="display mt-3 text-2xl">{current.label}</h2>
-      <p className="text-xs text-muted">{current.tagline}</p>
-      {msg && <p className="mt-2 rounded-xl bg-ink-soft px-3 py-2 text-sm">{msg}</p>}
+      <section className="panel flat -mx-1 rounded-t-none p-4">
+        <h2 className="title-3d text-2xl">{current.title}</h2>
+        <p className="text-xs font-bold text-muted">{current.tagline}</p>
+        {msg && <p className={`anim-pop mt-2 rounded-xl px-3 py-2 text-sm font-bold ${msg.ok ? "bg-green/20 text-green-glow" : "bg-coral/20 text-coral"}`}>{msg.text}</p>}
 
-      <ul className="mt-3 grid grid-cols-2 gap-3">
-        {list.map((item) => (
-          <li key={item.id} className={`card flex flex-col p-3 ${item.equipped ? "!border-green-glow shadow-glow-green" : ""}`}>
-            <div className="flex h-24 items-center justify-center">
-              {item.category === "HandSkin" ? <Hand fingers={5} skin={item.id} size={64} /> : <span className="text-5xl" aria-hidden>{item.category === "Outfit" ? "👘" : item.category === "RoomTheme" ? "🪵" : item.category === "ChantPack" ? "🥁" : "🪙"}</span>}
-            </div>
-            <div className="font-extrabold">{item.name}</div>
-            <div className="mb-2 min-h-8 text-[11px] text-muted">{item.description}</div>
-            {item.equipped ? (
-              <span className="chip self-start !bg-green/30 !text-green-glow">✓ Equipped</span>
-            ) : item.owned ? (
-              <button className="btn btn-ghost !min-h-9 text-sm" disabled={busy === item.id} onClick={() => equip(item)}>
-                Equip
-              </button>
-            ) : item.category === "CoinPack" ? (
-              <button className="btn btn-yellow !min-h-9 text-sm" disabled={busy === item.id} onClick={() => buy(item)}>
-                {item.moneyCurrency === "NGN" ? "₦" : item.moneyCurrency} {item.priceMoney}
-              </button>
-            ) : (
-              <button className="btn btn-primary !min-h-9 text-sm" disabled={busy === item.id} onClick={() => buy(item)}>
-                🪙 {item.priceGameCoins.toLocaleString()}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <p className="mt-4 text-[11px] text-muted">Game Coins buy cosmetics and optional reservations only. They never buy leaderboard rank, extra fingers, or wins. Prices shown directly; no paid randomness.</p>
+        <ul className="stagger mt-3 grid grid-cols-2 gap-3">
+          {list.map((item) => (
+            <li key={`${tab}-${item.id}`}>
+              <Tilt>
+                <div className={`relative flex flex-col overflow-hidden rounded-2xl bg-ink-deep/70 shadow-[0_6px_0_rgba(0,0,0,.35)] ${item.equipped ? "shadow-[0_0_0_3px_#2ed38f,0_0_20px_rgba(46,211,143,.45)]" : "shadow-[0_0_0_1.5px_rgba(255,255,255,.12)]"}`}>
+                  <div className="relative flex h-32 items-center justify-center overflow-hidden">
+                    {item.category === "CoinPack" ? (
+                      <div className="flex flex-col items-center">
+                        <div className="flex -space-x-3">
+                          {Array.from({ length: Math.min(4, Math.ceil(item.grantsGameCoins / 800)) }).map((_, i) => (
+                            <i key={i} className="coin" style={{ ["--s" as string]: "3rem", animationDelay: `${i * 0.2}s` }} />
+                          ))}
+                        </div>
+                        <span className="title-3d gold mt-2 text-2xl">{item.grantsGameCoins.toLocaleString()}</span>
+                      </div>
+                    ) : item.id === "hand-classic" ? (
+                      <Hand fingers={5} size={110} />
+                    ) : itemArt[item.id] ? (
+                      <img src={itemArt[item.id]} alt="" className="h-full w-full object-cover" style={{ objectPosition: "50% 25%" }} />
+                    ) : (
+                      <span className="text-5xl">🎁</span>
+                    )}
+                    {item.equipped && (
+                      <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-green px-2 py-0.5 text-[10px] font-black text-ink">
+                        <Icon name="check" size={10} /> Equipped
+                      </span>
+                    )}
+                    {!item.owned && item.category !== "CoinPack" && <span className="absolute right-2 top-2 rounded-full bg-ink-deep/80 px-1.5 py-0.5 text-[10px] font-black text-yellow">NEW</span>}
+                  </div>
+                  <div className="p-2.5">
+                    <div className="heading truncate text-[1.05rem] leading-tight">{item.name}</div>
+                    <div className="mb-2 line-clamp-2 min-h-8 text-[11px] text-muted">{item.description}</div>
+                    {item.equipped ? (
+                      <span className="btn3d sm dark w-full !cursor-default opacity-80">In use</span>
+                    ) : item.owned ? (
+                      <button className="btn3d sm blue w-full" data-sfx="none" disabled={busy === item.id} onClick={() => equip(item)}>
+                        Equip
+                      </button>
+                    ) : item.category === "CoinPack" ? (
+                      <button className="btn3d sm yellow w-full" data-sfx="none" disabled={busy === item.id} onClick={() => buy(item)}>
+                        {item.moneyCurrency === "NGN" ? "₦" : item.moneyCurrency} {Number(item.priceMoney).toLocaleString()}
+                      </button>
+                    ) : (
+                      <button className="btn3d sm w-full" data-sfx="none" disabled={busy === item.id} onClick={() => buy(item)}>
+                        <i className="coin" style={{ ["--s" as string]: "1.1rem" }} /> {item.priceGameCoins.toLocaleString()}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </Tilt>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-4 text-[11px] text-muted">Game Coins buy cosmetics and optional reservations only. They never buy leaderboard rank, extra fingers, or wins. Prices are shown up front; no paid randomness.</p>
+      </section>
     </Shell>
   );
 }

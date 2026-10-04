@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using AfterRound1.Api.Admin;
 using AfterRound1.Api.Auth;
 using AfterRound1.Api.Economy;
@@ -27,6 +28,8 @@ builder.Services.AddSingleton<ISystemClock, SystemClock>();
 builder.Services.AddSingleton<InMemoryStore>();
 builder.Services.AddSingleton<FeatureFlags>();
 builder.Services.AddSingleton<TokenService>();
+builder.Services.AddSingleton<AccountService>();
+builder.Services.AddSingleton<DailyRewardService>();
 builder.Services.AddSingleton<EconomyService>();
 builder.Services.AddSingleton<PricingService>();
 builder.Services.AddSingleton<ShopService>();
@@ -98,6 +101,21 @@ var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddOpenApi();
 
+// Brute-force protection for sign-in and sign-up: per client IP, fixed window.
+var authPermitPerMinute = builder.Configuration.GetValue("Auth:PermitPerMinute", 20);
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = authPermitPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    o.OnRejected = async (ctx, ct) =>
+    {
+        ctx.HttpContext.Response.ContentType = "application/problem+json";
+        await ctx.HttpContext.Response.WriteAsync("{\"code\":\"TOO_MANY_ATTEMPTS\",\"detail\":\"Too many attempts. Wait a minute and try again.\",\"status\":429}", ct);
+    };
+});
+
 var app = builder.Build();
 
 app.UseExceptionHandler(new ExceptionHandlerOptions
@@ -127,6 +145,7 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapOpenApi();
 app.MapGet("/", () => Results.Ok(new { name = "After Round 1 API", version = "0.1.0", docs = "/openapi/v1.json", health = "/health" }));
 app.MapGet("/health", (FeatureFlags flags, IOptions<BachsOptions> bachsOptions) => Results.Ok(new { status = "ok", time = DateTimeOffset.UtcNow, flags = flags.Snapshot(), bachs = bachsOptions.Value.UseFake ? "fake" : "live" }));

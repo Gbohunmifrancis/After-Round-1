@@ -1,24 +1,28 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element */
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Avatar } from "@/components/Avatar";
 import { Hand } from "@/components/Hand";
-import { PrefsToggles, Shell, TopBar } from "@/components/Shell";
+import { LevelRing } from "@/components/Hud";
+import { Icon } from "@/components/Icon";
+import { SettingsSheet, Shell, TopBar } from "@/components/Shell";
 import { api, refreshBalance } from "@/lib/api";
-import { avatarEmoji } from "@/lib/copy";
+import { avatars, skinOf } from "@/lib/assets";
+import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
 import type { LedgerEntry } from "@/lib/types";
 
 export default function ProfilePage() {
   const { player, balance, setPlayer, clear } = useSession();
+  const router = useRouter();
   const [draft, setDraft] = useState<{ forId: string; value: string } | null>(null);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [saved, setSaved] = useState(false);
-  const router = useRouter();
+  const [settings, setSettings] = useState(false);
   const playerId = player?.id;
   const name = draft && draft.forId === playerId ? draft.value : (player?.displayName ?? "");
-  const setName = (value: string) => playerId && setDraft({ forId: playerId, value });
 
   useEffect(() => {
     if (!playerId) return;
@@ -33,93 +37,142 @@ export default function ProfilePage() {
     setTimeout(() => setSaved(false), 1500);
   }
 
-  if (!player) return <Shell>Loading…</Shell>;
+  if (!player) return <Shell hud>{null}</Shell>;
+  const progress = player.xpForNextLevel ? player.xpIntoLevel / player.xpForNextLevel : 0;
 
   return (
     <Shell>
-      <TopBar title="Profile" right={<PrefsToggles />} />
-      <section className="card flex items-center gap-4 p-4">
-        <Avatar id={player.avatarId} name={player.displayName} size={72} ring="#d9a441" />
-        <div className="flex-1">
-          <input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => save()} maxLength={24} className="w-full rounded-lg bg-ink-deep px-2 py-1 text-lg font-extrabold outline-none ring-green focus:ring-2" aria-label="Display name" />
-          <div className="mt-1 text-xs text-muted">
-            Level {player.level} · Guest account {saved && <span className="text-green-glow">· saved</span>}
+      <TopBar
+        title="Profile"
+        right={
+          <button className="icon-btn" onClick={() => setSettings(true)} aria-label="Settings" data-sfx="open">
+            <Icon name="settings" size={20} />
+          </button>
+        }
+      />
+      <section className="panel relative overflow-hidden p-4">
+        <div className="rays absolute -right-16 -top-16 h-56 w-56 opacity-60" aria-hidden />
+        <div className="relative flex items-center gap-4">
+          <LevelRing size={96} progress={progress} level={player.level} avatarId={player.avatarId} name={player.displayName} />
+          <div className="min-w-0 flex-1">
+            <input value={name} onChange={(e) => playerId && setDraft({ forId: playerId, value: e.target.value })} onBlur={() => save()} maxLength={24} className="field !h-11 !text-lg" aria-label="Display name" />
+            <div className="mt-1 text-xs font-bold text-muted">
+              {player.isGuest ? "Guest player" : `@${player.username}`} {saved && <span className="text-green-glow">· saved</span>}
+            </div>
+            <div className="xpbar mt-2">
+              <span style={{ width: `${Math.round(progress * 100)}%` }} />
+            </div>
+            <div className="mt-0.5 text-[11px] font-bold text-muted">
+              Level {player.level} · {player.xpIntoLevel}/{player.xpForNextLevel} XP to level {player.level + 1}
+            </div>
           </div>
         </div>
-        <Hand fingers={5} skin={player.equippedHandSkin} size={48} />
+        {player.isGuest && (
+          <Link href="/login?next=/profile" className="btn3d yellow relative mt-4 w-full">
+            <Icon name="shield" size={20} /> Save progress · create account
+          </Link>
+        )}
       </section>
 
-      <div className="mt-3 grid grid-cols-4 gap-2 text-center">
-        <Stat label="Wins" value={player.wins} />
-        <Stat label="Losses" value={player.losses} />
-        <Stat label="Streak" value={player.winStreak} />
-        <Stat label="Best" value={player.bestWinStreak} />
+      <div className="stagger mt-3 grid grid-cols-4 gap-2 text-center">
+        {[
+          ["Wins", player.wins, "from-green to-green-deep"],
+          ["Losses", player.losses, "from-[#2b3366] to-ink-soft"],
+          ["Streak", player.winStreak, "from-[#8a5a16] to-[#4d2c12]"],
+          ["Best", player.bestWinStreak, "from-[#a83a2f] to-[#5c1a14]"],
+        ].map(([l, v, tone]) => (
+          <div key={l as string} className={`rounded-2xl bg-gradient-to-b p-2 shadow-[0_4px_0_rgba(0,0,0,.35)] ${tone}`}>
+            <div className="title-3d digits text-2xl">{v as number}</div>
+            <div className="text-[10px] font-black uppercase tracking-wider text-cream/80">{l as string}</div>
+          </div>
+        ))}
       </div>
 
-      <section className="card mt-3 p-4">
-        <h2 className="text-xs font-bold uppercase tracking-[0.3em] text-muted">Wallet</h2>
-        <div className="mt-2 flex justify-between text-sm">
-          <span>⭐ Round Points (rank, never sold)</span>
-          <b>{balance?.roundPoints ?? 0}</b>
+      <section className="panel mt-4 p-4">
+        <h2 className="eyebrow">Wallet</h2>
+        <div className="mt-2 flex items-center gap-3 rounded-xl bg-ink-deep/60 px-3 py-2">
+          <i className="star" style={{ ["--s" as string]: "1.6rem" }} />
+          <span className="flex-1 text-sm font-bold">Round Points · rank, never sold</span>
+          <b className="heading text-xl">{balance?.roundPoints ?? 0}</b>
         </div>
-        <div className="mt-1 flex justify-between text-sm">
-          <span>🪙 Game Coins (spendable)</span>
-          <b>
+        <div className="mt-2 flex items-center gap-3 rounded-xl bg-ink-deep/60 px-3 py-2">
+          <i className="coin" style={{ ["--s" as string]: "1.6rem" }} />
+          <span className="flex-1 text-sm font-bold">Game Coins · spendable</span>
+          <b className="heading text-xl text-yellow">
             {balance?.gameCoinsAvailable ?? 0}
-            {balance?.gameCoinsHeld ? <span className="text-muted"> (+{balance.gameCoinsHeld} held)</span> : null}
+            {balance?.gameCoinsHeld ? <span className="text-xs text-muted"> +{balance.gameCoinsHeld} held</span> : null}
           </b>
         </div>
       </section>
 
-      <section className="card mt-3 p-4">
-        <h2 className="text-xs font-bold uppercase tracking-[0.3em] text-muted">Pick an avatar</h2>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {Object.keys(avatarEmoji)
-            .filter((k) => k !== "avatar-bot")
-            .map((k) => (
-              <button key={k} className={`rounded-full ${player.avatarId === k ? "ring-2 ring-yellow" : ""}`} onClick={() => save(k)} aria-label={`Avatar ${k}`} aria-pressed={player.avatarId === k}>
-                <Avatar id={k} name={k} size={44} />
-              </button>
-            ))}
+      <section className="panel mt-4 p-4">
+        <div className="flex items-center justify-between">
+          <h2 className="eyebrow">Your look</h2>
+          <Link href="/shop" className="text-xs font-black text-green-glow">
+            Shop ›
+          </Link>
+        </div>
+        <div className="mt-2 flex items-center gap-3">
+          <Hand fingers={5} skin={player.equippedHandSkin} size={64} />
+          <div className="text-sm">
+            <div className="heading">{skinOf(player.equippedHandSkin).name}</div>
+            <div className="text-xs text-muted">Hand skin in every match</div>
+          </div>
         </div>
       </section>
 
-      <section className="card mt-3 p-4">
-        <h2 className="text-xs font-bold uppercase tracking-[0.3em] text-muted">Recent ledger</h2>
-        <ul className="mt-2 divide-y divide-white/10 text-xs">
-          {ledger.slice(0, 12).map((e) => (
-            <li key={e.id} className="flex justify-between py-1.5">
-              <span className="text-muted">
-                {e.reasonCode.replaceAll("_", " ")} · {e.direction}
-              </span>
-              <b className={e.direction === "Credit" || e.direction === "Release" ? "text-green-glow" : "text-coral"}>
-                {e.direction === "Credit" || e.direction === "Release" ? "+" : "−"}
-                {e.amount} {e.currency === "RoundPoints" ? "RP" : "coins"}
-              </b>
-            </li>
+      <section className="panel mt-4 p-4">
+        <h2 className="eyebrow">Pick your player</h2>
+        <div className="mt-3 grid grid-cols-6 gap-2">
+          {avatars.map((a) => (
+            <button
+              key={a.id}
+              data-sfx="select"
+              className={`overflow-hidden rounded-full transition ${player.avatarId === a.id ? "scale-110 shadow-[0_0_0_3px_#f6c744,0_0_16px_rgba(246,199,68,.6)]" : "opacity-70 shadow-[0_0_0_2px_rgba(255,255,255,.15)]"}`}
+              onClick={() => save(a.id)}
+              aria-label={`Avatar ${a.name}`}
+              aria-pressed={player.avatarId === a.id}
+            >
+              <img src={a.src} alt="" className="aspect-square w-full" />
+            </button>
           ))}
+        </div>
+      </section>
+
+      <section className="panel mt-4 p-4">
+        <h2 className="eyebrow">Recent ledger</h2>
+        <ul className="mt-2 divide-y divide-white/10 text-xs">
+          {ledger.slice(0, 12).map((e) => {
+            const plus = e.direction === "Credit" || e.direction === "Release";
+            return (
+              <li key={e.id} className="flex items-center justify-between py-1.5">
+                <span className="capitalize text-muted">
+                  {e.reasonCode.replaceAll("_", " ")} · {e.direction.toLowerCase()}
+                </span>
+                <b className={plus ? "text-green-glow" : "text-coral"}>
+                  {plus ? "+" : "−"}
+                  {e.amount} {e.currency === "RoundPoints" ? "RP" : "coins"}
+                </b>
+              </li>
+            );
+          })}
           {ledger.length === 0 && <li className="py-2 text-muted">No activity yet.</li>}
         </ul>
       </section>
 
       <button
-        className="btn btn-ghost mt-4 w-full text-sm"
+        className="btn3d coral mt-5 w-full"
+        data-sfx="close"
         onClick={() => {
           clear();
-          router.push("/");
+          sfx("close");
+          router.push("/login");
         }}
       >
-        Start over as a new guest
+        <Icon name="logout" size={20} /> {player.isGuest ? "Leave guest session" : "Log out"}
       </button>
+      {player.isGuest && <p className="mt-2 text-center text-[11px] text-coral">Guest progress is lost when you leave without creating an account.</p>}
+      <SettingsSheet open={settings} onClose={() => setSettings(false)} />
     </Shell>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="card p-2">
-      <div className="display text-xl text-yellow">{value}</div>
-      <div className="text-[10px] uppercase tracking-wider text-muted">{label}</div>
-    </div>
   );
 }

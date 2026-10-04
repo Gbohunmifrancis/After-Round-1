@@ -58,6 +58,27 @@ public static class ApiEndpoints
             return Results.Ok(new { token = tokens.Issue(player), player = players.View(player), balance = economy.GetBalance(player.Id) });
         }).AllowAnonymous();
 
+        api.MapPost("/auth/register", (RegisterRequest req, ClaimsPrincipal user, AccountService accounts, PlayerService players, TokenService tokens, EconomyService economy) =>
+        {
+            var currentId = user.Identity?.IsAuthenticated == true ? user.PlayerId() : null;
+            var player = accounts.Register(req, currentId);
+            return Results.Ok(new { token = tokens.Issue(player), player = players.View(player), balance = economy.GetBalance(player.Id) });
+        }).AllowAnonymous().RequireRateLimiting("auth");
+
+        api.MapPost("/auth/login", (LoginRequest req, AccountService accounts, PlayerService players, TokenService tokens, EconomyService economy) =>
+        {
+            var player = accounts.Login(req);
+            return Results.Ok(new { token = tokens.Issue(player), player = players.View(player), balance = economy.GetBalance(player.Id) });
+        }).AllowAnonymous().RequireRateLimiting("auth");
+
+        api.MapGet("/auth/username-available", (string? username, AccountService accounts) =>
+            Results.Ok(new { username = AccountService.NormalizeUsername(username), available = accounts.IsAvailable(username) })).AllowAnonymous();
+
+        api.MapGet("/rewards/daily", (ClaimsPrincipal user, PlayerService players, DailyRewardService daily) =>
+            Results.Ok(daily.Status(players.Require(user.PlayerId())))).RequireAuthorization();
+        api.MapPost("/rewards/daily/claim", (ClaimsPrincipal user, PlayerService players, DailyRewardService daily) =>
+            Results.Ok(daily.Claim(players.Require(user.PlayerId())))).RequireAuthorization();
+
         api.MapGet("/me", (ClaimsPrincipal user, PlayerService players, EconomyService economy) =>
         {
             var p = players.Require(user.PlayerId());

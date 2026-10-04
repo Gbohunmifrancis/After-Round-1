@@ -34,7 +34,7 @@ function CreateRoom() {
   }
 
   return (
-    <Shell>
+    <Shell hud>
       <TopBar title="Create Room" back="/" />
       <section className="card p-4">
         <label className="text-xs font-bold text-muted" htmlFor="name">
@@ -70,7 +70,7 @@ function CreateRoom() {
           <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} className="h-5 w-5 accent-green" />
         </label>
         {error && <p className="mt-2 text-sm text-coral">{error}</p>}
-        <button className="btn btn-yellow mt-4 w-full" onClick={create}>
+        <button className="btn3d yellow mt-4 w-full" onClick={create}>
           Create room
         </button>
       </section>
@@ -86,7 +86,7 @@ function Stepper({ label, value, min, max, onChange }: { label: string; value: n
         <button className="btn btn-ghost !min-h-8 !px-3" onClick={() => onChange(Math.max(min, value - 1))} aria-label={`Decrease ${label}`}>
           −
         </button>
-        <span className="display text-xl">{value}</span>
+        <span className="title-3d text-xl">{value}</span>
         <button className="btn btn-ghost !min-h-8 !px-3" onClick={() => onChange(Math.min(max, value + 1))} aria-label={`Increase ${label}`}>
           +
         </button>
@@ -141,13 +141,13 @@ function RoomLobby({ code }: { code: string }) {
   }
 
   return (
-    <Shell>
+    <Shell hud>
       <TopBar title={room?.name ?? "Room"} back="/" />
       {room && (
         <>
           <section className="card p-4 text-center">
             <p className="text-[11px] uppercase tracking-[0.3em] text-muted">Room code</p>
-            <p className="display text-4xl tracking-[0.3em] text-yellow">{room.code}</p>
+            <p className="title-3d text-4xl tracking-[0.3em] text-yellow">{room.code}</p>
             <p className="text-xs text-muted">
               {room.mode === "Group" ? `Group · ${room.rounds} rounds` : `1v1 · first to ${room.scoreTarget}`} · {room.auctionEnabled ? "auction on" : "no auction"} · {room.players.length}/{room.maxPlayers}
             </p>
@@ -191,7 +191,7 @@ function RoomLobby({ code }: { code: string }) {
           )}
           {error && <p className="mt-2 text-sm text-coral">{error}</p>}
           {isHost ? (
-            <button className="btn btn-primary mt-4 w-full" disabled={room.players.length < 2} onClick={() => api.startRoom(code).then((env) => router.replace(`/match/${env.match.matchId}`)).catch((e) => setError(e.message))}>
+            <button className="btn3d mt-4 w-full" disabled={room.players.length < 2} onClick={() => api.startRoom(code).then((env) => router.replace(`/match/${env.match.matchId}`)).catch((e) => setError(e.message))}>
               ▶ Start match {room.players.length < 2 ? "(need 2+ players)" : ""}
             </button>
           ) : (

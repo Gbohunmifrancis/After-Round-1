@@ -182,10 +182,15 @@ export interface GameEvent {
 export interface PlayerView {
   id: string;
   displayName: string;
+  username?: string | null;
+  isGuest: boolean;
   avatarId: string;
   city?: string | null;
   tagline: string;
   level: number;
+  xp: number;
+  xpIntoLevel: number;
+  xpForNextLevel: number;
   wins: number;
   losses: number;
   draws: number;
@@ -310,4 +315,32 @@ export interface LedgerEntry {
   reasonCode: string;
   balanceAfter: number;
   timestamp: string;
+}
+
+export interface DailyRewardDay {
+  day: number;
+  coins: number;
+  claimed: boolean;
+  today: boolean;
+}
+
+export interface DailyRewardStatus {
+  canClaim: boolean;
+  streak: number;
+  todayIndex: number;
+  track: DailyRewardDay[];
+  nextResetAt: string;
+}
+
+export interface DailyClaimResult {
+  coins: number;
+  streak: number;
+  status: DailyRewardStatus;
+  balance: Balance;
+}
+
+export interface AuthResult {
+  token: string;
+  player: PlayerView;
+  balance: Balance;
 }

@@ -1,0 +1,490 @@
+"use client";
+
+/**
+ * After Round 1 sound engine. Everything is synthesized with WebAudio (no sample files, no licensing questions):
+ * percussion (kick, rim, shaker, agogo bell, talking drum, log drum), a highlife-style pluck, chord pads,
+ * a generated reverb, two looping music tracks and ~20 UI/game effects.
+ */
+
+export type SfxName =
+  | "tap"
+  | "tab"
+  | "open"
+  | "close"
+  | "select"
+  | "lock"
+  | "coin"
+  | "coins"
+  | "purchase"
+  | "tick"
+  | "tickUrgent"
+  | "ready"
+  | "set"
+  | "slam"
+  | "count"
+  | "win"
+  | "lose"
+  | "levelUp"
+  | "chest"
+  | "error"
+  | "notify"
+  | "whoosh"
+  | "spotlight";
+
+export type Track = "lobby" | "match";
+
+const A4 = 440;
+const midi = (n: number) => A4 * Math.pow(2, (n - 69) / 12);
+
+class SoundEngine {
+  private ctx: AudioContext | null = null;
+  private master!: GainNode;
+  private sfxBus!: GainNode;
+  private musicBus!: GainNode;
+  private reverbSend!: GainNode;
+  private noise!: AudioBuffer;
+  private sfxOn = true;
+  private musicOn = true;
+  private volume = 0.8;
+  private track: Track | null = null;
+  private wantTrack: Track | null = null;
+  private schedulerId: ReturnType<typeof setInterval> | null = null;
+  private step = 0;
+  private nextStepTime = 0;
+  private unlocked = false;
+
+  /** Must be called from a user gesture at least once (autoplay policy). Safe to call repeatedly. */
+  unlock() {
+    if (typeof window === "undefined") return;
+    if (!this.ctx) {
+      try {
+        const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        this.ctx = new Ctor({ latencyHint: "interactive" });
+      } catch {
+        return;
+      }
+      this.build();
+    }
+    if (this.ctx.state === "suspended") void this.ctx.resume();
+    if (!this.unlocked) {
+      this.unlocked = true;
+      if (this.wantTrack) this.startMusic(this.wantTrack);
+    }
+  }
+
+  private build() {
+    const c = this.ctx!;
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.knee.value = 12;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.2;
+    this.master = c.createGain();
+    this.master.gain.value = this.volume;
+    this.master.connect(comp).connect(c.destination);
+    this.sfxBus = c.createGain();
+    this.sfxBus.gain.value = this.sfxOn ? 1 : 0;
+    this.sfxBus.connect(this.master);
+    this.musicBus = c.createGain();
+    this.musicBus.gain.value = this.musicOn ? 0.42 : 0;
+    this.musicBus.connect(this.master);
+
+    // Noise buffer shared by shaker, rim, claps, whooshes.
+    const len = c.sampleRate * 1.5;
+    this.noise = c.createBuffer(1, len, c.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+
+    // Generated room reverb (exponentially decaying stereo noise).
+    const ir = c.createBuffer(2, c.sampleRate * 1.8, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = ir.getChannelData(ch);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 3.2);
+    }
+    const conv = c.createConvolver();
+    conv.buffer = ir;
+    this.reverbSend = c.createGain();
+    this.reverbSend.gain.value = 0.28;
+    this.reverbSend.connect(conv).connect(this.master);
+  }
+
+  configure(opts: { sfx?: boolean; music?: boolean; volume?: number }) {
+    if (opts.sfx !== undefined) this.sfxOn = opts.sfx;
+    if (opts.music !== undefined) this.musicOn = opts.music;
+    if (opts.volume !== undefined) this.volume = opts.volume;
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.sfxBus.gain.setTargetAtTime(this.sfxOn ? 1 : 0, t, 0.02);
+    this.musicBus.gain.setTargetAtTime(this.musicOn ? 0.42 : 0, t, 0.25);
+    this.master.gain.setTargetAtTime(this.volume, t, 0.05);
+    if (this.musicOn && this.wantTrack && !this.track && this.unlocked) this.startMusic(this.wantTrack);
+  }
+
+  get ready() {
+    return !!this.ctx && this.unlocked;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Instruments (all take an absolute AudioContext time and a destination bus)
+  // ---------------------------------------------------------------------------
+
+  private env(g: GainNode, t: number, peak: number, attack: number, decay: number) {
+    g.gain.cancelScheduledValues(t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+  }
+
+  private osc(type: OscillatorType, freq: number, t: number, dur: number, out: AudioNode, peak: number, attack = 0.005, freqEnd?: number, reverb = 0) {
+    const c = this.ctx!;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (freqEnd) o.frequency.exponentialRampToValueAtTime(freqEnd, t + dur);
+    this.env(g, t, peak, attack, dur);
+    o.connect(g).connect(out);
+    if (reverb > 0) {
+      const s = c.createGain();
+      s.gain.value = reverb;
+      g.connect(s).connect(this.reverbSend);
+    }
+    o.start(t);
+    o.stop(t + attack + dur + 0.05);
+  }
+
+  private noiseHit(t: number, dur: number, out: AudioNode, peak: number, type: BiquadFilterType, freq: number, q = 1, freqEnd?: number, reverb = 0) {
+    const c = this.ctx!;
+    const src = c.createBufferSource();
+    src.buffer = this.noise;
+    const f = c.createBiquadFilter();
+    f.type = type;
+    f.frequency.setValueAtTime(freq, t);
+    if (freqEnd) f.frequency.exponentialRampToValueAtTime(freqEnd, t + dur);
+    f.Q.value = q;
+    const g = c.createGain();
+    this.env(g, t, peak, 0.002, dur);
+    src.connect(f).connect(g).connect(out);
+    if (reverb > 0) {
+      const s = c.createGain();
+      s.gain.value = reverb;
+      g.connect(s).connect(this.reverbSend);
+    }
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + dur + 0.05);
+  }
+
+  private kick(t: number, out: AudioNode, peak = 0.9) {
+    this.osc("sine", 140, t, 0.32, out, peak, 0.002, 42);
+    this.noiseHit(t, 0.02, out, peak * 0.25, "lowpass", 1800);
+  }
+
+  private rim(t: number, out: AudioNode, peak = 0.3) {
+    this.osc("triangle", 1650, t, 0.035, out, peak, 0.001, 900);
+    this.noiseHit(t, 0.03, out, peak * 0.7, "bandpass", 3200, 4);
+  }
+
+  private clap(t: number, out: AudioNode, peak = 0.4) {
+    for (let i = 0; i < 3; i++) this.noiseHit(t + i * 0.011, 0.02, out, peak * 0.6, "bandpass", 1400, 1.2);
+    this.noiseHit(t + 0.033, 0.16, out, peak, "bandpass", 1300, 1.0, undefined, 0.5);
+  }
+
+  private shaker(t: number, out: AudioNode, accent: boolean) {
+    this.noiseHit(t, accent ? 0.07 : 0.04, out, accent ? 0.12 : 0.06, "highpass", 7000, 0.8);
+  }
+
+  /** Agogo / gankogui bell — the West African timeline instrument. */
+  private bell(t: number, out: AudioNode, high: boolean, peak = 0.13) {
+    const f = high ? 1180 : 880;
+    this.osc("square", f, t, 0.22, out, peak * 0.45, 0.001);
+    this.osc("sine", f * 2.76, t, 0.12, out, peak * 0.35, 0.001);
+    this.osc("triangle", f * 1.5, t, 0.18, out, peak * 0.3, 0.001, undefined, 0.2);
+  }
+
+  /** Talking drum: membrane tone with a pitch bend squeezed by the drummer's arm. */
+  talkingDrum(t: number, from: number, to: number, out: AudioNode = this.sfxBus, peak = 0.55, dur = 0.32) {
+    if (!this.ctx) return;
+    this.osc("sine", from, t, dur, out, peak, 0.004, to, 0.25);
+    this.osc("triangle", from * 1.5, t, dur * 0.6, out, peak * 0.25, 0.004, to * 1.5);
+    this.noiseHit(t, 0.025, out, peak * 0.3, "bandpass", 900, 2);
+  }
+
+  /** Amapiano-style log drum bass. */
+  private logDrum(t: number, note: number, out: AudioNode, peak = 0.38) {
+    const f = midi(note);
+    this.osc("sine", f * 1.9, t, 0.42, out, peak, 0.004, f);
+    this.osc("square", f, t, 0.14, out, peak * 0.12, 0.004);
+  }
+
+  /** Clean highlife guitar pluck (two detuned triangles + quick lowpass decay). */
+  private pluck(t: number, note: number, out: AudioNode, peak = 0.09) {
+    const c = this.ctx!;
+    const f = midi(note);
+    const lp = c.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(4200, t);
+    lp.frequency.exponentialRampToValueAtTime(700, t + 0.3);
+    lp.connect(out);
+    const s = c.createGain();
+    s.gain.value = 0.35;
+    lp.connect(s).connect(this.reverbSend);
+    this.osc("triangle", f, t, 0.38, lp, peak, 0.003);
+    this.osc("sawtooth", f * 1.003, t, 0.25, lp, peak * 0.35, 0.003);
+  }
+
+  private pad(t: number, notes: number[], dur: number, out: AudioNode, peak = 0.035) {
+    const c = this.ctx!;
+    const lp = c.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 1300;
+    lp.connect(out);
+    const s = c.createGain();
+    s.gain.value = 0.6;
+    lp.connect(s).connect(this.reverbSend);
+    for (const n of notes) {
+      const o = c.createOscillator();
+      const o2 = c.createOscillator();
+      const g = c.createGain();
+      o.type = "triangle";
+      o2.type = "sine";
+      o.frequency.value = midi(n);
+      o2.frequency.value = midi(n) * 1.004;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(peak, t + 0.35);
+      g.gain.setValueAtTime(peak, t + dur - 0.3);
+      g.gain.linearRampToValueAtTime(0.0001, t + dur);
+      o.connect(g);
+      o2.connect(g);
+      g.connect(lp);
+      o.start(t);
+      o2.start(t);
+      o.stop(t + dur + 0.05);
+      o2.stop(t + dur + 0.05);
+    }
+  }
+
+  private marimba(t: number, note: number, out: AudioNode, peak = 0.3) {
+    const f = midi(note);
+    this.osc("sine", f, t, 0.35, out, peak, 0.002, undefined, 0.3);
+    this.osc("sine", f * 4, t, 0.06, out, peak * 0.25, 0.001);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Sound effects
+  // ---------------------------------------------------------------------------
+
+  play(name: SfxName, param = 0) {
+    if (!this.ctx || !this.sfxOn) return;
+    const c = this.ctx;
+    const t = c.currentTime + 0.005;
+    const out = this.sfxBus;
+    switch (name) {
+      case "tap":
+        this.osc("sine", 820, t, 0.06, out, 0.22, 0.001, 520);
+        this.noiseHit(t, 0.015, out, 0.08, "bandpass", 2500, 3);
+        break;
+      case "tab":
+        this.pluck(t, 76, out, 0.12);
+        break;
+      case "select":
+        this.marimba(t, 72 + (param % 12), out, 0.32);
+        break;
+      case "open":
+        this.noiseHit(t, 0.22, out, 0.12, "bandpass", 500, 2, 3500);
+        this.marimba(t + 0.08, 79, out, 0.12);
+        break;
+      case "close":
+        this.noiseHit(t, 0.18, out, 0.1, "bandpass", 3000, 2, 500);
+        break;
+      case "whoosh":
+        this.noiseHit(t, 0.35, out, 0.18, "bandpass", 300, 1.5, 4000, 0.3);
+        break;
+      case "lock":
+        this.osc("square", 300, t, 0.05, out, 0.18, 0.001, 140);
+        this.kick(t, out, 0.45);
+        this.rim(t + 0.06, out, 0.35);
+        this.bell(t + 0.08, out, true, 0.1);
+        break;
+      case "coin":
+        this.osc("square", midi(83), t, 0.07, out, 0.09, 0.001);
+        this.osc("square", midi(88), t + 0.07, 0.28, out, 0.09, 0.001, undefined, 0.2);
+        break;
+      case "coins":
+        for (let i = 0; i < 6; i++) {
+          this.osc("square", midi(83 + (i % 3) * 2), t + i * 0.06, 0.05, out, 0.06, 0.001);
+          this.osc("square", midi(88 + (i % 3) * 2), t + i * 0.06 + 0.04, 0.12, out, 0.06, 0.001);
+        }
+        break;
+      case "purchase":
+        this.play("coins");
+        [76, 79, 84, 88].forEach((n, i) => this.marimba(t + 0.3 + i * 0.07, n, out, 0.22));
+        break;
+      case "tick":
+        this.rim(t, out, 0.22);
+        break;
+      case "tickUrgent":
+        this.rim(t, out, 0.35);
+        this.osc("sine", 1320, t, 0.08, out, 0.12, 0.001);
+        break;
+      case "ready":
+        this.talkingDrum(t, 190, 150, out, 0.6);
+        break;
+      case "set":
+        this.talkingDrum(t, 230, 175, out, 0.65);
+        break;
+      case "slam":
+        this.kick(t, out, 1.0);
+        this.osc("sine", 70, t, 0.6, out, 0.7, 0.002, 38);
+        this.noiseHit(t, 0.25, out, 0.45, "lowpass", 2400, 0.7, 300, 0.6);
+        this.clap(t + 0.01, out, 0.35);
+        break;
+      case "count":
+        this.marimba(t, 60 + [0, 2, 4, 7, 9, 12, 14, 16, 19, 21][param % 10], out, 0.32);
+        break;
+      case "spotlight":
+        this.osc("triangle", midi(84 + (param % 5)), t, 0.12, out, 0.08, 0.002, undefined, 0.3);
+        break;
+      case "win": {
+        const seq = [67, 71, 74, 79, 83, 86];
+        seq.forEach((n, i) => this.marimba(t + i * 0.085, n, out, 0.3));
+        this.bell(t + 0.5, out, true, 0.2);
+        this.bell(t + 0.62, out, false, 0.18);
+        this.bell(t + 0.74, out, true, 0.2);
+        this.pad(t + 0.45, [67, 71, 74, 79], 1.4, out, 0.05);
+        // crowd cheer swell
+        this.noiseHit(t + 0.4, 1.4, out, 0.12, "bandpass", 1100, 0.6, 1800, 0.6);
+        this.play("coins");
+        break;
+      }
+      case "lose":
+        this.talkingDrum(t, 200, 110, out, 0.55, 0.6);
+        this.osc("sawtooth", 233, t + 0.1, 0.7, out, 0.06, 0.02, 155, 0.3);
+        this.osc("sawtooth", 220, t + 0.45, 0.9, out, 0.05, 0.02, 130, 0.3);
+        break;
+      case "levelUp": {
+        [72, 76, 79, 84, 88, 91, 96].forEach((n, i) => this.marimba(t + i * 0.06, n, out, 0.26));
+        this.pad(t + 0.4, [72, 76, 79, 84], 1.6, out, 0.06);
+        this.noiseHit(t + 0.4, 1.2, out, 0.06, "highpass", 8000, 0.5, undefined, 0.8);
+        break;
+      }
+      case "chest":
+        this.noiseHit(t, 0.3, out, 0.16, "bandpass", 400, 1.5, 2500);
+        this.kick(t + 0.28, out, 0.5);
+        this.play("coins");
+        [79, 83, 86, 91].forEach((n, i) => this.marimba(t + 0.45 + i * 0.08, n, out, 0.24));
+        break;
+      case "error":
+        this.osc("square", 196, t, 0.1, out, 0.1, 0.002);
+        this.osc("square", 147, t + 0.11, 0.18, out, 0.1, 0.002);
+        break;
+      case "notify":
+        this.bell(t, out, true, 0.2);
+        this.bell(t + 0.13, out, false, 0.18);
+        break;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Music: 16-step sequencer, 4-bar loops, lookahead scheduling
+  // ---------------------------------------------------------------------------
+
+  setTrack(track: Track | null) {
+    this.wantTrack = track;
+    if (!track) {
+      this.stopMusic();
+      return;
+    }
+    if (this.track === track) return;
+    if (this.unlocked) this.startMusic(track);
+  }
+
+  private startMusic(track: Track) {
+    if (!this.ctx) return;
+    this.stopMusic();
+    this.track = track;
+    this.step = 0;
+    this.nextStepTime = this.ctx.currentTime + 0.1;
+    this.schedulerId = setInterval(() => this.schedule(), 25);
+  }
+
+  stopMusic() {
+    if (this.schedulerId) clearInterval(this.schedulerId);
+    this.schedulerId = null;
+    this.track = null;
+  }
+
+  /** Current beat phase in [0,1) of a quarter note, for syncing visuals to the music. */
+  beatPhase(): number {
+    if (!this.ctx || !this.track) return (performance.now() / 1000 * (104 / 60)) % 1;
+    const bpm = this.track === "match" ? 116 : 104;
+    return (this.ctx.currentTime * (bpm / 60)) % 1;
+  }
+
+  private schedule() {
+    if (!this.ctx || !this.track) return;
+    if (!this.musicOn) {
+      this.nextStepTime = this.ctx.currentTime + 0.1;
+      return;
+    }
+    const bpm = this.track === "match" ? 116 : 104;
+    const stepDur = 60 / bpm / 4;
+    while (this.nextStepTime < this.ctx.currentTime + 0.12) {
+      this.playStep(this.step, this.nextStepTime, stepDur);
+      this.nextStepTime += stepDur;
+      this.step = (this.step + 1) % 64;
+    }
+  }
+
+  private playStep(step: number, t: number, stepDur: number) {
+    const out = this.musicBus;
+    const s = step % 16;
+    const bar = Math.floor(step / 16);
+    const match = this.track === "match";
+    const on = (pattern: string) => pattern[s] === "x";
+
+    // Chord loop: Am7 – Fmaj7 – Cmaj7 – G (highlife-friendly, warm)
+    const chords = [
+      [57, 60, 64, 67],
+      [53, 57, 60, 64],
+      [48, 52, 55, 59],
+      [55, 59, 62, 65],
+    ];
+    const roots = [45, 41, 48, 43];
+    const chord = chords[bar];
+
+    if (s === 0) this.pad(t, chord, stepDur * 16, out, match ? 0.022 : 0.03);
+
+    if (on(match ? "x.....x.x...x..." : "x.....x...x.x...")) this.kick(t, out, match ? 0.75 : 0.6);
+    if (on("....x.......x...")) this.rim(t, out, 0.22);
+    if (match && on("....x.......x..x")) this.clap(t, out, 0.18);
+    this.shaker(t, out, s % 2 === 1);
+    if (on("x.x..x.x.x..x.x.")) this.bell(t, out, s % 4 === 0 || s === 9, match ? 0.07 : 0.055);
+
+    // Log drum bass line with octave jumps.
+    const bassPattern = match ? "x..x..x...x.x..x" : "x.....x...x..x..";
+    if (on(bassPattern)) {
+      const offs = [0, 0, 12, 7, 0, 10, 12, 7];
+      this.logDrum(t, roots[bar] + offs[(s + bar) % offs.length] - 12, out, match ? 0.32 : 0.26);
+    }
+
+    // Highlife pluck: arpeggiated chord tones on the off-beats.
+    if (on(".x.x.xx..x.x.x.x")) {
+      const arp = [chord[0] + 12, chord[1] + 12, chord[2] + 12, chord[3] + 12, chord[2] + 12, chord[1] + 12];
+      this.pluck(t, arp[(s + bar * 3) % arp.length], out, match ? 0.06 : 0.07);
+    }
+
+    // Talking drum fill at the end of each 4-bar phrase.
+    if (bar === 3 && s >= 12) {
+      const f = [210, 240, 190, 260][s - 12];
+      this.talkingDrum(t, f, f * 0.75, out, 0.25, 0.18);
+    }
+    if (match && bar === 1 && (s === 14 || s === 15)) this.talkingDrum(t, 180 + s * 6, 150, out, 0.18, 0.14);
+  }
+}
+
+export const sound = new SoundEngine();
+
+export function sfx(name: SfxName, param?: number) {
+  sound.play(name, param);
+}

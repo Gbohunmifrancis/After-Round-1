@@ -25,7 +25,14 @@ public sealed class Player
     public string EquippedRoomTheme { get; set; } = "room-lagos-night";
     public string EquippedChantPack { get; set; } = "chant-classic";
 
-    public int Level => 1 + (int)Math.Floor(Math.Sqrt(Math.Max(0, Wins) * 2.0));
+    /// <summary>Null for guests. Stored lower-case; unique across players.</summary>
+    public string? Username { get; set; }
+    public string? PasswordHash { get; set; }
+    public string? Email { get; set; }
+    public bool IsGuest { get; set; } = true;
+    public DateTimeOffset? TermsAcceptedAt { get; set; }
+    public DateOnly? LastDailyClaim { get; set; }
+    public int DailyStreak { get; set; }
 }
 
 public enum RoomStatus

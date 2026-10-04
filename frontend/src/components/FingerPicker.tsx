@@ -11,17 +11,18 @@ interface Props {
   onPick: (value: number) => void;
 }
 
+/** "Lay your fingers": six carved wood tiles, fist for zero, last round's value greyed out. */
 export function FingerPicker({ feasibility, selected, locked, skin, onPick }: Props) {
   const legal = new Set(feasibility.legalValues);
   const prev = feasibility.previousValue ?? null;
   return (
     <div>
-      {prev !== null && (
-        <div className="card mx-auto mb-3 flex w-fit items-center gap-3 px-4 py-2 text-sm text-muted">
-          <Hand fingers={prev} skin={skin} size={34} dim />
-          <div>
-            <div className="display text-lg text-soft">{prev}</div>
-            <div className="text-xs">Used last round</div>
+      {prev !== null && !feasibility.noRepeatException && (
+        <div className="wood-tile mx-auto mb-3 flex w-fit items-center gap-3 px-4 py-1.5 opacity-80">
+          <Hand fingers={prev} skin={skin} size={40} dim />
+          <div className="leading-tight">
+            <div className="heading text-2xl text-cream/60">{prev}</div>
+            <div className="text-[11px] font-bold text-cream/60">Used last round</div>
           </div>
         </div>
       )}
@@ -37,14 +38,14 @@ export function FingerPicker({ feasibility, selected, locked, skin, onPick }: Pr
               role="radio"
               aria-checked={isSel}
               disabled={disabled}
+              data-sfx="none"
               onClick={() => onPick(v)}
-              className={`card flex flex-col items-center rounded-2xl p-2 transition ${isSel ? "!border-yellow !bg-green/30 shadow-glow-yellow" : ""} ${disabled ? "opacity-50" : "active:scale-95"}`}
-              aria-label={`${v === 0 ? "Fist, zero" : `${v} fingers`}${!allowed ? ", used last round" : ""}`}
-              title={!allowed ? "Used last round" : undefined}
+              className={`relative flex flex-col items-center rounded-2xl pb-1 pt-2 transition ${isSel ? "-translate-y-1 bg-gradient-to-b from-[#1fa874] to-[#0b5b3f] shadow-[0_0_0_3px_#f6c744,0_0_24px_rgba(246,199,68,.65),0_8px_0_#053d2b]" : "wood-tile"} ${disabled && !isSel ? "opacity-45 grayscale" : "active:translate-y-1"}`}
+              aria-label={`${v === 0 ? "Fist, zero" : `${v} finger${v === 1 ? "" : "s"}`}${!allowed ? ", used last round" : ""}`}
             >
-              <Hand fingers={v} skin={skin} size={64} dim={!allowed} glow={isSel ? "yellow" : null} />
-              <span className="display mt-1 text-2xl text-yellow">{v}</span>
-              <span className="text-[10px] uppercase tracking-wider text-muted">{v === 0 ? "Fist" : !allowed ? "Last round" : v === 5 ? "Open palm" : ""}</span>
+              <Hand fingers={v} skin={skin} size={78} dim={!allowed} glow={isSel ? "yellow" : null} className={isSel ? "anim-float" : ""} />
+              <span className={`title-3d digits -mt-2 text-[2rem] leading-none ${isSel ? "gold" : ""}`}>{v}</span>
+              {!allowed && <span className="absolute right-2 top-2 rounded bg-black/50 px-1 text-[9px] font-black uppercase">Last</span>}
             </button>
           );
         })}

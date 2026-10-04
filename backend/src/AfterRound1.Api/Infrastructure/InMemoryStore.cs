@@ -10,6 +10,7 @@ namespace AfterRound1.Api.Infrastructure;
 public sealed class InMemoryStore
 {
     public ConcurrentDictionary<string, Player> Players { get; } = new();
+    public ConcurrentDictionary<string, string> PlayerIdByUsername { get; } = new(StringComparer.OrdinalIgnoreCase);
     public ConcurrentDictionary<string, Room> Rooms { get; } = new();
     public ConcurrentDictionary<string, string> RoomIdByCode { get; } = new();
     public ConcurrentDictionary<string, Challenge> Challenges { get; } = new();

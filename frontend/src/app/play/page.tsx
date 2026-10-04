@@ -1,16 +1,26 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "@/components/Icon";
 import { Shell, TopBar } from "@/components/Shell";
 import { api } from "@/lib/api";
+import { characters } from "@/lib/assets";
 import { useLobbyEvents } from "@/lib/realtime";
+import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
 
 const difficulties = [
-  { id: "Chill", emoji: "🙂", title: "Chill", sub: "A relaxed game", tone: "from-green-deep to-green/40 border-green-glow" },
-  { id: "Sharp", emoji: "😐", title: "Sharp", sub: "A good challenge", tone: "from-yellow-deep/70 to-yellow/30 border-yellow" },
-  { id: "Oga", emoji: "😎", title: "Oga", sub: "For real finger masters", tone: "from-coral-deep/80 to-coral/30 border-coral" },
+  { id: "Chill", face: "🙂", title: "Chill", sub: "A relaxed game", cls: "from-[#1fa874] to-[#0b5b3f] border-green-glow" },
+  { id: "Sharp", face: "😐", title: "Sharp", sub: "A good challenge", cls: "from-[#b88a1c] to-[#6b4a0c] border-yellow" },
+  { id: "Oga", face: "😎", title: "Oga", sub: "For real finger masters", cls: "from-[#a83a2f] to-[#5c1a14] border-coral" },
+];
+
+const modes = [
+  { n: 3, title: "First to 3", sub: "Quick game", trophy: "🥉" },
+  { n: 5, title: "First to 5", sub: "Classic mode", trophy: "🥈" },
+  { n: 10, title: "First to 10", sub: "For real ones", trophy: "🏆" },
 ];
 
 export default function PlayPage() {
@@ -23,38 +33,45 @@ export default function PlayPage() {
   const [difficulty, setDifficulty] = useState("Sharp");
   const [auction, setAuction] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const poll = useRef<ReturnType<typeof setInterval> | null>(null);
+  const announced = useRef(false);
 
   useLobbyEvents((type, payload) => {
-    if (type === "MatchFound") router.push(`/match/${(payload as { matchId: string }).matchId}`);
+    if (type === "MatchFound") {
+      sfx("notify");
+      router.push(`/match/${(payload as { matchId: string }).matchId}`);
+    }
   });
 
   useEffect(() => {
     if (!searching) return;
-    poll.current = setInterval(async () => {
+    const id = setInterval(async () => {
       try {
         const s = await api.queueStatus();
         setWaited(s.waitingSeconds);
         setSuggest(s.suggestComputer);
+        if (s.suggestComputer && !announced.current) {
+          announced.current = true;
+          sfx("notify");
+        }
         if (s.status === "matched" && s.matchId) router.push(`/match/${s.matchId}`);
       } catch {
         /* keep polling */
       }
     }, 1500);
-    return () => {
-      if (poll.current) clearInterval(poll.current);
-    };
+    return () => clearInterval(id);
   }, [searching, router]);
 
   useEffect(() => () => void api.leaveQueue().catch(() => undefined), []);
 
   async function start() {
     setError(null);
+    announced.current = false;
     try {
       const s = await api.queue(scoreTarget);
       if (s.status === "matched" && s.matchId) router.push(`/match/${s.matchId}`);
       else setSearching(true);
     } catch (e) {
+      sfx("error");
       setError(e instanceof Error ? e.message : "Could not start matchmaking.");
     }
   }
@@ -63,103 +80,136 @@ export default function PlayPage() {
     setError(null);
     try {
       const env = await api.computerMatch(difficulty, scoreTarget, auction);
+      sfx("whoosh");
       router.push(`/match/${env.match.matchId}`);
     } catch (e) {
+      sfx("error");
       setError(e instanceof Error ? e.message : "Could not start a computer match.");
     }
   }
 
   return (
-    <Shell>
-      <TopBar title="Play" back="/" />
-      {!searching ? (
-        <>
-          <section className="card p-4">
-            <h2 className="display text-lg">Quick match</h2>
-            <p className="text-xs text-muted">We pair you with an online player who wants the same game length.</p>
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              {[3, 5, 10].map((n) => (
-                <button key={n} className={`card p-3 text-center ${scoreTarget === n ? "!border-yellow !bg-green/30" : ""}`} onClick={() => setScoreTarget(n)} aria-pressed={scoreTarget === n}>
-                  <div className="display text-lg">First to {n}</div>
-                  <div className="text-[11px] text-muted">{n === 3 ? "Quick game" : n === 5 ? "Classic mode" : "For real ones"}</div>
-                </button>
-              ))}
-            </div>
-            <button className="btn btn-primary mt-3 w-full" onClick={start} disabled={!player}>
-              🔎 Find a player
-            </button>
-          </section>
-          <ComputerCard difficulty={difficulty} setDifficulty={setDifficulty} auction={auction} setAuction={setAuction} onPlay={playComputer} />
-        </>
-      ) : (
-        <>
-          <section className="card p-5 text-center">
-            <div className="mx-auto mb-2 h-16 w-16 animate-spin rounded-full border-4 border-white/10 border-t-green-glow" aria-hidden />
-            <h2 className="display text-2xl">{suggest ? "No player found yet" : "Searching for a player…"}</h2>
-            <p className="text-sm text-muted">
-              {suggest ? "No worries! Play against our computer opponent while we keep searching." : `First to ${scoreTarget}. Waiting ${waited}s.`}
-            </p>
-            <button
-              className="btn btn-ghost mt-3"
-              onClick={() => {
-                api.leaveQueue().catch(() => undefined);
-                setSearching(false);
-              }}
-            >
-              Cancel search
-            </button>
-          </section>
-          <ComputerCard difficulty={difficulty} setDifficulty={setDifficulty} auction={auction} setAuction={setAuction} onPlay={playComputer} highlight={suggest} />
-        </>
-      )}
-      {error && <p className="mt-3 text-sm text-coral">{error}</p>}
-    </Shell>
-  );
-}
+    <Shell hud>
+      <TopBar eyebrow="Count · Guess · Outsmart" title={searching ? (suggest ? "No player found" : "Searching…") : "Play"} back="/" />
 
-function ComputerCard({ difficulty, setDifficulty, auction, setAuction, onPlay, highlight = false }: { difficulty: string; setDifficulty: (d: string) => void; auction: boolean; setAuction: (b: boolean) => void; onPlay: () => void; highlight?: boolean }) {
-  return (
-    <section className={`card mt-4 overflow-hidden p-4 ${highlight ? "!border-yellow shadow-glow-yellow" : ""}`}>
-      <div className="flex items-start gap-3">
-        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-green-deep to-ink-soft text-4xl" aria-hidden>
-          🤖
-        </div>
-        <div>
-          <div className="rounded-xl bg-yellow px-3 py-1 text-xs font-extrabold text-ink">I’m your computer opponent! Let’s play!</div>
-          <h2 className="display mt-2 text-2xl">Baba Byte</h2>
-          <p className="text-[11px] uppercase tracking-widest text-muted">Always fair · always a good game</p>
-          <span className="chip mt-1 !bg-green/30 !text-green-glow">🤖 Computer opponent</span>
-        </div>
-      </div>
-      <h3 className="mt-4 text-center text-[11px] font-bold uppercase tracking-[0.3em] text-muted">Choose difficulty</h3>
-      <div className="mt-2 grid grid-cols-3 gap-2">
-        {difficulties.map((d) => (
-          <button key={d.id} className={`rounded-2xl border-2 bg-gradient-to-b p-3 text-center ${d.tone} ${difficulty === d.id ? "shadow-glow-green" : "opacity-70"}`} onClick={() => setDifficulty(d.id)} aria-pressed={difficulty === d.id}>
-            <div className="text-2xl" aria-hidden>
-              {d.emoji}
-            </div>
-            <div className="display text-lg">{d.title}</div>
-            <div className="text-[11px] text-soft/80">{d.sub}</div>
+      {!searching ? (
+        <section className="panel p-4">
+          <h2 className="heading text-center text-xl">
+            🎮 Select Game <span className="text-yellow">Mode</span>
+          </h2>
+          <p className="text-center text-xs font-bold text-muted">How many rounds to win?</p>
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {modes.map((m) => (
+              <button
+                key={m.n}
+                data-sfx="select"
+                onClick={() => setScoreTarget(m.n)}
+                aria-pressed={scoreTarget === m.n}
+                className={`flex flex-col items-center rounded-2xl px-1 py-3 transition ${scoreTarget === m.n ? "-translate-y-1 bg-gradient-to-b from-green to-green-deep shadow-[0_0_0_3px_#f6c744,0_6px_0_#053d2b]" : "bg-ink-deep/70 shadow-[0_0_0_1.5px_rgba(255,255,255,.12)]"}`}
+              >
+                <span className="text-3xl" aria-hidden>
+                  {m.trophy}
+                </span>
+                <span className="heading mt-1 text-[1.05rem] leading-tight">{m.title}</span>
+                <span className="text-[11px] font-bold text-cream/70">{m.sub}</span>
+              </button>
+            ))}
+          </div>
+          <button className="btn3d xl mt-4 w-full" onClick={start} disabled={!player}>
+            <Icon name="search" size={24} /> Find a player
           </button>
-        ))}
-      </div>
-      <p className="mt-3 text-center text-[11px] font-bold uppercase tracking-[0.3em] text-muted">Game rules (same for both players)</p>
-      <div className="mt-2 grid grid-cols-3 gap-2 text-center text-xs">
-        <span className="card p-2">✅ Zero allowed</span>
-        <span className="card p-2">🚫 No repeat fingers</span>
-        <span className="card p-2">🎯 Feasible targets only</span>
-      </div>
-      <label className="mt-3 flex items-center justify-between rounded-xl bg-ink-soft px-3 py-2 text-sm">
-        <span>
-          Number reservation auction <span className="block text-[11px] text-muted">Optional, casual only. Costs Game Coins; lost bids refunded.</span>
-        </span>
-        <input type="checkbox" checked={auction} onChange={(e) => setAuction(e.target.checked)} className="h-5 w-5 accent-green" />
-      </label>
-      <button className="btn btn-yellow mt-3 w-full flex-col !py-3" onClick={onPlay}>
-        <span>▶ Play computer</span>
-        <span className="text-xs font-semibold opacity-80">Start a game with Baba Byte</span>
-      </button>
-      <p className="mt-2 text-center text-[11px] text-muted">The computer follows the same rules as you. Difficulty only changes how well it decides.</p>
-    </section>
+        </section>
+      ) : (
+        <section className="panel p-5 text-center">
+          <div className="relative mx-auto mb-2 h-20 w-20">
+            <span className="absolute inset-0 animate-spin rounded-full border-4 border-white/10 border-t-green-glow" />
+            <Icon name="search" size={34} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-cream" />
+          </div>
+          <p className="text-sm font-bold text-cream/85">{suggest ? "No worries! Play against our computer opponent while we keep searching for a human player." : `First to ${scoreTarget}. Searching for ${waited}s…`}</p>
+          <button
+            className="btn3d dark mt-3"
+            data-sfx="close"
+            onClick={() => {
+              api.leaveQueue().catch(() => undefined);
+              setSearching(false);
+            }}
+          >
+            Cancel search
+          </button>
+        </section>
+      )}
+
+      {/* Baba Byte card */}
+      <section className={`panel green relative mt-5 overflow-hidden p-0 ${suggest ? "anim-glow" : ""}`}>
+        <div className="relative h-56">
+          <img src={characters.babaByte} alt="Baba Byte, the computer opponent" className="absolute -left-4 bottom-0 h-60 w-auto" style={{ maskImage: "linear-gradient(90deg,#000 70%,transparent), linear-gradient(180deg,#000 80%,transparent)" }} />
+          <div className="absolute right-3 top-3 w-[52%]">
+            <div className="relative rounded-2xl bg-cream px-3 py-2 text-center font-[family-name:var(--font-heading)] leading-tight text-wood-dark shadow-lg">
+              I&apos;m your computer opponent! <span className="block text-xl">Let&apos;s play!</span>
+              <span className="absolute -left-2 bottom-4 h-4 w-4 rotate-45 bg-cream" />
+            </div>
+            <h2 className="title-3d mt-3 text-[1.9rem] leading-none">Baba Byte</h2>
+            <p className="mt-1 text-[9px] font-black uppercase tracking-[0.22em] text-cream/80">Always fair · always a good game</p>
+            <span className="chip mt-2 !border-green-glow !bg-ink-deep/50 !text-green-glow">
+              <Icon name="robot" size={14} /> Computer opponent
+            </span>
+          </div>
+        </div>
+        <div className="bg-ink-deep/40 p-4">
+          <h3 className="eyebrow text-center !text-cream/80">Choose difficulty</h3>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {difficulties.map((d) => (
+              <button
+                key={d.id}
+                data-sfx="select"
+                className={`rounded-2xl border-2 bg-gradient-to-b p-2 text-center transition ${d.cls} ${difficulty === d.id ? "-translate-y-1 shadow-[0_0_20px_rgba(255,255,255,.25)]" : "opacity-60"}`}
+                onClick={() => setDifficulty(d.id)}
+                aria-pressed={difficulty === d.id}
+              >
+                <div className="text-3xl" aria-hidden>
+                  {d.face}
+                </div>
+                <div className="heading text-lg leading-tight">{d.title}</div>
+                <div className="text-[10px] font-bold leading-tight text-soft/85">{d.sub}</div>
+              </button>
+            ))}
+          </div>
+          <p className="eyebrow mt-4 text-center !text-cream/80">Game rules (same for both players)</p>
+          <div className="mt-2 grid grid-cols-3 gap-2 text-center text-[11px] font-extrabold">
+            <span className="flex flex-col items-center gap-1 rounded-xl bg-ink-deep/60 p-2">
+              <Icon name="check" size={20} className="text-green-glow" /> Zero allowed
+            </span>
+            <span className="flex flex-col items-center gap-1 rounded-xl bg-ink-deep/60 p-2">
+              <span className="text-lg leading-none">🚫</span> No repeat fingers
+            </span>
+            <span className="flex flex-col items-center gap-1 rounded-xl bg-ink-deep/60 p-2">
+              <Icon name="target" size={20} className="text-yellow" /> Feasible targets only
+            </span>
+          </div>
+          <label className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-ink-deep/60 px-3 py-2 text-sm font-bold">
+            <span>
+              Number reservation auction <span className="block text-[11px] font-semibold text-muted">Optional, casual only. Costs Game Coins; lost bids refunded.</span>
+            </span>
+            <input type="checkbox" checked={auction} onChange={(e) => setAuction(e.target.checked)} className="h-5 w-5 shrink-0 accent-green" />
+          </label>
+          <button className="btn3d yellow xl mt-4 w-full !justify-start" onClick={playComputer} data-sfx="none">
+            <svg viewBox="0 0 24 24" width="30" height="30" fill="#0b5b3f" aria-hidden>
+              <path d="M7 4.5v15l12-7.5z" />
+            </svg>
+            <span className="text-left">
+              <span className="block leading-none">Play Computer</span>
+              <span className="sub">Start a game with Baba Byte</span>
+            </span>
+          </button>
+          {searching && (
+            <p className="mt-2 text-center text-xs font-bold text-cream/70">
+              <Icon name="search" size={12} className="inline" /> We&apos;ll notify you when a player is found
+            </p>
+          )}
+        </div>
+      </section>
+      {error && <p className="mt-3 text-center text-sm font-bold text-coral">{error}</p>}
+      <p className="marker mt-6 text-center text-sm text-cream/60">Naija plays together</p>
+    </Shell>
   );
 }
