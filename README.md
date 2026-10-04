@@ -66,6 +66,10 @@ Admin endpoints need the `X-Admin-Key` header (`dev-admin-key` by default): `GET
 
 `PaymentService` persists an order, creates a hosted checkout session (`POST /v1/checkout-sessions` with a `pricing` block, per the public docs), and only fulfils on a verified webhook: `X-Bachs-Signature-V2: t=…,v1=…` → HMAC-SHA256 of `"{timestamp}.{raw_body}"` with a replay window, deduplicated on the event `id`, with amount and currency checked against the order. In development `Bachs:UseFake=true` swaps in a local checkout page (`/checkout/sandbox`) that signs and delivers the webhook to the API, so the full path runs without credentials. See [`docs/bachs-integration-notes.md`](docs/bachs-integration-notes.md) for what still has to be confirmed with Bachs before production.
 
+## Next feature: Slap Duel & Hand Armory
+
+The build document is [`docs/slap-duel/BUILD.md`](docs/slap-duel/BUILD.md). The winner slaps the loser's palms after each round, both race a timing gauge to hit or dodge, and heritage hands from all six geopolitical zones change the coin stakes. The 15 generated hands (fingers 0–5, slap, guard, card), FX sprites and `manifest.json` are in `frontend/public/assets/armory/`. Mockups are in `docs/slap-duel/mockups/`, and the generator is in `tools/armory/`. The feature is not wired into the game yet. Section 2 of the build document lists the decisions needed first.
+
 ## Layout
 
 ```

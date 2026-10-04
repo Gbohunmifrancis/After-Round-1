@@ -1,0 +1,386 @@
+{
+  "tiers": {
+    "Common": {
+      "color": "#b8c0dc",
+      "rank": 1
+    },
+    "Rare": {
+      "color": "#2ed38f",
+      "rank": 2
+    },
+    "Epic": {
+      "color": "#e0479e",
+      "rank": 3
+    },
+    "Legendary": {
+      "color": "#f6c744",
+      "rank": 4
+    },
+    "Mythic": {
+      "color": "#ff8a3d",
+      "rank": 5
+    }
+  },
+  "hands": [
+    {
+      "key": "classic",
+      "name": "Classic Palm",
+      "region": "Lagos",
+      "zone": "South-West",
+      "tier": "Common",
+      "power": 1.0,
+      "guard": 1.0,
+      "price": 0,
+      "blurb": "The hand every Naija child grew up with.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/classic/fingers-0.webp",
+          "/assets/armory/classic/fingers-1.webp",
+          "/assets/armory/classic/fingers-2.webp",
+          "/assets/armory/classic/fingers-3.webp",
+          "/assets/armory/classic/fingers-4.webp",
+          "/assets/armory/classic/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/classic/slap.webp",
+        "guard": "/assets/armory/classic/guard.webp",
+        "card": "/assets/armory/classic/card.webp"
+      }
+    },
+    {
+      "key": "chalk-dust",
+      "name": "Chalk Dust",
+      "region": "School compounds, nationwide",
+      "zone": "Nationwide",
+      "tier": "Common",
+      "power": 1.05,
+      "guard": 1.05,
+      "price": 800,
+      "blurb": "Fresh from the blackboard at break time.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/chalk-dust/fingers-0.webp",
+          "/assets/armory/chalk-dust/fingers-1.webp",
+          "/assets/armory/chalk-dust/fingers-2.webp",
+          "/assets/armory/chalk-dust/fingers-3.webp",
+          "/assets/armory/chalk-dust/fingers-4.webp",
+          "/assets/armory/chalk-dust/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/chalk-dust/slap.webp",
+        "guard": "/assets/armory/chalk-dust/guard.webp",
+        "card": "/assets/armory/chalk-dust/card.webp"
+      }
+    },
+    {
+      "key": "tiv-anger",
+      "name": "Tiv Anger Palm",
+      "region": "Benue",
+      "zone": "North-Central",
+      "tier": "Rare",
+      "power": 1.1,
+      "guard": 1.12,
+      "price": 1800,
+      "blurb": "Black-and-white Anger cloth stripes of the Tiv.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/tiv-anger/fingers-0.webp",
+          "/assets/armory/tiv-anger/fingers-1.webp",
+          "/assets/armory/tiv-anger/fingers-2.webp",
+          "/assets/armory/tiv-anger/fingers-3.webp",
+          "/assets/armory/tiv-anger/fingers-4.webp",
+          "/assets/armory/tiv-anger/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/tiv-anger/slap.webp",
+        "guard": "/assets/armory/tiv-anger/guard.webp",
+        "card": "/assets/armory/tiv-anger/card.webp"
+      }
+    },
+    {
+      "key": "akwete",
+      "name": "Akwete Weaver",
+      "region": "Abia",
+      "zone": "South-East",
+      "tier": "Rare",
+      "power": 1.12,
+      "guard": 1.1,
+      "price": 2000,
+      "blurb": "Hand-loomed Akwete diamonds from the Igbo weavers.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/akwete/fingers-0.webp",
+          "/assets/armory/akwete/fingers-1.webp",
+          "/assets/armory/akwete/fingers-2.webp",
+          "/assets/armory/akwete/fingers-3.webp",
+          "/assets/armory/akwete/fingers-4.webp",
+          "/assets/armory/akwete/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/akwete/slap.webp",
+        "guard": "/assets/armory/akwete/guard.webp",
+        "card": "/assets/armory/akwete/card.webp"
+      }
+    },
+    {
+      "key": "ankara",
+      "name": "Ankara Palm",
+      "region": "Lagos",
+      "zone": "South-West",
+      "tier": "Rare",
+      "power": 1.12,
+      "guard": 1.12,
+      "price": 2200,
+      "blurb": "Wax-print circles from Balogun market.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/ankara/fingers-0.webp",
+          "/assets/armory/ankara/fingers-1.webp",
+          "/assets/armory/ankara/fingers-2.webp",
+          "/assets/armory/ankara/fingers-3.webp",
+          "/assets/armory/ankara/fingers-4.webp",
+          "/assets/armory/ankara/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/ankara/slap.webp",
+        "guard": "/assets/armory/ankara/guard.webp",
+        "card": "/assets/armory/ankara/card.webp"
+      }
+    },
+    {
+      "key": "danfo-night",
+      "name": "Danfo Night",
+      "region": "Lagos",
+      "zone": "South-West",
+      "tier": "Rare",
+      "power": 1.15,
+      "guard": 1.08,
+      "price": 2500,
+      "blurb": "Yellow-and-black like a Lagos bus at midnight.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/danfo-night/fingers-0.webp",
+          "/assets/armory/danfo-night/fingers-1.webp",
+          "/assets/armory/danfo-night/fingers-2.webp",
+          "/assets/armory/danfo-night/fingers-3.webp",
+          "/assets/armory/danfo-night/fingers-4.webp",
+          "/assets/armory/danfo-night/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/danfo-night/slap.webp",
+        "guard": "/assets/armory/danfo-night/guard.webp",
+        "card": "/assets/armory/danfo-night/card.webp"
+      }
+    },
+    {
+      "key": "lalle-henna",
+      "name": "Lalle Henna",
+      "region": "Kano",
+      "zone": "North-West",
+      "tier": "Epic",
+      "power": 1.2,
+      "guard": 1.22,
+      "price": 4500,
+      "blurb": "Hausa lalle art: dyed fingertips and palm blooms.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/lalle-henna/fingers-0.webp",
+          "/assets/armory/lalle-henna/fingers-1.webp",
+          "/assets/armory/lalle-henna/fingers-2.webp",
+          "/assets/armory/lalle-henna/fingers-3.webp",
+          "/assets/armory/lalle-henna/fingers-4.webp",
+          "/assets/armory/lalle-henna/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/lalle-henna/slap.webp",
+        "guard": "/assets/armory/lalle-henna/guard.webp",
+        "card": "/assets/armory/lalle-henna/card.webp"
+      }
+    },
+    {
+      "key": "uli-artist",
+      "name": "Uli Artist",
+      "region": "Anambra & Enugu",
+      "zone": "South-East",
+      "tier": "Epic",
+      "power": 1.22,
+      "guard": 1.2,
+      "price": 5000,
+      "blurb": "Flowing Uli lines painted by Igbo women artists.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/uli-artist/fingers-0.webp",
+          "/assets/armory/uli-artist/fingers-1.webp",
+          "/assets/armory/uli-artist/fingers-2.webp",
+          "/assets/armory/uli-artist/fingers-3.webp",
+          "/assets/armory/uli-artist/fingers-4.webp",
+          "/assets/armory/uli-artist/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/uli-artist/slap.webp",
+        "guard": "/assets/armory/uli-artist/guard.webp",
+        "card": "/assets/armory/uli-artist/card.webp"
+      }
+    },
+    {
+      "key": "adire-indigo",
+      "name": "Adire Indigo",
+      "region": "Abeokuta, Ogun",
+      "zone": "South-West",
+      "tier": "Epic",
+      "power": 1.25,
+      "guard": 1.18,
+      "price": 5500,
+      "blurb": "Dipped in the indigo pits of Itoku.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/adire-indigo/fingers-0.webp",
+          "/assets/armory/adire-indigo/fingers-1.webp",
+          "/assets/armory/adire-indigo/fingers-2.webp",
+          "/assets/armory/adire-indigo/fingers-3.webp",
+          "/assets/armory/adire-indigo/fingers-4.webp",
+          "/assets/armory/adire-indigo/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/adire-indigo/slap.webp",
+        "guard": "/assets/armory/adire-indigo/guard.webp",
+        "card": "/assets/armory/adire-indigo/card.webp"
+      }
+    },
+    {
+      "key": "sukur-iron",
+      "name": "Sukur Iron",
+      "region": "Adamawa",
+      "zone": "North-East",
+      "tier": "Epic",
+      "power": 1.18,
+      "guard": 1.3,
+      "price": 6000,
+      "blurb": "Forged in the ancient furnaces of the Sukur highlands.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/sukur-iron/fingers-0.webp",
+          "/assets/armory/sukur-iron/fingers-1.webp",
+          "/assets/armory/sukur-iron/fingers-2.webp",
+          "/assets/armory/sukur-iron/fingers-3.webp",
+          "/assets/armory/sukur-iron/fingers-4.webp",
+          "/assets/armory/sukur-iron/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/sukur-iron/slap.webp",
+        "guard": "/assets/armory/sukur-iron/guard.webp",
+        "card": "/assets/armory/sukur-iron/card.webp"
+      }
+    },
+    {
+      "key": "owambe-gold",
+      "name": "Owambe Gold",
+      "region": "Lagos parties",
+      "zone": "South-West",
+      "tier": "Legendary",
+      "power": 1.32,
+      "guard": 1.3,
+      "price": 9000,
+      "blurb": "Sprayed with money, dripping in gold.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/owambe-gold/fingers-0.webp",
+          "/assets/armory/owambe-gold/fingers-1.webp",
+          "/assets/armory/owambe-gold/fingers-2.webp",
+          "/assets/armory/owambe-gold/fingers-3.webp",
+          "/assets/armory/owambe-gold/fingers-4.webp",
+          "/assets/armory/owambe-gold/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/owambe-gold/slap.webp",
+        "guard": "/assets/armory/owambe-gold/guard.webp",
+        "card": "/assets/armory/owambe-gold/card.webp"
+      }
+    },
+    {
+      "key": "nok-terracotta",
+      "name": "Nok Terracotta",
+      "region": "Plateau & Kaduna",
+      "zone": "North-Central",
+      "tier": "Legendary",
+      "power": 1.28,
+      "guard": 1.42,
+      "price": 10000,
+      "blurb": "Fired clay that has stood for two thousand years.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/nok-terracotta/fingers-0.webp",
+          "/assets/armory/nok-terracotta/fingers-1.webp",
+          "/assets/armory/nok-terracotta/fingers-2.webp",
+          "/assets/armory/nok-terracotta/fingers-3.webp",
+          "/assets/armory/nok-terracotta/fingers-4.webp",
+          "/assets/armory/nok-terracotta/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/nok-terracotta/slap.webp",
+        "guard": "/assets/armory/nok-terracotta/guard.webp",
+        "card": "/assets/armory/nok-terracotta/card.webp"
+      }
+    },
+    {
+      "key": "durbar-royal",
+      "name": "Durbar Royal",
+      "region": "Kano & Katsina",
+      "zone": "North-West",
+      "tier": "Legendary",
+      "power": 1.42,
+      "guard": 1.28,
+      "price": 12000,
+      "blurb": "Rides out with the emir's horsemen at Sallah.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/durbar-royal/fingers-0.webp",
+          "/assets/armory/durbar-royal/fingers-1.webp",
+          "/assets/armory/durbar-royal/fingers-2.webp",
+          "/assets/armory/durbar-royal/fingers-3.webp",
+          "/assets/armory/durbar-royal/fingers-4.webp",
+          "/assets/armory/durbar-royal/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/durbar-royal/slap.webp",
+        "guard": "/assets/armory/durbar-royal/guard.webp",
+        "card": "/assets/armory/durbar-royal/card.webp"
+      }
+    },
+    {
+      "key": "benin-bronze",
+      "name": "Benin Bronze",
+      "region": "Edo",
+      "zone": "South-South",
+      "tier": "Mythic",
+      "power": 1.5,
+      "guard": 1.5,
+      "price": 25000,
+      "blurb": "Cast by the royal guild of Igun Street.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/benin-bronze/fingers-0.webp",
+          "/assets/armory/benin-bronze/fingers-1.webp",
+          "/assets/armory/benin-bronze/fingers-2.webp",
+          "/assets/armory/benin-bronze/fingers-3.webp",
+          "/assets/armory/benin-bronze/fingers-4.webp",
+          "/assets/armory/benin-bronze/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/benin-bronze/slap.webp",
+        "guard": "/assets/armory/benin-bronze/guard.webp",
+        "card": "/assets/armory/benin-bronze/card.webp"
+      }
+    },
+    {
+      "key": "nsibidi-ebony",
+      "name": "Nsibidi Ebony",
+      "region": "Cross River",
+      "zone": "South-South",
+      "tier": "Mythic",
+      "power": 1.55,
+      "guard": 1.45,
+      "price": 25000,
+      "blurb": "Ebony hand glowing with ancestral signs.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/nsibidi-ebony/fingers-0.webp",
+          "/assets/armory/nsibidi-ebony/fingers-1.webp",
+          "/assets/armory/nsibidi-ebony/fingers-2.webp",
+          "/assets/armory/nsibidi-ebony/fingers-3.webp",
+          "/assets/armory/nsibidi-ebony/fingers-4.webp",
+          "/assets/armory/nsibidi-ebony/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/nsibidi-ebony/slap.webp",
+        "guard": "/assets/armory/nsibidi-ebony/guard.webp",
+        "card": "/assets/armory/nsibidi-ebony/card.webp"
+      }
+    }
+  ]
+}

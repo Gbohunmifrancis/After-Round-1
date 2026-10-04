@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=390" />
+<title>Slap Duel mockups</title>
+<!-- Static mockups for the Slap Duel build document. Render with ?screen=armory|duel|hit|dodge|detail -->
+<style>
+  @font-face { font-family: Luckiest; src: url(../../../frontend/src/app/fonts/luckiest-guy.woff2); }
+  @font-face { font-family: Lilita; src: url(../../../frontend/src/app/fonts/lilita-one.woff2); }
+  @font-face { font-family: Nunito; src: url(../../../frontend/src/app/fonts/nunito.woff2); font-weight: 500 900; }
+  :root { --ink:#11162e; --deep:#0a0e22; --green:#2ed38f; --g2:#0e9f6e; --yellow:#f6c744; --coral:#f05d4e; --cream:#f4ebd0; --muted:#9aa3c7; --soft:#fff9ee; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 390px; height: 844px; overflow: hidden; color: var(--soft); font-family: Nunito, sans-serif; font-weight: 700;
+    background: #10163a radial-gradient(ellipse 120% 60% at 50% -10%, rgba(56,120,255,.25), transparent 60%);
+    background-image: radial-gradient(ellipse 120% 60% at 50% -10%, rgba(56,120,255,.25), transparent 60%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cg fill='none' stroke='%23a8c4ff' stroke-opacity='0.08' stroke-width='2'%3E%3Cpath d='M36 4 68 36 36 68 4 36z'/%3E%3Cpath d='M36 18 54 36 36 54 18 36z'/%3E%3C/g%3E%3C/svg%3E"); }
+  .screen { display: none; position: relative; height: 844px; padding: 14px 16px; }
+  .screen.on { display: block; }
+  .t3d { font-family: Luckiest; color: #fff7e0; text-shadow: 0 1px 0 #d9c39a,0 2px 0 #c9ad7c,0 3px 0 #b8975f,0 4px 0 #a07e45,0 5px 0 #7d5f30,0 6px 8px rgba(0,0,0,.55); }
+  .gold { color: #ffd34d; text-shadow: 0 2px 0 #d99a1b,0 4px 0 #0b7d57,0 6px 0 #054330,0 8px 12px rgba(0,0,0,.6); }
+  .coral { color: #ff8a7a; text-shadow: 0 2px 0 #f05d4e,0 4px 0 #c9463a,0 6px 0 #8f2f26,0 8px 12px rgba(0,0,0,.6); }
+  .green { color: #4cf0a8; text-shadow: 0 2px 0 #0e9f6e,0 4px 0 #0b7d57,0 6px 0 #075c40,0 8px 12px rgba(0,0,0,.6); }
+  .head { font-family: Lilita; }
+  .eyebrow { font-size: 10px; font-weight: 900; letter-spacing: .28em; text-transform: uppercase; color: var(--muted); }
+  .panel { border-radius: 20px; background: linear-gradient(180deg, rgba(40,54,120,.85), rgba(17,22,50,.92)); box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 0 0 2px #3a2a12, 0 0 0 4px #d9a441, 0 12px 26px rgba(0,0,0,.5); }
+  .wood { border-radius: 16px; background: repeating-linear-gradient(92deg,#6f4220 0 3px,#7c4b25 3px 9px,#6a3e1d 9px 12px,#82502a 12px 20px); box-shadow: inset 0 2px 0 rgba(255,220,170,.25), 0 0 0 3px #3b2210, 0 0 0 5px #a3692f, 0 10px 20px rgba(0,0,0,.5); }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; height: 60px; border-radius: 18px; font-family: Lilita; font-size: 22px; color: #06281c;
+    background: linear-gradient(180deg,#2ed38f,#0e9f6e); box-shadow: inset 0 2px 0 rgba(255,255,255,.45), 0 6px 0 #075c40, 0 12px 20px rgba(0,0,0,.45); }
+  .btn.coral { background: linear-gradient(180deg,#ff8f80,#f05d4e); color: #3a0c07; box-shadow: inset 0 2px 0 rgba(255,255,255,.45), 0 6px 0 #9c3329, 0 12px 20px rgba(0,0,0,.45); }
+  .btn.blue { background: linear-gradient(180deg,#4fc3ff,#1f7ad6); color: #04162e; box-shadow: inset 0 2px 0 rgba(255,255,255,.45), 0 6px 0 #0d3d78, 0 12px 20px rgba(0,0,0,.45); }
+  .btn.yellow { background: linear-gradient(180deg,#ffe27a,#f6c744); color: #3a2a00; box-shadow: inset 0 2px 0 rgba(255,255,255,.45), 0 6px 0 #b07f12, 0 12px 20px rgba(0,0,0,.45); }
+  .btn.dark { background: linear-gradient(180deg,#2b3366,#1a2142); color: var(--soft); box-shadow: inset 0 2px 0 rgba(255,255,255,.2), 0 6px 0 #0a0e22; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px 0 4px; border-radius: 99px; background: #0b1030; box-shadow: inset 0 2px 4px rgba(0,0,0,.6), 0 0 0 1.5px rgba(255,255,255,.12); font-family: Lilita; font-size: 17px; }
+  .coin { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%,#fff3b0,#f6c744 35%,#d99a1b 70%,#9a6a0c); box-shadow: inset 0 0 0 2px #b07f12; display: inline-block; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .chip { display: inline-flex; padding: 4px 10px; border-radius: 99px; font-size: 11px; font-weight: 900; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); }
+  .tabs { display: flex; gap: 6px; overflow: hidden; margin-top: 10px; }
+  .tab { flex: 0 0 auto; padding: 8px 12px; border-radius: 14px 14px 0 0; background: #1a2142; color: var(--muted); font-size: 12px; font-weight: 900; }
+  .tab.on { background: linear-gradient(180deg,#0e9f6e,#0b7d57); color: var(--soft); box-shadow: inset 0 -3px 0 var(--yellow); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card { width: 100%; border-radius: 18px; display: block; box-shadow: 0 8px 0 rgba(0,0,0,.35); }
+  img { display: block; }
+  /* gauge */
+  .gauge { position: relative; height: 54px; border-radius: 27px; background: #0a0e22; box-shadow: inset 0 3px 8px rgba(0,0,0,.8), 0 0 0 3px #3b2210, 0 0 0 5px #a3692f; overflow: hidden; }
+  .zone { position: absolute; top: 6px; bottom: 6px; border-radius: 6px; }
+  .needle { position: absolute; top: -6px; bottom: -6px; width: 8px; margin-left: -4px; border-radius: 4px; background: #fff; box-shadow: 0 0 12px #fff, 0 0 26px var(--yellow); }
+  .tick { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(255,255,255,.08); }
+  .avatar { width: 44px; height: 44px; border-radius: 50%; box-shadow: 0 0 0 3px var(--c, #2ed38f); object-fit: cover; }
+  .stat { height: 10px; border-radius: 5px; background: #1e2446; overflow: hidden; }
+  .stat > i { display: block; height: 100%; border-radius: 5px; }
+  .burst { position: absolute; pointer-events: none; }
+  .kente { height: 8px; background: repeating-linear-gradient(90deg,#0e9f6e 0 18px,#f6c744 18px 26px,#f05d4e 26px 34px,#11162e 34px 40px,#f6c744 40px 48px); }
+  .table { position: absolute; left: -40px; right: -40px; height: 230px; border-radius: 50%;
+    background: radial-gradient(circle at 50% 40%, rgba(255,220,160,.18), transparent 55%), repeating-radial-gradient(circle at 50% 50%, #8a5529 0 6px, #7a4a22 6px 11px, #86522a 11px 17px);
+    box-shadow: inset 0 0 0 10px #4d2c12, inset 0 0 0 14px #a3692f, 0 20px 50px rgba(0,0,0,.55); transform: perspective(600px) rotateX(48deg); }
+</style>
+</head>
+<body>
+<!-- ============================================================ ARMORY (shop) -->
+<section class="screen" id="armory">
+  <div class="row" style="justify-content:space-between">
+    <div class="row"><img class="avatar" src="../../../frontend/public/assets/avatars/avatar-7.webp" /><div><div class="head" style="font-size:18px">Kechi</div><div style="font-size:10px;color:var(--muted)">Level 12 · 820/1200 XP</div></div></div>
+    <span class="pill"><i class="coin"></i>4,250</span>
+  </div>
+  <div style="margin-top:12px" class="eyebrow">Hands of Nigeria</div>
+  <h1 class="t3d" style="font-size:36px;line-height:1">Hand Armory</h1>
+  <p style="font-size:12px;color:var(--cream);opacity:.85;margin-top:4px">Every hand carries a piece of home. Stronger hands slap harder and take hits better.</p>
+  <div class="tabs"><span class="tab on">All</span><span class="tab">Common</span><span class="tab">Rare</span><span class="tab">Epic</span><span class="tab">Legendary</span><span class="tab">Mythic</span></div>
+  <div class="panel" style="border-radius:0 18px 18px 18px;padding:12px">
+    <div class="grid">
+      <img class="card" src="../../../frontend/public/assets/armory/benin-bronze/card.webp" />
+      <img class="card" src="../../../frontend/public/assets/armory/nsibidi-ebony/card.webp" />
+      <img class="card" src="../../../frontend/public/assets/armory/durbar-royal/card.webp" />
+      <img class="card" src="../../../frontend/public/assets/armory/nok-terracotta/card.webp" />
+    </div>
+  </div>
+  <div style="position:absolute;left:0;right:0;bottom:0"><div class="kente"></div><div style="height:60px;background:#0a0e22"></div></div>
+</section>
+
+<!-- ============================================================ HAND DETAIL -->
+<section class="screen" id="detail">
+  <div class="row" style="justify-content:space-between"><span class="chip">‹ Armory</span><span class="pill"><i class="coin"></i>4,250</span></div>
+  <div style="text-align:center;margin-top:8px"><span class="chip" style="background:#f6c744;color:#11162e;border:0">LEGENDARY</span></div>
+  <h1 class="t3d gold" style="font-size:38px;text-align:center;margin-top:6px">Durbar Royal</h1>
+  <p style="text-align:center;font-size:12px;color:var(--muted)">Kano &amp; Katsina · North-West</p>
+  <div style="position:relative;height:250px;margin-top:6px">
+    <div style="position:absolute;inset:10px 40px;border-radius:50%;background:radial-gradient(circle,rgba(246,199,68,.45),transparent 65%)"></div>
+    <img src="../../../frontend/public/assets/armory/durbar-royal/fingers-5.webp" style="position:absolute;left:50%;top:0;width:250px;transform:translateX(-50%)" />
+  </div>
+  <div class="row" style="justify-content:center;gap:6px;margin-top:-4px">
+    <img src="../../../frontend/public/assets/armory/durbar-royal/fingers-0.webp" style="width:52px" />
+    <img src="../../../frontend/public/assets/armory/durbar-royal/fingers-2.webp" style="width:52px" />
+    <img src="../../../frontend/public/assets/armory/durbar-royal/guard.webp" style="width:86px" />
+    <img src="../../../frontend/public/assets/armory/durbar-royal/slap.webp" style="width:60px" />
+  </div>
+  <div class="panel" style="padding:14px;margin-top:10px">
+    <div class="row" style="justify-content:space-between"><span class="head">Power</span><span class="head" style="color:var(--coral)">1.42x</span></div>
+    <div class="stat" style="margin:6px 0 10px"><i style="width:74%;background:var(--coral)"></i></div>
+    <div class="row" style="justify-content:space-between"><span class="head">Guard</span><span class="head" style="color:var(--green)">1.28x</span></div>
+    <div class="stat" style="margin:6px 0 8px"><i style="width:54%;background:var(--green)"></i></div>
+    <p style="font-size:11px;color:var(--muted)">Power raises how many coins your slap knocks off. Guard lowers what you lose when you get slapped. Timing still decides who lands the hit.</p>
+  </div>
+  <p style="font-size:12px;margin-top:10px;color:var(--cream)">“Rides out with the emir’s horsemen at Sallah.”</p>
+  <div class="btn yellow" style="margin-top:12px"><i class="coin"></i> Buy · 12,000</div>
+  <p style="text-align:center;font-size:10px;color:var(--muted);margin-top:8px">Earnable in play too: reach Level 30 or win the Durbar season event.</p>
+</section>
+
+<!-- ============================================================ DUEL (gauge) -->
+<section class="screen" id="duel">
+  <div class="row" style="justify-content:space-between">
+    <div class="wood" style="padding:6px 12px"><div class="eyebrow" style="color:var(--cream)">Round 3 · You won</div><div class="head" style="font-size:18px">Slap Time!</div></div>
+    <span class="pill"><i class="coin"></i>1,180</span>
+  </div>
+  <h1 class="t3d gold" style="font-size:40px;text-align:center;margin-top:14px">Oya, slap am!</h1>
+  <p style="text-align:center;font-size:12px;color:var(--cream)">Stop the needle in the green. Tunde is trying to dodge.</p>
+  <div style="position:relative;height:350px;margin-top:6px;overflow:hidden">
+    <div class="table" style="top:110px"></div>
+    <img src="../../../frontend/public/assets/armory/tiv-anger/guard.webp" style="position:absolute;left:50%;top:40px;width:210px;transform:translateX(-50%)" />
+    <div style="position:absolute;left:50%;top:6px;transform:translateX(-50%)" class="row"><img class="avatar" style="--c:#f6c744;width:34px;height:34px" src="../../../frontend/public/assets/avatars/avatar-2.webp" /><span class="chip">Tunde · Tiv Anger · Guard 1.12x</span></div>
+    <img src="../../../frontend/public/assets/armory/durbar-royal/slap.webp" style="position:absolute;right:-6px;top:150px;width:200px" />
+    <div style="position:absolute;left:4px;bottom:0" class="row"><img class="avatar" src="../../../frontend/public/assets/avatars/avatar-7.webp" /><span class="chip">You · Durbar Royal · Power 1.42x</span></div>
+  </div>
+  <div style="margin-top:14px" class="eyebrow">Your gauge</div>
+  <div class="gauge" style="margin-top:6px">
+    <div class="zone" style="left:6px;right:6px;background:#2a3157"></div>
+    <div class="zone" style="left:24%;width:52%;background:#1f7ad6"></div>
+    <div class="zone" style="left:36%;width:28%;background:#f6c744"></div>
+    <div class="zone" style="left:45%;width:10%;background:#2ed38f;box-shadow:0 0 16px #2ed38f"></div>
+    <div class="needle" style="left:41%"></div>
+  </div>
+  <div class="row" style="justify-content:space-between;font-size:10px;color:var(--muted);margin-top:4px"><span>WEAK</span><span>GOOD</span><span style="color:var(--yellow)">GREAT</span><span style="color:var(--green)">PERFECT</span><span style="color:var(--yellow)">GREAT</span><span>GOOD</span><span>WEAK</span></div>
+  <div class="row" style="margin-top:10px;gap:8px"><span style="font-size:11px;color:var(--muted)">Tunde’s gauge</span><div class="gauge" style="flex:1;height:14px;box-shadow:inset 0 2px 4px rgba(0,0,0,.8)"><div class="needle" style="left:72%;width:4px;box-shadow:0 0 8px #38bdf8;background:#38bdf8"></div></div><span class="head" style="color:var(--yellow)">1.4s</span></div>
+  <div class="btn coral" style="margin-top:14px;height:70px;font-size:30px">✋ SLAP!</div>
+</section>
+
+<!-- ============================================================ HIT -->
+<section class="screen" id="hit">
+  <div class="row" style="justify-content:space-between"><div class="wood" style="padding:6px 12px"><div class="head" style="font-size:18px">Slap Time!</div></div><span class="pill"><i class="coin"></i>1,180</span></div>
+  <div style="position:relative;height:420px;margin-top:20px;overflow:hidden">
+    <div class="table" style="top:160px"></div>
+    <img src="../../../frontend/public/assets/armory/tiv-anger/guard.webp" style="position:absolute;left:50%;top:90px;width:220px;transform:translateX(-50%) rotate(-3deg)" />
+    <img src="../../../frontend/public/assets/armory/durbar-royal/slap.webp" style="position:absolute;right:8px;top:20px;width:170px" />
+    <img class="burst" src="../../../frontend/public/assets/armory/fx/impact-pah.webp" style="left:20px;top:0;width:170px" />
+    <img class="burst" src="../../../frontend/public/assets/armory/fx/rating-perfect.webp" style="left:16px;top:300px;width:200px" />
+    <img class="burst" src="../../../frontend/public/assets/armory/fx/coin-loss.webp" style="right:6px;top:310px;width:150px" />
+  </div>
+  <div class="panel" style="padding:14px">
+    <div class="row" style="justify-content:space-between"><span class="head" style="font-size:20px">You landed it!</span><span class="head" style="color:var(--green)">PERFECT</span></div>
+    <div style="font-size:12px;color:var(--cream);margin-top:6px;line-height:1.6">
+      Your timing <b style="color:var(--green)">96%</b> beat Tunde’s <b>71%</b><br />
+      Base 20 × intensity 0.96 × power 1.42 ÷ guard 1.12 = <b style="color:var(--yellow)">24 coins</b><br />
+      <span style="color:var(--muted)">Tunde loses 24. Burned from the economy, not paid to you.</span>
+    </div>
+  </div>
+  <div class="btn" style="margin-top:14px">Next round ›</div>
+</section>
+
+<!-- ============================================================ DODGE -->
+<section class="screen" id="dodge">
+  <div class="row" style="justify-content:space-between"><div class="wood" style="padding:6px 12px"><div class="eyebrow" style="color:var(--cream)">Round 4 · You lost</div><div class="head" style="font-size:18px">Slap Time!</div></div><span class="pill"><i class="coin"></i>1,156</span></div>
+  <h1 class="t3d" style="font-size:34px;text-align:center;margin-top:12px">Hold out your palms…</h1>
+  <div style="position:relative;height:330px;margin-top:6px;overflow:hidden">
+    <div class="table" style="top:96px"></div>
+    <img src="../../../frontend/public/assets/armory/benin-bronze/slap.webp" style="position:absolute;left:30px;top:120px;width:180px;opacity:.95;transform:rotate(14deg)" />
+    <img src="../../../frontend/public/assets/armory/durbar-royal/guard.webp" style="position:absolute;right:-40px;top:20px;width:190px;transform:rotate(16deg)" />
+    <img class="burst" src="../../../frontend/public/assets/armory/fx/dodge-whiff.webp" style="left:20px;top:40px;width:260px" />
+    <img class="burst" src="../../../frontend/public/assets/armory/fx/rating-great.webp" style="right:10px;top:250px;width:150px" />
+  </div>
+  <div class="panel" style="padding:14px">
+    <div class="row" style="justify-content:space-between"><span class="head" style="font-size:20px;color:#7dd3fc">You dodged!</span><span class="head">0 coins lost</span></div>
+    <p style="font-size:12px;color:var(--cream);margin-top:6px">Your dodge <b style="color:var(--yellow)">88%</b> beat Chidi’s slap <b>64%</b>. His Benin Bronze hit the table instead.</p>
+  </div>
+  <div style="margin-top:12px" class="eyebrow">Dodge gauge</div>
+  <div class="gauge" style="margin-top:6px;height:40px">
+    <div class="zone" style="left:6px;right:6px;background:#2a3157"></div>
+    <div class="zone" style="left:28%;width:44%;background:#1f7ad6"></div>
+    <div class="zone" style="left:40%;width:20%;background:#f6c744"></div>
+    <div class="zone" style="left:47%;width:6%;background:#2ed38f"></div>
+    <div class="needle" style="left:44%"></div>
+  </div>
+  <div class="btn blue" style="margin-top:14px">Next round ›</div>
+</section>
+
+<script>
+  const s = new URLSearchParams(location.search).get("screen") || "armory";
+  document.getElementById(s).classList.add("on");
+</script>
+</body>
+</html>
