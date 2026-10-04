@@ -56,10 +56,10 @@ public class BotBrainTests
     {
         var rs = Rulesets.OneVsOne();
         var roster = new List<PlayerRoundState> { new("bot", null, true, true), new("h", null) };
-        // Target 10 is hit by raw 0 or raw 10. Laying 5 lets the opponent's 5 hit, laying 0 lets the opponent's 0 hit: equal odds, tie broken by value.
+        // Raw totals: target 10 is only hit when both hands show 5, so the bot must lay 5.
         var finger = BotBrain.ChooseFinger(roster[0], 10, roster, rs, BotDifficulty.Oga, new Random(1));
-        Assert.Equal(0, finger);
-        // Target 1 is only hit with raw 1 or 11 => bot lays 0 (opp 1) or 1 (opp 0): equal; never 2-5 beyond reach? raw 11 unreachable with two hands.
+        Assert.Equal(5, finger);
+        // Target 1 is hit by 0+1 or 1+0, so the bot lays 0 or 1.
         var finger1 = BotBrain.ChooseFinger(roster[0], 1, roster, rs, BotDifficulty.Oga, new Random(1));
         Assert.Contains(finger1, new[] { 0, 1 });
     }

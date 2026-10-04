@@ -16,6 +16,24 @@ public enum BotDifficulty
 /// </summary>
 public static class BotBrain
 {
+    /// <summary>Slap duel timing accuracy for a bot: Chill N(0.45, 0.20), Sharp N(0.65, 0.15), Oga N(0.80, 0.10), clamped to [0, 1].</summary>
+    public static double DuelAccuracy(BotDifficulty difficulty, Random rng)
+    {
+        var (mean, sd) = difficulty switch
+        {
+            BotDifficulty.Chill => (0.45, 0.20),
+            BotDifficulty.Sharp => (0.65, 0.15),
+            _ => (0.80, 0.10),
+        };
+        var u1 = 1.0 - rng.NextDouble();
+        var u2 = rng.NextDouble();
+        var normal = Math.Sqrt(-2 * Math.Log(u1)) * Math.Cos(2 * Math.PI * u2);
+        return Math.Clamp(mean + sd * normal, 0, 1);
+    }
+
+    /// <summary>Bots react at least 250 ms after the duel gauge goes live.</summary>
+    public static int DuelReactionMs(Random rng) => 250 + rng.Next(500);
+
     public static int ChooseTarget(RuleSnapshot snapshot, IReadOnlyDictionary<int, double> targetDistribution, BotDifficulty difficulty, Random rng)
     {
         var available = snapshot.Targets.Where(t => t.Status == TargetStatus.Reachable).Select(t => t.Target).ToList();

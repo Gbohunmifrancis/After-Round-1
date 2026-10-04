@@ -285,30 +285,78 @@ public static class RulesEngine
             scores[winner] = scores.GetValueOrDefault(winner) + 1;
         }
 
+        if (ruleset.Mode == GameMode.Group && ruleset.GroupFormat == GroupFormat.Elimination)
+        {
+            return ResolveElimination(state, round, scores);
+        }
+
         var roundsPlayed = state.RoundsPlayed + 1;
         var top = scores.Count == 0 ? 0 : scores.Values.Max();
         var leaders = scores.Where(kv => kv.Value == top).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal).ToList();
         var second = scores.Values.Where(v => v < top).DefaultIfEmpty(0).Max();
 
+        var byScore = scores.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key).ToList();
         var reachedTarget = top >= ruleset.ScoreTarget && leaders.Count == 1 && top - second >= ruleset.WinByMargin;
         var hitRoundCap = ruleset.MaxRounds is { } cap && roundsPlayed >= cap;
 
         if (reachedTarget)
         {
-            return state with { Scores = scores, RoundsPlayed = roundsPlayed, IsComplete = true, Outcome = MatchOutcome.Won, Winners = leaders };
+            return state with { Scores = scores, RoundsPlayed = roundsPlayed, IsComplete = true, Outcome = MatchOutcome.Won, Winners = leaders, Standings = byScore };
         }
 
         if (hitRoundCap)
         {
             if (top == 0 || (leaders.Count > 1 && ruleset.TieHandling == TieHandling.NoScore))
             {
-                return state with { Scores = scores, RoundsPlayed = roundsPlayed, IsComplete = true, Outcome = MatchOutcome.Drawn, Winners = Array.Empty<string>() };
+                return state with { Scores = scores, RoundsPlayed = roundsPlayed, IsComplete = true, Outcome = MatchOutcome.Drawn, Winners = Array.Empty<string>(), Standings = byScore };
             }
 
-            return state with { Scores = scores, RoundsPlayed = roundsPlayed, IsComplete = true, Outcome = MatchOutcome.Won, Winners = leaders };
+            return state with { Scores = scores, RoundsPlayed = roundsPlayed, IsComplete = true, Outcome = MatchOutcome.Won, Winners = leaders, Standings = byScore };
         }
 
         return state with { Scores = scores, RoundsPlayed = roundsPlayed };
+    }
+
+    /// <summary>
+    /// Elimination: whoever hits leaves the table (escapes) in hit order. When one player is left the match ends;
+    /// the first to escape is the champion and the one left is the last loser. The round cap ends it early with the
+    /// remaining players ranked by escape order, then unplaced players in seat order.
+    /// </summary>
+    private static MatchScoreState ResolveElimination(MatchScoreState state, RoundResult round, Dictionary<string, int> scores)
+    {
+        var ruleset = state.Ruleset;
+        var escaped = state.EscapeOrder.ToList();
+        foreach (var winner in round.Winners)
+        {
+            if (!escaped.Contains(winner))
+            {
+                escaped.Add(winner);
+            }
+        }
+
+        var roundsPlayed = state.RoundsPlayed + 1;
+        var remaining = scores.Keys.Where(p => !escaped.Contains(p)).ToList();
+        var next = state with { Scores = scores, RoundsPlayed = roundsPlayed, EscapeOrder = escaped };
+        var hitRoundCap = ruleset.MaxRounds is { } cap && roundsPlayed >= cap;
+        if (remaining.Count > 1 && !hitRoundCap)
+        {
+            return next;
+        }
+
+        var standings = escaped.Concat(remaining).ToList();
+        if (escaped.Count == 0)
+        {
+            return next with { IsComplete = true, Outcome = MatchOutcome.Drawn, Winners = Array.Empty<string>(), Standings = standings };
+        }
+
+        return next with
+        {
+            IsComplete = true,
+            Outcome = MatchOutcome.Won,
+            Winners = new[] { escaped[0] },
+            LastLoser = remaining.Count == 1 ? remaining[0] : null,
+            Standings = standings,
+        };
     }
 
     // ---------------------------------------------------------------------

@@ -22,6 +22,25 @@ public enum DuplicateTargetPolicy
     Allowed,
 }
 
+/// <summary>How a group match ends.</summary>
+public enum GroupFormat
+{
+    /// <summary>A fixed number of rounds; everyone who hits scores, top score wins.</summary>
+    FixedRounds,
+    /// <summary>Whoever hits the total leaves the table and spectates; play continues until one player is left (the last loser).</summary>
+    Elimination,
+}
+
+/// <summary>Whether the end-of-match slap duel runs, and whether it moves coins.</summary>
+public enum SlapDuelMode
+{
+    Off,
+    /// <summary>Full duel, no coins move.</summary>
+    Practice,
+    /// <summary>Coins move from the slapped loser to the slapper, within caps.</summary>
+    Stakes,
+}
+
 public enum ReservationPolicy
 {
     Disabled,
@@ -62,6 +81,15 @@ public sealed record Ruleset(
     int FingerSelectionSeconds,
     int AuctionSeconds)
 {
+    /// <summary>Group matches only. Defaults to elimination (winners leave and spectate).</summary>
+    public GroupFormat GroupFormat { get; init; } = GroupFormat.Elimination;
+
+    /// <summary>End-of-match slap duel: the winner slaps the loser(s).</summary>
+    public SlapDuelMode SlapDuel { get; init; } = SlapDuelMode.Stakes;
+
+    /// <summary>Whether characters and skins with special powers may use them (casual rooms only; never in ranked).</summary>
+    public bool PowersEnabled { get; init; } = true;
+
     /// <summary>Lowest finger value a player may lay under this ruleset.</summary>
     public int EffectiveFingerMin => ZeroAllowed ? FingerMin : Math.Max(FingerMin, 1);
 
@@ -86,10 +114,13 @@ public static class Rulesets
     public const string OneVsOneRankedId = "1v1-ranked";
     public const string GroupCasualId = "group-casual";
 
-    /// <summary>Default 1v1: first to <paramref name="scoreTarget"/> round wins, zero allowed, no repeat, unique targets, last-digit targets 1–10.</summary>
+    /// <summary>
+    /// Default 1v1: first to <paramref name="scoreTarget"/> round wins, zero allowed, no repeat, unique targets.
+    /// Targets are the raw total of all hands, so the board grows with the table: 0–10 for two players, 0–25 for five.
+    /// </summary>
     public static Ruleset OneVsOne(int scoreTarget = 5, bool ranked = false, int winByMargin = 1) => new(
         RulesetId: ranked ? OneVsOneRankedId : OneVsOneCasualId,
-        Version: 1,
+        Version: 2,
         Mode: GameMode.OneVsOne,
         MinPlayers: 2,
         MaxPlayers: 2,
@@ -97,8 +128,8 @@ public static class Rulesets
         FingerMax: 5,
         ZeroAllowed: true,
         NoRepeatFingers: true,
-        TargetTransform: TargetTransform.LastDigit,
-        ZeroMapsToTen: true,
+        TargetTransform: TargetTransform.Raw,
+        ZeroMapsToTen: false,
         DuplicateTargets: DuplicateTargetPolicy.Unique,
         ScoreTarget: scoreTarget,
         MaxRounds: null,
@@ -108,12 +139,18 @@ public static class Rulesets
         Ranked: ranked,
         TargetSelectionSeconds: 20,
         FingerSelectionSeconds: 15,
-        AuctionSeconds: 30);
+        AuctionSeconds: 30)
+    {
+        PowersEnabled = !ranked,
+    };
 
-    /// <summary>Casual group room: fixed number of rounds, every player who hits the total scores a point.</summary>
-    public static Ruleset Group(int maxPlayers = 8, int rounds = 5, bool ranked = false) => new(
+    /// <summary>
+    /// Group room, elimination by default: whoever hits the total leaves and spectates until one player is left.
+    /// <paramref name="rounds"/> caps the match (and is the round count for <see cref="GroupFormat.FixedRounds"/>).
+    /// </summary>
+    public static Ruleset Group(int maxPlayers = 8, int rounds = 40, bool ranked = false, GroupFormat format = GroupFormat.Elimination) => new(
         RulesetId: GroupCasualId,
-        Version: 1,
+        Version: 2,
         Mode: GameMode.Group,
         MinPlayers: 2,
         MaxPlayers: maxPlayers,
@@ -121,8 +158,8 @@ public static class Rulesets
         FingerMax: 5,
         ZeroAllowed: true,
         NoRepeatFingers: true,
-        TargetTransform: TargetTransform.LastDigit,
-        ZeroMapsToTen: true,
+        TargetTransform: TargetTransform.Raw,
+        ZeroMapsToTen: false,
         DuplicateTargets: DuplicateTargetPolicy.Unique,
         ScoreTarget: int.MaxValue,
         MaxRounds: rounds,
@@ -132,5 +169,9 @@ public static class Rulesets
         Ranked: ranked,
         TargetSelectionSeconds: 20,
         FingerSelectionSeconds: 15,
-        AuctionSeconds: 30);
+        AuctionSeconds: 30)
+    {
+        GroupFormat = format,
+        PowersEnabled = !ranked,
+    };
 }

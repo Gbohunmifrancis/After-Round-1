@@ -4,6 +4,9 @@ namespace AfterRound1.Rules.Tests;
 
 public class RulesEngineTests
 {
+    /// <summary>The classic last-digit variant (targets 1–10 whatever the table size), kept as an option.</summary>
+    private static readonly Ruleset LastDigit = Rulesets.OneVsOne() with { TargetTransform = TargetTransform.LastDigit, ZeroMapsToTen = true };
+
     private static PlayerRoundState P(string id, int? prev = null) => new(id, prev);
 
     [Fact]
@@ -98,13 +101,13 @@ public class RulesEngineTests
     [InlineData(16, 6)]
     public void Last_digit_transform_maps_zero_to_ten(int raw, int expected)
     {
-        Assert.Equal(expected, RulesEngine.TransformTotal(raw, Rulesets.OneVsOne()));
+        Assert.Equal(expected, RulesEngine.TransformTotal(raw, LastDigit));
     }
 
     [Fact]
     public void Last_digit_without_zero_to_ten_yields_zero_to_nine()
     {
-        var rs = Rulesets.OneVsOne() with { ZeroMapsToTen = false };
+        var rs = LastDigit with { ZeroMapsToTen = false };
         Assert.Equal(0, RulesEngine.TransformTotal(10, rs));
         var feasible = RulesEngine.GetFeasibleTargets(new[] { P("a"), P("b") }, rs);
         Assert.Equal(Enumerable.Range(0, 10), feasible);
@@ -113,7 +116,7 @@ public class RulesEngineTests
     [Fact]
     public void Two_players_last_digit_reach_all_targets_one_to_ten()
     {
-        var feasible = RulesEngine.GetFeasibleTargets(new[] { P("a"), P("b") }, Rulesets.OneVsOne());
+        var feasible = RulesEngine.GetFeasibleTargets(new[] { P("a"), P("b") }, LastDigit);
         Assert.Equal(Enumerable.Range(1, 10), feasible);
     }
 
@@ -183,7 +186,7 @@ public class RulesEngineTests
     [Fact]
     public void Resolve_round_zero_plus_zero_maps_to_ten()
     {
-        var rs = Rulesets.OneVsOne();
+        var rs = LastDigit;
         var r = RulesEngine.ResolveRound(new RoundInput(rs, 1, new[]
         {
             new PlayerRoundInput("a", 10, 0, null),
@@ -254,7 +257,7 @@ public class RulesEngineTests
     [Fact]
     public void Group_mode_ends_after_max_rounds_and_shares_ties()
     {
-        var rs = Rulesets.Group(rounds: 2);
+        var rs = Rulesets.Group(rounds: 2, format: GroupFormat.FixedRounds);
         var state = MatchScoreState.Start(rs, new[] { "a", "b", "c" });
         RoundResult Win(params string[] who) => new(1, rs.RulesetId, rs.Version, 0, 10, who, Array.Empty<PlayerRoundResult>(), Array.Empty<string>(), "h");
         state = RulesEngine.ResolveMatchScore(state, Win("a"));

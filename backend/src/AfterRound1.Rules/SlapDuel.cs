@@ -1,0 +1,216 @@
+namespace AfterRound1.Rules;
+
+/// <summary>Slap duel tuning. Defaults are docs/slap-duel/BUILD.md §4.</summary>
+public sealed record DuelConfig(
+    int PeriodMs = 900,
+    int WindowMs = 2500,
+    double PerfectBand = 0.05,
+    double GreatBand = 0.14,
+    double GoodBand = 0.26,
+    double TieEpsilon = 0.01,
+    int BaseCoins = 20,
+    int PerDuelCap = 60,
+    int DailyLossCap = 300,
+    int ProtectedFloor = 50,
+    double SlowNeedleFactor = 1.35,
+    double PowerMultiplier = 1.5);
+
+public enum PressRating
+{
+    Frozen,
+    Weak,
+    Good,
+    Great,
+    Perfect,
+}
+
+public sealed record PressScore(double? Position, double Accuracy, PressRating Rating);
+
+public enum DuelOutcome
+{
+    NoSlap,
+    Dodged,
+    Glancing,
+    Hit,
+}
+
+/// <summary>One side of a duel. <paramref name="Powers"/> lists the powers still available to this player right now.</summary>
+public sealed record DuelSide(string PlayerId, decimal Power, decimal Guard, IReadOnlyCollection<PowerKind> Powers)
+{
+    public bool Has(PowerKind kind) => Powers.Contains(kind);
+}
+
+public sealed record DuelSpec(string DuelId, DuelSide Slapper, DuelSide Defender, long StartsAtMs, double ZoneCenter, DuelConfig Config)
+{
+    public int PeriodFor(DuelSide side) => side.Has(PowerKind.SlowNeedle) ? (int)Math.Round(Config.PeriodMs * Config.SlowNeedleFactor) : Config.PeriodMs;
+}
+
+/// <summary>Outcome of one duel. <c>RawCoins</c> is before caps; <c>CapMultiplier</c> raises the per-duel cap (Coin Leech).</summary>
+public sealed record DuelResult(
+    DuelOutcome Outcome,
+    double Intensity,
+    PressScore Slapper,
+    PressScore Defender,
+    double HandFactor,
+    double RawCoins,
+    double CapMultiplier,
+    IReadOnlyList<(string PlayerId, PowerKind Power)> PowersUsed);
+
+public sealed record DuelDebit(int Rounded, int Debit, string? LimitedBy);
+
+/// <summary>
+/// The slap duel after a lost match: the winner (slapper) and the loser (defender) each press once on a shared, sweeping
+/// gauge; the better press decides whether the slap lands, glances or is dodged. Pure and deterministic, so the server
+/// can recompute any press exactly. Coins move from the defender to the slapper.
+/// </summary>
+public static class SlapDuelEngine
+{
+    /// <summary>Triangle wave in [0, 1]: one sweep left→right per period.</summary>
+    public static double GaugePosition(long tMs, long startsAtMs, int periodMs)
+    {
+        var elapsed = Math.Max(0, tMs - startsAtMs);
+        var phase = elapsed / (double)periodMs % 2;
+        return phase < 1 ? phase : 2 - phase;
+    }
+
+    public static double Accuracy(double position, double zoneCenter) =>
+        Math.Clamp(1 - Math.Abs(position - zoneCenter) / Math.Max(zoneCenter, 1 - zoneCenter), 0, 1);
+
+    public static PressRating Rate(double position, double zoneCenter, DuelConfig cfg)
+    {
+        var d = Math.Abs(position - zoneCenter);
+        return d <= cfg.PerfectBand ? PressRating.Perfect : d <= cfg.GreatBand ? PressRating.Great : d <= cfg.GoodBand ? PressRating.Good : PressRating.Weak;
+    }
+
+    /// <summary>Uniform in [0.30, 0.70] from a seed, so neither player can learn one fixed spot.</summary>
+    public static double ZoneCenter(Random rng) => 0.3 + rng.NextDouble() * 0.4;
+
+    /// <summary>Scores one press (null = never pressed = Frozen). Presses outside the live window are Frozen.</summary>
+    public static PressScore ScorePress(long? pressMs, DuelSpec spec, DuelSide side)
+    {
+        if (pressMs is not { } t || t < spec.StartsAtMs || t > spec.StartsAtMs + spec.Config.WindowMs)
+        {
+            return new PressScore(null, 0, PressRating.Frozen);
+        }
+
+        var position = GaugePosition(t, spec.StartsAtMs, spec.PeriodFor(side));
+        return new PressScore(position, Accuracy(position, spec.ZoneCenter), Rate(position, spec.ZoneCenter, spec.Config));
+    }
+
+    public static DuelResult Resolve(DuelSpec spec, long? slapperPressMs, long? defenderPressMs)
+    {
+        var cfg = spec.Config;
+        var s = ScorePress(slapperPressMs, spec, spec.Slapper);
+        var d = ScorePress(defenderPressMs, spec, spec.Defender);
+        var used = new List<(string, PowerKind)>();
+
+        DuelOutcome outcome;
+        double intensity;
+        if (s.Accuracy == 0)
+        {
+            (outcome, intensity) = (DuelOutcome.NoSlap, 0);
+        }
+        else if (d.Accuracy > s.Accuracy + cfg.TieEpsilon)
+        {
+            (outcome, intensity) = (DuelOutcome.Dodged, 0);
+        }
+        else if (Math.Abs(s.Accuracy - d.Accuracy) <= cfg.TieEpsilon)
+        {
+            (outcome, intensity) = (DuelOutcome.Glancing, s.Accuracy * 0.5);
+        }
+        else
+        {
+            (outcome, intensity) = (DuelOutcome.Hit, s.Accuracy);
+        }
+
+        var landed = outcome is DuelOutcome.Hit or DuelOutcome.Glancing;
+        if (landed && spec.Defender.Has(PowerKind.IronPalm))
+        {
+            used.Add((spec.Defender.PlayerId, PowerKind.IronPalm));
+            (outcome, intensity, landed) = (DuelOutcome.Dodged, 0, false);
+        }
+
+        if (landed && spec.Slapper.Has(PowerKind.DoubleSlap))
+        {
+            used.Add((spec.Slapper.PlayerId, PowerKind.DoubleSlap));
+            intensity = Math.Min(1, intensity * cfg.PowerMultiplier);
+        }
+
+        var factor = (double)(spec.Slapper.Power / spec.Defender.Guard);
+        var raw = cfg.BaseCoins * intensity * factor;
+        var capMultiplier = 1.0;
+        if (landed && spec.Slapper.Has(PowerKind.CoinLeech))
+        {
+            used.Add((spec.Slapper.PlayerId, PowerKind.CoinLeech));
+            raw *= cfg.PowerMultiplier;
+            capMultiplier = cfg.PowerMultiplier;
+        }
+
+        foreach (var side in new[] { spec.Slapper, spec.Defender })
+        {
+            if (side.Has(PowerKind.SlowNeedle))
+            {
+                used.Add((side.PlayerId, PowerKind.SlowNeedle));
+            }
+        }
+
+        return new DuelResult(outcome, intensity, s, d, factor, raw, capMultiplier, used);
+    }
+
+    /// <summary>
+    /// Coins the defender pays: <c>min(round(raw), perDuelCap × capMultiplier, dailyLossCap − lostToday, balance − protectedFloor)</c>, never below 0.
+    /// </summary>
+    public static DuelDebit ApplyCaps(double raw, double capMultiplier, long lostToday, long balance, DuelConfig cfg)
+    {
+        var rounded = (int)Math.Round(raw, MidpointRounding.AwayFromZero);
+        var perDuel = (int)Math.Round(cfg.PerDuelCap * capMultiplier);
+        var daily = (int)Math.Max(0, cfg.DailyLossCap - lostToday);
+        var floor = (int)Math.Max(0, balance - cfg.ProtectedFloor);
+        var debit = Math.Max(0, Math.Min(Math.Min(rounded, perDuel), Math.Min(daily, floor)));
+        string? limitedBy = null;
+        if (debit < rounded)
+        {
+            limitedBy = debit == perDuel ? "perDuelCap" : debit == daily ? "dailyLossCap" : "protectedFloor";
+        }
+
+        return new DuelDebit(rounded, debit, limitedBy);
+    }
+
+    /// <summary>
+    /// Press time (absolute ms) whose gauge position gives <paramref name="accuracy"/>, at the first crossing after
+    /// <paramref name="notBefore"/>. Used by bots, which go through the same press path as people. Null if the window runs out.
+    /// </summary>
+    public static long? PressTimeForAccuracy(DuelSpec spec, DuelSide side, double accuracy, long notBefore, Random rng)
+    {
+        var a = Math.Clamp(accuracy, 0, 1);
+        var span = Math.Max(spec.ZoneCenter, 1 - spec.ZoneCenter);
+        var dist = (1 - a) * span;
+        var positions = new[] { spec.ZoneCenter - dist, spec.ZoneCenter + dist }.Where(p => p is >= 0 and <= 1).ToList();
+        if (positions.Count == 0)
+        {
+            positions.Add(spec.ZoneCenter < 0.5 ? 1 : 0);
+        }
+
+        if (rng.NextDouble() < 0.5)
+        {
+            positions.Reverse();
+        }
+
+        var period = spec.PeriodFor(side);
+        var sweeps = (int)Math.Ceiling(spec.Config.WindowMs / (double)period) + 1;
+        for (var sweep = 0; sweep < sweeps; sweep++)
+        {
+            foreach (var p in positions)
+            {
+                var local = sweep % 2 == 0 ? p * period : (1 - p) * period;
+                var t = spec.StartsAtMs + (long)Math.Round(sweep * (double)period + local);
+                if (t >= notBefore && t <= spec.StartsAtMs + spec.Config.WindowMs)
+                {
+                    return t;
+                }
+            }
+        }
+
+        return null;
+    }
+}

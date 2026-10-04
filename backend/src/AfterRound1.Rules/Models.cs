@@ -100,6 +100,15 @@ public sealed record MatchScoreState(
     MatchOutcome Outcome,
     IReadOnlyList<string> Winners)
 {
+    /// <summary>Elimination order: first player to escape first (the champion). Empty for score-based formats.</summary>
+    public IReadOnlyList<string> EscapeOrder { get; init; } = Array.Empty<string>();
+
+    /// <summary>Elimination: the player left at the table when everyone else escaped.</summary>
+    public string? LastLoser { get; init; }
+
+    /// <summary>Final standings, best first (elimination: escape order then the last loser; otherwise by score).</summary>
+    public IReadOnlyList<string> Standings { get; init; } = Array.Empty<string>();
+
     public static MatchScoreState Start(Ruleset ruleset, IEnumerable<string> playerIds) =>
         new(ruleset, playerIds.ToDictionary(p => p, _ => 0), 0, false, MatchOutcome.InProgress, Array.Empty<string>());
 }
