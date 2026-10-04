@@ -413,8 +413,7 @@ def duel_sprites(spec, out_dir, width=900):
     rows = np.where(a[:, : max(1, cuff_x)].any(1))[0]
     mid = (rows.min() + rows.max()) / 2
     tip_x = int(np.where(a.any(0))[0].min())
-    dx, dy = -14, -24
-    two = pair(side, dx=dx, dy=dy, dark=0.58)
+    two, (ox, oy) = pair(side)  # (ox, oy): where the near hand sits on the pair canvas
 
     def anchors(im, ox, oy, mirror=False):
         f = lambda x, y: [round((im.width - (x + ox)) / im.width if mirror else (x + ox) / im.width, 4), round((y + oy) / im.height, 4)]
@@ -425,7 +424,7 @@ def duel_sprites(spec, out_dir, width=900):
             "top": f(tip_x + (cuff_x - tip_x) * 0.55, rows.min() + 0.04 * side.height),
             "tips": f(tip_x, mid),
         }
-    meta = {"guardOne": anchors(side, 0, 0), "guardTwo": anchors(two, abs(dx), abs(dy))}
+    meta = {"guardOne": anchors(side, 0, 0), "guardTwo": anchors(two, ox, oy)}
     meta["slapSide"] = anchors(side, 0, 0, mirror=True)
     meta["slapSide"]["palm"] = meta["slapSide"].pop("strike")
     for name, im in (("guard-one", side), ("guard-two", two), ("slap-side", side.transpose(Image.FLIP_LEFT_RIGHT))):

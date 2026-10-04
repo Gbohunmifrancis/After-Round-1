@@ -488,22 +488,32 @@ class Poser:
 # ---------------------------------------------------------------------------------------------- dorsal pass: material
 # Lighting fitted on the render's own finger cylinders (horizontal layout): key from the fingertip side, slightly
 # from below, ~46 deg up; brightness falls off towards the wrist like the render's light (CFG["falloff"]).
-LIGHT = dict(az=-197.0, el=46.0, wrap=0.3, kd=0.383, ka=0.046, ks=0.173, sp=9.0, ks2=0.07, sp2=40.0, kr=0.02)
+LIGHT = dict(az=-140.0, el=46.0, wrap=0.3, kd=0.383, ka=0.046, ks=0.173, sp=9.0, ks2=0.07, sp2=40.0, kr=0.02)
 PLATE_R = 110.0   # rounding of the sides of the back of the hand (px)
 DOME = 60.0       # smooth doming of the back of the hand towards its middle (px)
-DIVE = 95.0       # how far the floor between the finger bases sits below the back of the hand at the webs (px)
-DIVE_FROM = 300.0 # ... from this far in front of the knuckle row, rising to it 40 px in front (px)
+DIVE = 95.0       # how far the back of the hand sinks away in front of the knuckle row (px)
+PLATE_FRONT = 120.0 # the floor hands over from the web to the back of the hand from this far in front of the
+PLATE_BACK = 60.0   # ... knuckle row to this far behind it (px)
 WEB_AO = 40.0     # the floor between the finger bases is shaded by the fingers either side: exp(-depth / WEB_AO)
 TILT = 70.0       # the back of the hand rises this much from the knuckles towards the wrist (px)
-KNUCKLE = 4.0     # how far the finger ends (the MCP knuckle heads) stand above the back of the hand (px)
-HEAD = 9.0        # extra rounding on each knuckle head (px)
-LINE_W = 2.2      # knuckle wrinkle half-width (px)
+KNUCKLE = 12.0    # how far the finger ends (the MCP knuckle heads) stand above the back of the hand (px)
+GROW = 0.35       # how far (in finger radii) the sides of neighbouring fingers fill out at the knuckles
+GROW_FROM = 170.0 # ... from this far in front of them (px)
+RIDGE = 1.6       # ... sinking into it as a low ridge over this many finger radii behind the knuckle
+HEAD = 12.0       # each knuckle head: a rounded dome this high (px)
+HEAD_R = (0.85, 0.72)  # ... with these half-axes along and across the finger (finger radii)
+LINE_W = 2.6      # knuckle wrinkle half-width (px)
+# PIP knuckle patch (the DIP gets 0.6 of it): centre lift (px), wrinkle groove depth (px), and albedo changes: darker
+# along the wrinkles and in the rim, lighter in the centre
+PATCH = dict(lift=3.0, groove=1.0, line=0.22, rim=0.12, light=0.07)
+THUMB_IP, THUMB_IP_GAIN = 1.9, 0.6  # the thumb's IP joint (thumb radii from its tip) and its wrinkles' weight
 NAIL_ALB = 1.6    # nail plate albedo relative to the dorsal skin
 NAIL_RGB = np.array([218, 158, 136], np.float32) / 255   # the nail plate over its bed (pale pink-cream)
 FREE_RGB = np.array([230, 204, 180], np.float32) / 255   # the free edge: nearly white, a touch warm
 LUNULA_RGB = np.array([214, 176, 162], np.float32) / 255  # the half-moon at the cuticle: paler, less pink
 ASH = (-10.0, 0.62)  # ashy knuckle skin (the owner's photo): hue shift (deg) and saturation factor at full weight
-ASH_ALL = 0.28    # the whole back of the hand a little ashier and cooler than the palm (weight of ASH)
+DORSAL = (-1.0, 0.78)  # the whole back of the hand: hue shift (deg) and saturation factor (ashier than the palm,
+                      # towards the owner's photo, still the app's clay brown)
 WRIST_BAND = (40.0, 6.0)  # the render's own wrist shading is kept from this far left of the cuff, fully from that far
 L_FLOOR = 0.075   # darkest skin luminance (HSV value ~0.12: inside seg.masks' window even after resampling)
 
@@ -799,46 +809,41 @@ def nail_relief(u, w, mask, R, a0, a1, hw, wc=0.0):
     return cover, (plate - 1.2 * fold + 1.4 * lip) * m, free, lun, inside
 
 
-def knuckle_patch(du, w, a, b, n, rng, close=2.0):
-    """A finger knuckle seen from the back (the owner's photo): an oval of ashy, darker skin holding a nest of fine
-    wrinkles, ( ( ( ) ) ): arcs round the joint that run across the finger, the outer ones reaching nearly round,
-    the inner ones short. The nest is irregular so it reads as wrinkled skin rather than a stamped coin or a target:
-    uneven spacing, every arc a little off centre, with its own length, wobble and a strength that comes and goes
-    along it, some only on one side of the joint. du, w: px from the joint centre along / across the finger; a, b:
-    half-axes (px); n arcs; close: the half-angle (rad) the outermost arcs reach round from the finger's axis.
-    Returns (wrinkle strength 0..1, pigment weight 0..1)."""
+def knuckle_patch(du, w, a, b, n, rng):
+    """A finger knuckle seen from the back (the owner's photo): a slightly raised, lighter centre between soft,
+    darker, ashy sides made of curved, broken wrinkle lines that run ACROSS the finger, ( ( | ) ), the patch wider
+    than tall. The lines are gentle curves side by side along the finger, the outer ones bowing away from the
+    centre, shorter and stronger; they never close round the centre (a closed ring reads as a whorl or an "eye"),
+    each with its own length, a soft break here and there and a strength that comes and goes.
+    du, w: px from the joint centre along / across the finger; a, b: half-axes (px), b > a; n: lines.
+    Returns (wrinkle lines 0..1, rim pigment 0..1, raised centre 0..1)."""
     x, y = du / a, w / b
     th = np.arctan2(y, x)
-    wob = 1 + 0.07 * np.sin(2 * th + rng.uniform(0, 6.3)) + 0.04 * np.sin(3 * th + rng.uniform(0, 6.3))
+    wob = 1 + 0.06 * np.sin(2 * th + rng.uniform(0, 6.3)) + 0.04 * np.sin(3 * th + rng.uniform(0, 6.3))
     r = np.hypot(x, y) / wob
-    patch = 1 - smoothstep(0.35, 1.12, r)
-    pigment = np.clip(patch + 0.2 * np.exp(-((r - 0.8) / 0.16) ** 2), 0, 1)
+    centre = np.clip(1 - (r / 0.6) ** 2, 0, 1) ** 2
+    rim = (0.45 + 0.55 * smoothstep(0.25, 0.8, np.abs(x))) * (1 - smoothstep(0.6, 1.12, r))  # soft-edged, ashier at the sides
     lines = np.zeros_like(du)
-    radii = np.sort(np.linspace(0.3, 0.88, n) + rng.uniform(-0.05, 0.05, n))
-    for k, rho in enumerate(radii):
-        cx, cy = rng.uniform(-0.05, 0.05), rng.uniform(-0.06, 0.06)
-        xr, yr = x - cx, (y - cy) * rng.uniform(0.85, 0.98)  # the arcs are a little flatter across the finger
-        tk = np.arctan2(yr, xr)
-        rk = np.hypot(xr, yr) * (1 + 0.045 * np.sin(rng.uniform(2, 4) * tk + rng.uniform(0, 6.3)))
-        width = LINE_W / a * rng.uniform(0.8, 1.2)
-        ring = np.exp(-((rk - rho) / width) ** 2)
-        side = np.zeros_like(du)
-        for centre in (0.0, np.pi):
-            if k < n - 2 and rng.random() < 0.3:
-                continue  # some inner arcs only on one side of the joint
-            span = close * (0.45 + 0.55 * (k + 1) / n) * rng.uniform(0.8, 1.0)  # half-angle (rad)
-            d = np.abs(np.angle(np.exp(1j * (tk - centre - rng.uniform(-0.15, 0.15)))))
-            side = np.maximum(side, 1 - smoothstep(0.55 * span, span, d))
-        vary = 0.72 + 0.28 * np.sin(rng.uniform(2.5, 5) * tk + rng.uniform(0, 6.3))  # strength comes and goes
-        lines = np.maximum(lines, ring * side * vary * (0.4 + 0.6 * (k + 1) / n) * rng.uniform(0.8, 1.0))  # outer arcs strongest
-    return lines * (1 - smoothstep(0.92, 1.06, r)), pigment
+    ts = np.linspace(-0.92, 0.92, n) + rng.uniform(-0.06, 0.06, n)
+    for t in ts:
+        yk = y - rng.uniform(-0.08, 0.08)
+        bow = 0.6 * np.sign(t) * abs(t) ** 0.8 * rng.uniform(0.8, 1.15)  # outer lines bow away from the centre
+        xk = t + bow * yk ** 2 + 0.02 * np.sin(rng.uniform(4, 8) * yk + rng.uniform(0, 6.3))
+        line = np.exp(-((x - xk) * a / (LINE_W * rng.uniform(0.75, 1.15))) ** 2)
+        reach = np.sqrt(max(1 - 0.75 * t * t, 0.1)) * rng.uniform(0.85, 1.0)  # across the finger, shorter outside
+        taper = 1 - smoothstep(0.45 * reach, reach, np.abs(yk))
+        brk = 1 - 0.85 * np.exp(-((yk - rng.uniform(-0.7, 0.7)) / 0.12) ** 2) * (rng.random() < 0.6)
+        vary = 0.72 + 0.28 * np.sin(rng.uniform(3, 6) * yk + rng.uniform(0, 6.3))
+        lines = np.maximum(lines, line * taper * brk * vary * (0.3 + 0.7 * abs(t)))  # the centre lines faint
+    return lines, rim, centre
 
 
-def ashen(rgb, wgt):
-    """Ashy knuckle skin, by weight: the same luminance, a little redder and less saturated (ASH)."""
+def ashen(rgb, wgt, tone=ASH):
+    """Ashier skin, by weight: the same luminance, hue shifted and saturation scaled by `tone` (hue deg, factor);
+    by default the knuckle skin (ASH: a little redder and less saturated)."""
     h, s, v = hsv_of(rgb)
-    h2 = np.clip(h + ASH[0] * wgt, 4.5, 60)
-    s2 = s * (1 - (1 - ASH[1]) * wgt)
+    h2 = np.clip(h + tone[0] * wgt, 4.5, 60)
+    s2 = s * (1 - (1 - tone[1]) * wgt)
     lo = v * (1 - s2)
     out = np.stack([v, lo + (v - lo) * h2 / 60, lo], -1)  # hue 0-60: red max, blue min
     return out * ((rgb @ LUMA) / np.maximum(out @ LUMA, 1e-4))[..., None]
@@ -879,6 +884,9 @@ def dorsal(layers, meta, src, dbg=None):
     body_m = body[..., 3] > 0.5
     a_fing = 1 - np.prod([1 - A[n][..., 3] for n in FINGERS], axis=0)
     a_hand = 1 - (1 - body[..., 3]) * (1 - a_fing)
+    # two pressed fingers' soft edges leave a hairline of partial alpha between them: the hand is solid there
+    shut = ndi.binary_erosion(ndi.binary_closing(a_hand > 0.3, iterations=4), iterations=2)
+    a_hand = np.where(shut, 1.0, a_hand).astype(np.float32)
     hand_m = a_hand > 0.5
 
     # ------------------------------------------------------------ cuff (the render's textile, kept as is)
@@ -912,7 +920,7 @@ def dorsal(layers, meta, src, dbg=None):
     hand_part = plate * (1 - smoothstep(cuff_x - 120, cuff_x + 60, xr))
     G = blur(hand_part, 110, mode="constant")
     Hb = PLATE_R * prof(Dp / PLATE_R) + DOME * G / G.max()
-    Hb += TILT * lin_ramp(xr, kx_mid - 60, cuff_x - 150, 60.0)  # rising evenly towards the wrist (thicker than the hand)
+    Hb += TILT * lin_ramp(xr, kx_mid + 150, cuff_x - 150, 60.0)  # rising evenly towards the wrist (thicker than the hand)
     # the knuckle row, row by row: the arc through the fingers' MCP columns
     rows_c = np.array([f.cy(f.mcp) - Y0 for f in fingers])
     krow = np.interp(np.arange(Hh, dtype=np.float32), rows_c, [f.mcp for f in fingers])[:, None].astype(np.float32)
@@ -922,6 +930,9 @@ def dorsal(layers, meta, src, dbg=None):
     for f in fingers:
         ta_, tb_ = f.tip_x + 0.1 * (f.mcp - f.tip_x), f.mcp
         f.top = f.R + 6 + max(level[f.name] + KNUCKLE - f.R - 6, 0) * (0.4 * lin_ramp(xs1, ta_, tb_) + 0.6 * smoothstep(ta_, tb_, xs1))
+        # behind the knuckle head the finger carries on as a low ridge (its extensor tendon) sinking into the back
+        # of the hand, so the head drops gently behind (no round finger end) while the valleys either side stay
+        f.top = f.top - (KNUCKLE + 8.0) * smoothstep(tb_, tb_ + RIDGE * f.R, xs1)
     # ... and row by row, between the fingers' centre lines (the height the floor between two of them is seen against)
     rr = np.arange(Hh, dtype=np.float32)
     jj = np.clip(np.searchsorted(rows_c, rr) - 1, 0, len(fingers) - 2)
@@ -932,14 +943,12 @@ def dorsal(layers, meta, src, dbg=None):
     # fingers run on from their gaps and close towards the knuckles (shaded by the fingers either side, see WEB_AO);
     # behind the row the back of the hand carries on at the knuckles' level, so the finger ends, each closed by a
     # round end over its knuckle head, stand out as a row of bumps
-    Hb -= DIVE * (1 - smoothstep(krow - DIVE_FROM, krow - 40, xx)) ** 1.4
-    floor_ = Hb.copy()
     tmax = np.full((Hh, W), -1e3, np.float32)  # the highest finger at each pixel (to tell where the floor shows)
-    Hall = smax(Hb, 0.0, 10.0)
+    Hf = np.full((Hh, W), -1e3, np.float32)    # the fingers, blended where they touch
     for f in fingers:
         R = f.R
         fy0, fy1, _, _ = bbox(f.mask, int(R) + 40)
-        fx1 = int(min(W, f.mcp + 1.9 * R + 40))
+        fx1 = int(min(W, f.mcp + (RIDGE + 1.2) * R + 40))
         sl = (slice(fy0, fy1), slice(0, fx1))
         X, Y = xx[sl], yy[sl]
         u, w = f.uw(Y, X)
@@ -952,16 +961,27 @@ def dorsal(layers, meta, src, dbg=None):
         col = np.where(f.mask[:, xc])[0]
         cw = ((col.min() + col.max()) / 2 + Y0 - f.cy(xc)) * f.cos if len(col) else 0.0
         Rw = (col.max() - col.min()) / 2 * f.cos if len(col) else R
-        ua, ub = (xv - 110 - f.tip_x) / f.cos, (f.mcp - f.tip_x) / f.cos
-        dc = np.hypot((u - np.clip(u, ua, ub)) * np.where(u > ub, 0.7, 1.0), w - cw)  # a long round end
+        ua, ub = (xv - 110 - f.tip_x) / f.cos, (f.mcp + RIDGE * R - f.tip_x) / f.cos
+        dc = np.hypot(u - np.clip(u, ua, ub), w - cw)  # a long round end
         caps = np.clip(Rw - dc + 0.5, 0, 1) * a_hand[sl]
         soft = np.maximum(f.alpha[sl] * (1 - smoothstep(xv - 80, xv - 15, X)), caps)
         D = fine_edt(soft, up=3)
         Dout = ndi.distance_transform_edt(soft <= 0.5).astype(np.float32)
+        # towards the knuckle row the finger's sides that press on a neighbour fill out (the crease between them
+        # grows shallower and fades, staying a crisp V on the way); its free side (the hand's outline) stays round
+        i_ = FINGERS.index(f.name)
+        side = np.clip(0.5 + w / (0.6 * R), 0, 1) * (i_ < len(FINGERS) - 1) + np.clip(0.5 - w / (0.6 * R), 0, 1) * (i_ > 0)
+        D = D + GROW * R * smoothstep(f.mcp - GROW_FROM, f.mcp, X) * side
         hf = f.top[None, :fx1] * prof(D / R) - 3.0 * Dout  # falls away outside: smax leaves the rest alone
         hf = ndi.gaussian_filter(hf, (1.0, 5.0))  # along the (nearly horizontal) finger: no distance-transform ripples
-        Hall[sl] = smax(Hall[sl], hf, 10.0)
+        Hf[sl] = smax(Hf[sl], hf, 4.0)
         tmax[sl] = np.maximum(tmax[sl], hf)
+    # the floor between the fingers: the back of the hand, sinking away in front of the knuckle row (there the
+    # crease between two fingers is their own V, see GROW) and reaching the knuckles' level just behind it, so the
+    # valleys between the knuckle heads close a little way behind them
+    b = smoothstep(krow - PLATE_FRONT, krow + PLATE_BACK, xx)
+    floor_ = smax(Hb - DIVE * (1 - b) ** 2, 0.0, 10.0)
+    Hall = smax(floor_, Hf, 4.0)
     Hall = ndi.gaussian_filter(Hall, 1.2)
 
     # ------------------------------------------------------------ relief
@@ -986,13 +1006,14 @@ def dorsal(layers, meta, src, dbg=None):
         u, w = f.uw(yy[sl], xx[sl])
         du = u - um
         dh = du + 0.1 * R
-        feat[sl] += relief * HEAD * (1 - 0.08 * i) * np.exp(-(dh / np.where(dh < 0, 0.5 * R, 0.62 * R)) ** 2 - (w / (0.5 * R)) ** 2)
-        ln, blot = knuckle_patch(du - 0.05 * R, w, 0.68 * R, 0.62 * R, 4, rng, close=0.95)  # larger, fainter than PIP
-        ln *= 0.45 * fsoft_m[sl]
-        blot *= fsoft_m[sl]
-        feat[sl] -= relief * 0.22 * ln
-        dark[sl] *= (1 - kd * 0.16 * ln) * (1 - kd * 0.16 * blot)
-        ash[sl] = np.maximum(ash[sl], 0.6 * blot)
+        rh = np.hypot(dh / (HEAD_R[0] * R), w / (HEAD_R[1] * R))  # < 1 on the head
+        feat[sl] += relief * HEAD * (1 - 0.08 * i) * np.clip(1 - rh * rh, 0, 1) ** 2  # a rounded dome, soft at its rim
+        # its skin: a few faint wrinkles behind the head and a little ash, never a dark blot (that reads as a palm)
+        ln, rim, _ = knuckle_patch(du - 0.25 * R, w, 0.6 * R, 0.8 * R, 4, rng)
+        ln, rim = ln * 0.4 * fsoft_m[sl], rim * fsoft_m[sl]
+        feat[sl] -= relief * 0.2 * ln
+        dark[sl] *= 1 - kd * 0.14 * ln
+        ash[sl] = np.maximum(ash[sl], 0.3 * rim)
         # extensor tendon: a narrow, low ridge from behind the knuckle towards the wrist, gathering in a little
         p0 = np.array([f.mcp + 0.7 * R, f.cy(f.mcp)])
         p1 = np.array([wx, wy + (f.cy(f.mcp) - wy) * 0.55])
@@ -1003,19 +1024,19 @@ def dorsal(layers, meta, src, dbg=None):
         dist = np.hypot(X - (p0[0] + t * seg[0]), Y - (p0[1] + t * seg[1]))
         env = smoothstep(0.0, 0.3, t) * (1 - smoothstep(0.4, 0.85, t))
         feat[sl] += relief * CFG["tendon"] * np.exp(-(dist / 24.0) ** 2) * env * (1.0, 1.0, 0.85, 0.6)[i]
-        # knuckle patches over the PIP and DIP joints (the owner's photo: ashy, darker, finely wrinkled ovals)
+        # knuckle patches over the PIP and DIP joints (the owner's photo): a raised, lighter centre in an ashy rim of
+        # broken wrinkle lines across the finger; the DIP smaller and fainter
         ps = 0.85 if f.name == "pinky" else 1.0
-        for uj, a_, b_, n_, dk, cl, aw in ((f.pip, 0.55 * R * ps, 0.68 * R * ps, 5, 0.34, 2.0, 1.0),
-                                           (f.dip, 0.36 * R, 0.50 * R, 3, 0.26, 1.6, 0.85)):
-            r = 1.6 * max(a_, b_)
+        for uj, a_, b_, n_, g in ((f.pip, 0.55 * R * ps, 0.8 * R * ps, 9, 1.0), (f.dip, 0.36 * R, 0.58 * R, 6, 0.6)):
+            r = 1.3 * max(a_, b_)
             sl = box(*f.at(uj), r, r)
             u, w = f.uw(yy[sl], xx[sl])
-            ln, patch = knuckle_patch(u - uj, w, a_, b_, n_, rng, close=cl)
+            ln, rim, cen = knuckle_patch(u - uj, w, a_, b_, n_, rng)
             on = fsoft[sl]
-            ln, patch = ln * on, patch * on
-            feat[sl] -= relief * 0.22 * ln  # fine grooves; the patch itself is pigment, not a raised disc
-            dark[sl] *= (1 - kd * 0.28 * ln) * (1 - kd * dk * patch)
-            ash[sl] = np.maximum(ash[sl], aw * patch)
+            ln, rim, cen = ln * on, rim * on, cen * on
+            feat[sl] += relief * g * (PATCH["lift"] * cen - PATCH["groove"] * ln)
+            dark[sl] *= (1 - kd * g * PATCH["line"] * ln) * (1 - kd * g * PATCH["rim"] * rim) * (1 + g * PATCH["light"] * cen)
+            ash[sl] = np.maximum(ash[sl], g * np.maximum(rim, 0.5 * cen))
         # a long nail plate on the distal phalanx (kept clear of the end joint), proportions a little per finger
         ln_k, wd_k = {"index": (1.0, 1.0), "middle": (1.05, 1.02), "ring": (0.97, 0.98), "pinky": (0.9, 0.95)}[f.name]
         a1 = min(CFG["nail_len"] * ln_k * R, f.dip - 0.42 * R)
@@ -1080,11 +1101,11 @@ def dorsal(layers, meta, src, dbg=None):
     diff, spec = shade(N, fall)
     # the grooves between the finger bases are shaded where the back of the hand fills them (behind the webs, up to
     # the knuckles); in front, between the fingers, the render-like crease lines are dark enough as they are
-    zone = blur(body_m.astype(np.float32), 14) * (1 - smoothstep(krow + 20, krow + 140, xx))
+    zone = smoothstep(krow - GROW_FROM - 80, krow - GROW_FROM, xx) * (1 - smoothstep(krow + 20, krow + 140, xx))
     ao = occlusion(Hs - nail_up) * (1 - (1 - crease_occlusion(Hall)) * zone)
     # where the floor between the finger bases shows (it stands above the fingers either side), it is shaded by
     # how far it lies below their tops: the creases end in dark points, with no glint where the floor rises
-    shows = smoothstep(-6.0, 6.0, floor_ - tmax) * (1 - smoothstep(krow - 60, krow + 20, xx)) * (xx > plate_x0)
+    shows = smoothstep(-6.0, 6.0, floor_ - tmax) * (1 - smoothstep(krow + 40, krow + 160, xx)) * (xx > plate_x0)
     shows = ndi.gaussian_filter(shows.astype(np.float32), 3.0)
     ao *= 1 - (1 - np.exp(-np.clip(top_row - floor_, 0, None) / WEB_AO)) * shows
     ao *= 1 - 0.30 * np.exp(-ndi.distance_transform_edt(~cuff) / 20.0)  # the cuff shades the wrist a little
@@ -1128,7 +1149,7 @@ def dorsal(layers, meta, src, dbg=None):
     col = np.zeros((Hh, W, 3), np.float32)
     hm = a_hand > 0
     col[hm] = apply_ramp(Lskin[hm], ramp)
-    col[hm] = ashen(col[hm], ASH_ALL + (1 - ASH_ALL) * ash[hm])  # dorsal skin a little ashy, the knuckles more
+    col[hm] = ashen(ashen(col[hm], 1.0, DORSAL), ash[hm])  # dorsal skin a little ashy, the knuckles more
 
     # nails: paler and pinker than the skin, glossy (a broad satin sheen and a bright streak along the plate), a
     # pale half-moon at the cuticle and a nearly white free edge; their tone is set by chroma and structure rather
@@ -1170,11 +1191,18 @@ def dorsal(layers, meta, src, dbg=None):
     tinner = ndi.gaussian_filter(ndi.binary_erosion(tat > 0.5, iterations=5).astype(np.float32), 1.0)
     tcov, trel, tfree, tlun, _ = nail_relief(u, w, tinner, tf.R, 0.08 * tf.R, 1.2 * tf.R, 0.42, wc=-0.38)
     Ht = ndi.gaussian_filter(Rt * prof(fine_edt(tat, up=3) / Rt), (1.2, 6.0)) + trel  # along the thumb: no ripples
+    # faint wrinkles over the thumb's IP joint (on its back, the nail's side), like a finger's DIP but wider
+    tln, trim, tcen = knuckle_patch(u - THUMB_IP * tf.R, w + 0.3 * tf.R, 0.4 * tf.R, 0.7 * tf.R, 6, rng)
+    ton = tinner * (1 - tcov)
+    tln, trim, tcen = tln * ton, trim * ton, tcen * ton
+    g = THUMB_IP_GAIN
+    Ht = Ht + relief * g * (PATCH["lift"] * tcen - PATCH["groove"] * tln)
+    tdark = (1 - kd * g * PATCH["line"] * tln) * (1 - kd * g * PATCH["rim"] * trim) * (1 + g * PATCH["light"] * tcen)
     Nt = normals(Ht)
     tdiff, tspec = shade(Nt, fall[T])
     tocc = (1 - 0.55 * blur(body_m.astype(np.float32), 22)[T]) * occlusion(Ht)
-    Lt = np.clip((tdiff * CFG["albedo"] + tspec) * tocc, 0.02, 0.66) * (1 + CFG["grain"] * grain[T])
-    tc = ashen(apply_ramp(Lt, ramp), np.full(Lt.shape, ASH_ALL, np.float32))
+    Lt = np.clip((tdiff * CFG["albedo"] * tdark + tspec) * tocc, 0.02, 0.66) * (1 + CFG["grain"] * grain[T])
+    tc = ashen(ashen(apply_ramp(Lt, ramp), 1.0, DORSAL), g * np.maximum(trim, 0.5 * tcen))
     on = tcov > 0
     tc[on] = tc[on] * (1 - tcov[on][:, None]) + nail_colour([n[on] for n in Nt], fall[T][on], tocc[on], tfree[on], tlun[on], grain[T][on]) * tcov[on][:, None]
     tcol = np.zeros((Hh, W, 3), np.float32)
@@ -1220,31 +1248,48 @@ def cache_is_current(d):
         return False
 
 
-def pair(one, dx=-10, dy=-52, dark=0.6):
-    """Two hands pressed palm to palm, seen from the side: the far hand sits behind, its thumb peeking above.
+def pair(one, edge=0.018, lift=0.085, dark=0.74):
+    """Two hands pressed palm to palm, seen from the side (the owner's photo): the far hand sits right behind the
+    near one, so only a thin, crisp edge of it shows along the top and round the fingertips, and its thumb peeks
+    clearly above the near thumb (two thumbs on top).
 
-    The far hand is the other hand turned to face this one, so its back (nails, knuckle patches) faces away: where
-    it shows round the near hand it shows plain skin. Its fingers and thumb are the near hand's silhouette with the
-    colours smoothed (no nail or knuckle outlines echoing round the near fingertips and thumb), in shadow; its back
-    of the hand and cuff are kept, so the cuff's textile still shows above the near one."""
+    `one`: the guard sprite (horizontal: fingers left, thumb on top, cuff right). The far hand is the same sprite,
+    crisp (no blur, no drop shadow), shaded darker as it sits behind (`dark`) and a little more where the near hand
+    meets it (a narrow contact shadow on the far hand only); it sits `edge` (fraction of the sprite's height) up and
+    to the left, and the columns over the thumb are lifted a further `lift`, so its thumb clears the near thumb.
+    Returns (canvas, (x, y) of the near hand on it)."""
     W, H = one.size
-    far = arr(one)
-    m = far[..., 3] > 0.5
-    if m.any():
-        xs = np.where(m.any(0))[0]
-        xl, xr = xs.min(), xs.max()
-        k = smoothstep(xl + 0.50 * (xr - xl), xl + 0.60 * (xr - xl), np.arange(W, dtype=np.float32))[None, :, None]
-        sm = masked_blur(far[..., :3], m, 16)
-        far[..., :3] = sm * (1 - k) + far[..., :3] * k
+    a = arr(one)
+    m = a[..., 3] > 0.5
+    xs = np.arange(W, dtype=np.float32)
+    has = m.any(0)
+    top = np.where(has, m.argmax(0), H).astype(np.float32)
+    left, right = int(np.where(has)[0].min()), int(np.where(has)[0].max())
+    # the thumb's tip: the first column (from the fingertips) whose top is well above the fingers' top edge (the
+    # index finger's, the highest top over the first quarter of the hand)
+    y_f = float(top[left:left + int(0.25 * (right - left))].min())
+    tip = np.where(has & (top < y_f - 0.06 * H) & (xs > left))[0]
+    x_t = float(tip.min()) if len(tip) else left + 0.4 * (right - left)
+    e, L = round(edge * H), lift * H
+    bump = smoothstep(x_t - 0.01 * H, x_t + 0.05 * H, xs) * (1 - smoothstep(x_t + 0.3 * W, x_t + 0.6 * W, xs))
+    pad = int(np.ceil(e + L)) + 2
+    far = np.zeros((H + pad, W, 4), np.float32)
+    far[pad:] = a
+    far = shear(far, -(e + L * bump))  # per column, up
     far[..., :3] *= dark
-    canvas = Image.new("RGBA", (W + abs(dx), H + abs(dy)), (0, 0, 0, 0))
-    canvas.alpha_composite(img(far), (0, 0))
-    sh = one.getchannel("A").filter(ImageFilter.GaussianBlur(14)).point(lambda v: int(v * 0.55))
-    shadow = Image.new("RGBA", one.size, (10, 6, 20, 0))
-    shadow.putalpha(sh)
-    canvas.alpha_composite(shadow, (abs(dx) - 6, abs(dy) - 10))
-    canvas.alpha_composite(one, (abs(dx), abs(dy)))
-    return canvas
+    canvas_w = W + e
+    out = np.zeros((H + pad, canvas_w, 4), np.float32)
+    out[:, :W] = far  # the far hand, `e` px left of the near one
+    near = np.zeros_like(out)
+    near[pad:, e:] = a
+    # contact shadow: the far hand darkens a few px from the near hand's outline (on the far hand only)
+    d = ndi.distance_transform_edt(near[..., 3] < 0.5).astype(np.float32)
+    out[..., :3] *= (1 - 0.45 * np.exp(-d / (0.008 * H)))[..., None]
+    na = near[..., 3:4]
+    rgb = near[..., :3] * na + out[..., :3] * out[..., 3:4] * (1 - na)
+    al = na + out[..., 3:4] * (1 - na)
+    res = np.concatenate([rgb / np.maximum(al, 1e-4), al], -1)
+    return img(res), (e, pad)
 
 
 def previews(one, out_dir, tag=""):
@@ -1253,7 +1298,7 @@ def previews(one, out_dir, tag=""):
     a = one.getchannel("A").point(lambda v: 255 if v > 12 else 0).getbbox()
     crop = one.crop((a[0] - 30, a[1] - 70, a[2] + 10, a[3] + 20))
     crop.save(os.path.join(out_dir, f"one{tag}.png"))
-    p = pair(crop, dx=-14, dy=-24, dark=0.58)
+    p, _ = pair(crop)
     sheet = Image.new("RGBA", (crop.width + p.width + 60, max(crop.height, p.height) + 40), (17, 22, 46, 255))
     sheet.alpha_composite(crop, (10, 30))
     sheet.alpha_composite(p, (crop.width + 40, 10))
