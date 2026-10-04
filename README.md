@@ -1,0 +1,75 @@
+# After Round 1
+
+**Same games. Bigger vibes.** A Nigerian-inspired social finger-count game: everybody picks a target number, everybody lays 0–5 fingers, the total is counted on the beat, and whoever called it takes the round.
+
+This repository is the first playable vertical slice described in the product documents under [`docs/`](docs): a server-authoritative .NET 10 backend with a pure rules engine, real-time SignalR match play, a ledger-based economy with an optional number-reservation auction, computer opponents, a Bachs.io payment adapter, admin analytics, and a mobile-first Next.js client styled on the **Lagos Night Energy** theme.
+
+| Area | Status |
+| --- | --- |
+| Rules engine (feasibility, zero/fist, no-repeat, last-digit targets, scoring, auction resolution, replay hashes) | ✅ 33 unit tests |
+| Match orchestrator (server-timed phases, reconnect grace, abandonment, bots, rewards) | ✅ |
+| 1v1 challenge, quick match, computer fallback, group rooms with codes | ✅ |
+| Economy ledger: Round Points vs Game Coins, holds, refunds, idempotency | ✅ |
+| Number reservation auction with explainable pricing, ranked kill-switch | ✅ |
+| Shop, inventory, equip; weekly / season / all-time leaderboards | ✅ |
+| Bachs.io hosted checkout + signed, idempotent webhook fulfilment | ✅ (sandbox shapes; fake client for dev) |
+| Admin analytics, match replay, auction audit, feature flags | ✅ |
+| Next.js screens: home, play, challenge, room, match (wheel → fingers → reveal → result), shop, leaderboard, profile, checkout | ✅ |
+| Persistence | In-memory (PostgreSQL + Redis are the next step, see below) |
+
+## Run it
+
+Prerequisites: .NET 10 SDK, Node 22+.
+
+```bash
+# backend — http://localhost:5080
+cd backend && dotnet test && cd src/AfterRound1.Api && dotnet run
+
+# frontend — http://localhost:3000
+cd frontend && npm install && npm run dev
+```
+
+Open http://localhost:3000 on a phone-sized viewport. You get a guest account with 300 Game Coins. **Play Now → Play computer** gives a full match against *Baba Byte*; **Create Room** + add computer players gives a group table; **Challenge** lets two browsers play each other (share the link).
+
+Admin endpoints need the `X-Admin-Key` header (`dev-admin-key` by default): `GET /api/v1/admin/analytics/overview`, `/admin/matches/{id}/replay`, `/admin/auctions`, `/admin/rules`, `PUT /admin/feature-flags`.
+
+## How a round works (the rules we shipped)
+
+* Finger values are **0–5**; zero is a closed fist and is included in every feasibility calculation.
+* A player **cannot repeat their previous finger value** (per player, not global). If a ruleset ever leaves no legal value the engine allows the full set and records `no_repeat_exception`.
+* Targets are **1–10**. The raw total of all hands is transformed by **last digit, with 0 → 10** (so with two hands, raw 0, 10 and 20 all mean target 10). `TargetTransform.Raw` is also implemented for variants.
+* The server computes the **feasible target set** from the active roster and each player's legal fingers (set-based reachability, no Cartesian enumeration) and publishes a versioned `RuleSnapshot`. Every target carries one of `reachable | selected | reserved | disabled_by_rule | temporarily_unavailable` with copy such as *Not possible with 2 players*.
+* Targets are **unique per round**. The server rejects infeasible, taken, reserved or stale submissions with stable codes (`TARGET_NOT_FEASIBLE`, `TARGET_ALREADY_SELECTED`, `FINGER_VALUE_REPEATED`, `STALE_ACTION`, …) even if a modified client sends them.
+* Phases per round: **target selection (20s, auction runs alongside) → finger selection (15s) → reveal (7s)**. Deadlines are server time; players who do not lock get a legal random choice and the round records `auto_selected`.
+* **1v1**: first to N round wins (3 / 5 / 10, default 5), optional win-by-two. **Group**: fixed rounds, everyone who hits scores, ties share. Disconnecting past the reconnect grace (30s) forfeits a 1v1 and removes you from a group table.
+* Every round result carries the ruleset id/version and a SHA-256 `resultHash`; admin replay shows inputs, auctions and events.
+
+## Economy and fairness
+
+* **Round Points** are earned only through play (match entry +10, round hit +50, match win +100, 3-win streak +75) and drive the leaderboards. They are never sold.
+* **Game Coins** are earned (+5 entry, +10 hit, +50 win) or bought, and spend on cosmetics and the optional auction. Every change is an immutable ledger entry with an idempotency key; the client never holds an authoritative balance.
+* **Reservation auction** (casual only, hard-disabled in ranked and by an admin flag): each reachable target opens with an explainable price (likelihood of the total, feasible-target count, live demand, caps) and a reason code (`RARE_TOTAL`, `POPULAR`, `HIGH_DEMAND`, …). Bids hold credits; a raise holds only the delta; losers are refunded on settlement; the winner's number is locked for the round. Spend is capped per round.
+* **Bots** use the same `RuleSnapshot` and the same validation path as humans. Difficulty (Chill / Sharp / Oga) changes decision quality only, never the rules, and is seedable for tests.
+
+## Payments (Bachs.io)
+
+`PaymentService` persists an order, creates a hosted checkout session (`POST /v1/checkout-sessions` with a `pricing` block, per the public docs), and only fulfils on a verified webhook: `X-Bachs-Signature-V2: t=…,v1=…` → HMAC-SHA256 of `"{timestamp}.{raw_body}"` with a replay window, deduplicated on the event `id`, with amount and currency checked against the order. In development `Bachs:UseFake=true` swaps in a local checkout page (`/checkout/sandbox`) that signs and delivers the webhook to the API, so the full path runs without credentials. See [`docs/bachs-integration-notes.md`](docs/bachs-integration-notes.md) for what still has to be confirmed with Bachs before production.
+
+## Layout
+
+```
+backend/
+  src/AfterRound1.Rules      pure, deterministic rules engine + bot policy (no I/O)
+  src/AfterRound1.Api        minimal API, SignalR hubs (Lobby/Match/Auction), orchestrator, economy, auction, payments, admin
+  tests/                     xunit: rules (33) and API integration (9, incl. a full bot match and webhook idempotency)
+frontend/                    Next.js 16 App Router, TypeScript strict, Tailwind v4, @microsoft/signalr, zustand
+docs/                        BRD, TRD, design system, wireframes, game modes & number economy, Bachs notes, concept screens
+```
+
+Real-time contract: hubs at `/hubs/lobby`, `/hubs/match`, `/hubs/auction` (JWT via `access_token`). Every event is a `GameEvent { type, sequence, serverTime, matchId, roundIndex, rulesetId, rulesetVersion, payload }`; clients drop stale sequences, and the REST mirror (`/api/v1/rounds/{matchId}:{round}/target|finger|lock`, `/api/v1/auctions/{id}/bids`) keeps polling clients fully functional.
+
+## What is deliberately not in this slice
+
+* **Durable storage.** State is in-memory behind one `InMemoryStore` so PostgreSQL (ledger, orders, matches) and Redis (SignalR backplane, presence, locks) can replace it without touching services. Restarting the API clears everything.
+* **Accounts beyond guests**, friends lists and the friends leaderboard, moderation tooling, camera gesture mode, 3D hand assets (hands are procedural SVG), and a commissioned chant audio pack (sounds are synthesized cues).
+* **Live Bachs calls.** The HTTP client is wired, but request/response field names, webhook event names beyond `collection.succeeded`, refunds and disputes must be validated against the signed agreement and sandbox.

@@ -1,0 +1,30 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+export function Countdown({ deadline, serverOffset, total, label = "seconds", size = 84 }: { deadline?: string | null; serverOffset: number; total: number; label?: string; size?: number }) {
+  const [now, setNow] = useState(() => Date.now() + serverOffset);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now() + serverOffset), 200);
+    return () => clearInterval(id);
+  }, [serverOffset]);
+  if (!deadline) return null;
+  const remainingMs = Math.max(0, Date.parse(deadline) - now);
+  const remaining = Math.ceil(remainingMs / 1000);
+  const fraction = total > 0 ? Math.min(1, remainingMs / (total * 1000)) : 0;
+  const r = (size - 10) / 2;
+  const c = 2 * Math.PI * r;
+  const urgent = remaining <= 5;
+  return (
+    <div className="relative flex items-center justify-center" style={{ width: size, height: size }} role="timer" aria-live="polite" aria-label={`${remaining} ${label} left`}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.12)" strokeWidth="6" fill="rgba(17,22,46,0.9)" />
+        <circle cx={size / 2} cy={size / 2} r={r} stroke={urgent ? "#f05d4e" : "#2ed38f"} strokeWidth="6" fill="none" strokeDasharray={c} strokeDashoffset={c * (1 - fraction)} strokeLinecap="round" style={{ transition: "stroke-dashoffset 200ms linear" }} />
+      </svg>
+      <div className="absolute flex flex-col items-center leading-none">
+        <span className={`display text-2xl ${urgent ? "text-coral" : "text-soft"}`}>{remaining}</span>
+        <span className="text-[9px] uppercase tracking-widest text-muted">{label}</span>
+      </div>
+    </div>
+  );
+}

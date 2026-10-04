@@ -1,0 +1,44 @@
+namespace AfterRound1.Api.Realtime;
+
+/// <summary>Envelope for every server-to-client event. Clients discard events whose sequence is not greater than the last one they applied.</summary>
+public sealed record GameEvent(
+    string Type,
+    long Sequence,
+    DateTimeOffset ServerTime,
+    string MatchId,
+    int RoundIndex,
+    string RulesetId,
+    int RulesetVersion,
+    object Payload);
+
+public static class EventTypes
+{
+    public const string StateChanged = "StateChanged";
+    public const string RuleSnapshotPublished = "RuleSnapshotPublished";
+    public const string PlayerPresenceChanged = "PlayerPresenceChanged";
+    public const string TargetStateChanged = "TargetStateChanged";
+    public const string FingerSelectionLocked = "FingerSelectionLocked";
+    public const string RoundLockClosed = "RoundLockClosed";
+    public const string RevealStarted = "RevealStarted";
+    public const string RoundResolved = "RoundResolved";
+    public const string ScoreUpdated = "ScoreUpdated";
+    public const string AuctionStateChanged = "AuctionStateChanged";
+    public const string AuctionSettled = "AuctionSettled";
+    public const string MatchCompleted = "MatchCompleted";
+    public const string ReconnectState = "ReconnectState";
+    public const string ActionRejected = "ActionRejected";
+    public const string RematchRequested = "RematchRequested";
+    public const string RematchReady = "RematchReady";
+}
+
+public interface IGameEventPublisher
+{
+    Task PublishMatchAsync(string matchId, GameEvent evt);
+    Task PublishToPlayerAsync(string playerId, string type, object payload);
+}
+
+public sealed class NullGameEventPublisher : IGameEventPublisher
+{
+    public Task PublishMatchAsync(string matchId, GameEvent evt) => Task.CompletedTask;
+    public Task PublishToPlayerAsync(string playerId, string type, object payload) => Task.CompletedTask;
+}

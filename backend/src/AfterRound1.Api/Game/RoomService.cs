@@ -1,0 +1,212 @@
+using AfterRound1.Api.Domain;
+using AfterRound1.Api.Infrastructure;
+using AfterRound1.Rules;
+using AfterRound1.Rules.Bots;
+using Microsoft.Extensions.Options;
+
+namespace AfterRound1.Api.Game;
+
+public sealed record CreateRoomRequest(string? Name, string? Mode, int? MaxPlayers, int? Rounds, int? ScoreTarget, bool? Auction, bool? Ranked, bool? IsPublic);
+public sealed record RoomPlayerView(string PlayerId, string DisplayName, string AvatarId, bool IsBot, string? Difficulty, bool IsHost);
+public sealed record RoomView(string Id, string Code, string Name, string HostId, string Mode, int MaxPlayers, int? Rounds, int ScoreTarget, bool AuctionEnabled, bool Ranked, bool IsPublic, string Status, string? MatchId, IReadOnlyList<RoomPlayerView> Players, DateTimeOffset ExpiresAt, IReadOnlyList<string> RuleChips);
+
+public sealed class RoomService
+{
+    private readonly InMemoryStore _store;
+    private readonly PlayerService _players;
+    private readonly MatchOrchestrator _orchestrator;
+    private readonly FeatureFlags _flags;
+    private readonly ISystemClock _clock;
+    private readonly GameOptions _game;
+
+    public RoomService(InMemoryStore store, PlayerService players, MatchOrchestrator orchestrator, FeatureFlags flags, ISystemClock clock, IOptions<GameOptions> game)
+    {
+        _store = store;
+        _players = players;
+        _orchestrator = orchestrator;
+        _flags = flags;
+        _clock = clock;
+        _game = game.Value;
+    }
+
+    public Room Create(Player host, CreateRoomRequest req)
+    {
+        var mode = string.Equals(req.Mode, "1v1", StringComparison.OrdinalIgnoreCase) ? GameMode.OneVsOne : GameMode.Group;
+        var ranked = req.Ranked ?? false;
+        var ruleset = mode == GameMode.OneVsOne
+            ? Rulesets.OneVsOne(Math.Clamp(req.ScoreTarget ?? 5, 1, 10), ranked)
+            : Rulesets.Group(Math.Clamp(req.MaxPlayers ?? 6, 2, 8), Math.Clamp(req.Rounds ?? 5, 1, 10), ranked);
+        if (req.Auction == false || ranked)
+        {
+            ruleset = ruleset with { Reservation = ReservationPolicy.Disabled };
+        }
+
+        var room = new Room
+        {
+            Id = Ids.New("room"),
+            Code = UniqueCode(),
+            HostId = host.Id,
+            Name = string.IsNullOrWhiteSpace(req.Name) ? $"{host.DisplayName}'s room" : req.Name.Trim()[..Math.Min(40, req.Name.Trim().Length)],
+            Ruleset = ruleset,
+            IsPublic = req.IsPublic ?? true,
+            CreatedAt = _clock.UtcNow,
+            ExpiresAt = _clock.UtcNow.AddMinutes(_game.RoomExpiryMinutes),
+        };
+        room.PlayerIds.Add(host.Id);
+        _store.Rooms[room.Id] = room;
+        _store.RoomIdByCode[room.Code] = room.Id;
+        return room;
+    }
+
+    public Room RequireByCode(string code)
+    {
+        var id = _store.RoomIdByCode.GetValueOrDefault(code.Trim().ToUpperInvariant()) ?? throw ApiException.NotFound("Room");
+        return _store.Rooms[id];
+    }
+
+    public Room Join(Player player, string code)
+    {
+        var room = RequireByCode(code);
+        lock (room)
+        {
+            if (room.Status == RoomStatus.Closed)
+            {
+                throw new ApiException("ROOM_CLOSED", "This room is closed.");
+            }
+
+            if (room.PlayerIds.Contains(player.Id))
+            {
+                return room;
+            }
+
+            if (room.Status == RoomStatus.InMatch)
+            {
+                throw new ApiException("ROOM_IN_MATCH", "A match is running; wait for the next one.");
+            }
+
+            if (room.PlayerIds.Count >= room.Ruleset.MaxPlayers)
+            {
+                throw new ApiException("ROOM_FULL", "This room is full.");
+            }
+
+            room.PlayerIds.Add(player.Id);
+            return room;
+        }
+    }
+
+    public Room Leave(Player player, string code)
+    {
+        var room = RequireByCode(code);
+        lock (room)
+        {
+            room.PlayerIds.Remove(player.Id);
+            if (room.PlayerIds.Count(id => !_store.Players[id].IsBot) == 0)
+            {
+                room.Status = RoomStatus.Closed;
+            }
+
+            return room;
+        }
+    }
+
+    public Room AddBot(Player host, string code, BotDifficulty difficulty)
+    {
+        var room = RequireByCode(code);
+        lock (room)
+        {
+            if (room.HostId != host.Id)
+            {
+                throw ApiException.Forbidden("Only the host can add a computer player.");
+            }
+
+            if (!_flags.BotsEnabled)
+            {
+                throw new ApiException("BOTS_DISABLED", "Computer players are disabled right now.");
+            }
+
+            if (room.PlayerIds.Count >= room.Ruleset.MaxPlayers)
+            {
+                throw new ApiException("ROOM_FULL", "This room is full.");
+            }
+
+            var bot = _players.CreateBot(room.Bots.Count);
+            room.PlayerIds.Add(bot.Id);
+            room.Bots[bot.Id] = difficulty;
+            return room;
+        }
+    }
+
+    public async Task<MatchState> StartAsync(Player host, string code)
+    {
+        var room = RequireByCode(code);
+        MatchState match;
+        lock (room)
+        {
+            if (room.HostId != host.Id)
+            {
+                throw ApiException.Forbidden("Only the host can start the match.");
+            }
+
+            if (room.Status == RoomStatus.InMatch && room.MatchId is not null)
+            {
+                return _orchestrator.Require(room.MatchId);
+            }
+
+            if (room.PlayerIds.Count < room.Ruleset.MinPlayers)
+            {
+                throw new ApiException("NOT_ENOUGH_PLAYERS", $"You need at least {room.Ruleset.MinPlayers} players.");
+            }
+
+            var players = room.PlayerIds.Select(id =>
+            {
+                var p = _store.Players[id];
+                return PlayerService.ToMatchPlayer(p, room.Bots.TryGetValue(id, out var d) ? d : null);
+            }).ToList();
+            var vsComputer = players.Count(p => !p.IsBot) == 1 && players.Any(p => p.IsBot);
+            var difficulty = room.Bots.Values.Cast<BotDifficulty?>().FirstOrDefault();
+            match = _orchestrator.Create(new MatchSpec(room.Ruleset, players, vsComputer, difficulty, room.Id, null, null));
+            room.Status = RoomStatus.InMatch;
+            room.MatchId = match.MatchId;
+        }
+
+        await _orchestrator.StartAsync(match.MatchId);
+        return match;
+    }
+
+    public IReadOnlyList<RoomView> PublicRooms() =>
+        _store.Rooms.Values.Where(r => r.IsPublic && r.Status != RoomStatus.Closed && r.ExpiresAt > _clock.UtcNow)
+            .OrderByDescending(r => r.CreatedAt).Take(20).Select(View).ToList();
+
+    public RoomView View(Room r) => new(
+        r.Id, r.Code, r.Name, r.HostId, r.Ruleset.Mode.ToString(), r.Ruleset.MaxPlayers, r.Ruleset.MaxRounds,
+        r.Ruleset.ScoreTarget == int.MaxValue ? 0 : r.Ruleset.ScoreTarget,
+        r.Ruleset.Reservation == ReservationPolicy.Auction && !r.Ruleset.Ranked && _flags.AuctionEnabled,
+        r.Ruleset.Ranked, r.IsPublic, r.Status.ToString(), r.MatchId,
+        r.PlayerIds.Select(id =>
+        {
+            var p = _store.Players[id];
+            return new RoomPlayerView(p.Id, p.DisplayName, p.AvatarId, p.IsBot, r.Bots.TryGetValue(id, out var d) ? d.ToString() : null, id == r.HostId);
+        }).ToList(),
+        r.ExpiresAt,
+        new[]
+        {
+            r.Ruleset.ZeroAllowed ? "Zero allowed" : "No zero",
+            r.Ruleset.NoRepeatFingers ? "No repeat fingers" : "Repeats allowed",
+            "Unique targets",
+            "Server timed",
+        });
+
+    private string UniqueCode()
+    {
+        for (var i = 0; i < 20; i++)
+        {
+            var code = Ids.RoomCode();
+            if (!_store.RoomIdByCode.ContainsKey(code))
+            {
+                return code;
+            }
+        }
+
+        throw new InvalidOperationException("Could not allocate a room code.");
+    }
+}

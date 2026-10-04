@@ -1,0 +1,229 @@
+"use client";
+
+import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, API_URL, ApiError } from "./api";
+import { useSession } from "./session";
+import type { ActionOutcome, GameEvent, MatchEnvelope, MatchView, PrivateSelectionView } from "./types";
+
+export type ConnectionStatus = "connecting" | "live" | "polling" | "offline";
+
+function buildConnection(path: string): HubConnection {
+  return new HubConnectionBuilder()
+    .withUrl(`${API_URL}/hubs/${path}`, { accessTokenFactory: () => useSession.getState().token ?? "" })
+    .withAutomaticReconnect([0, 1000, 2000, 5000, 10000])
+    .configureLogging(LogLevel.Warning)
+    .build();
+}
+
+export interface MatchController {
+  match: MatchView | null;
+  mine: PrivateSelectionView | null;
+  status: ConnectionStatus;
+  error: string | null;
+  lastEvent: GameEvent | null;
+  /** Milliseconds to add to Date.now() to approximate server time. */
+  serverOffset: number;
+  selectTarget: (target: number) => Promise<ActionOutcome>;
+  selectFinger: (value: number) => Promise<ActionOutcome>;
+  lock: () => Promise<ActionOutcome>;
+  placeBid: (auctionId: string, amount: number) => Promise<ActionOutcome>;
+  rematch: () => Promise<string | null>;
+  leave: () => Promise<void>;
+  refresh: () => Promise<void>;
+}
+
+/**
+ * Real-time match state: joins the MatchHub, applies StateChanged events in sequence order, and falls back to REST polling when
+ * the socket is unavailable. Authoritative state always replaces optimistic UI.
+ */
+export function useMatch(matchId: string | null): MatchController {
+  const [match, setMatch] = useState<MatchView | null>(null);
+  const [mine, setMine] = useState<PrivateSelectionView | null>(null);
+  const [status, setStatus] = useState<ConnectionStatus>("connecting");
+  const [error, setError] = useState<string | null>(null);
+  const [lastEvent, setLastEvent] = useState<GameEvent | null>(null);
+  const [serverOffset, setServerOffset] = useState(0);
+  const connRef = useRef<HubConnection | null>(null);
+  const seqRef = useRef(0);
+  const actionCounter = useRef(0);
+
+  const applyView = useCallback((view: MatchView) => {
+    if (view.sequence < seqRef.current) return; // stale
+    seqRef.current = view.sequence;
+    setMatch(view);
+    const serverNow = Date.parse(view.serverTime);
+    if (!Number.isNaN(serverNow)) setServerOffset(serverNow - Date.now());
+  }, []);
+
+  const applyEnvelope = useCallback(
+    (env: MatchEnvelope) => {
+      applyView(env.match);
+      if (env.mine) setMine(env.mine);
+    },
+    [applyView],
+  );
+
+  const refresh = useCallback(async () => {
+    if (!matchId) return;
+    try {
+      applyEnvelope(await api.match(matchId));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load the match.");
+    }
+  }, [matchId, applyEnvelope]);
+
+  useEffect(() => {
+    if (!matchId) return;
+    let cancelled = false;
+    seqRef.current = 0;
+    const conn = buildConnection("match");
+    connRef.current = conn;
+
+    conn.on("GameEvent", (evt: GameEvent) => {
+      if (evt.matchId !== matchId) return;
+      setLastEvent(evt);
+      if (evt.type === "StateChanged") applyView(evt.payload as MatchView);
+    });
+    conn.onreconnecting(() => setStatus("polling"));
+    conn.onreconnected(async () => {
+      try {
+        applyEnvelope(await conn.invoke<MatchEnvelope>("RequestReconnect", matchId, seqRef.current));
+        setStatus("live");
+      } catch {
+        setStatus("polling");
+      }
+    });
+    conn.onclose(() => setStatus("polling"));
+
+    (async () => {
+      try {
+        await conn.start();
+        if (cancelled) return;
+        applyEnvelope(await conn.invoke<MatchEnvelope>("JoinMatch", matchId));
+        setStatus("live");
+      } catch {
+        if (!cancelled) {
+          setStatus("polling");
+          await refresh();
+        }
+      }
+    })();
+
+    // Safety-net polling keeps the UI honest when events are dropped, and is the only path when sockets are blocked.
+    const interval = setInterval(() => {
+      if (conn.state !== HubConnectionState.Connected) void refresh();
+    }, 1500);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      connRef.current = null;
+      void conn.stop();
+    };
+  }, [matchId, applyView, applyEnvelope, refresh]);
+
+  // Keep the player "seen" while the tab is open, even on the live socket, so reconnect grace works off server time.
+  useEffect(() => {
+    if (!matchId) return;
+    const heartbeat = setInterval(() => void refresh(), 8000);
+    return () => clearInterval(heartbeat);
+  }, [matchId, refresh]);
+
+  const invoke = useCallback(
+    async (method: string, rest: () => Promise<ActionOutcome>, ...args: unknown[]): Promise<ActionOutcome> => {
+      const clientActionId = `a${Date.now()}-${++actionCounter.current}`;
+      const conn = connRef.current;
+      let outcome: ActionOutcome;
+      try {
+        if (conn && conn.state === HubConnectionState.Connected) {
+          outcome = await conn.invoke<ActionOutcome>(method, ...args, clientActionId);
+        } else {
+          outcome = await rest();
+        }
+      } catch (e) {
+        if (e instanceof ApiError) {
+          outcome = { ok: false, code: e.code, message: e.message };
+          if (e.status === 409 || e.status === 402) {
+            // problem-details carrying an ActionOutcome body
+            try {
+              const body = JSON.parse(e.message) as ActionOutcome;
+              if (body && typeof body.ok === "boolean") outcome = body;
+            } catch {
+              /* keep ApiError mapping */
+            }
+          }
+        } else {
+          outcome = { ok: false, code: "NETWORK", message: "Connection hiccup. Try again." };
+        }
+      }
+      if (outcome.mine) setMine(outcome.mine);
+      if (!outcome.ok) void refresh();
+      return outcome;
+    },
+    [refresh],
+  );
+
+  const roundIndex = match?.roundIndex ?? 0;
+  const roundId = match?.roundId ?? "";
+
+  const controller = useMemo<MatchController>(
+    () => ({
+      match,
+      mine,
+      status,
+      error,
+      lastEvent,
+      serverOffset,
+      selectTarget: (target) => invoke("SelectTarget", () => api.selectTarget(roundId, target), matchId, roundIndex, target),
+      selectFinger: (value) => invoke("SelectFingerValue", () => api.selectFinger(roundId, value), matchId, roundIndex, value),
+      lock: () => invoke("LockSelections", () => api.lock(roundId), matchId, roundIndex),
+      placeBid: async (auctionId, amount) => {
+        // Bids go through the REST mirror of the AuctionHub; the result is the same server-side path.
+        try {
+          const o = await api.bid(auctionId, amount);
+          if (o.mine) setMine(o.mine);
+          return o;
+        } catch (e) {
+          void refresh();
+          return { ok: false, code: e instanceof ApiError ? e.code : "NETWORK", message: e instanceof Error ? e.message : "Bid failed." };
+        }
+      },
+      rematch: async () => {
+        if (!matchId) return null;
+        const r = await api.rematch(matchId);
+        return r.newMatchId ?? null;
+      },
+      leave: async () => {
+        if (matchId) await api.leaveMatch(matchId);
+      },
+      refresh,
+    }),
+    [match, mine, status, error, lastEvent, serverOffset, invoke, matchId, roundId, roundIndex, refresh],
+  );
+
+  return controller;
+}
+
+/** Lobby hub: challenge notifications and matchmaking pushes. */
+export function useLobbyEvents(onEvent: (type: string, payload: unknown) => void) {
+  const token = useSession((s) => s.token);
+  const handler = useRef(onEvent);
+  useEffect(() => {
+    handler.current = onEvent;
+  });
+  useEffect(() => {
+    if (!token) return;
+    const conn = buildConnection("lobby");
+    conn.on("LobbyEvent", (e: { type: string; payload: unknown }) => handler.current(e.type, e.payload));
+    conn.start().catch(() => undefined);
+    const hb = setInterval(() => {
+      if (conn.state === HubConnectionState.Connected) conn.invoke("Heartbeat").catch(() => undefined);
+    }, 30000);
+    return () => {
+      clearInterval(hb);
+      void conn.stop();
+    };
+  }, [token]);
+}

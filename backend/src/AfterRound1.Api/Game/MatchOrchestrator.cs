@@ -1,0 +1,1086 @@
+using System.Collections.Concurrent;
+using AfterRound1.Api.Contracts;
+using AfterRound1.Api.Domain;
+using AfterRound1.Api.Economy;
+using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Realtime;
+using AfterRound1.Rules;
+using AfterRound1.Rules.Bots;
+using Microsoft.Extensions.Options;
+
+namespace AfterRound1.Api.Game;
+
+/// <summary>
+/// Owns every match: phase transitions, server-timed deadlines, selections, auctions, bot turns, reconnects, abandonment, scoring and rewards.
+/// All mutation happens under the match lock; events are published after the lock is released, in sequence order.
+/// </summary>
+public sealed class MatchOrchestrator
+{
+    private readonly ConcurrentDictionary<string, MatchState> _matches = new();
+    private readonly InMemoryStore _store;
+    private readonly ISystemClock _clock;
+    private readonly IGameEventPublisher _publisher;
+    private readonly EconomyService _economy;
+    private readonly PricingService _pricing;
+    private readonly FeatureFlags _flags;
+    private readonly GameOptions _game;
+    private readonly RewardOptions _rewards;
+    private readonly AuctionOptions _auction;
+    private readonly ILogger<MatchOrchestrator> _log;
+
+    public MatchOrchestrator(
+        InMemoryStore store,
+        ISystemClock clock,
+        IGameEventPublisher publisher,
+        EconomyService economy,
+        PricingService pricing,
+        FeatureFlags flags,
+        IOptions<GameOptions> game,
+        IOptions<RewardOptions> rewards,
+        IOptions<AuctionOptions> auction,
+        ILogger<MatchOrchestrator> log)
+    {
+        _store = store;
+        _clock = clock;
+        _publisher = publisher;
+        _economy = economy;
+        _pricing = pricing;
+        _flags = flags;
+        _game = game.Value;
+        _rewards = rewards.Value;
+        _auction = auction.Value;
+        _log = log;
+    }
+
+    public IEnumerable<MatchState> All() => _matches.Values;
+
+    public MatchState? Find(string matchId) => _matches.GetValueOrDefault(matchId);
+
+    public MatchState Require(string matchId) => Find(matchId) ?? throw ApiException.NotFound("Match");
+
+    // ------------------------------------------------------------------
+    // Creation and start
+    // ------------------------------------------------------------------
+
+    public MatchState Create(MatchSpec spec)
+    {
+        var seed = spec.Seed ?? _game.FixedSeed ?? Random.Shared.Next();
+        var now = _clock.UtcNow;
+        var players = spec.Players.Select(p => new MatchPlayer
+        {
+            PlayerId = p.PlayerId,
+            DisplayName = p.DisplayName,
+            AvatarId = p.AvatarId,
+            HandSkin = p.HandSkin,
+            IsBot = p.IsBot,
+            Difficulty = p.Difficulty,
+            HubConnected = p.IsBot,
+            LastSeenAt = now,
+        }).ToList();
+
+        var state = new MatchState
+        {
+            MatchId = Ids.New("match"),
+            RoomId = spec.RoomId,
+            Ruleset = spec.Ruleset,
+            VsComputer = spec.VsComputer,
+            Difficulty = spec.Difficulty,
+            Players = players,
+            Rng = new Random(seed),
+            Seed = seed,
+            PriorMatchId = spec.PriorMatchId,
+            CreatedAt = now,
+            AuctionEnabled = spec.Ruleset.Reservation == ReservationPolicy.Auction && !spec.Ruleset.Ranked && _flags.AuctionEnabled,
+        };
+        state.Score = MatchScoreState.Start(spec.Ruleset, players.Select(p => p.PlayerId));
+        _matches[state.MatchId] = state;
+        return state;
+    }
+
+    public Task StartAsync(string matchId) => WithMatch(matchId, (s, events) =>
+    {
+        if (s.Phase != MatchPhase.Lobby || s.StartedAt is not null)
+        {
+            return 0;
+        }
+
+        s.StartedAt = _clock.UtcNow;
+        s.PhaseDeadline = _clock.UtcNow.AddSeconds(_game.LobbyCountdownSeconds);
+        foreach (var p in s.Players.Where(p => !p.IsBot))
+        {
+            Reward(s, p.PlayerId, "Match entry", Currency.RoundPoints, _rewards.MatchEntryRoundPoints, "reward_match_entry", $"{s.MatchId}:entry:rp");
+            Reward(s, p.PlayerId, "Match entry", Currency.GameCoins, _rewards.MatchEntryGameCoins, "reward_match_entry", $"{s.MatchId}:entry:gc");
+        }
+
+        EmitState(s, events);
+        return 0;
+    });
+
+    // ------------------------------------------------------------------
+    // Views
+    // ------------------------------------------------------------------
+
+    public MatchEnvelope GetEnvelope(string matchId, string? viewerId)
+    {
+        var s = Require(matchId);
+        lock (s.Lock)
+        {
+            if (viewerId is not null && s.FindPlayer(viewerId) is { } mp)
+            {
+                mp.LastSeenAt = _clock.UtcNow;
+            }
+
+            return new MatchEnvelope(BuildView(s), viewerId is null ? null : BuildPrivate(s, viewerId));
+        }
+    }
+
+    public RuleSnapshot? GetSnapshot(string matchId)
+    {
+        var s = Require(matchId);
+        lock (s.Lock)
+        {
+            return s.Round?.Snapshot;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Player actions
+    // ------------------------------------------------------------------
+
+    public Task<ActionOutcome> SelectTargetAsync(string matchId, string playerId, int roundIndex, int target, string? clientActionId) =>
+        WithMatch(matchId, (s, events) =>
+        {
+            var guard = GuardAction(s, playerId, roundIndex, MatchPhase.TargetSelection);
+            if (guard is not null)
+            {
+                return Reject(s, events, playerId, guard, clientActionId);
+            }
+
+            var round = s.Round!;
+            if (round.TargetLocked.Contains(playerId))
+            {
+                return Reject(s, events, playerId, ValidationResult.Fail(RuleErrorCodes.AlreadyLocked, "Your number is already locked."), clientActionId);
+            }
+
+            var check = RulesEngine.ValidateTargetSelection(new TargetSelection(playerId, target), BuildContext(s, round));
+            if (!check.IsValid)
+            {
+                return Reject(s, events, playerId, check, clientActionId);
+            }
+
+            round.Targets[playerId] = target;
+            RefreshSnapshot(s, round);
+            Emit(s, events, EventTypes.TargetStateChanged, new { playerId, target, locked = false });
+            EmitState(s, events);
+            return Accept(s, playerId, clientActionId);
+        });
+
+    public Task<ActionOutcome> SelectFingerAsync(string matchId, string playerId, int roundIndex, int value, string? clientActionId) =>
+        WithMatch(matchId, (s, events) =>
+        {
+            var guard = GuardAction(s, playerId, roundIndex, MatchPhase.FingerSelection);
+            if (guard is not null)
+            {
+                return Reject(s, events, playerId, guard, clientActionId);
+            }
+
+            var round = s.Round!;
+            if (round.FingerLocked.Contains(playerId))
+            {
+                return Reject(s, events, playerId, ValidationResult.Fail(RuleErrorCodes.AlreadyLocked, "Your fingers are already locked."), clientActionId);
+            }
+
+            var player = s.FindPlayer(playerId)!;
+            var check = RulesEngine.ValidateFingerSelection(new FingerSelection(playerId, value), ToRoundState(player), s.Ruleset);
+            if (!check.IsValid)
+            {
+                return Reject(s, events, playerId, check, clientActionId);
+            }
+
+            round.Fingers[playerId] = value;
+            return Accept(s, playerId, clientActionId);
+        });
+
+    public Task<ActionOutcome> LockAsync(string matchId, string playerId, int roundIndex, string? clientActionId) =>
+        WithMatch(matchId, (s, events) =>
+        {
+            var phase = s.Phase;
+            var guard = GuardAction(s, playerId, roundIndex, phase is MatchPhase.TargetSelection or MatchPhase.FingerSelection ? phase : MatchPhase.TargetSelection);
+            if (guard is not null)
+            {
+                return Reject(s, events, playerId, guard, clientActionId);
+            }
+
+            var round = s.Round!;
+            if (phase == MatchPhase.TargetSelection)
+            {
+                if (!round.Targets.ContainsKey(playerId))
+                {
+                    return Reject(s, events, playerId, ValidationResult.Fail(RuleErrorCodes.TargetNotFeasible, "Pick a number first."), clientActionId);
+                }
+
+                round.TargetLocked.Add(playerId);
+                Emit(s, events, EventTypes.TargetStateChanged, new { playerId, target = round.Targets[playerId], locked = true });
+                if (s.ActivePlayers.All(p => round.TargetLocked.Contains(p.PlayerId)))
+                {
+                    EndTargetPhase(s, events);
+                }
+                else
+                {
+                    EmitState(s, events);
+                }
+            }
+            else
+            {
+                if (!round.Fingers.ContainsKey(playerId))
+                {
+                    return Reject(s, events, playerId, ValidationResult.Fail(RuleErrorCodes.FingerOutOfRange, "Choose your fingers first."), clientActionId);
+                }
+
+                round.FingerLocked.Add(playerId);
+                Emit(s, events, EventTypes.FingerSelectionLocked, new { playerId });
+                if (s.ActivePlayers.All(p => round.FingerLocked.Contains(p.PlayerId)))
+                {
+                    EndFingerPhase(s, events);
+                }
+                else
+                {
+                    EmitState(s, events);
+                }
+            }
+
+            return Accept(s, playerId, clientActionId);
+        });
+
+    public Task<ActionOutcome> PlaceBidAsync(string matchId, string playerId, string auctionId, long amount, string? clientActionId) =>
+        WithMatch(matchId, (s, events) =>
+        {
+            var guard = GuardAction(s, playerId, s.RoundIndex, MatchPhase.TargetSelection);
+            if (guard is not null)
+            {
+                return Reject(s, events, playerId, guard, clientActionId);
+            }
+
+            if (!s.AuctionEnabled || !_flags.AuctionEnabled)
+            {
+                return Reject(s, events, playerId, ValidationResult.Fail(RuleErrorCodes.AuctionDisabled, "Auction disabled in this match."), clientActionId);
+            }
+
+            var round = s.Round!;
+            if (!round.Auctions.TryGetValue(auctionId, out var auction))
+            {
+                return Reject(s, events, playerId, ValidationResult.Fail("NOT_FOUND", "Auction not found."), clientActionId);
+            }
+
+            if (round.TargetLocked.Contains(playerId))
+            {
+                return Reject(s, events, playerId, ValidationResult.Fail(RuleErrorCodes.AlreadyLocked, "Your number is already locked."), clientActionId);
+            }
+
+            // Rule 14.6(4): no bidding on a number another player has selected or reserved.
+            var takenByOther = round.Targets.Any(kv => kv.Value == auction.Target && kv.Key != playerId)
+                               || (round.Reserved.TryGetValue(auction.Target, out var holder) && holder != playerId);
+            if (takenByOther)
+            {
+                return Reject(s, events, playerId, ValidationResult.Fail(RuleErrorCodes.TargetAlreadySelected, "Taken by another player this round."), clientActionId);
+            }
+
+            var sequence = Interlocked.Increment(ref s.Sequence);
+            var candidate = new Bid(Ids.New("bid"), playerId, amount, sequence);
+            var check = RulesEngine.ValidateBid(auction.ToRulesState(), auction.RuleBids(), candidate, s.Ruleset);
+            if (!check.IsValid)
+            {
+                return Reject(s, events, playerId, check, clientActionId);
+            }
+
+            var existing = auction.Bids.FirstOrDefault(b => b.PlayerId == playerId);
+            var alreadyHeld = existing?.Amount ?? 0;
+            var delta = amount - alreadyHeld;
+            var heldThisRound = round.Auctions.Values.SelectMany(a => a.Bids).Where(b => b.PlayerId == playerId).Sum(b => b.Amount);
+            if (heldThisRound + delta > _auction.PerRoundSpendCap)
+            {
+                return Reject(s, events, playerId, ValidationResult.Fail("SPEND_CAP_REACHED", $"You can hold at most {_auction.PerRoundSpendCap} credits in bids per round."), clientActionId);
+            }
+
+            try
+            {
+                var hold = _economy.Hold(playerId, delta, auction.AuctionId, $"hold:{candidate.BidId}");
+                auction.HoldsByPlayer.TryAdd(playerId, new List<string>());
+                auction.HoldsByPlayer[playerId].Add(hold.Id);
+            }
+            catch (ApiException ex)
+            {
+                return Reject(s, events, playerId, ValidationResult.Fail(ex.Code, ex.Message), clientActionId);
+            }
+
+            if (existing is not null)
+            {
+                auction.Bids.Remove(existing);
+            }
+
+            auction.Bids.Add(new BidRecord { BidId = candidate.BidId, PlayerId = playerId, Amount = amount, Sequence = sequence, PlacedAt = _clock.UtcNow });
+            RefreshSnapshot(s, round);
+            Emit(s, events, EventTypes.AuctionStateChanged, BuildAuctionView(s, auction));
+            EmitState(s, events);
+            return Accept(s, playerId, clientActionId);
+        });
+
+    public async Task<RematchOutcome> RequestRematchAsync(string matchId, string playerId)
+    {
+        var outcome = await RequestRematchCoreAsync(matchId, playerId);
+        if (outcome.NewMatchId is { } newId && Find(newId) is { StartedAt: null })
+        {
+            await StartAsync(newId);
+        }
+
+        return outcome;
+    }
+
+    private Task<RematchOutcome> RequestRematchCoreAsync(string matchId, string playerId) =>
+        WithMatch(matchId, (s, events) =>
+        {
+            if (s.Phase is not (MatchPhase.Completed or MatchPhase.Abandoned))
+            {
+                return new RematchOutcome(false, RuleErrorCodes.MatchNotActive, "The match is still running.", null);
+            }
+
+            if (s.FindPlayer(playerId) is null)
+            {
+                return new RematchOutcome(false, RuleErrorCodes.PlayerNotInRound, "You are not part of this match.", null);
+            }
+
+            if (s.RematchMatchId is not null)
+            {
+                return new RematchOutcome(true, null, null, s.RematchMatchId);
+            }
+
+            s.RematchRequestedBy.Add(playerId);
+            var humans = s.Players.Where(p => !p.IsBot).Select(p => p.PlayerId).ToList();
+            if (humans.All(s.RematchRequestedBy.Contains))
+            {
+                var rematch = Create(new MatchSpec(s.Ruleset, s.Players.Select(p => new MatchPlayer
+                {
+                    PlayerId = p.PlayerId,
+                    DisplayName = p.DisplayName,
+                    AvatarId = p.AvatarId,
+                    HandSkin = p.HandSkin,
+                    IsBot = p.IsBot,
+                    Difficulty = p.Difficulty,
+                    LastSeenAt = _clock.UtcNow,
+                }).ToList(), s.VsComputer, s.Difficulty, s.RoomId, s.MatchId, null));
+                s.RematchMatchId = rematch.MatchId;
+                Emit(s, events, EventTypes.RematchReady, new { matchId = rematch.MatchId });
+                EmitState(s, events);
+                return new RematchOutcome(true, null, null, rematch.MatchId);
+            }
+
+            Emit(s, events, EventTypes.RematchRequested, new { playerId });
+            EmitState(s, events);
+            return new RematchOutcome(true, null, null, null);
+        });
+
+    public Task SetConnectedAsync(string matchId, string playerId, bool connected) => WithMatch(matchId, (s, events) =>
+    {
+        var p = s.FindPlayer(playerId);
+        if (p is null)
+        {
+            return 0;
+        }
+
+        p.HubConnected = connected;
+        p.LastSeenAt = _clock.UtcNow;
+        Emit(s, events, EventTypes.PlayerPresenceChanged, new { playerId, connected });
+        EmitState(s, events);
+        return 0;
+    });
+
+    public Task LeaveAsync(string matchId, string playerId) => WithMatch(matchId, (s, events) =>
+    {
+        if (s.IsActive && s.FindPlayer(playerId) is { IsBot: false })
+        {
+            Abandon(s, events, playerId);
+        }
+
+        return 0;
+    });
+
+    // ------------------------------------------------------------------
+    // Ticker
+    // ------------------------------------------------------------------
+
+    public async Task TickAsync(DateTimeOffset now)
+    {
+        foreach (var s in _matches.Values)
+        {
+            if (!s.IsActive)
+            {
+                continue;
+            }
+
+            try
+            {
+                await WithMatch(s.MatchId, (state, events) =>
+                {
+                    RunBots(state, events, now);
+                    CheckAbandonment(state, events, now);
+                    if (state.IsActive && state.PhaseDeadline is { } deadline && now >= deadline)
+                    {
+                        OnDeadline(state, events);
+                    }
+
+                    return 0;
+                });
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Tick failed for match {MatchId}", s.MatchId);
+            }
+        }
+    }
+
+    private void OnDeadline(MatchState s, List<GameEvent> events)
+    {
+        switch (s.Phase)
+        {
+            case MatchPhase.Lobby:
+                if (s.StartedAt is not null)
+                {
+                    BeginRound(s, events, 1);
+                }
+
+                break;
+            case MatchPhase.TargetSelection:
+                EndTargetPhase(s, events);
+                break;
+            case MatchPhase.FingerSelection:
+                EndFingerPhase(s, events);
+                break;
+            case MatchPhase.Reveal:
+                if (s.Score.IsComplete)
+                {
+                    Complete(s, events);
+                }
+                else
+                {
+                    BeginRound(s, events, s.RoundIndex + 1);
+                }
+
+                break;
+        }
+    }
+
+    private void CheckAbandonment(MatchState s, List<GameEvent> events, DateTimeOffset now)
+    {
+        if (s.Phase == MatchPhase.Lobby)
+        {
+            return;
+        }
+
+        foreach (var p in s.Players.Where(p => !p.IsBot && p.Active && !p.HubConnected))
+        {
+            if ((now - p.LastSeenAt).TotalSeconds > _game.ReconnectGraceSeconds)
+            {
+                _log.LogInformation("Player {PlayerId} abandoned match {MatchId} after reconnect grace", p.PlayerId, s.MatchId);
+                Abandon(s, events, p.PlayerId);
+                return;
+            }
+        }
+    }
+
+    private void RunBots(MatchState s, List<GameEvent> events, DateTimeOffset now)
+    {
+        if (!_flags.BotsEnabled || s.Round is null)
+        {
+            return;
+        }
+
+        var due = s.BotActions.Where(a => a.DueAt <= now && a.Phase == s.Phase && a.RoundIndex == s.RoundIndex).ToList();
+        foreach (var action in due)
+        {
+            s.BotActions.Remove(action);
+            var bot = s.FindPlayer(action.PlayerId);
+            if (bot is null || !bot.Active)
+            {
+                continue;
+            }
+
+            var round = s.Round;
+            var roster = s.ActivePlayers.Select(ToRoundState).ToList();
+            if (action.Phase == MatchPhase.TargetSelection && !round.TargetLocked.Contains(bot.PlayerId))
+            {
+                RefreshSnapshot(s, round);
+                var dist = TargetDistribution.Targets(roster, s.Ruleset);
+                var target = BotBrain.ChooseTarget(round.Snapshot!, dist, bot.Difficulty ?? BotDifficulty.Sharp, s.Rng);
+                var check = RulesEngine.ValidateTargetSelection(new TargetSelection(bot.PlayerId, target), BuildContext(s, round));
+                if (!check.IsValid)
+                {
+                    _log.LogWarning("Bot {Bot} produced invalid target {Target}: {Code}", bot.PlayerId, target, check.Code);
+                    continue;
+                }
+
+                round.Targets[bot.PlayerId] = target;
+                round.TargetLocked.Add(bot.PlayerId);
+                RefreshSnapshot(s, round);
+                Emit(s, events, EventTypes.TargetStateChanged, new { playerId = bot.PlayerId, target, locked = true });
+                if (s.ActivePlayers.All(p => round.TargetLocked.Contains(p.PlayerId)))
+                {
+                    EndTargetPhase(s, events);
+                    return;
+                }
+
+                EmitState(s, events);
+            }
+            else if (action.Phase == MatchPhase.FingerSelection && !round.FingerLocked.Contains(bot.PlayerId))
+            {
+                var ownTarget = round.Targets[bot.PlayerId];
+                var finger = BotBrain.ChooseFinger(ToRoundState(bot), ownTarget, roster, s.Ruleset, bot.Difficulty ?? BotDifficulty.Sharp, s.Rng);
+                var check = RulesEngine.ValidateFingerSelection(new FingerSelection(bot.PlayerId, finger), ToRoundState(bot), s.Ruleset);
+                if (!check.IsValid)
+                {
+                    _log.LogWarning("Bot {Bot} produced invalid finger {Finger}: {Code}", bot.PlayerId, finger, check.Code);
+                    continue;
+                }
+
+                round.Fingers[bot.PlayerId] = finger;
+                round.FingerLocked.Add(bot.PlayerId);
+                Emit(s, events, EventTypes.FingerSelectionLocked, new { playerId = bot.PlayerId });
+                if (s.ActivePlayers.All(p => round.FingerLocked.Contains(p.PlayerId)))
+                {
+                    EndFingerPhase(s, events);
+                    return;
+                }
+
+                EmitState(s, events);
+            }
+        }
+    }
+
+    private void ScheduleBots(MatchState s)
+    {
+        s.BotActions.RemoveAll(a => a.RoundIndex != s.RoundIndex || a.Phase != s.Phase);
+        foreach (var bot in s.ActivePlayers.Where(p => p.IsBot))
+        {
+            var (min, max) = bot.Difficulty switch
+            {
+                BotDifficulty.Chill => (2.5, 5.0),
+                BotDifficulty.Oga => (0.8, 2.0),
+                _ => (1.5, 3.5),
+            };
+            var delay = min + s.Rng.NextDouble() * (max - min);
+            s.BotActions.Add(new BotAction { PlayerId = bot.PlayerId, Phase = s.Phase, RoundIndex = s.RoundIndex, DueAt = _clock.UtcNow.AddSeconds(delay) });
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Phase transitions
+    // ------------------------------------------------------------------
+
+    private void BeginRound(MatchState s, List<GameEvent> events, int index)
+    {
+        var now = _clock.UtcNow;
+        var round = new RoundState { Index = index, StartedAt = now };
+        s.RoundIndex = index;
+        s.Round = round;
+        s.Rounds.Add(round);
+        s.Phase = MatchPhase.TargetSelection;
+        s.PhaseDeadline = now.AddSeconds(s.Ruleset.TargetSelectionSeconds);
+        RefreshSnapshot(s, round);
+        if (s.AuctionEnabled && _flags.AuctionEnabled)
+        {
+            OpenAuctions(s, round);
+        }
+
+        ScheduleBots(s);
+        Emit(s, events, EventTypes.RuleSnapshotPublished, round.Snapshot!);
+        foreach (var a in round.Auctions.Values)
+        {
+            Emit(s, events, EventTypes.AuctionStateChanged, BuildAuctionView(s, a));
+        }
+
+        EmitState(s, events);
+    }
+
+    private void OpenAuctions(MatchState s, RoundState round)
+    {
+        var roster = s.ActivePlayers.Select(ToRoundState).ToList();
+        var dist = TargetDistribution.Targets(roster, s.Ruleset);
+        var snapshot = round.Snapshot!;
+        var closesAt = round.StartedAt.AddSeconds(Math.Min(s.Ruleset.AuctionSeconds, s.Ruleset.TargetSelectionSeconds));
+        foreach (var t in snapshot.Targets.Where(t => t.Status == TargetStatus.Reachable))
+        {
+            var price = _pricing.Price(t.Target, dist.GetValueOrDefault(t.Target), snapshot.FeasibleTargets.Count, snapshot.PlayerCount, 0);
+            var id = $"{s.MatchId}:{round.Index}:{t.Target}";
+            round.Auctions[id] = new AuctionRecord
+            {
+                AuctionId = id,
+                Target = t.Target,
+                OpeningPrice = price.OpeningPrice,
+                MinIncrement = price.MinIncrement,
+                ReasonCode = price.ReasonCode,
+                DemandLabel = price.DemandLabel,
+                Explanation = price.Explanation,
+                FormulaVersion = price.FormulaVersion,
+                Probability = price.Probability,
+                OpenedAt = round.StartedAt,
+                ClosesAt = closesAt,
+            };
+        }
+    }
+
+    private void EndTargetPhase(MatchState s, List<GameEvent> events)
+    {
+        var round = s.Round!;
+        round.LockClosedAt = _clock.UtcNow;
+
+        // 1. Settle auctions: winners get the number for this round, losers are refunded.
+        foreach (var auction in round.Auctions.Values.Where(a => a.Status == "Open"))
+        {
+            if (auction.Bids.Count == 0)
+            {
+                auction.Status = "NoBids";
+                continue;
+            }
+
+            var resolution = RulesEngine.ResolveReservationAuction(auction.ToRulesState(), auction.RuleBids(), s.Ruleset);
+            auction.Status = "Settled";
+            auction.WinnerPlayerId = resolution.WinnerPlayerId;
+            auction.WinningAmount = resolution.WinningAmount;
+            foreach (var (playerId, holds) in auction.HoldsByPlayer)
+            {
+                var won = playerId == resolution.WinnerPlayerId;
+                foreach (var holdId in holds)
+                {
+                    if (won)
+                    {
+                        _economy.CaptureHold(holdId, "auction_charge", "auction", auction.AuctionId);
+                    }
+                    else
+                    {
+                        _economy.ReleaseHold(holdId, "auction_refund");
+                    }
+                }
+
+                var amount = auction.Bids.Concat(Enumerable.Empty<BidRecord>()).Where(b => b.PlayerId == playerId).Sum(b => b.Amount);
+                var current = s.AuctionLedger.GetValueOrDefault(playerId);
+                s.AuctionLedger[playerId] = won ? (current.Spent + resolution.WinningAmount, current.Refunded) : (current.Spent, current.Refunded + amount);
+            }
+
+            if (resolution.WinnerPlayerId is { } winner)
+            {
+                round.Reserved[auction.Target] = winner;
+                round.Targets[winner] = auction.Target;
+                round.TargetLocked.Add(winner);
+            }
+
+            Emit(s, events, EventTypes.AuctionSettled, BuildAuctionView(s, auction));
+        }
+
+        // 2. Anyone without a locked number gets their provisional pick, or a random reachable one, and we record it.
+        foreach (var p in s.ActivePlayers)
+        {
+            if (round.TargetLocked.Contains(p.PlayerId))
+            {
+                continue;
+            }
+
+            if (!round.Targets.ContainsKey(p.PlayerId))
+            {
+                RefreshSnapshot(s, round);
+                var available = round.Snapshot!.Targets.Where(t => t.Status == TargetStatus.Reachable).Select(t => t.Target).ToList();
+                if (available.Count == 0)
+                {
+                    available = round.Snapshot.FeasibleTargets.ToList();
+                }
+
+                round.Targets[p.PlayerId] = available[s.Rng.Next(available.Count)];
+                round.AutoTarget.Add(p.PlayerId);
+            }
+
+            round.TargetLocked.Add(p.PlayerId);
+        }
+
+        s.Phase = MatchPhase.FingerSelection;
+        s.PhaseDeadline = _clock.UtcNow.AddSeconds(s.Ruleset.FingerSelectionSeconds);
+        RefreshSnapshot(s, round);
+        ScheduleBots(s);
+        Emit(s, events, EventTypes.RoundLockClosed, new { phase = "TargetSelection", targets = round.Targets });
+        EmitState(s, events);
+    }
+
+    private void EndFingerPhase(MatchState s, List<GameEvent> events)
+    {
+        var round = s.Round!;
+        foreach (var p in s.ActivePlayers)
+        {
+            if (!round.Fingers.ContainsKey(p.PlayerId))
+            {
+                var legal = RulesEngine.GetFeasibleFingerValues(ToRoundState(p), s.Ruleset).LegalValues;
+                round.Fingers[p.PlayerId] = legal[s.Rng.Next(legal.Count)];
+                round.AutoFinger.Add(p.PlayerId);
+            }
+
+            round.FingerLocked.Add(p.PlayerId);
+        }
+
+        var inputs = s.ActivePlayers.Select(p => new PlayerRoundInput(
+            p.PlayerId,
+            round.Targets[p.PlayerId],
+            round.Fingers[p.PlayerId],
+            p.LastFingerValue,
+            p.IsBot,
+            round.AutoTarget.Contains(p.PlayerId) || round.AutoFinger.Contains(p.PlayerId))).ToList();
+        round.Inputs.AddRange(inputs);
+
+        var result = RulesEngine.ResolveRound(new RoundInput(s.Ruleset, round.Index, inputs));
+        round.Result = result;
+        round.RevealedAt = _clock.UtcNow;
+        s.Score = RulesEngine.ResolveMatchScore(s.Score, result);
+
+        foreach (var p in s.ActivePlayers)
+        {
+            p.LastFingerValue = round.Fingers[p.PlayerId];
+        }
+
+        foreach (var winner in result.Winners)
+        {
+            if (s.FindPlayer(winner) is { IsBot: false })
+            {
+                Reward(s, winner, $"Round {round.Index} hit", Currency.RoundPoints, _rewards.RoundHitRoundPoints, "reward_round_hit", $"{s.MatchId}:{round.Index}:hit:rp:{winner}");
+                Reward(s, winner, $"Round {round.Index} hit", Currency.GameCoins, _rewards.RoundHitGameCoins, "reward_round_hit", $"{s.MatchId}:{round.Index}:hit:gc:{winner}");
+            }
+        }
+
+        s.Phase = MatchPhase.Reveal;
+        s.PhaseDeadline = _clock.UtcNow.AddSeconds(_game.RevealSeconds);
+        Emit(s, events, EventTypes.RevealStarted, new { fingers = round.Fingers, targets = round.Targets });
+        Emit(s, events, EventTypes.RoundResolved, ToResultView(result));
+        Emit(s, events, EventTypes.ScoreUpdated, new { scores = s.Score.Scores, roundsPlayed = s.Score.RoundsPlayed, isComplete = s.Score.IsComplete });
+        EmitState(s, events);
+    }
+
+    private void Complete(MatchState s, List<GameEvent> events)
+    {
+        s.Phase = MatchPhase.Completed;
+        s.PhaseDeadline = null;
+        s.EndedAt = _clock.UtcNow;
+        ApplyMatchEndRewardsAndStats(s);
+        Emit(s, events, EventTypes.MatchCompleted, BuildResult(s));
+        EmitState(s, events);
+        CloseRoom(s);
+    }
+
+    private void Abandon(MatchState s, List<GameEvent> events, string playerId)
+    {
+        var quitter = s.FindPlayer(playerId)!;
+        quitter.Active = false;
+        if (_store.Players.TryGetValue(playerId, out var record))
+        {
+            record.Abandonments++;
+        }
+
+        // Release any open auction holds for the quitter so credits are never stranded.
+        if (s.Round is { } round)
+        {
+            foreach (var auction in round.Auctions.Values.Where(a => a.Status == "Open"))
+            {
+                if (auction.HoldsByPlayer.Remove(playerId, out var holds))
+                {
+                    holds.ForEach(h => _economy.ReleaseHold(h, "auction_refund_abandon"));
+                    auction.Bids.RemoveAll(b => b.PlayerId == playerId);
+                }
+            }
+        }
+
+        var remaining = s.ActivePlayers.ToList();
+        if (s.Ruleset.Mode == GameMode.OneVsOne || remaining.Count < 2)
+        {
+            s.Score = s.Score with { IsComplete = true, Outcome = remaining.Count == 0 ? MatchOutcome.Drawn : MatchOutcome.Won, Winners = remaining.Select(p => p.PlayerId).ToList() };
+            s.AbandonedBy = playerId;
+            s.Phase = MatchPhase.Abandoned;
+            s.PhaseDeadline = null;
+            s.EndedAt = _clock.UtcNow;
+            ApplyMatchEndRewardsAndStats(s);
+            Emit(s, events, EventTypes.MatchCompleted, BuildResult(s));
+            EmitState(s, events);
+            CloseRoom(s);
+            return;
+        }
+
+        if (s.Round is { } r)
+        {
+            r.Targets.Remove(playerId);
+            r.TargetLocked.Remove(playerId);
+            r.Fingers.Remove(playerId);
+            r.FingerLocked.Remove(playerId);
+            RefreshSnapshot(s, r);
+        }
+
+        Emit(s, events, EventTypes.PlayerPresenceChanged, new { playerId, connected = false, abandoned = true });
+        EmitState(s, events);
+    }
+
+    private void CloseRoom(MatchState s)
+    {
+        if (s.RoomId is not null && _store.Rooms.TryGetValue(s.RoomId, out var room))
+        {
+            room.Status = RoomStatus.Open;
+            room.MatchId = null;
+        }
+    }
+
+    private void ApplyMatchEndRewardsAndStats(MatchState s)
+    {
+        foreach (var p in s.Players.Where(p => !p.IsBot))
+        {
+            if (!_store.Players.TryGetValue(p.PlayerId, out var record))
+            {
+                continue;
+            }
+
+            record.MatchesPlayed++;
+            var won = s.Score.Winners.Contains(p.PlayerId);
+            var drawn = s.Score.Outcome == MatchOutcome.Drawn;
+            if (won)
+            {
+                record.Wins++;
+                record.WinStreak++;
+                record.BestWinStreak = Math.Max(record.BestWinStreak, record.WinStreak);
+                Reward(s, p.PlayerId, "Match win", Currency.RoundPoints, _rewards.MatchWinRoundPoints, "reward_match_win", $"{s.MatchId}:win:rp:{p.PlayerId}");
+                Reward(s, p.PlayerId, "Match win", Currency.GameCoins, _rewards.MatchWinGameCoins, "reward_match_win", $"{s.MatchId}:win:gc:{p.PlayerId}");
+                if (record.WinStreak > 0 && record.WinStreak % _rewards.StreakLength == 0)
+                {
+                    Reward(s, p.PlayerId, $"{record.WinStreak}-win streak", Currency.RoundPoints, _rewards.StreakBonusRoundPoints, "reward_streak", $"{s.MatchId}:streak:rp:{p.PlayerId}");
+                }
+            }
+            else if (drawn)
+            {
+                record.Draws++;
+            }
+            else
+            {
+                record.Losses++;
+                record.WinStreak = 0;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------
+
+    private ValidationResult? GuardAction(MatchState s, string playerId, int roundIndex, MatchPhase expected)
+    {
+        if (!_matches.ContainsKey(s.MatchId) || !s.IsActive || s.Phase == MatchPhase.Lobby)
+        {
+            return ValidationResult.Fail(RuleErrorCodes.MatchNotActive, "The match is not accepting actions right now.");
+        }
+
+        var player = s.FindPlayer(playerId);
+        if (player is null || !player.Active)
+        {
+            return ValidationResult.Fail(RuleErrorCodes.PlayerNotInRound, "You are not part of this round.");
+        }
+
+        if (roundIndex != s.RoundIndex)
+        {
+            return ValidationResult.Fail(RuleErrorCodes.StaleAction, $"Round {roundIndex} is over; the match is on round {s.RoundIndex}.");
+        }
+
+        if (s.Phase != expected)
+        {
+            return ValidationResult.Fail(RuleErrorCodes.WrongPhase, $"That action belongs to the {expected} phase; the match is in {s.Phase}.");
+        }
+
+        player.LastSeenAt = _clock.UtcNow;
+        return null;
+    }
+
+    private static PlayerRoundState ToRoundState(MatchPlayer p) => new(p.PlayerId, p.LastFingerValue, p.Active, p.IsBot);
+
+    private RoundContext BuildContext(MatchState s, RoundState round) => new(
+        s.Ruleset,
+        round.Index,
+        s.ActivePlayers.Select(ToRoundState).ToList(),
+        round.Targets,
+        round.Reserved,
+        round.TargetsInAuction(),
+        s.SnapshotVersion);
+
+    private void RefreshSnapshot(MatchState s, RoundState round)
+    {
+        s.SnapshotVersion++;
+        round.Snapshot = RulesEngine.BuildRuleSnapshot(BuildContext(s, round)) with { AuctionEnabled = s.AuctionEnabled && _flags.AuctionEnabled };
+    }
+
+    private void Reward(MatchState s, string playerId, string label, Currency currency, long amount, string reason, string idempotencyKey)
+    {
+        if (amount <= 0)
+        {
+            return;
+        }
+
+        _economy.Post(playerId, currency, amount, reason, "match", s.MatchId, idempotencyKey);
+        s.Rewards.TryAdd(playerId, new List<RewardLine>());
+        s.Rewards[playerId].Add(new RewardLine(label, currency.ToString(), amount));
+    }
+
+    private ActionOutcome Accept(MatchState s, string playerId, string? clientActionId) => new(true, null, null, clientActionId, BuildPrivate(s, playerId));
+
+    private ActionOutcome Reject(MatchState s, List<GameEvent> events, string playerId, ValidationResult check, string? clientActionId)
+    {
+        var payload = new { playerId, code = check.Code, message = check.Message, clientActionId };
+        s.EventLog.Add((s.Sequence, EventTypes.ActionRejected, _clock.UtcNow, payload));
+        return new ActionOutcome(false, check.Code, check.Message, clientActionId, s.FindPlayer(playerId) is null ? null : BuildPrivate(s, playerId));
+    }
+
+    private void Emit(MatchState s, List<GameEvent> events, string type, object payload)
+    {
+        var seq = Interlocked.Increment(ref s.Sequence);
+        var evt = new GameEvent(type, seq, _clock.UtcNow, s.MatchId, s.RoundIndex, s.Ruleset.RulesetId, s.Ruleset.Version, payload);
+        events.Add(evt);
+        if (s.EventLog.Count < 2000)
+        {
+            s.EventLog.Add((seq, type, evt.ServerTime, payload));
+        }
+    }
+
+    private void EmitState(MatchState s, List<GameEvent> events) => Emit(s, events, EventTypes.StateChanged, BuildView(s));
+
+    private async Task<T> WithMatch<T>(string matchId, Func<MatchState, List<GameEvent>, T> mutate)
+    {
+        var s = Require(matchId);
+        var events = new List<GameEvent>();
+        T result;
+        lock (s.Lock)
+        {
+            result = mutate(s, events);
+        }
+
+        foreach (var evt in events)
+        {
+            await _publisher.PublishMatchAsync(s.MatchId, evt);
+        }
+
+        return result;
+    }
+
+    public MatchView BuildView(MatchState s)
+    {
+        var round = s.Round;
+        var now = _clock.UtcNow;
+        var ruleChips = new List<string>
+        {
+            s.Ruleset.ZeroAllowed ? "Zero allowed" : "No zero",
+            s.Ruleset.NoRepeatFingers ? "No repeat fingers" : "Repeats allowed",
+            s.Ruleset.DuplicateTargets == DuplicateTargetPolicy.Unique ? "Unique targets" : "Shared targets",
+            "Server timed",
+        };
+
+        return new MatchView(
+            s.MatchId,
+            s.RoomId,
+            s.Ruleset.Mode.ToString(),
+            s.VsComputer,
+            s.Difficulty?.ToString(),
+            s.Ruleset.RulesetId,
+            s.Ruleset.Version,
+            s.Ruleset.ScoreTarget == int.MaxValue ? 0 : s.Ruleset.ScoreTarget,
+            s.Ruleset.MaxRounds,
+            s.Ruleset.Ranked,
+            s.Phase.ToString(),
+            s.RoundIndex,
+            round is null ? null : s.RoundId,
+            s.PhaseDeadline,
+            now,
+            s.Sequence,
+            s.Players.Select(p => new MatchPlayerView(
+                p.PlayerId, p.DisplayName, p.AvatarId, p.IsBot,
+                p.HubConnected || (now - p.LastSeenAt).TotalSeconds < 12,
+                s.Score.Scores.GetValueOrDefault(p.PlayerId), p.LastFingerValue, p.HandSkin, p.Active)).ToList(),
+            round?.Snapshot,
+            round is null ? new Dictionary<string, int>() : new Dictionary<string, int>(round.Targets),
+            round?.TargetLocked.ToList() ?? new List<string>(),
+            round?.FingerLocked.ToList() ?? new List<string>(),
+            round?.Result is null ? null : ToResultView(round.Result),
+            s.Rounds.Where(r => r.Result is not null).Select(r => ToResultView(r.Result!)).ToList(),
+            s.Phase is MatchPhase.Completed or MatchPhase.Abandoned ? BuildResult(s) : null,
+            round?.Auctions.Values.OrderBy(a => a.Target).Select(a => BuildAuctionView(s, a)).ToList() ?? new List<AuctionView>(),
+            s.AuctionEnabled && _flags.AuctionEnabled,
+            s.PriorMatchId,
+            s.RematchMatchId,
+            s.RematchRequestedBy.ToList(),
+            ruleChips);
+    }
+
+    private PrivateSelectionView BuildPrivate(MatchState s, string playerId)
+    {
+        var round = s.Round;
+        var bids = new List<BidView>();
+        long held = 0;
+        if (round is not null)
+        {
+            foreach (var a in round.Auctions.Values)
+            {
+                var mine = a.Bids.FirstOrDefault(b => b.PlayerId == playerId);
+                if (mine is null)
+                {
+                    continue;
+                }
+
+                var leading = a.Bids.OrderByDescending(b => b.Amount).ThenBy(b => b.Sequence).First().PlayerId == playerId;
+                bids.Add(new BidView(a.AuctionId, a.Target, mine.Amount, leading));
+                if (a.Status == "Open")
+                {
+                    held += mine.Amount;
+                }
+            }
+        }
+
+        return new PrivateSelectionView(
+            round is not null && round.Targets.TryGetValue(playerId, out var t) ? t : null,
+            round?.TargetLocked.Contains(playerId) ?? false,
+            round is not null && round.Fingers.TryGetValue(playerId, out var f) ? f : null,
+            round?.FingerLocked.Contains(playerId) ?? false,
+            bids,
+            held,
+            round?.AutoTarget.Contains(playerId) ?? false,
+            round?.AutoFinger.Contains(playerId) ?? false);
+    }
+
+    private AuctionView BuildAuctionView(MatchState s, AuctionRecord a)
+    {
+        var top = a.Bids.OrderByDescending(b => b.Amount).ThenBy(b => b.Sequence).FirstOrDefault();
+        var live = _pricing.Price(a.Target, a.Probability, s.Round?.Snapshot?.FeasibleTargets.Count ?? 10, s.Round?.Snapshot?.PlayerCount ?? s.Players.Count, a.Bids.Count);
+        return new AuctionView(
+            a.AuctionId,
+            a.Target,
+            a.OpeningPrice,
+            top?.Amount ?? 0,
+            top?.PlayerId,
+            RulesEngine.MinimumNextBid(a.ToRulesState(), a.RuleBids()),
+            a.Bids.Count,
+            live.DemandLabel,
+            live.ReasonCode,
+            live.Explanation,
+            a.Status,
+            a.WinnerPlayerId,
+            a.WinningAmount,
+            a.ClosesAt,
+            true);
+    }
+
+    private MatchResultView BuildResult(MatchState s)
+    {
+        var rewards = s.Players.Where(p => !p.IsBot).ToDictionary(p => p.PlayerId, p =>
+        {
+            var lines = s.Rewards.GetValueOrDefault(p.PlayerId) ?? new List<RewardLine>();
+            var auction = s.AuctionLedger.GetValueOrDefault(p.PlayerId);
+            var streak = _store.Players.TryGetValue(p.PlayerId, out var rec) ? rec.WinStreak : 0;
+            return new RewardSummary(lines, lines.Where(l => l.Currency == "RoundPoints").Sum(l => l.Amount), lines.Where(l => l.Currency == "GameCoins").Sum(l => l.Amount), auction.Spent, auction.Refunded, streak);
+        });
+
+        return new MatchResultView(s.Score.Outcome.ToString(), s.Score.Winners, s.Score.Scores, rewards, s.AbandonedBy);
+    }
+
+    private static RoundResultView ToResultView(RoundResult r) => new(r.RoundIndex, r.RawTotal, r.TransformedTotal, r.Winners, r.Players, r.Exceptions, r.ResultHash);
+}

@@ -1,0 +1,140 @@
+using AfterRound1.Api.Domain;
+using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Realtime;
+using AfterRound1.Rules;
+using Microsoft.Extensions.Options;
+
+namespace AfterRound1.Api.Game;
+
+public sealed record CreateChallengeRequest(string? ChallengedPlayerId, int? ScoreTarget, bool? Ranked, bool? UseAuction);
+public sealed record ChallengeView(string Id, string ChallengerId, string ChallengerName, string? ChallengedId, string? ChallengedName, int ScoreTarget, bool Ranked, bool UseAuction, string Status, string? MatchId, string? Token, DateTimeOffset ExpiresAt);
+
+public sealed class ChallengeService
+{
+    private readonly InMemoryStore _store;
+    private readonly PlayerService _players;
+    private readonly MatchOrchestrator _orchestrator;
+    private readonly IGameEventPublisher _publisher;
+    private readonly ISystemClock _clock;
+    private readonly GameOptions _game;
+
+    public ChallengeService(InMemoryStore store, PlayerService players, MatchOrchestrator orchestrator, IGameEventPublisher publisher, ISystemClock clock, IOptions<GameOptions> game)
+    {
+        _store = store;
+        _players = players;
+        _orchestrator = orchestrator;
+        _publisher = publisher;
+        _clock = clock;
+        _game = game.Value;
+    }
+
+    public async Task<Challenge> CreateAsync(Player challenger, CreateChallengeRequest req)
+    {
+        if (req.ChallengedPlayerId is not null)
+        {
+            var target = _players.Require(req.ChallengedPlayerId);
+            if (target.IsBot || target.Id == challenger.Id)
+            {
+                throw new ApiException("INVALID_TARGET", "Pick a human rival other than yourself.");
+            }
+        }
+
+        var ranked = req.Ranked ?? false;
+        var challenge = new Challenge
+        {
+            Id = Ids.New("chal"),
+            ChallengerId = challenger.Id,
+            ChallengedId = req.ChallengedPlayerId,
+            Token = Ids.Token(),
+            ScoreTarget = Math.Clamp(req.ScoreTarget ?? 5, 1, 10),
+            Ranked = ranked,
+            UseAuction = !ranked && (req.UseAuction ?? true),
+            CreatedAt = _clock.UtcNow,
+            ExpiresAt = _clock.UtcNow.AddMinutes(_game.ChallengeExpiryMinutes),
+        };
+        _store.Challenges[challenge.Id] = challenge;
+        _store.ChallengeIdByToken[challenge.Token] = challenge.Id;
+        if (challenge.ChallengedId is not null)
+        {
+            await _publisher.PublishToPlayerAsync(challenge.ChallengedId, "ChallengeReceived", View(challenge, includeToken: true));
+        }
+
+        return challenge;
+    }
+
+    public Challenge Require(string id) => _store.Challenges.GetValueOrDefault(id) ?? throw ApiException.NotFound("Challenge");
+
+    public Challenge RequireByToken(string token) =>
+        _store.ChallengeIdByToken.TryGetValue(token, out var id) ? _store.Challenges[id] : throw ApiException.NotFound("Challenge");
+
+    public async Task<MatchState> AcceptAsync(Player acceptor, Challenge challenge)
+    {
+        MatchState match;
+        lock (challenge)
+        {
+            Expire(challenge);
+            if (challenge.Status != ChallengeStatus.Pending)
+            {
+                throw new ApiException("CHALLENGE_NOT_PENDING", $"This challenge is {challenge.Status.ToString().ToLowerInvariant()}.");
+            }
+
+            if (challenge.ChallengerId == acceptor.Id)
+            {
+                throw new ApiException("INVALID_TARGET", "You cannot accept your own challenge.");
+            }
+
+            if (challenge.ChallengedId is not null && challenge.ChallengedId != acceptor.Id)
+            {
+                throw ApiException.Forbidden("This challenge was sent to someone else.");
+            }
+
+            var challenger = _players.Require(challenge.ChallengerId);
+            var ruleset = Rulesets.OneVsOne(challenge.ScoreTarget, challenge.Ranked);
+            if (!challenge.UseAuction)
+            {
+                ruleset = ruleset with { Reservation = ReservationPolicy.Disabled };
+            }
+
+            match = _orchestrator.Create(new MatchSpec(ruleset, new[] { PlayerService.ToMatchPlayer(challenger), PlayerService.ToMatchPlayer(acceptor) }, false, null, null, null, null));
+            challenge.Status = ChallengeStatus.Accepted;
+            challenge.MatchId = match.MatchId;
+        }
+
+        await _orchestrator.StartAsync(match.MatchId);
+        await _publisher.PublishToPlayerAsync(challenge.ChallengerId, "ChallengeAccepted", new { challengeId = challenge.Id, matchId = match.MatchId });
+        return match;
+    }
+
+    public async Task DeclineAsync(Player player, Challenge challenge)
+    {
+        lock (challenge)
+        {
+            if (challenge.Status == ChallengeStatus.Pending)
+            {
+                challenge.Status = challenge.ChallengerId == player.Id ? ChallengeStatus.Cancelled : ChallengeStatus.Declined;
+            }
+        }
+
+        await _publisher.PublishToPlayerAsync(challenge.ChallengerId, "ChallengeDeclined", new { challengeId = challenge.Id, status = challenge.Status.ToString() });
+    }
+
+    public IReadOnlyList<ChallengeView> Incoming(string playerId) =>
+        _store.Challenges.Values.Where(c => c.ChallengedId == playerId).Select(c => { Expire(c); return c; })
+            .Where(c => c.Status == ChallengeStatus.Pending).OrderByDescending(c => c.CreatedAt).Select(c => View(c, true)).ToList();
+
+    public ChallengeView View(Challenge c, bool includeToken)
+    {
+        Expire(c);
+        var challenger = _store.Players.GetValueOrDefault(c.ChallengerId);
+        var challenged = c.ChallengedId is null ? null : _store.Players.GetValueOrDefault(c.ChallengedId);
+        return new ChallengeView(c.Id, c.ChallengerId, challenger?.DisplayName ?? "?", c.ChallengedId, challenged?.DisplayName, c.ScoreTarget, c.Ranked, c.UseAuction, c.Status.ToString(), c.MatchId, includeToken ? c.Token : null, c.ExpiresAt);
+    }
+
+    private void Expire(Challenge c)
+    {
+        if (c.Status == ChallengeStatus.Pending && c.ExpiresAt <= _clock.UtcNow)
+        {
+            c.Status = ChallengeStatus.Expired;
+        }
+    }
+}
