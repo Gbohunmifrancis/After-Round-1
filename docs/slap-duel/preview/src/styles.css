@@ -1,0 +1,52 @@
+/* Slap Duel preview: After Round 1 "Lagos Night Energy" theme.
+   Layout concept: a phone-shaped game frame (full screen on phones) with the 3D duel stage filling it,
+   HUD planks on top, the timing gauge and one huge action button at the bottom; on wide screens a
+   "Preview controls" column sits beside the frame.
+   Single dark theme by design (the app is dark-only). Fonts are inlined at build time. */
+
+@font-face { font-family: "Luckiest Guy"; src: url(../assets/fonts/luckiest-guy.woff2) format("woff2"); font-display: block; }
+@font-face { font-family: "Lilita One"; src: url(../assets/fonts/lilita-one.woff2) format("woff2"); font-display: block; }
+@font-face { font-family: "Nunito"; src: url(../assets/fonts/nunito.woff2) format("woff2"); font-weight: 200 1000; font-display: swap; }
+@font-face { font-family: "Permanent Marker"; src: url(../assets/fonts/permanent-marker.woff2) format("woff2"); font-display: swap; }
+
+:root {
+  color-scheme: dark;
+  --ink: #11162e;
+  --ink-deep: #0a0e22;
+  --ink-soft: #1a2142;
+  --ink-card: #161c3a;
+  --green: #0e9f6e;
+  --green-deep: #0b7d57;
+  --green-glow: #2ed38f;
+  --yellow: #f6c744;
+  --yellow-deep: #d9a92a;
+  --coral: #f05d4e;
+  --coral-deep: #c9463a;
+  --blue: #38bdf8;
+  --blue-deep: #1d7fc4;
+  --cream: #f4ebd0;
+  --gold: #d9a441;
+  --soft: #fff9ee;
+  --muted: #9aa3c7;
+  --wood: #7a4a22;
+  --wood-light: #a3692f;
+  --wood-dark: #4d2c12;
+
+  --font-display: "Luckiest Guy", "Lilita One", system-ui, sans-serif;
+  --font-heading: "Lilita One", system-ui, sans-serif;
+  --font-sans: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-marker: "Permanent Marker", "Comic Sans MS", cursive;
+}
+
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--ink-deep);
+  color: var(--soft);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  overflow: hidden;
+}
+
+/* ui.js owns everything below this line. */
