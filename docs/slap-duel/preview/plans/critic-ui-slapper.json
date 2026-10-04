@@ -1,0 +1,19 @@
+[
+  {"at": 300, "eval": "window.__bus.emit('ui:config', {youAre: 'slapper'})"},
+  {"after": 100, "shot": "setup"},
+  {"eval": "window.__director.startDuel()"},
+  {"after": 600, "shot": "intro"},
+  {"until": "live", "plus": 500, "shot": "live"},
+  {"eval": "document.querySelector('.ui-action').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, button: 0, pointerType: 'touch'}))"},
+  {"after": 60, "shot": "locked"},
+  {"until": "resolve", "plus": 500, "shot": "resolve"},
+  {"until": "result", "plus": 700, "shot": "result"},
+  {"click": ".ui-gear"},
+  {"after": 400, "shot": "sheet"},
+  {"eval": "document.querySelector('.ui-controls-body').scrollTop = 9999"},
+  {"after": 50, "shot": "sheet-bottom"},
+  {"click": ".ui-controls-close"},
+  {"after": 400, "eval": "window.__bus.emit('ui:config', {reducedMotion: true}); window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "resolve", "plus": 240, "shot": "rm-impact"},
+  {"until": "result", "plus": 50, "shot": "rm-result"}
+]

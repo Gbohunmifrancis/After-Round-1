@@ -1,0 +1,11 @@
+[
+  {"at": 400, "shot": "setup"},
+  {"eval": "window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "live", "plus": 900, "shot": "live"},
+  {"until": "resolve", "plus": 400, "shot": "impact"},
+  {"after": 900, "shot": "coins"},
+  {"until": "result", "plus": 700, "shot": "result"},
+  {"click": ".ui-gear"},
+  {"after": 500, "eval": "document.querySelector('.ui-controls-body').scrollTop = 330"},
+  {"after": 100, "shot": "sheet-hands"}
+]

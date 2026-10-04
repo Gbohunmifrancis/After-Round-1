@@ -1,0 +1,20 @@
+[
+  {"at": 300},
+  {"eval": "__bus.emit('ui:config', {reducedMotion: true})"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "resolve", "plus": 150, "shot": "rm-r0150"},
+  {"after": 70, "shot": "rm-r0220"},
+  {"after": 180, "shot": "rm-r0400"},
+  {"after": 500, "shot": "rm-r0900"},
+  {"after": 2600},
+  {"eval": "__bus.emit('ui:config', {reducedMotion: false, youAre: 'slapper', yourHand: 'benin-bronze', oppHand: 'adire-indigo'})"},
+  {"eval": "__stage.loaded()"},
+  {"after": 300, "shot": "skins-setup"},
+  {"eval": "__director.startDuel({slapper: .99, defender: .5})"},
+  {"until": "live", "plus": 200, "shot": "live-pre"},
+  {"until": "resolve", "plus": 0, "shot": "perfect-r0000"},
+  {"after": 220, "shot": "perfect-r0220"},
+  {"after": 180, "shot": "perfect-r0400"},
+  {"after": 500, "shot": "perfect-r0900"},
+  {"after": 900, "shot": "result"}
+]

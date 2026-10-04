@@ -1,0 +1,15 @@
+[
+  {"at": 300, "click": ".ui-gear"},
+  {"after": 500, "shot": "sheet"},
+  {"eval": "document.querySelector('.ui-controls-body').scrollTop = 330"},
+  {"after": 100, "shot": "sheet-hands"},
+  {"eval": "window.__bus.emit('ui:config', {oppHand: 'benin-bronze', yourHand: 'owambe-gold'})"},
+  {"after": 100, "shot": "sheet-hands2"},
+  {"click": ".ui-controls-close"},
+  {"after": 400, "eval": "window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "live", "plus": 120, "shot": "go"},
+  {"until": "resolve", "plus": 0, "shot": "pressed"},
+  {"eval": "window.__director.runDemo()"},
+  {"until": "live", "plus": 300, "shot": "demo-live"},
+  {"until": "result", "plus": 700, "shot": "demo-result"}
+]

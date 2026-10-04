@@ -1,0 +1,73 @@
+[
+ {
+  "at": 300
+ },
+ {
+  "eval": "__bus.emit('ui:config', {slapFrom: 'above'})"
+ },
+ {
+  "after": 400
+ },
+ {
+  "eval": "__director.startDuel({slapper: .95, defender: .5})"
+ },
+ {
+  "until": "resolve",
+  "plus": 0,
+  "shot": "ahit-r0000"
+ },
+ {
+  "after": 150,
+  "shot": "ahit-r0150"
+ },
+ {
+  "after": 70,
+  "shot": "ahit-r0220"
+ },
+ {
+  "after": 70,
+  "shot": "ahit-r0290"
+ },
+ {
+  "after": 110,
+  "shot": "ahit-r0400"
+ },
+ {
+  "after": 500,
+  "shot": "ahit-r0900"
+ },
+ {
+  "after": 2600
+ },
+ {
+  "eval": "__director.startDuel({slapper: .6, defender: .93})"
+ },
+ {
+  "until": "resolve",
+  "plus": 0,
+  "shot": "adodge-r0000"
+ },
+ {
+  "after": 150,
+  "shot": "adodge-r0150"
+ },
+ {
+  "after": 70,
+  "shot": "adodge-r0220"
+ },
+ {
+  "after": 70,
+  "shot": "adodge-r0290"
+ },
+ {
+  "after": 110,
+  "shot": "adodge-r0400"
+ },
+ {
+  "after": 500,
+  "shot": "adodge-r0900"
+ },
+ {
+  "after": 2600
+ }
+]

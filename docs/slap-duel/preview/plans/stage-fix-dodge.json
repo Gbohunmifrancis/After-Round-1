@@ -1,0 +1,12 @@
+[
+  {"at": 400, "shot": "setup"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "resolve", "plus": 150, "shot": "dodge-r0150"},
+  {"after": 40, "shot": "dodge-r0190"},
+  {"after": 30, "shot": "dodge-r0220"},
+  {"after": 40, "shot": "dodge-r0260"},
+  {"after": 140, "shot": "dodge-r0400"},
+  {"after": 300, "shot": "dodge-r0700"},
+  {"after": 500, "shot": "dodge-r1200"},
+  {"until": "result", "plus": 600, "shot": "dodge-result600"}
+]

@@ -1,0 +1,7 @@
+[
+  {"after": 500, "eval": "__director.runDemo()"},
+  {"after": 3200, "shot": "demo-a"},
+  {"after": 4000, "shot": "demo-b"},
+  {"after": 4000, "eval": "window.__fps = (()=>{ return new Promise(r=>{let n=0;const t0=performance.now();const f=()=>{n++; if(performance.now()-t0<2000) requestAnimationFrame(f); else r(n/2);}; requestAnimationFrame(f);}); })().then(v=>console.warn('rAF fps over 2s:', v))"},
+  {"after": 2500, "shot": "demo-c"}
+]

@@ -1,0 +1,19 @@
+[
+  {"at": 400},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "live", "plus": 400, "shot": "two-table-live"},
+  {"eval": "__bus.emit('ui:config', {guard: 'one'})"},
+  {"eval": "__stage.loaded()"},
+  {"after": 300, "shot": "one-table-live"},
+  {"until": "resolve", "plus": 220, "shot": "one-hit-r0220"},
+  {"after": 40, "shot": "one-hit-r0260"},
+  {"eval": "__bus.emit('ui:config', {camera: 'close'})"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "live", "plus": 400, "shot": "one-close-live"},
+  {"until": "resolve", "plus": 220, "shot": "one-close-dodge-r0220"},
+  {"eval": "__bus.emit('ui:config', {guard: 'two'})"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "live", "plus": 400, "shot": "two-close-live"},
+  {"until": "resolve", "plus": 220, "shot": "two-close-hit-r0220"},
+  {"after": 40, "shot": "two-close-hit-r0260"}
+]

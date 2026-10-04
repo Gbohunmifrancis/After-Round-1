@@ -1,0 +1,14 @@
+[
+  {"at": 400, "shot": "setup"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"after": 300, "shot": "intro300"},
+  {"after": 500, "shot": "intro800"},
+  {"until": "live", "plus": 500, "shot": "live500"},
+  {"until": "resolve", "plus": 150, "shot": "r0150"},
+  {"after": 50, "shot": "r0200"},
+  {"after": 20, "shot": "r0220"},
+  {"after": 40, "shot": "r0260"},
+  {"after": 140, "shot": "r0400"},
+  {"after": 700, "shot": "r1100"},
+  {"until": "result", "plus": 500, "shot": "result500"}
+]

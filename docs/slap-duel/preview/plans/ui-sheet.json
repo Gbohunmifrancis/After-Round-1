@@ -1,0 +1,4 @@
+[
+  {"at": 300, "click": ".ui-gear"},
+  {"after": 500, "shot": "sheet"}
+]

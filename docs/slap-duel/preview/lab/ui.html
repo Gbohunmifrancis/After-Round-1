@@ -1,0 +1,126 @@
+<title>Lab: Slap Duel UI</title>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+} }
+</script>
+<link rel="stylesheet" href="../src/styles.css">
+<div id="app" class="app"></div>
+<script type="module">
+  // UI lab: the real UI, Director, bus and clock, with a FAKE stage (canvas 2D placeholder of the table, the guard
+  // sprite and the slapper sprite at the real stage's resting layout) and a fake projector. Judge final placement
+  // on /src/index.html: the real hands move (wind-up, swing, recoil) and the lab ones do not.
+  // Hash options (besides #capture): "nogl" shows the WebGL fallback, "noproj" disables the projector.
+  import { bus } from "../src/bus.js";
+  import { clock } from "../src/clock.js";
+  import { Director } from "../src/director.js";
+  import { DUEL, DUEL_ANCHORS } from "../src/assets.js";
+  import { UI } from "../src/ui.js";
+
+  class FakeStage {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext("2d");
+      this.config = { guard: "two", youAre: "defender", yourHand: "classic", oppHand: "durbar-royal" };
+      this.imgs = {};
+      this.ready = this.load("classic").then(() => this.load("durbar-royal"));
+      new ResizeObserver(() => this.draw()).observe(canvas);
+      bus.on("duel:config", (c) => {
+        this.config = c;
+        Promise.all([this.load(c.yourHand), this.load(c.oppHand)]).then(() => this.draw());
+      });
+    }
+    load(key) {
+      if (this.imgs[key]) return Promise.resolve();
+      const set = (this.imgs[key] = {});
+      return Promise.all(
+        ["guardTwo", "guardOne", "slapSide"].map(
+          (k) => new Promise((res) => {
+            const im = new Image();
+            im.onload = im.onerror = res;
+            im.src = DUEL[key][k];
+            set[k] = im;
+          }),
+        ),
+      );
+    }
+    hands() {
+      const c = this.config;
+      return c.youAre === "slapper" ? { slap: c.yourHand, guard: c.oppHand } : { slap: c.oppHand, guard: c.yourHand };
+    }
+    // Layout in CSS px, matching the real stage's resting layout (measured from Stage.bounds at 390–1440):
+    // slapper centre (0.31W, 0.445H), defender centre (0.69W, 0.445H), boxes ≈ 1.4× their spacing wide.
+    layout() {
+      const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+      const { guard } = this.hands();
+      const gKey = this.config.guard === "one" ? "guardOne" : "guardTwo";
+      const ga = DUEL_ANCHORS[guard][gKey];
+      const sp = W * 0.377;
+      const sC = { x: W * 0.31, y: H * 0.445 }, dC = { x: W * 0.69, y: H * 0.445 };
+      const gw = sp * 1.41, gh = gw / ga.aspect;
+      const g0 = { x: dC.x - 0.54 * sp, y: dC.y - gh / 2 }; // guard sprite top-left
+      const sa = DUEL_ANCHORS[this.hands().slap].slapSide;
+      const sw = sp * 1.33, sh = sw / sa.aspect;
+      const s0 = { x: sC.x - 0.81 * sp, y: sC.y - sh / 2 };
+      return { W, H, sp, sC, dC, ga, gw, gh, g0, gKey, sa, sw, sh, s0 };
+    }
+    project(what) {
+      const L = this.layout();
+      if (what === "contact") return { x: L.g0.x + L.ga.strike[0] * L.gw, y: L.g0.y + L.ga.strike[1] * L.gh };
+      if (what === "defender" || what === "coinsFrom") return { ...L.dC };
+      if (what === "slapper") return { ...L.sC };
+      return null;
+    }
+    draw() {
+      const cv = this.canvas, ctx = this.ctx;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      const L = this.layout();
+      cv.width = Math.round(L.W * dpr);
+      cv.height = Math.round(L.H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, L.W, L.H);
+      // Round wooden table seen at ~54°: rings + rim, like TableWorld's procedural top.
+      const cx = L.W / 2, cy = L.H * 0.53, rx = L.W * 0.62, ry = rx * 0.42;
+      ctx.save();
+      ctx.fillStyle = "rgba(0,0,0,.45)";
+      ctx.beginPath(); ctx.ellipse(cx, cy + ry * 0.32, rx * 1.02, ry * 1.02, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#4d2c12";
+      ctx.beginPath(); ctx.ellipse(cx, cy + 10, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 18; i++) {
+        const k = 1 - i / 18;
+        ctx.fillStyle = i === 0 ? "#a3692f" : i % 2 ? "#86522a" : "#7a4a22";
+        ctx.beginPath(); ctx.ellipse(cx, cy, rx * k, ry * k, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      const glow = ctx.createRadialGradient(cx, cy - ry * 0.2, 0, cx, cy, rx);
+      glow.addColorStop(0, "rgba(255,220,160,.22)"); glow.addColorStop(1, "rgba(255,220,160,0)");
+      ctx.fillStyle = glow; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      const { slap, guard } = this.hands();
+      // Guard (right), fingers pointing at the centre; slapper (left) at rest, fingers pointing at the guard.
+      const gi = this.imgs[guard]?.[L.gKey];
+      if (gi?.complete) ctx.drawImage(gi, L.g0.x, L.g0.y, L.gw, L.gh);
+      const si = this.imgs[slap]?.slapSide;
+      if (si?.complete) ctx.drawImage(si, L.s0.x, L.s0.y, L.sw, L.sh);
+      // Mark the strike point so projector placement can be judged.
+      const p = this.project("contact");
+      ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  const ui = new UI(document.getElementById("app"), { bus, clock });
+  let stage = null;
+  if (location.hash.includes("nogl")) ui.showNoWebGL(new Error("lab: forced fallback"));
+  else {
+    stage = new FakeStage(ui.stageCanvas);
+    await stage.ready;
+    stage.draw();
+    if (!location.hash.includes("noproj")) ui.setProjector((what) => stage.project(what));
+  }
+  const director = new Director({ bus, clock });
+  Object.assign(window, { __bus: bus, __clock: clock, __director: director, __stage: stage, __ui: ui });
+  director.boot();
+  clock.start();
+  window.__previewReady = true;
+</script>

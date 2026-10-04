@@ -1,0 +1,11 @@
+[
+  {"at": 300, "eval": "window.__bus.emit('ui:config', {camera: 'close'})"},
+  {"after": 1200, "shot": "setup"},
+  {"eval": "window.__bus.emit('ui:config', {guard: 'one', youAre: 'slapper'})"},
+  {"after": 1200, "shot": "setup-one"},
+  {"eval": "window.__director.startDuel({slapper: .74, defender: .745})"},
+  {"until": "live", "plus": 800, "shot": "live"},
+  {"until": "resolve", "plus": 320, "shot": "glance"},
+  {"eval": "window.__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "resolve", "plus": 320, "shot": "whiff"}
+]

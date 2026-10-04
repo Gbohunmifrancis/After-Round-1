@@ -1,0 +1,11 @@
+[
+  {"at": 200, "eval": "window.__director.startDuel({slapper: .74, defender: .745})"},
+  {"until": "resolve", "plus": 360, "shot": "glance-impact"},
+  {"until": "result", "plus": 600, "shot": "glance-result"},
+  {"eval": "window.__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "resolve", "plus": 360, "shot": "dodge-impact"},
+  {"until": "result", "plus": 600, "shot": "dodge-result"},
+  {"eval": "window.__director.startDuel({slapper: null, defender: .7})"},
+  {"until": "resolve", "plus": 600, "shot": "noslap-stamp"},
+  {"until": "result", "plus": 600, "shot": "noslap-result"}
+]

@@ -1,0 +1,16 @@
+[
+  {"at": 300},
+  {"eval": "__bus.emit('ui:config', {slapFrom: 'above'})"},
+  {"after": 400, "shot": "setup"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "live", "plus": 400, "shot": "hit-live400"},
+  {"until": "resolve", "plus": 150, "shot": "hit-r0150"},
+  {"after": 70, "shot": "hit-r0220"},
+  {"after": 40, "shot": "hit-r0260"},
+  {"after": 240, "shot": "hit-r0500"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "resolve", "plus": 220, "shot": "dodge-r0220"},
+  {"after": 70, "shot": "dodge-r0290"},
+  {"after": 40, "shot": "dodge-r0330"},
+  {"after": 370, "shot": "dodge-r0700"}
+]

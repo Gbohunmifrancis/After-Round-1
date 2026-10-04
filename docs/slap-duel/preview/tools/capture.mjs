@@ -92,16 +92,16 @@ const durationMs = Math.round(frames * frameMs);
 console.log(`video: ${frames} frames, ${(durationMs / 1000).toFixed(1)} s`);
 
 // Soundtrack: rebuild everything that played, offline, for exactly the video's duration.
-const wavB64 = await page.evaluate(async (ms) => {
+const wavB64 = await page.evaluate(async ({ ms, from }) => {
   const s = window.__sound;
   if (!s?.renderOffline) return null;
-  const buf = await s.renderOffline(ms);
+  const buf = await s.renderOffline(ms, { from }); // video frame k shows virtual time (k+1) × frame
   if (!buf) return null;
   const bytes = new Uint8Array(s.toWav(buf));
   let bin = "";
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return btoa(bin);
-}, durationMs);
+}, { ms: durationMs, from: frameMs });
 if (wavB64) {
   fs.writeFileSync(tmpWav, Buffer.from(wavB64, "base64"));
   await new Promise((resolve, reject) => {

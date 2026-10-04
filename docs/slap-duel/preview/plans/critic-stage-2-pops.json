@@ -1,0 +1,11 @@
+[
+  {"at": 400},
+  {"eval": "window.__pops=(tag,acc,from,guard)=>{const s=__stage,V=s.tmp.constructor;__bus.emit('ui:config',{slapFrom:from,guard:guard||'two'});__director.startDuel(acc);const rows=[];let prev=null;let ph0=__director.phase;for(let i=0;i<420;i++){__advance(1000/60);const n=__clock.now();s.updateCamera(n);const ph=__director.phase;const cur={};for(const role of ['guard','slapper']){const p=s.pose(role,n);const w=s.toCss(s.planeToWorld(p,new V()));cur[role]={x:w.x,y:w.y,r:p.rot,sx:p.sx,sy:p.sy}}if(prev){for(const role of ['guard','slapper']){const a=prev.c[role],b=cur[role];const d=Math.hypot(b.x-a.x,b.y-a.y);const dr=Math.abs(b.r-a.r)*57.3;const ds=Math.abs(b.sx-a.sx)+Math.abs(b.sy-a.sy);rows.push({role,ph,el:Math.round(n-__director.lastAt),d,dr,ds})}}prev={c:cur};if(ph==='result'&&n-__director.lastAt>700)break}const big=rows.filter(r=>r.d>14||r.dr>9||r.ds>0.08);console.warn(tag,JSON.stringify(big.map(r=>[r.role[0],r.ph[0],r.el,Math.round(r.d),Math.round(r.dr),+r.ds.toFixed(2)])))}"},
+  {"eval": "__pops('side-hit',{slapper:.99,defender:.5},'side')"},
+  {"eval": "__pops('side-dodge',{slapper:.6,defender:.93},'side')"},
+  {"eval": "__pops('side-glance',{slapper:.74,defender:.745},'side')"},
+  {"eval": "__pops('noslap',{slapper:null,defender:.7},'side')"},
+  {"eval": "__pops('above-hit',{slapper:.99,defender:.5},'above')"},
+  {"eval": "__pops('above-dodge',{slapper:.6,defender:.93},'above')"},
+  {"eval": "__pops('above-glance',{slapper:.74,defender:.745},'above')"}
+]

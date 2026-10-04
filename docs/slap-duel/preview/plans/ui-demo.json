@@ -1,0 +1,5 @@
+[
+  {"at": 300, "click": ".ui-setup .btn3d.blue"},
+  {"after": 9000, "shot": "d2"},
+  {"after": 22000, "shot": "done"}
+]

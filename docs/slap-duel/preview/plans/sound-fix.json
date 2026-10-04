@@ -1,0 +1,7 @@
+[
+  { "at": 300, "shot": "top" },
+  { "eval": "(async () => { document.querySelector('[data-render=full]').click(); for (let i = 0; i < 900; i++) { await new Promise((r) => setTimeout(r, 100)); if (!/Rendering/.test(document.getElementById('stat').textContent)) break; } document.getElementById('wave').scrollIntoView({ block: 'center' }); })()" },
+  { "after": 100, "shot": "full" },
+  { "eval": "(async () => { document.querySelector('[data-render=catalog]').click(); for (let i = 0; i < 900; i++) { await new Promise((r) => setTimeout(r, 100)); if (!/Rendering/.test(document.getElementById('stat').textContent)) break; } document.getElementById('wave').scrollIntoView({ block: 'center' }); })()" },
+  { "after": 100, "shot": "catalog" }
+]

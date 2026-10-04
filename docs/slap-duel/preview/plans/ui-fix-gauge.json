@@ -1,0 +1,41 @@
+[
+ {
+  "at": 300,
+  "eval": "window.__director.startDuel({slapper: .95, defender: .5})"
+ },
+ {
+  "until": "live",
+  "plus": 110,
+  "shot": "go"
+ },
+ {
+  "eval": "(()=>{const ui=window.__ui; ui.spec={...ui.spec, zoneCenter:0.3}; ui.layoutLabels(); })()",
+  "after": 0,
+  "shot": "c300"
+ },
+ {
+  "eval": "(()=>{const ui=window.__ui; ui.spec={...ui.spec, zoneCenter:0.35}; ui.layoutLabels(); })()",
+  "after": 0,
+  "shot": "c350"
+ },
+ {
+  "eval": "(()=>{const ui=window.__ui; ui.spec={...ui.spec, zoneCenter:0.5}; ui.layoutLabels(); })()",
+  "after": 0,
+  "shot": "c500"
+ },
+ {
+  "eval": "(()=>{const ui=window.__ui; ui.spec={...ui.spec, zoneCenter:0.641}; ui.layoutLabels(); })()",
+  "after": 0,
+  "shot": "c641"
+ },
+ {
+  "eval": "(()=>{const ui=window.__ui; ui.spec={...ui.spec, zoneCenter:0.7}; ui.layoutLabels(); })()",
+  "after": 0,
+  "shot": "c700"
+ },
+ {
+  "until": "resolve",
+  "plus": 0,
+  "shot": "pressed"
+ }
+]

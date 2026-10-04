@@ -1,0 +1,67 @@
+[
+ {
+  "at": 300
+ },
+ {
+  "eval": "__director.startDuel({slapper: .6, defender: .93})"
+ },
+ {
+  "until": "resolve",
+  "plus": 0,
+  "shot": "dodge-r0000"
+ },
+ {
+  "after": 150,
+  "shot": "dodge-r0150"
+ },
+ {
+  "after": 70,
+  "shot": "dodge-r0220"
+ },
+ {
+  "after": 180,
+  "shot": "dodge-r0400"
+ },
+ {
+  "after": 500,
+  "shot": "dodge-r0900"
+ },
+ {
+  "after": 600,
+  "shot": "dodge-r1500"
+ },
+ {
+  "after": 2600
+ },
+ {
+  "eval": "__director.startDuel({slapper: null, defender: .7})"
+ },
+ {
+  "until": "resolve",
+  "plus": 0,
+  "shot": "noslap-r0000"
+ },
+ {
+  "after": 150,
+  "shot": "noslap-r0150"
+ },
+ {
+  "after": 70,
+  "shot": "noslap-r0220"
+ },
+ {
+  "after": 180,
+  "shot": "noslap-r0400"
+ },
+ {
+  "after": 500,
+  "shot": "noslap-r0900"
+ },
+ {
+  "after": 600,
+  "shot": "noslap-r1500"
+ },
+ {
+  "after": 2600
+ }
+]

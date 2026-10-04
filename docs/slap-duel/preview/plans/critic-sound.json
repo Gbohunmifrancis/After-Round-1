@@ -1,0 +1,5 @@
+[
+  { "at": 300, "shot": "top" },
+  { "eval": "(async () => { document.querySelector('[data-render=full]').click(); for (let i = 0; i < 600; i++) { await new Promise((r) => setTimeout(r, 100)); if (!/Rendering/.test(document.getElementById('stat').textContent)) break; } document.getElementById('wave').scrollIntoView(); })()" },
+  { "after": 100, "shot": "rendered" }
+]

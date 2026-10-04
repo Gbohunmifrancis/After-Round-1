@@ -1,0 +1,19 @@
+[
+  {"at": 300, "eval": "window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "resolve", "plus": 280, "shot": "hit-r280"},
+  {"after": 340, "shot": "hit-r620"},
+  {"after": 300, "shot": "hit-r920"},
+  {"eval": "window.__bus.emit('ui:config', {camera: 'close'}); window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "resolve", "plus": 320, "shot": "close-hit"},
+  {"eval": "window.__bus.emit('ui:config', {slapFrom: 'above'}); window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "resolve", "plus": 320, "shot": "close-above-hit"},
+  {"eval": "window.__bus.emit('ui:config', {slapFrom: 'side', camera: 'table'}); window.__director.startDuel({slapper: .74, defender: .745})"},
+  {"until": "resolve", "plus": 320, "shot": "glance"},
+  {"eval": "window.__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "resolve", "plus": 300, "shot": "whiff"},
+  {"eval": "window.__bus.emit('ui:config', {slapFrom: 'above'}); window.__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "resolve", "plus": 320, "shot": "whiff-above"},
+  {"eval": "window.__bus.emit('ui:config', {slapFrom: 'side', stakes: false}); window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "resolve", "plus": 1400, "shot": "practice-coins"},
+  {"until": "result", "plus": 700, "shot": "practice-result"}
+]

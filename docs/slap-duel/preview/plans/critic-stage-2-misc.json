@@ -1,0 +1,16 @@
+[
+  {"at": 400},
+  {"eval": "__bus.emit('ui:config', {youAre: 'slapper'})"},
+  {"eval": "__director.startDuel({slapper: .99, defender: .5})"},
+  {"until": "resolve", "plus": 1250, "shot": "perfect-r1250"},
+  {"until": "result", "plus": 300, "shot": "perfect-result300"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"after": 50, "shot": "next-intro50"},
+  {"until": "live", "plus": 300, "shot": "swap-before"},
+  {"eval": "__bus.emit('ui:config', {guard: 'one'})"},
+  {"after": 17, "shot": "swap-after17"},
+  {"after": 100, "shot": "swap-after117"},
+  {"eval": "__bus.emit('ui:config', {camera: 'close'})"},
+  {"after": 100, "shot": "cam-after100"},
+  {"after": 500, "shot": "cam-after600"}
+]

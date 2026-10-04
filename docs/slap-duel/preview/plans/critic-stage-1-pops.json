@@ -1,0 +1,9 @@
+[
+  {"at": 400},
+  {"eval": "window.__scan=(name,acc,cfg)=>{ if(cfg) __bus.emit('ui:config',cfg); const s=__stage,V=s.tmp.constructor; __director.startDuel(acc); const rows=[]; let prev=null; for(let i=0;i<420;i++){ __advance(1000/60); const n=__clock.now(); const ph=__director.phase; const el=n-__director.lastAt; const out={}; for(const role of ['guard','slapper']){ const p=s.pose(role,n); const c=s.toCss(s.planeToWorld(p,new V())); out[role]={x:c.x,y:c.y,rot:p.rot,sx:p.sx,sy:p.sy}; } if(prev){ for(const role of ['guard','slapper']){ const a=prev.o[role],b=out[role]; const d=Math.hypot(a.x-b.x,a.y-b.y); const dr=Math.abs(a.rot-b.rot); const ds=Math.max(Math.abs(a.sx-b.sx),Math.abs(a.sy-b.sy)); rows.push({role,ph,el:Math.round(el),d:+d.toFixed(1),dr:+dr.toFixed(3),ds:+ds.toFixed(3)}); } } prev={o:out}; if(ph==='result' && el>800) break; } const top=(k)=>rows.filter(r=>!(r.ph==='resolve'&&r.role==='slapper'&&r.el>=60&&r.el<=240)).sort((a,b)=>b[k]-a[k]).slice(0,3); console.warn(name, 'max-move', JSON.stringify(top('d')), 'max-rot', JSON.stringify(top('dr')), 'max-scale', JSON.stringify(top('ds'))); }"},
+  {"eval": "__scan('HIT',{slapper:.95,defender:.5})"},
+  {"eval": "__scan('DODGE',{slapper:.6,defender:.93})"},
+  {"eval": "__scan('GLANCE',{slapper:.74,defender:.745})"},
+  {"eval": "__scan('NOSLAP',{slapper:null,defender:.7})"},
+  {"eval": "__scan('ABOVE-DODGE',{slapper:.6,defender:.93},{slapFrom:'above'})"}
+]

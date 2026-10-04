@@ -1,0 +1,4 @@
+[
+  {"at": 300, "eval": "window.__director.startDuel({slapper: .74, defender: .745})"},
+  {"until": "result", "plus": 700, "shot": "result"}
+]

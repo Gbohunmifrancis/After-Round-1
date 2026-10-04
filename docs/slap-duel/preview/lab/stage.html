@@ -1,0 +1,140 @@
+<title>Stage lab</title>
+<meta name="description" content="Slap Duel preview: 3D duel stage lab (real director, bus and clock)">
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+} }
+</script>
+<link rel="stylesheet" href="../src/styles.css">
+<style>
+  /* .adire-style navy backdrop (a simple stand-in for the app's background) */
+  html, body { background: var(--ink-deep); }
+  body {
+    background:
+      radial-gradient(120% 70% at 50% 38%, rgba(56, 90, 200, 0.28), rgba(10, 14, 34, 0) 70%),
+      repeating-linear-gradient(45deg, rgba(120, 150, 255, 0.045) 0 2px, transparent 2px 38px),
+      repeating-linear-gradient(-45deg, rgba(120, 150, 255, 0.045) 0 2px, transparent 2px 38px),
+      linear-gradient(180deg, #16204a 0%, #11162e 55%, #0a0e22 100%);
+    min-height: 100dvh;
+  }
+  #wrap { position: fixed; inset: 0; }
+  #c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  body.frame #wrap {
+    inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    height: min(calc(100dvh - 32px), 900px); aspect-ratio: 9 / 19.5;
+    border-radius: 36px; overflow: hidden;
+    box-shadow: 0 0 0 3px #2a3566, 0 0 60px rgba(56, 189, 248, 0.25);
+    background: linear-gradient(180deg, #16204a, #0a0e22);
+  }
+  .lab-bar { position: fixed; left: 6px; top: 6px; right: 6px; z-index: 9; display: flex; flex-wrap: wrap; gap: 4px; }
+  .lab-bar button { font: 800 11px var(--font-sans); padding: 5px 8px; border-radius: 9px; border: 0; background: #1a2142; color: #fff; box-shadow: inset 0 -2px 0 rgba(0,0,0,.35); }
+  .lab-bar button.on { background: var(--green); }
+  .lab-bar button.go { background: var(--yellow); color: #3a2a00; }
+  .lab-bar button.out { background: var(--coral-deep); }
+  body.nobar .lab-bar { display: none; }
+  .band { position: absolute; left: 0; right: 0; pointer-events: none; }
+  .band.top { top: 0; background: rgba(10, 14, 34, 0.55); border-bottom: 1px dashed rgba(246, 199, 68, 0.7); }
+  .band.bot { bottom: 0; background: rgba(10, 14, 34, 0.55); border-top: 1px dashed rgba(246, 199, 68, 0.7); }
+  .band span { position: absolute; left: 8px; bottom: 4px; font: 700 10px var(--font-sans); color: rgba(246, 199, 68, 0.85); }
+  .band.bot span { top: 4px; bottom: auto; }
+  .dot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; pointer-events: none; z-index: 5; }
+  .dot.contact { background: #ff2bd6; box-shadow: 0 0 0 2px #fff; }
+  .dot.slapper, .dot.defender { background: #38bdf8; box-shadow: 0 0 0 2px #fff; width: 8px; height: 8px; margin: -4px 0 0 -4px; }
+  .dot.coins { background: #f6c744; box-shadow: 0 0 0 2px #000; width: 8px; height: 8px; margin: -4px 0 0 -4px; }
+  .box { position: absolute; border: 1px dashed rgba(56, 189, 248, 0.8); pointer-events: none; }
+  #info { position: absolute; left: 8px; bottom: 6px; font: 700 10px ui-monospace, monospace; color: #9aa3c7; pointer-events: none; z-index: 6; }
+</style>
+<div class="lab-bar" id="bar"></div>
+<div id="wrap"><canvas id="c"></canvas></div>
+<script type="module">
+  import { bus } from "../src/bus.js";
+  import { clock } from "../src/clock.js";
+  import { Director } from "../src/director.js";
+  import { HANDS } from "../src/assets.js";
+  import { Stage } from "../src/stage.js";
+
+  const flags = new Set(location.hash.replace(/^#/, "").split(/[,&]/).filter(Boolean));
+  if (flags.has("nobar")) document.body.classList.add("nobar");
+  if (flags.has("frame")) document.body.classList.add("frame");
+  const wrap = document.getElementById("wrap");
+  const canvas = document.getElementById("c");
+
+  const stage = new Stage(canvas, { bus, clock });
+  await stage.ready;
+  const director = new Director({ bus, clock });
+  Object.assign(window, { __bus: bus, __clock: clock, __director: director, __stage: stage });
+
+  // ---- button bar
+  const bar = document.getElementById("bar");
+  const keys = Object.keys(HANDS);
+  const btn = (label, fn, cls = "") => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = cls;
+    b.textContent = label;
+    b.addEventListener("click", () => { fn(); refresh(); });
+    bar.append(b);
+    return b;
+  };
+  const cfg = () => director.config;
+  const set = (patch) => bus.emit("ui:config", patch);
+  const toggles = [];
+  const toggle = (name, get, fn) => toggles.push([btn("", fn), () => `${name}: ${get()}`]);
+  btn("Start", () => bus.emit("ui:start"), "go");
+  btn("Demo", () => bus.emit("ui:demo"), "go");
+  btn("Press", () => bus.emit("ui:press"), "go");
+  btn("Setup", () => bus.emit("ui:setup"));
+  toggle("guard", () => cfg().guard, () => set({ guard: cfg().guard === "two" ? "one" : "two" }));
+  toggle("from", () => cfg().slapFrom, () => set({ slapFrom: cfg().slapFrom === "side" ? "above" : "side" }));
+  toggle("cam", () => cfg().camera, () => set({ camera: cfg().camera === "table" ? "close" : "table" }));
+  toggle("you", () => cfg().youAre, () => set({ youAre: cfg().youAre === "defender" ? "slapper" : "defender" }));
+  toggle("rm", () => (cfg().reducedMotion ? "on" : "off"), () => set({ reducedMotion: !cfg().reducedMotion }));
+  toggle("yours", () => cfg().yourHand, () => set({ yourHand: keys[(keys.indexOf(cfg().yourHand) + 1) % keys.length] }));
+  toggle("theirs", () => cfg().oppHand, () => set({ oppHand: keys[(keys.indexOf(cfg().oppHand) + 1) % keys.length] }));
+  // forced outcomes (SPEC §7)
+  const OUT = {
+    Perfect: { slapper: 0.99, defender: 0.5 },
+    Hit: { slapper: 0.95, defender: 0.5 },
+    Glance: { slapper: 0.74, defender: 0.745 },
+    Dodge: { slapper: 0.6, defender: 0.93 },
+    NoSlap: { slapper: null, defender: 0.7 },
+  };
+  for (const [name, acc] of Object.entries(OUT)) btn(name, () => director.startDuel(acc), "out");
+  function refresh() { for (const [b, label] of toggles) b.textContent = label(); }
+  bus.on("duel:config", refresh);
+  refresh();
+  addEventListener("keydown", (e) => { if (e.code === "Space") { e.preventDefault(); bus.emit("ui:press"); } });
+
+  // ---- debug overlays: #debug (projected points + band), #hud (HUD/gauge placeholders)
+  const add = (cls, parent = wrap) => { const d = document.createElement("div"); d.className = cls; parent.append(d); return d; };
+  if (flags.has("hud") || flags.has("debug")) {
+    const top = add("band top"), bot = add("band bot");
+    top.innerHTML = "<span>HUD (top 22%)</span>";
+    bot.innerHTML = "<span>gauge + button (bottom 32%)</span>";
+    const place = () => { top.style.height = "22%"; bot.style.height = "32%"; };
+    place();
+  }
+  if (flags.has("debug")) {
+    const dots = { contact: add("dot contact"), slapper: add("dot slapper"), defender: add("dot defender"), coinsFrom: add("dot coins") };
+    const boxes = { slapper: add("box"), defender: add("box") };
+    const info = add("", wrap); info.id = "info";
+    clock.onRender(() => {
+      for (const [k, el] of Object.entries(dots)) {
+        const p = stage.project(k);
+        el.style.display = p ? "" : "none";
+        if (p) { el.style.left = p.x + "px"; el.style.top = p.y + "px"; }
+      }
+      for (const [k, el] of Object.entries(boxes)) {
+        const b = stage.bounds(k);
+        if (b) Object.assign(el.style, { left: b.left + "px", top: b.top + "px", width: b.right - b.left + "px", height: b.bottom - b.top + "px" });
+      }
+      const i = stage.renderer.info.render;
+      info.textContent = `${director.phase} · ${canvas.clientWidth}×${canvas.clientHeight} · calls ${i.calls} · tris ${i.triangles}`;
+    });
+  }
+
+  director.boot();
+  clock.start();
+  window.__previewReady = true;
+</script>

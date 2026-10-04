@@ -1,0 +1,13 @@
+[
+  {"at": 300, "shot": "setup"},
+  {"eval": "window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"after": 150, "shot": "intro"},
+  {"eval": "window.__bus.emit('ui:press')"},
+  {"after": 90, "shot": "early"},
+  {"until": "live", "plus": 150, "shot": "go"},
+  {"after": 850, "shot": "live-pressed"},
+  {"until": "resolve", "plus": 240, "shot": "impact"},
+  {"after": 300, "shot": "stamp"},
+  {"after": 800, "shot": "coins"},
+  {"until": "result", "plus": 700, "shot": "result"}
+]

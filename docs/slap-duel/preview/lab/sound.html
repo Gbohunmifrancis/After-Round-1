@@ -1,0 +1,307 @@
+<title>Sound lab</title>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+} }
+</script>
+<link rel="stylesheet" href="../src/styles.css">
+<style>
+  html { background: var(--ink-deep); }
+  body { overflow: auto; min-height: 100%; background: radial-gradient(120% 80% at 50% 0%, #1a2142 0%, var(--ink-deep) 70%) fixed; }
+  .lab { max-width: 980px; margin: 0 auto; padding: 20px 16px 48px; }
+  .lab h1 { font: 400 34px/1 var(--font-display); color: var(--yellow); letter-spacing: .5px; margin: 6px 0 4px; text-shadow: 0 3px 0 var(--wood-dark), 0 6px 14px rgba(0,0,0,.5); }
+  .lab .eyebrow { font: 800 12px var(--font-sans); letter-spacing: .18em; text-transform: uppercase; color: var(--gold); }
+  .lab p { color: var(--muted); margin: 6px 0 14px; font-size: 14px; }
+  .card { background: linear-gradient(180deg, #1a2142, #141a36); border: 2px solid #2a3363; border-radius: 18px; padding: 14px; margin: 14px 0; box-shadow: 0 8px 0 rgba(0,0,0,.25); }
+  .card h2 { font: 400 20px var(--font-heading); color: var(--cream); margin: 0 0 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .b { font: 800 13px var(--font-sans); color: #2b1a05; background: var(--yellow); border: 0; border-radius: 12px; padding: 9px 12px; min-height: 40px; cursor: pointer; box-shadow: 0 4px 0 var(--yellow-deep); }
+  .b:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--yellow-deep); }
+  .b.coral { background: var(--coral); color: #fff; box-shadow: 0 4px 0 var(--coral-deep); }
+  .b.blue { background: var(--blue); color: #06243a; box-shadow: 0 4px 0 var(--blue-deep); }
+  .b.dark { background: #263064; color: var(--soft); box-shadow: 0 4px 0 #161c3a; }
+  .b:focus-visible { outline: 3px solid var(--soft); outline-offset: 2px; }
+  label { color: var(--soft); font: 700 13px var(--font-sans); display: inline-flex; gap: 6px; align-items: center; }
+  canvas { width: 100%; height: 160px; display: block; background: #0b1029; border-radius: 12px; }
+  audio { width: 100%; margin-top: 10px; }
+  .stat { font: 600 12px/1.5 ui-monospace, monospace; color: var(--muted); white-space: pre-wrap; margin-top: 8px; }
+</style>
+<main class="lab" data-sfx="none">
+  <div class="eyebrow">Preview · Slap Duel</div>
+  <h1>Sound lab</h1>
+  <p>Every duel sound, synthesized in the app's style (talking drum, agogo bell, log drum, highlife pluck). Tap a sound to hear it live, or render the scripted demo soundtrack offline.</p>
+  <section class="card">
+    <h2>Duel sounds</h2>
+    <div class="row" id="duel"></div>
+    <div class="row" style="margin-top:10px"><label>Intensity <input id="int" type="range" min="0" max="1" step="0.05" value="0.9"></label><span id="intv" class="stat" style="margin:0">0.90</span></div>
+  </section>
+  <section class="card">
+    <h2>App sounds (unchanged)</h2>
+    <div class="row" id="app"></div>
+  </section>
+  <section class="card">
+    <h2>Music</h2>
+    <div class="row">
+      <button class="b blue" data-track="groove">Calm groove (setup / result)</button>
+      <button class="b coral" data-track="duel">Duel loop</button>
+      <button class="b dark" data-track="">Stop</button>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Offline soundtrack</h2>
+    <div class="row">
+      <button class="b" data-render="demo">Render demo</button>
+      <button class="b" data-render="full">Render demo + extras</button>
+      <button class="b dark" data-render="catalog">Render catalog</button>
+    </div>
+    <canvas id="wave" width="1800" height="320" style="margin-top:12px"></canvas>
+    <audio id="player" controls></audio>
+    <div class="stat" id="stat">Nothing rendered yet.</div>
+  </section>
+</main>
+<script type="module">
+  import { clock } from "../src/clock.js";
+  import { bus } from "../src/bus.js";
+  import { sound, createSound } from "../src/sound.js";
+  import { APP, DUEL } from "../src/sound-lib.js";
+  import { Director } from "../src/director.js";
+  import { TIMING } from "../src/rules.js";
+
+  // ---------- live audition (real clock + bus) ----------
+  sound.attach({ bus, clock });
+  bus.emit("duel:config", { sound: true, music: true });
+  const intensity = () => Number(document.getElementById("int").value);
+  document.getElementById("int").addEventListener("input", () => (document.getElementById("intv").textContent = intensity().toFixed(2)));
+  const DUEL_BUTTONS = [
+    ["ready", "Ready hit"], ["introRoll", "Intro roll"], ["gaugeTick", "Gauge tick", { high: true }],
+    ["lockSlapper", "Lock: slapper"], ["lockDefender", "Lock: defender"], ["early", "Too early"], ["riser", "Tension riser"],
+    ["yank", "Dodge yank"], ["swing", "Swing"], ["pah", "PAH!", "coral"], ["pap", "Glancing pap"], ["whiff", "WHIFF!", "blue"],
+    ["tableThud", "Table thud"], ["sag", "No slap (sag)"], ["stingPerfect", "Perfect"], ["stingGreat", "Great"], ["stingGood", "Good"],
+    ["stingWeak", "Weak"], ["stingFrozen", "Frozen"], ["coinLoss", "Coins burned", { amount: 24 }], ["duelWin", "Win"], ["duelLose", "Lose"], ["toggle", "Toggle"],
+  ];
+  const duelRow = document.getElementById("duel");
+  for (const [name, label, extra] of DUEL_BUTTONS) {
+    const b = document.createElement("button");
+    b.className = "b" + (typeof extra === "string" ? " " + extra : "");
+    b.textContent = label;
+    b.onclick = () => {
+      sound.unlock();
+      sound.play(name, { intensity: intensity(), ...(typeof extra === "object" ? extra : {}) });
+    };
+    duelRow.append(b);
+  }
+  const appRow = document.getElementById("app");
+  for (const name of Object.keys(APP)) {
+    const b = document.createElement("button");
+    b.className = "b dark";
+    b.textContent = name;
+    b.onclick = () => (sound.unlock(), sound.play(name));
+    appRow.append(b);
+  }
+  document.querySelectorAll("[data-track]").forEach((b) => (b.onclick = () => (sound.unlock(), sound.setTrack(b.dataset.track || null))));
+
+  // ---------- offline render test (fake capture clock + the real Director) ----------
+  class FakeClock {
+    constructor() { Object.assign(this, { capture: true, reducedMotion: false, t: 0, ticks: new Set(), timers: [], seq: 0 }); }
+    now() { return this.t; }
+    onTick(fn) { this.ticks.add(fn); return () => this.ticks.delete(fn); }
+    onRender() { return () => {}; }
+    after(ms, fn) { const tm = { at: this.t + Math.max(0, ms), fn, seq: this.seq++, c: false }; this.timers.push(tm); return () => (tm.c = true); }
+    clearTimers() { this.timers.forEach((t) => (t.c = true)); this.timers = []; }
+    setReducedMotion(on) { this.reducedMotion = !!on; }
+    advance(ms) {
+      let left = ms;
+      while (left > 1e-6) {
+        const dt = Math.min(1000 / 60, left);
+        this.t += dt;
+        left -= dt;
+        const due = this.timers.filter((t) => t.at <= this.t && !t.c).sort((a, b) => a.at - b.at || a.seq - b.seq);
+        this.timers = this.timers.filter((t) => t.at > this.t && !t.c);
+        for (const t of due) t.fn(this.t);
+        for (const fn of [...this.ticks]) fn(this.t, dt);
+      }
+    }
+    until(pred, max = 20000) { for (let i = 0; i < max / (1000 / 60) && !pred(); i++) this.advance(1000 / 60); }
+  }
+  function makeBus() {
+    const h = new Map();
+    return {
+      on(type, fn) { if (!h.has(type)) h.set(type, new Set()); h.get(type).add(fn); return () => h.get(type)?.delete(fn); },
+      emit(type, payload) { for (const fn of [...(h.get(type) || [])]) fn(payload); for (const fn of [...(h.get("*") || [])]) fn({ type, payload }); },
+    };
+  }
+
+  const CATALOG = [
+    ["ready"], ["introRoll", { lead: 1200, stepMs: 900 / 7 }], ["gaugeTick", { high: true }], ["gaugeTick", { high: false }],
+    ["lockSlapper", { who: "you" }], ["lockDefender", { who: "you" }], ["lockSlapper", { who: "opp" }], ["early"],
+    ["riser", { durMs: 2500 }], ["yank"], ["swing", { intensity: 0.9, outcome: "Hit" }], ["swing", { outcome: "Dodged" }],
+    ["pah", { intensity: 1 }], ["pah", { intensity: 0.6 }], ["pap", { intensity: 0.37 }], ["whiff"], ["tableThud"], ["sag"],
+    ["stingPerfect"], ["stingGreat"], ["stingGood"], ["stingWeak"], ["stingFrozen"], ["coinLoss", { amount: 24 }],
+    ["duelWin"], ["duelLose"], ["tap"], ["toggle", { on: true }],
+  ];
+
+  function runScenario(name, opts = {}) {
+    const fc = new FakeClock();
+    const fb = makeBus();
+    const eng = createSound();
+    eng.attach({ bus: fb, clock: fc, dom: false });
+    const marks = [];
+    // marks carry exact times (phase `at`, press `at`, resolve start + beat offset), like the sound log
+    const mark = (label, t = fc.now()) => marks.push({ t: Math.round(t * 10) / 10, label });
+    let resolveAt = 0;
+    fb.on("*", ({ type, payload: p }) => {
+      if (type === "duel:phase") {
+        mark(p.phase, p.at);
+        if (p.phase === "resolve") resolveAt = p.at;
+      } else if (type === "duel:beat") mark(p.name === "impact" ? p.kind : p.name === "stamp" ? p.rating : p.name, resolveAt + TIMING.beats[p.name]);
+      else if (type === "duel:press") mark(`press:${p.role}`, p.at);
+      else if (type === "duel:early") mark("early");
+    });
+    if (name === "catalog" || name === "pah") {
+      fb.emit("duel:config", { sound: true, music: false });
+      const list = name === "pah" ? [0.2, 0.4, 0.6, 0.8, 0.9, 1].map((i) => ["pah", { intensity: i }]) : CATALOG;
+      fc.advance(300);
+      for (const [n, o] of list) {
+        mark(n + (o?.intensity != null ? `@${o.intensity}` : ""));
+        eng.play(n, o || {});
+        fc.advance(n === "riser" || n === "introRoll" ? 2900 : n === "duelWin" ? 2200 : name === "pah" ? 900 : 1300);
+      }
+      return { eng, fc, marks };
+    }
+    if (name === "music") {
+      fb.emit("duel:config", { sound: false, music: true });
+      eng.setTrack("groove");
+      fc.advance(64 * (60000 / 104 / 4) + 600);
+      mark("duel loop");
+      eng.setTrack("duel");
+      fc.advance(64 * (900 / 7) + 1200);
+      return { eng, fc, marks };
+    }
+    const d = new Director({ bus: fb, clock: fc });
+    d.boot();
+    if (opts.config) d.setConfig(opts.config);
+    fc.advance(1500);
+    if (name === "demo" || name === "full") {
+      let done = false;
+      fb.on("duel:demoDone", () => (done = true));
+      d.runDemo({ holdMs: 2600 });
+      fc.until(() => done, 60000);
+      fc.advance(1500);
+    }
+    const duel = (cfg, script, early) => {
+      if (cfg) d.setConfig(cfg);
+      d.startDuel(script);
+      if (early) { fc.advance(400); fb.emit("ui:press"); }
+      fc.until(() => d.phase === "result");
+      fc.advance(1800);
+    };
+    if (name === "full" || name === "extras") {
+      duel({ slapFrom: "above", youAre: "defender" }, { slapper: 0.6, defender: 0.93 }); // dodged, smacks the table
+      duel({ slapFrom: "side" }, { slapper: null, defender: 0.7 }, true); // early press, then no slap (Frozen)
+      duel({ stakes: false }, { slapper: 0.4, defender: 0.2 }); // weak hit in Practice
+      duel({ stakes: true, youAre: "slapper" }, { slapper: 0.55, defender: 0.3 }); // good hit as slapper
+    }
+    return { eng, fc, marks, director: d };
+  }
+
+  /** Runs a scripted timeline and renders it offline. Returns { wav (base64), durationMs, marks, entries }. */
+  window.__renderTest = async (opts = {}) => {
+    const scenario = opts.scenario || "full";
+    const { eng, fc, marks } = runScenario(scenario, opts);
+    const durationMs = Math.ceil(fc.now()) + 300;
+    const t0 = performance.now();
+    const buf = await eng.renderOffline(durationMs, { stem: opts.stem || "all", sampleRate: opts.sampleRate || 48000, levels: opts.levels });
+    const renderMs = Math.round(performance.now() - t0);
+    const wav = eng.toWav(buf);
+    let bin = "";
+    const bytes = new Uint8Array(wav);
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    const entries = eng.log();
+    const counts = {};
+    for (const e of entries) counts[e.name] = (counts[e.name] || 0) + 1;
+    return { wav: btoa(bin), durationMs, renderMs, marks, counts, entries: opts.withEntries ? entries : undefined, buffer: opts.keepBuffer ? buf : undefined };
+  };
+
+  // ---------- loudness (BS.1770 K-weighting, 48 kHz): integrated LUFS and sample peak of a render ----------
+  function loudness(buf) {
+    const biq = (x, b, a) => {
+      const y = new Float32Array(x.length);
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let i = 0; i < x.length; i++) {
+        const v = b[0] * x[i] + b[1] * x1 + b[2] * x2 - a[1] * y1 - a[2] * y2;
+        x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v;
+      }
+      return y;
+    };
+    const sr = buf.sampleRate, w = Math.round(0.4 * sr), hop = Math.round(0.1 * sr);
+    let peak = 0;
+    const k = [];
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c);
+      for (const v of d) peak = Math.max(peak, Math.abs(v));
+      k.push(biq(biq(d, [1.53512485958697, -2.69169618940638, 1.19839281085285], [1, -1.69065929318241, 0.73248077421585]), [1, -2, 1], [1, -1.99004745483398, 0.99007225036621]));
+    }
+    const z = [];
+    for (let j = 0; j + w <= buf.length; j += hop) {
+      let s = 0;
+      for (const ch of k) for (let i = j; i < j + w; i++) s += ch[i] * ch[i];
+      z.push(s / w);
+    }
+    const L = (e) => -0.691 + 10 * Math.log10(e + 1e-15);
+    const mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+    const abs = z.filter((e) => L(e) > -70);
+    const rel = L(mean(abs)) - 10;
+    return { lufs: L(mean(abs.filter((e) => L(e) > rel))), peakDb: 20 * Math.log10(peak + 1e-12) };
+  }
+
+  // ---------- render buttons (waveform + player) ----------
+  function drawWave(buf, marks, durationMs) {
+    const cv = document.getElementById("wave");
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(cv.clientWidth * dpr);
+    cv.height = Math.round(cv.clientHeight * dpr);
+    const g = cv.getContext("2d");
+    const W = cv.width, H = cv.height;
+    g.fillStyle = "#0b1029";
+    g.fillRect(0, 0, W, H);
+    const d = buf.getChannelData(0);
+    const per = Math.ceil(d.length / W);
+    g.fillStyle = "#2ed38f";
+    for (let x = 0; x < W; x++) {
+      let mn = 0, mx = 0;
+      for (let i = x * per; i < Math.min(d.length, (x + 1) * per); i++) { if (d[i] < mn) mn = d[i]; if (d[i] > mx) mx = d[i]; }
+      g.fillRect(x, H / 2 - mx * H / 2, 1, Math.max(1, (mx - mn) * H / 2));
+    }
+    g.font = `700 ${Math.round(12 * dpr)}px Nunito, sans-serif`;
+    const ends = { top: -1e9, bottom: -1e9 }; // skip a label that would overlap the previous one on its row
+    for (const m of marks) {
+      const x = (m.t / durationMs) * W;
+      const hit = /^(hit|glance|whiff)$/.test(m.label);
+      g.fillStyle = hit ? "#f05d4e" : "rgba(246,199,68,.55)";
+      g.fillRect(x, 0, hit ? 3 : 1, H);
+      if (hit || m.label === "intro") {
+        const text = m.label === "intro" ? "duel" : m.label.toUpperCase();
+        const row = hit ? "top" : "bottom";
+        const tx = x + 4 * dpr;
+        if (tx < ends[row]) continue;
+        g.fillStyle = hit ? "#f05d4e" : "#f6c744";
+        g.fillText(text, tx, hit ? 16 * dpr : H - 6 * dpr);
+        ends[row] = tx + g.measureText(text).width + 6 * dpr;
+      }
+    }
+  }
+  document.querySelectorAll("[data-render]").forEach((b) => (b.onclick = async () => {
+    const stat = document.getElementById("stat");
+    stat.textContent = "Rendering…";
+    const r = await window.__renderTest({ scenario: b.dataset.render, keepBuffer: true });
+    drawWave(r.buffer, r.marks, r.durationMs);
+    const player = document.getElementById("player");
+    player.src = "data:audio/wav;base64," + r.wav;
+    const ld = loudness(r.buffer);
+    stat.textContent = `${(r.durationMs / 1000).toFixed(1)} s rendered in ${r.renderMs} ms · ${ld.lufs.toFixed(1)} LUFS integrated · peak ${ld.peakDb.toFixed(1)} dBFS\n${Object.entries(r.counts).map(([k, v]) => `${k}×${v}`).join("  ")}`;
+  }));
+
+  clock.start();
+  window.__previewReady = true;
+</script>

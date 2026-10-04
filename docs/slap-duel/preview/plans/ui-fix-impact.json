@@ -1,0 +1,15 @@
+[
+  {"at": 400, "shot": "setup"},
+  {"eval": "window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "live", "plus": 900, "shot": "live"},
+  {"until": "resolve", "plus": 260, "shot": "r260"},
+  {"after": 200, "shot": "r460"},
+  {"after": 400, "shot": "r860"},
+  {"until": "result", "plus": 700, "shot": "result"},
+  {"eval": "window.__bus.emit('ui:config', {youAre: 'slapper', camera: 'close'}); window.__director.startDuel({slapper: .74, defender: .745})"},
+  {"until": "resolve", "plus": 300, "shot": "close-glance"},
+  {"eval": "window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "resolve", "plus": 300, "shot": "close-hit"},
+  {"eval": "window.__bus.emit('ui:config', {camera: 'table'}); window.__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "resolve", "plus": 300, "shot": "whiff"}
+]

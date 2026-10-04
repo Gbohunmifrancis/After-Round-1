@@ -1,0 +1,16 @@
+[
+  {"at": 400},
+  {"eval": "window.__ext=(tag,acc,from)=>{const s=__stage,V=s.tmp.constructor;const C={};const roles=[['guard',()=>s.A.guard,()=>s.sizes().guard],['slapper',()=>s.A.slap,()=>s.sizes().slap]];const out={};__bus.emit('ui:config',{slapFrom:from});__director.startDuel(acc);for(let i=0;i<900&&__director.phase!=='resolve';i++)__advance(1000/60);const t0=__clock.now();let r={x0:1e9,x1:-1e9,y0:1e9,y1:-1e9};const per={};for(let el=0;el<=1800;el+=10){if(el>0)__advance(10);const n=__clock.now();s.updateCamera(n);for(const [role,A,SZ] of roles){const p=s.pose(role,n);const a=A(),sz=SZ();for(const uv of [[0,0.1],[1,0.1],[0,0.9],[1,0.9]]){const q=s.toCss(s.planeToWorld(window.__anchorAt(p,a,sz,uv),new V()));if(!per[role])per[role]={x0:1e9,x1:-1e9,y0:1e9,y1:-1e9,at:{}};const P=per[role];if(q.x<P.x0){P.x0=q.x;P.at.x0=el}if(q.x>P.x1){P.x1=q.x;P.at.x1=el}if(q.y<P.y0){P.y0=q.y;P.at.y0=el}if(q.y>P.y1){P.y1=q.y;P.at.y1=el}}}}const H=s.cssH,W=s.cssW;console.warn(tag,'W',W,'H',H,'band',(H*0.22).toFixed(0),(H*0.68).toFixed(0),JSON.stringify(per,(k,v)=>typeof v==='number'?Math.round(v):v));}"},
+  {"eval": "import('/src/stage-choreo.js').then(m=>{window.__anchorAt=m.anchorAt})"},
+  {"eval": "__ext('table-side-hit',{slapper:.99,defender:.5},'side')"},
+  {"eval": "__ext('table-side-dodge',{slapper:.6,defender:.93},'side')"},
+  {"eval": "__ext('table-above-hit',{slapper:.99,defender:.5},'above')"},
+  {"eval": "__ext('table-above-dodge',{slapper:.6,defender:.93},'above')"},
+  {"eval": "__ext('table-glance',{slapper:.74,defender:.745},'side')"},
+  {"eval": "__ext('table-noslap',{slapper:null,defender:.7},'side')"},
+  {"eval": "__bus.emit('ui:config',{camera:'close'})"},
+  {"after": 1000},
+  {"eval": "__ext('close-side-hit',{slapper:.99,defender:.5},'side')"},
+  {"eval": "__ext('close-side-dodge',{slapper:.6,defender:.93},'side')"},
+  {"eval": "__ext('close-above-dodge',{slapper:.6,defender:.93},'above')"}
+]

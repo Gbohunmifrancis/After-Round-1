@@ -1,0 +1,13 @@
+[
+  {"at": 200, "eval": "window.__director.startDuel({slapper: .74, defender: .745})"},
+  {"until": "resolve", "plus": 480, "shot": "glance-impact"},
+  {"until": "result", "plus": 700, "shot": "glance-result"},
+  {"eval": "window.__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "resolve", "plus": 480, "shot": "dodge-impact"},
+  {"until": "result", "plus": 700, "shot": "dodge-result"},
+  {"eval": "window.__director.startDuel({slapper: null, defender: .7})"},
+  {"until": "resolve", "plus": 700, "shot": "noslap-stamp"},
+  {"until": "result", "plus": 700, "shot": "noslap-result"},
+  {"eval": "window.__bus.emit('ui:config', {slapFrom: 'above', youAre: 'slapper'}); window.__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "result", "plus": 700, "shot": "dodge-above-result"}
+]

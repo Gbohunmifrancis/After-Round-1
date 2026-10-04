@@ -1,0 +1,11 @@
+[
+  {"at": 300, "shot": "setup"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "resolve", "plus": 0, "shot": "r0000"},
+  {"after": 220, "shot": "r0220"},
+  {"after": 2600},
+  {"eval": "__bus.emit('ui:config', {camera: 'close'})"},
+  {"after": 1000, "shot": "close-setup"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "resolve", "plus": 220, "shot": "close-dodge-r0220"}
+]

@@ -1,0 +1,6 @@
+[
+  {"after": 500},
+  {"eval": "__director.runDemo({holdMs: 600})"},
+  {"after": 7000, "shot": "rt7000"},
+  {"after": 6000, "shot": "rt13000"}
+]

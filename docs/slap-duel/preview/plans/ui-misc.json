@@ -1,0 +1,16 @@
+[
+  {"at": 300, "shot": "setup"},
+  {"click": ".ui-gear"},
+  {"after": 400, "shot": "sheet"},
+  {"eval": "document.querySelector('.ui-controls-body').scrollTop = 9999"},
+  {"after": 50, "shot": "sheet-bottom"},
+  {"click": ".ui-controls-close"},
+  {"after": 400, "eval": "window.__bus.emit('ui:config', {stakes: false}); window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "resolve", "plus": 1000, "shot": "practice-coins"},
+  {"until": "result", "plus": 600, "shot": "practice-result"},
+  {"eval": "window.__bus.emit('ui:config', {stakes: true}); window.__director.balance = 70; window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "result", "plus": 600, "shot": "capped-result"},
+  {"eval": "window.__director.runDemo()"},
+  {"after": 2200, "shot": "demo-live"},
+  {"until": "result", "plus": 500, "shot": "demo-result"}
+]

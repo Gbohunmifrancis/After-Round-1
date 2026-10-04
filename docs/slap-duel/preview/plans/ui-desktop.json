@@ -1,0 +1,4 @@
+[
+  {"at": 300, "eval": "document.querySelectorAll('.ui-controls .ui-seg-btn')[3].focus()"},
+  {"after": 50, "shot": "setup-focus"}
+]

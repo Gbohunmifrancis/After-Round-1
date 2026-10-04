@@ -1,0 +1,15 @@
+[
+  {"at": 400},
+  {"eval": "__director.startDuel({slapper: .74, defender: .745})"},
+  {"until": "resolve", "plus": 190, "shot": "glance-r0190"},
+  {"after": 30, "shot": "glance-r0220"},
+  {"after": 40, "shot": "glance-r0260"},
+  {"after": 90, "shot": "glance-r0350"},
+  {"after": 250, "shot": "glance-r0600"},
+  {"eval": "__director.startDuel({slapper: null, defender: .7})"},
+  {"until": "resolve", "plus": 0, "shot": "noslap-r0000"},
+  {"after": 220, "shot": "noslap-r0220"},
+  {"after": 280, "shot": "noslap-r0500"},
+  {"after": 500, "shot": "noslap-r1000"},
+  {"until": "result", "plus": 500, "shot": "noslap-result500"}
+]

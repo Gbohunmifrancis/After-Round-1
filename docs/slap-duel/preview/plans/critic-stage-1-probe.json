@@ -1,0 +1,10 @@
+[
+  {"at": 400},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "resolve", "plus": 0},
+  {"eval": "(()=>{const g=__stage.guard.sprite; const p=g.position; const v=p.clone().project(__stage.camera); console.warn('r0 scale',g.scale.x.toFixed(3),g.scale.y.toFixed(3),'rot',g.material.rotation.toFixed(3),'pos',p.x.toFixed(2),p.y.toFixed(2),p.z.toFixed(2),'map',g.material.map&&g.material.map.image&&g.material.map.image.src, 'minF', g.material.map.minFilter, 'gen', g.material.map.generateMipmaps, 'aniso', g.material.map.anisotropy, 'glow',__stage.guard.glow.material.opacity.toFixed(2))})()"},
+  {"after": 150},
+  {"eval": "(()=>{const g=__stage.guard.sprite; const p=g.position; console.warn('r150 scale',g.scale.x.toFixed(3),g.scale.y.toFixed(3),'rot',g.material.rotation.toFixed(3),'pos',p.x.toFixed(2),p.y.toFixed(2),p.z.toFixed(2),'glow',__stage.guard.glow.material.opacity.toFixed(2), 'col', __stage.guard.glow.material.color.getHexString(), 'gcol', g.material.color.getHexString())})()"},
+  {"after": 1050},
+  {"eval": "(()=>{const g=__stage.guard.sprite; const p=g.position; console.warn('r1200 scale',g.scale.x.toFixed(3),g.scale.y.toFixed(3),'rot',g.material.rotation.toFixed(3),'pos',p.x.toFixed(2),p.y.toFixed(2),p.z.toFixed(2),'glow',__stage.guard.glow.material.opacity.toFixed(2))})()"}
+]

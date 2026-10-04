@@ -1,0 +1,11 @@
+[
+  {"at": 300, "eval": "window.__bus.emit('ui:config', {youAre: 'slapper'})"},
+  {"after": 100, "shot": "setup"},
+  {"eval": "window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"after": 900, "shot": "intro"},
+  {"until": "live", "plus": 900, "shot": "live"},
+  {"until": "resolve", "plus": 900, "shot": "coins"},
+  {"until": "result", "plus": 600, "shot": "result"},
+  {"eval": "document.querySelector('.ui-res-actions .btn3d.blue').focus()"},
+  {"after": 20, "shot": "focus-swap"}
+]

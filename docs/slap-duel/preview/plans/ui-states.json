@@ -1,0 +1,8 @@
+[
+  {"at": 300, "eval": "window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"after": 500, "eval": "window.__bus.emit('ui:press')"},
+  {"after": 120, "shot": "early"},
+  {"eval": "window.__bus.emit('ui:config', {reducedMotion: true}); window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "resolve", "plus": 340, "shot": "rm-stamp"},
+  {"until": "result", "plus": 100, "shot": "rm-result"}
+]

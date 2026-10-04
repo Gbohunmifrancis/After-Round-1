@@ -1,0 +1,15 @@
+[
+  {"at": 300, "eval": "window.__bus.emit('ui:config', {stakes: false}); window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "resolve", "plus": 1300, "shot": "practice-coins"},
+  {"until": "result", "plus": 700, "shot": "practice-result"},
+  {"eval": "window.__bus.emit('ui:config', {stakes: true}); window.__director.balance = 70; window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "result", "plus": 700, "shot": "floor-result"},
+  {"eval": "window.__director.balance = 1000; window.__director.lostToday = 290; window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "result", "plus": 700, "shot": "daily-result"},
+  {"eval": "window.__director.balance = 40; window.__director.lostToday = 0; window.__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "resolve", "plus": 1300, "shot": "zero-coins"},
+  {"until": "result", "plus": 700, "shot": "zero-result"},
+  {"eval": "window.__director.runDemo()"},
+  {"after": 2200, "shot": "demo-live"},
+  {"until": "result", "plus": 500, "shot": "demo-result"}
+]

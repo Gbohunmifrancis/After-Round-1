@@ -1,0 +1,15 @@
+[
+  {"at": 300, "shot": "table-two"},
+  {"eval": "__bus.emit('ui:config', {guard: 'one'})"},
+  {"eval": "__stage.loaded()"},
+  {"after": 400, "shot": "table-one"},
+  {"eval": "__bus.emit('ui:config', {camera: 'close'})"},
+  {"after": 1200, "shot": "close-one"},
+  {"eval": "__bus.emit('ui:config', {guard: 'two'})"},
+  {"after": 400, "shot": "close-two"},
+  {"eval": "__bus.emit('ui:config', {camera: 'table'})"},
+  {"after": 1200},
+  {"eval": "__director.startDuel({slapper: null, defender: null})"},
+  {"after": 600, "shot": "intro600"},
+  {"until": "live", "plus": 1500, "shot": "live1500"}
+]

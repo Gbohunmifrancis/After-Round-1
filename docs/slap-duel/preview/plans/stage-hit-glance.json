@@ -1,0 +1,67 @@
+[
+ {
+  "at": 300
+ },
+ {
+  "eval": "__director.startDuel({slapper: .95, defender: .5})"
+ },
+ {
+  "until": "resolve",
+  "plus": 0,
+  "shot": "hit-r0000"
+ },
+ {
+  "after": 150,
+  "shot": "hit-r0150"
+ },
+ {
+  "after": 70,
+  "shot": "hit-r0220"
+ },
+ {
+  "after": 180,
+  "shot": "hit-r0400"
+ },
+ {
+  "after": 500,
+  "shot": "hit-r0900"
+ },
+ {
+  "after": 600,
+  "shot": "hit-r1500"
+ },
+ {
+  "after": 2600
+ },
+ {
+  "eval": "__director.startDuel({slapper: .74, defender: .745})"
+ },
+ {
+  "until": "resolve",
+  "plus": 0,
+  "shot": "glance-r0000"
+ },
+ {
+  "after": 150,
+  "shot": "glance-r0150"
+ },
+ {
+  "after": 70,
+  "shot": "glance-r0220"
+ },
+ {
+  "after": 180,
+  "shot": "glance-r0400"
+ },
+ {
+  "after": 500,
+  "shot": "glance-r0900"
+ },
+ {
+  "after": 600,
+  "shot": "glance-r1500"
+ },
+ {
+  "after": 2600
+ }
+]
