@@ -26,3 +26,4 @@ docs/slap-duel/preview/shots/
 
 tools/armory/__pycache__/
 docs/slap-duel/preview/dist/
+tools/armory/dorsal_*.py

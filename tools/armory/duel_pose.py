@@ -149,7 +149,8 @@ class Poser:
         canvas.alpha_composite(img(na), (int(tip + inset), int(cy - n.height / 2 - 0.02 * th)))
 
     # ------------------------------------------------------------------ build
-    def build(self):
+    def geometry(self):
+        """Re-posed layers (horizontal: fingers left, thumb on top, cuff right), surfaces still as rendered (palm side)."""
         W, H = self.W, self.H
         cut = Image.new("L", (W, H), 0)
         dr = ImageDraw.Draw(cut)
@@ -162,7 +163,6 @@ class Poser:
         cut = Image.fromarray(np.maximum(np.asarray(cut), np.asarray(top.filter(ImageFilter.GaussianBlur(5)))))
         body = arr(self.src)
         body[..., 3] *= 1 - np.asarray(cut).astype(np.float32) / 255
-        body = img(body)
 
         middle = self.place(self.layer(self.polys["middle"]), (700, 1010), 0)
         index = self.press("index", (765, 800), middle, "above", 120, 560, angle=-3.0)
@@ -170,23 +170,46 @@ class Poser:
         pinky = self.press("pinky", (800, 1420), ring, "below", 420, 640, angles=np.arange(-30, 0, 0.5))
         thumb = self.place(self.layer(self.polys["thumb"], 4), (1230, 700), src_tip=(820, 270), dst_tip=(612, 562))
         t = arr(thumb)
-        t[..., :3] *= (1 - 0.45 * ndi.gaussian_filter((alpha(body) > 0.5).astype(np.float32), 22))[..., None]  # tucked-in shadow
+        t[..., :3] *= (1 - 0.45 * ndi.gaussian_filter((body[..., 3] > 0.5).astype(np.float32), 22))[..., None]  # tucked-in shadow
         thumb = img(t)
-
-        # back of the hand: no palm creases, the cuff untouched
-        region = alpha(body) > 0.5
-        region[:, 1385:] = False
-        body = self.palm_to_back(body, region)
         # trim the hypothenar pad left below the pressed-up little finger
         pa = alpha(pinky) > 0.5
         pb = np.where(pa[:, 790])[0].max() if pa[:, 790].any() else 1450
         trim = Image.new("L", (W, H), 255)
         ImageDraw.Draw(trim).polygon([(470, pb + 60), (790, pb - 3), (900, pb - 6), (1040, pb - 16), (1220, pb - 38), (1395, 1330), (1395, H), (470, H)], fill=0)
         keep = np.ones((H, W), np.float32)
-        keep[:, :1385] = ndi.gaussian_filter(np.asarray(trim).astype(np.float32) / 255, 3)[:, :1385]
+        keep[:, :CUFF_X] = ndi.gaussian_filter(np.asarray(trim).astype(np.float32) / 255, 3)[:, :CUFF_X]
+        body[..., 3] *= keep
+        layers = dict(thumb=thumb, body=img(body), index=index, middle=middle, ring=ring, pinky=pinky)
+        return layers, self.describe(layers)
+
+    @staticmethod
+    def describe(layers):
+        """Measurements the surface pass needs: per finger tip x, centre line, thickness; knuckle and cuff columns."""
+        meta = {"cuffX": CUFF_X, "knuckleX": 760, "light": "top-left", "fingers": {}}
+        for n in ("index", "middle", "ring", "pinky"):
+            a = alpha(layers[n]) > 0.5
+            xs = np.where(a.any(0))[0]
+            tip = int(xs.min())
+            prof = []
+            for x in range(tip + 40, 700, 20):
+                col = np.where(a[:, x])[0]
+                if len(col):
+                    prof.append([x, round((col.min() + col.max()) / 2, 1), int(col.max() - col.min())])
+            meta["fingers"][n] = {"tipX": tip, "profile": prof}  # [x, centreY, thickness] samples along the finger
+        ta = alpha(layers["thumb"]) > 0.5
+        meta["thumb"] = {"tipX": int(np.where(ta.any(0))[0].min())}
+        return meta
+
+    def surface(self, layers, meta=None):
+        """Default surface pass: palm creases removed, knuckle bumps, grafted nails."""
+        W, H = self.W, self.H
+        body, thumb = layers["body"], layers["thumb"]
+        index, middle, ring, pinky = (layers[k] for k in ("index", "middle", "ring", "pinky"))
+        region = alpha(body) > 0.5
+        region[:, CUFF_X:] = False
+        body = self.palm_to_back(body, region)
         b = arr(body)
-        b[..., 3] *= keep
-        # knuckle bumps where each finger meets the back of the hand
         yy, xx = np.mgrid[0:H, 0:W]
         for f in (index, middle, ring, pinky):
             col = np.where(alpha(f)[:, 640] > 0.5)[0]
@@ -205,7 +228,12 @@ class Poser:
             canvas.alpha_composite(f)
         for f, sc in ((pinky, 0.86), (ring, 0.98), (middle, 1.0), (index, 0.96)):
             self.add_nail(canvas, f, sc)
-        # thumbnail, only where the thumb is not covered by the hand
+        self.add_thumbnail(canvas, thumb, (alpha(body) > 0.5) | (alpha(index) > 0.5))
+        return canvas  # horizontal: fingers left, thumb on top, cuff on the right
+
+    def add_thumbnail(self, canvas, thumb, covered):
+        """Nail on the thumb tip, only where the thumb is not covered by the hand in front."""
+        W, H = self.W, self.H
         ta = alpha(thumb) > 0.5
         ys, xs = np.where(ta)
         tx = xs.min()
@@ -217,9 +245,29 @@ class Poser:
         full = np.zeros((H, W, 4), np.float32)
         px, py = tx + 12, col.min() - 4
         full[py:py + na.shape[0], px:px + na.shape[1]] = na[:H - py, :W - px]
-        full[..., 3] *= ta & ~((alpha(body) > 0.5) | (alpha(index) > 0.5))
+        full[..., 3] *= ta & ~covered
         canvas.alpha_composite(img(full))
-        return canvas  # horizontal: fingers left, thumb on top, cuff on the right
+
+    def build(self, surface=None):
+        layers, meta = self.geometry()
+        return (surface or self.surface)(layers, meta)
+
+
+CUFF_X = 1385  # first column of the Ankara cuff in the horizontal layout
+LAYER_NAMES = ("thumb", "body", "index", "middle", "ring", "pinky")
+
+
+def save_layers(layers, meta, d):
+    os.makedirs(d, exist_ok=True)
+    for k in LAYER_NAMES:
+        layers[k].save(os.path.join(d, f"{k}.png"))
+    import json
+    json.dump(meta, open(os.path.join(d, "meta.json"), "w"), indent=1)
+
+
+def load_layers(d):
+    import json
+    return {k: Image.open(os.path.join(d, f"{k}.png")).convert("RGBA") for k in LAYER_NAMES}, json.load(open(os.path.join(d, "meta.json")))
 
 
 def pair(one, dx=-10, dy=-52, dark=0.6):
@@ -237,13 +285,49 @@ def pair(one, dx=-10, dy=-52, dark=0.6):
     return canvas
 
 
-if __name__ == "__main__":
-    one = Poser().build()
-    one.transpose(Image.TRANSPOSE).save(os.path.join(RENDERS, "hand-guard.png"))
+def previews(one, out_dir, tag=""):
+    """Full-res PNG, a game-scale sheet (one hand + pair, ~330 px tall) and a 1:2 zoom, on the app's navy."""
+    os.makedirs(out_dir, exist_ok=True)
     a = one.getchannel("A").point(lambda v: 255 if v > 12 else 0).getbbox()
     crop = one.crop((a[0] - 30, a[1] - 70, a[2] + 10, a[3] + 20))
-    sheet = Image.new("RGBA", (crop.width * 2 + 60, crop.height + 80), (40, 46, 80, 255))
-    sheet.alpha_composite(crop, (10, 60))
-    sheet.alpha_composite(pair(crop), (crop.width + 40, 8))
-    sheet.convert("RGB").resize((sheet.width // 3, sheet.height // 3), Image.LANCZOS).save("duel_pose_preview.jpg")
-    print("wrote", os.path.join(RENDERS, "hand-guard.png"))
+    crop.save(os.path.join(out_dir, f"one{tag}.png"))
+    p = pair(crop, dx=-14, dy=-24, dark=0.58)
+    sheet = Image.new("RGBA", (crop.width + p.width + 60, max(crop.height, p.height) + 40), (17, 22, 46, 255))
+    sheet.alpha_composite(crop, (10, 30))
+    sheet.alpha_composite(p, (crop.width + 40, 10))
+    k = 330 / crop.height
+    sheet.convert("RGB").resize((int(sheet.width * k), int(sheet.height * k)), Image.LANCZOS).save(os.path.join(out_dir, f"game{tag}.jpg"), quality=92)
+    z = Image.new("RGBA", crop.size, (17, 22, 46, 255))
+    z.alpha_composite(crop)
+    z.convert("RGB").resize((crop.width // 2, crop.height // 2), Image.LANCZOS).save(os.path.join(out_dir, f"zoom{tag}.jpg"), quality=92)
+
+
+if __name__ == "__main__":
+    import argparse
+    import importlib
+    import sys
+
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--layers", action="store_true", help="only compute the re-posed layers into the cache")
+    ap.add_argument("--surface", help="python module (on sys.path or in this folder) with surface(layers, meta, poser) -> Image")
+    ap.add_argument("--out", default=".", help="where previews go")
+    ap.add_argument("--no-write", action="store_true", help="do not write hand-guard.png (previews only)")
+    o = ap.parse_args()
+    cache = os.path.join(RENDERS, "guard-layers")
+    poser = Poser()
+    if o.layers or not os.path.exists(os.path.join(cache, "meta.json")):
+        layers, meta = poser.geometry()
+        save_layers(layers, meta, cache)
+        print("cached layers in", cache)
+        if o.layers:
+            sys.exit(0)
+    layers, meta = load_layers(cache)
+    if o.surface:
+        sys.path.insert(0, os.getcwd())
+        one = importlib.import_module(o.surface).surface(layers, meta, poser)
+    else:
+        one = poser.surface(layers, meta)
+    previews(one, o.out)
+    if not o.no_write:
+        one.transpose(Image.TRANSPOSE).save(os.path.join(RENDERS, "hand-guard.png"))
+        print("wrote", os.path.join(RENDERS, "hand-guard.png"))
