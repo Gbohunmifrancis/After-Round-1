@@ -1,5 +1,7 @@
 # Slap Duel preview
 
+![Slap Duel preview](poster.jpg)
+
 An animated, playable preview of the Slap Duel (see [`../BUILD.md`](../BUILD.md)). It is built to confirm the look before the feature goes into the app.
 
 - **Hands:** the app's own clay hands, re-posed into the owner's guard pose. The hand is held out sideways like a blade, fingers straight and pressed together pointing at the slapper, thumb along the top, and the back of the hand facing out. Two hands pressed palm to palm are the default; one hand is a toggle.
