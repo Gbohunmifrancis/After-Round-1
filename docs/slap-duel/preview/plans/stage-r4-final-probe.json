@@ -1,0 +1,18 @@
+[
+  {"at": 500},
+  {"eval": "import('/lab/stage-probe.js').then(m => window.__probe = m.makeProbe({stage: __stage, director: __director, clock: __clock}))"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"eval": "__probe.track('table-side-hit', 5300)"},
+  {"eval": "__bus.emit('ui:config', {slapFrom: 'above'})"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"eval": "__probe.track('table-above-hit', 5300)"},
+  {"eval": "__bus.emit('ui:config', {camera: 'close'})"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"eval": "__probe.track('close-above-hit', 5300)"},
+  {"eval": "__bus.emit('ui:config', {slapFrom: 'side'})"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"eval": "__probe.track('close-side-hit', 5300)"},
+  {"eval": "__bus.emit('ui:config', {guard: 'one'})"},
+  {"eval": "__director.startDuel({slapper: .74, defender: .745})"},
+  {"eval": "__probe.track('close-side-glance-one', 5300)"}
+]

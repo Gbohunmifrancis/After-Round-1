@@ -1,0 +1,14 @@
+[
+  {"at": 500},
+  {"eval": "import('/lab/stage-probe.js').then(m => window.__probe = m.makeProbe({stage: __stage, director: __director, clock: __clock}))"},
+  {"eval": "__bus.emit('ui:config', {slapFrom: 'above'})"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"eval": "__probe.track('table-above-hit', 5400)"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "live", "plus": 400, "shot": "table-above-live400"},
+  {"eval": "__probe.track('table-above-dodge', 5000)"},
+  {"eval": "__bus.emit('ui:config', {camera: 'close'})"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "live", "plus": 400, "shot": "close-above-live400"},
+  {"eval": "__probe.track('close-above-dodge', 5000, {series: \"m.ph==='resolve' && m.el%50<17 \"})"}
+]

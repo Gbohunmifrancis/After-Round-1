@@ -1,0 +1,13 @@
+[
+  {"at": 500},
+  {"eval": "import('/lab/stage-probe.js').then(m => window.__probe = m.makeProbe({stage: __stage, director: __director, clock: __clock}))"},
+  {"eval": "window.__B=()=>{const r=(b)=>b&&[b.left,b.top,b.right,b.bottom].map(v=>Math.round(v));return JSON.stringify({dRest:r(__stage.bounds('defender')),sRest:r(__stage.bounds('slapper')),dLive:r(__stage.bounds('defender','live')),sLive:r(__stage.bounds('slapper','live'))})}"},
+  {"at": 1000, "eval": "console.warn('setup-bounds', __B()); __probe.at('setup')"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "live", "plus": 10, "eval": "console.warn('live-bounds', __B())"},
+  {"eval": "__probe.track('table-live', 2400)"},
+  {"eval": "__bus.emit('ui:config', {camera: 'close', slapFrom: 'above'})"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "live", "plus": 10, "eval": "console.warn('close-above-live-bounds', __B())"},
+  {"eval": "__probe.track('close-above-live', 2400)"}
+]

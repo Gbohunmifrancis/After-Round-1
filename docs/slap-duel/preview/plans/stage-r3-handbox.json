@@ -1,0 +1,11 @@
+[
+  {"at": 600},
+  {"eval": "window.__hb=(tag)=>{const s=__stage;const sl=s.project('slapper'),df=s.project('defender');const sp=Math.abs(df.x-sl.x);const out={};for(const [r,c] of [['defender',df],['slapper',sl]]){const b=s.bounds(r);out[r]={l:+((c.x-b.left)/sp).toFixed(3),r:+((b.right-c.x)/sp).toFixed(3),t:+((c.y-b.top)/sp).toFixed(3),b:+((b.bottom-c.y)/sp).toFixed(3)}};console.warn(tag,'sp',sp.toFixed(0),'sl',sl.x.toFixed(0),sl.y.toFixed(0),'df',df.x.toFixed(0),df.y.toFixed(0),JSON.stringify(out))}"},
+  {"eval": "__hb('table-two')"},
+  {"eval": "__bus.emit('ui:config',{guard:'one'})"}, {"eval": "__stage.loaded()"}, {"after": 400},
+  {"eval": "__hb('table-one')"},
+  {"eval": "__bus.emit('ui:config',{camera:'close'})"}, {"after": 1500},
+  {"eval": "__hb('close-one')"},
+  {"eval": "__bus.emit('ui:config',{guard:'two'})"}, {"after": 400},
+  {"eval": "__hb('close-two')"}
+]

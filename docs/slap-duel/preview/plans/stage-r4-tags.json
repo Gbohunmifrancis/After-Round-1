@@ -1,0 +1,6 @@
+[
+  {"at": 500},
+  {"eval": "import('/lab/stage-probe.js').then(m => window.__probe = m.makeProbe({stage: __stage, director: __director, clock: __clock}))"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"eval": "__probe.track('intro', 1500, {series: \"m.el%4<1.2 && m.tags && m.tags.some(t=>t.hit>0)\"})"}
+]

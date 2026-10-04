@@ -1,0 +1,8 @@
+[
+  {"at": 600, "eval": "__director.runDemo()"},
+  {"after": 9000, "shot": "demo-9000"},
+  {"after": 9000, "shot": "demo-18000"},
+  {"eval": "__bus.emit('ui:config', {yourHand: 'owambe-gold', oppHand: 'sukur-iron', youAre: 'slapper'})"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "result", "plus": 700, "shot": "skins-result700"}
+]

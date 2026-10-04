@@ -165,6 +165,40 @@ export function shadowTexture() {
   return tex(c, false);
 }
 
+const halos = new WeakMap();
+
+/**
+ * A glow that hugs a hand sprite: its silhouette, dilated and blurred, in white (tinted by the material).
+ * TableWorld's round glow works because its seat sprites have air around the hand; the duel sprites are
+ * cropped tight, so a round glow only showed as a faint haze past the fingers. Returns the texture and its
+ * padding as fractions of the sprite's width and height (the glow sprite is that much larger).
+ */
+export function haloTexture(img) {
+  let e = halos.get(img);
+  if (e) return e;
+  const w = 256;
+  const h = Math.max(8, Math.round((w * img.height) / img.width));
+  const p = Math.round(h * 0.2);
+  const c = document.createElement("canvas");
+  c.width = w + 2 * p;
+  c.height = h + 2 * p;
+  const g = c.getContext("2d");
+  // Only the shadows land on the canvas (the copies are drawn off to the left): a ring of copies dilates
+  // the silhouette, the shadow blur softens it. The shadow takes the image's alpha, in white.
+  const off = c.width + 64;
+  g.shadowColor = "#ffffff";
+  g.shadowBlur = p * 0.5;
+  g.shadowOffsetX = off;
+  const r = p * 0.25;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    g.drawImage(img, p + Math.cos(a) * r - off, p + Math.sin(a) * r, w, h);
+  }
+  e = { tex: tex(c, false), pad: [p / w, p / h] };
+  halos.set(img, e);
+  return e;
+}
+
 const loader = new THREE.TextureLoader();
 const cache = new Map(); // url -> { promise, tex }
 

@@ -43,6 +43,7 @@
   .dot.slapper, .dot.defender { background: #38bdf8; box-shadow: 0 0 0 2px #fff; width: 8px; height: 8px; margin: -4px 0 0 -4px; }
   .dot.coins { background: #f6c744; box-shadow: 0 0 0 2px #000; width: 8px; height: 8px; margin: -4px 0 0 -4px; }
   .box { position: absolute; border: 1px dashed rgba(56, 189, 248, 0.8); pointer-events: none; }
+  .box.live { border-color: rgba(240, 93, 78, 0.85); }
   #info { position: absolute; left: 8px; bottom: 6px; font: 700 10px ui-monospace, monospace; color: #9aa3c7; pointer-events: none; z-index: 6; }
 </style>
 <div class="lab-bar" id="bar"></div>
@@ -53,6 +54,7 @@
   import { Director } from "../src/director.js";
   import { HANDS } from "../src/assets.js";
   import { Stage } from "../src/stage.js";
+  import { makeProbe } from "./stage-probe.js";
 
   const flags = new Set(location.hash.replace(/^#/, "").split(/[,&]/).filter(Boolean));
   if (flags.has("nobar")) document.body.classList.add("nobar");
@@ -118,6 +120,7 @@
   if (flags.has("debug")) {
     const dots = { contact: add("dot contact"), slapper: add("dot slapper"), defender: add("dot defender"), coinsFrom: add("dot coins") };
     const boxes = { slapper: add("box"), defender: add("box") };
+    const liveBoxes = { slapper: add("box live"), defender: add("box live") }; // bounds(role, "live"): keep tags clear of these
     const info = add("", wrap); info.id = "info";
     clock.onRender(() => {
       for (const [k, el] of Object.entries(dots)) {
@@ -125,14 +128,17 @@
         el.style.display = p ? "" : "none";
         if (p) { el.style.left = p.x + "px"; el.style.top = p.y + "px"; }
       }
-      for (const [k, el] of Object.entries(boxes)) {
-        const b = stage.bounds(k);
+      for (const [k, el, mode] of [...Object.entries(boxes).map(([k, e]) => [k, e, "rest"]), ...Object.entries(liveBoxes).map(([k, e]) => [k, e, "live"])]) {
+        const b = stage.bounds(k, mode);
         if (b) Object.assign(el.style, { left: b.left + "px", top: b.top + "px", width: b.right - b.left + "px", height: b.bottom - b.top + "px" });
       }
       const i = stage.renderer.info.render;
       info.textContent = `${director.phase} · ${canvas.clientWidth}×${canvas.clientHeight} · calls ${i.calls} · tris ${i.triangles}`;
     });
   }
+
+  // ---- probe for plans (lab/stage-probe.js): opaque-pixel geometry of the hands
+  window.__probe = makeProbe({ stage, director, clock });
 
   director.boot();
   clock.start();

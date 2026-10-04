@@ -1,0 +1,10 @@
+[
+  {"at": 800, "shot": "debug-setup"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "live", "plus": 400, "shot": "debug-live400"},
+  {"until": "resolve", "plus": 220, "shot": "debug-hit-r0220"},
+  {"eval": "__bus.emit('ui:config', {camera: 'close', slapFrom: 'above'})"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "live", "plus": 400, "shot": "debug-close-above-live400"},
+  {"until": "resolve", "plus": 290, "shot": "debug-close-above-dodge-r0290"}
+]

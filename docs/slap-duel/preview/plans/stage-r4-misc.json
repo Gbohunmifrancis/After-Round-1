@@ -1,0 +1,21 @@
+[
+  {"at": 500},
+  {"eval": "import('/lab/stage-probe.js').then(m => window.__probe = m.makeProbe({stage: __stage, director: __director, clock: __clock}))"},
+  {"eval": "__bus.emit('ui:config', {camera: 'close'})"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"eval": "__probe.track('close-side-hit-full', 5400)"},
+  {"eval": "__bus.emit('ui:config', {camera: 'table', reducedMotion: true})"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "resolve", "plus": 160, "shot": "rm-hit-r0160"},
+  {"after": 240, "shot": "rm-hit-r0400"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"eval": "__probe.track('rm-table-side-hit', 5400, {series: \"m.ph==='resolve' && m.el>=200 && m.el<=520 && m.el%3<1.2\"})"},
+  {"eval": "__bus.emit('ui:config', {reducedMotion: false})"},
+  {"eval": "__bus.emit('ui:config', {guard: 'one'})"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "live", "plus": 300, "shot": "one-live300"},
+  {"eval": "__bus.emit('ui:config', {camera: 'close'})"},
+  {"after": 17, "shot": "swapcam-17"},
+  {"after": 300, "shot": "swapcam-317"},
+  {"eval": "__probe.track('one-close-hit', 4000)"}
+]

@@ -1,0 +1,22 @@
+[
+  {"at": 500},
+  {"eval": "import('/lab/stage-probe.js').then(m => window.__probe = m.makeProbe({stage: __stage, director: __director, clock: __clock}))"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "live", "plus": 400},
+  {"eval": "__probe.at('o26-live400')", "shot": "o26-live400"},
+  {"eval": "__stage.origin.y = 3.4"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "live", "plus": 400},
+  {"eval": "__probe.at('o34-live400')", "shot": "o34-live400"},
+  {"eval": "__bus.emit('ui:config', {slapFrom: 'above'})"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "resolve", "plus": 300},
+  {"eval": "__probe.at('o34-above-dodge-r300')", "shot": "o34-above-dodge-r300"},
+  {"eval": "__stage.origin.y = 3.9; __bus.emit('ui:config', {slapFrom: 'side'})"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "live", "plus": 400},
+  {"eval": "__probe.at('o39-live400')", "shot": "o39-live400"},
+  {"eval": "__bus.emit('ui:setup')"},
+  {"after": 800},
+  {"eval": "__probe.at('o39-setup')", "shot": "o39-setup"}
+]

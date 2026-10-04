@@ -1,0 +1,77 @@
+[
+ {
+  "at": 400
+ },
+ {
+  "eval": "__stage.origin.y=2.25; __stage.elev.table=38; __stage.frame=null; __bus.emit('ui:config',{slapFrom:'above'})"
+ },
+ {
+  "eval": "__bus.emit('ui:setup')"
+ },
+ {
+  "after": 400,
+  "shot": "v0-setup"
+ },
+ {
+  "eval": "__director.startDuel({slapper: .6, defender: .93})"
+ },
+ {
+  "until": "resolve",
+  "plus": 300,
+  "shot": "v0-adodge-r0300"
+ },
+ {
+  "eval": "__stage.origin.y=2.6; __stage.elev.table=38; __stage.frame=null; __bus.emit('ui:config',{slapFrom:'above'})"
+ },
+ {
+  "eval": "__bus.emit('ui:setup')"
+ },
+ {
+  "after": 400,
+  "shot": "v1-setup"
+ },
+ {
+  "eval": "__director.startDuel({slapper: .6, defender: .93})"
+ },
+ {
+  "until": "resolve",
+  "plus": 300,
+  "shot": "v1-adodge-r0300"
+ },
+ {
+  "eval": "__stage.origin.y=2.6; __stage.elev.table=34; __stage.frame=null; __bus.emit('ui:config',{slapFrom:'above'})"
+ },
+ {
+  "eval": "__bus.emit('ui:setup')"
+ },
+ {
+  "after": 400,
+  "shot": "v2-setup"
+ },
+ {
+  "eval": "__director.startDuel({slapper: .6, defender: .93})"
+ },
+ {
+  "until": "resolve",
+  "plus": 300,
+  "shot": "v2-adodge-r0300"
+ },
+ {
+  "eval": "__stage.origin.y=2.95; __stage.elev.table=36; __stage.frame=null; __bus.emit('ui:config',{slapFrom:'above'})"
+ },
+ {
+  "eval": "__bus.emit('ui:setup')"
+ },
+ {
+  "after": 400,
+  "shot": "v3-setup"
+ },
+ {
+  "eval": "__director.startDuel({slapper: .6, defender: .93})"
+ },
+ {
+  "until": "resolve",
+  "plus": 300,
+  "shot": "v3-adodge-r0300"
+ }
+]

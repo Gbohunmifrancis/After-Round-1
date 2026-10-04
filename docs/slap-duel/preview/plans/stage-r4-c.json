@@ -1,0 +1,8 @@
+[
+  {"at": 500},
+  {"eval": "import('/lab/stage-probe.js').then(m => window.__probe = m.makeProbe({stage: __stage, director: __director, clock: __clock}))"},
+  {"eval": "__bus.emit('ui:config', {slapFrom: 'above'})"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "live", "plus": 400},
+  {"eval": "console.warn(JSON.stringify(__probe.measure()))", "shot": "table-above-live400"}
+]

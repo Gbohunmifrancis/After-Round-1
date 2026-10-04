@@ -6,14 +6,19 @@ import { DUEL, DUEL_ANCHORS, HANDS, TIER_COLORS } from "./assets.js";
 import { DEFAULT_CONFIG } from "./director.js";
 import { TIMING, mulberry32 } from "./rules.js";
 import * as C from "./stage-choreo.js";
-import { glowTexture, loadTexture, peekTexture, shadowTexture, tableTopTexture, woodSideTexture } from "./stage-textures.js";
+import { glowTexture, haloTexture, loadTexture, peekTexture, shadowTexture, tableTopTexture, woodSideTexture } from "./stage-textures.js";
 
 const TABLE_R = 4.2;
 const FOV = 36;
-// "table" is the app's match camera lowered from 54° to 42° for the duel: the hands are held up in the air
-// (not lying on the table as in the match), and at 54° the table top seen from above made them read as flat.
-const ELEV = { table: 42, close: 28 };
-const ORIGIN = new THREE.Vector3(0, 1.8, -0.4); // centre of the duel plane: hands held out over the table centre
+// "table" is the app's match camera lowered from 54° to 38° for the duel: the hands are held UP in the air
+// (not lying on the table as in the match). Seen from higher up, the far rim ran behind the wrists and the
+// hands read as lying flat on the wood.
+const ELEV = { table: 38, close: 26 };
+// Centre of the duel plane: hands held out over the table centre, high enough that the far rim passes
+// below the guard on screen, so the hands read against the navy (held up in the air, not lying at the rim).
+// The low "close" camera sees the far rim lower, so it needs less height.
+const ORIGIN = new THREE.Vector3(0, 4.0, -0.4);
+const ORIGIN_Y = { table: 4.0, close: 2.75 };
 // The duel hands are about twice the app's seat hands relative to the table, so particles scale with them.
 const FX = 1.6;
 const GHOSTS = [
@@ -48,12 +53,18 @@ export class Stage {
     this.cssH = 0;
     this.dpr = 0;
     this.isReady = false;
-    this.frame = null; // smoothed framing {elev, tight, top, bottom}
+    this.frame = null; // smoothed framing {elev, oy, x0, x1, y0, y1, top, bottom}
     this.elev = { ...ELEV }; // camera elevations (degrees), per instance so a lab can tune them
+    this.originY = { ...ORIGIN_Y };
+    this.origin = ORIGIN.clone();
+    this.safeManual = false; // true once setSafeArea() is called; until then the stage measures the HUD itself
     this.R = new THREE.Vector3(1, 0, 0);
     this.U = new THREE.Vector3(0, 1, 0);
-    this.tableY = -1.7;
     this.tmp = new THREE.Vector3();
+    this.tmp2 = new THREE.Vector3();
+    this.tmp3 = new THREE.Vector3();
+    this.tmp4 = new THREE.Vector3();
+    this.outline = { guard: null, slap: null }; // opaque-edge points (uv) of each sprite, for bounds()
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
@@ -216,8 +227,10 @@ export class Stage {
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: false }));
       sprite.renderOrder = order;
       sprite.visible = false;
+      // The glow is a halo of the hand's own silhouette (set with the skin). Not tone mapped: through ACES
+      // the additive green washed out to a pale haze.
       const glow = new THREE.Sprite(
-        new THREE.SpriteMaterial({ map: this.glowTex, transparent: true, opacity: 0, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }),
+        new THREE.SpriteMaterial({ map: this.glowTex, transparent: true, opacity: 0, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false }),
       );
       glow.renderOrder = 4;
       const shadow = new THREE.Mesh(
@@ -227,7 +240,7 @@ export class Stage {
       shadow.rotation.x = -Math.PI / 2;
       shadow.renderOrder = 1;
       this.scene.add(glow, sprite, shadow);
-      return { sprite, glow, shadow, glowColor: new THREE.Color(), glowOpacity: 0 };
+      return { sprite, glow, shadow, glowColor: new THREE.Color(), glowOpacity: 0, halo: null };
     };
     this.guard = actor(5);
     this.slap = actor(7);
@@ -286,6 +299,9 @@ export class Stage {
       m.map = t;
       if (first) m.needsUpdate = true;
       actor.sprite.visible = true;
+      actor.halo = haloTexture(t.image);
+      actor.glow.material.map = actor.halo.tex;
+      this.outline[role] = outlineOf(t.image);
       this.A = { ...this.A, [role]: A };
       if (role === "slap") for (const g of this.ghosts) {
         const first2 = !g.material.map;
@@ -326,9 +342,36 @@ export class Stage {
       liveEl: this.liveEl,
       press: { ...this.press },
       A: { guard: this.A.guard, slap: this.A.slap },
-      tableY: this.tableY,
+      close: this.config.camera === "close",
       rm: this.rm(),
+      tableY: this.tableY(),
     };
+  }
+
+  /**
+   * Highest plane y (at the above whiff's x) whose screen point is on the wood, just inside the far rim, in
+   * the framing used for the resolve. The above whiff smacks down there, so it lands on the table on screen.
+   */
+  tableY(x = -1.2, inset = 0.6) {
+    if (!this.isReady || !this.cssW) return null;
+    const now = this.clock.now();
+    this.updateCamera(now, this.frameTarget(now, true));
+    const cam = this.camera.position;
+    const w = new THREE.Vector3();
+    let out = null;
+    for (let y = 2; y > -4; y -= 0.02) {
+      this.planeToWorld({ x, y }, w);
+      if (w.y >= cam.y - 1e-3) continue;
+      const k = (cam.y - 0.02) / (cam.y - w.y);
+      const hx = cam.x + (w.x - cam.x) * k;
+      const hz = cam.z + (w.z - cam.z) * k;
+      if (hz < 0 && Math.hypot(hx, hz) <= TABLE_R - inset) {
+        out = y;
+        break;
+      }
+    }
+    this.updateCamera(now);
+    return out;
   }
 
   startBlend(from, ms) {
@@ -346,7 +389,7 @@ export class Stage {
         this.preload().catch((e) => console.error("[stage] sprite preload failed", e));
         this.applySkins();
         this.ctx = this.makeCtx();
-        if (prev.slapFrom !== this.config.slapFrom || prev.guard !== this.config.guard) this.startBlend(old, 260);
+        if (prev.slapFrom !== this.config.slapFrom || prev.guard !== this.config.guard || prev.camera !== this.config.camera) this.startBlend(old, 260);
         this.requestRender();
       }),
       bus.on("duel:phase", (e) => {
@@ -365,6 +408,7 @@ export class Stage {
         this.ctx = this.makeCtx();
         const ms = { setup: 320, intro: 260, result: 320 }[e.phase] || 0;
         this.startBlend(old, ms);
+        if (e.phase === "intro" || e.phase === "live") queueMicrotask(() => this.measureSafe());
       }),
       bus.on("duel:press", (e) => {
         if (!e || !(e.role in this.press)) return;
@@ -374,7 +418,10 @@ export class Stage {
       bus.on("duel:beat", (e) => this.onBeat(e)),
     ];
     this.ro = new ResizeObserver(() => {
-      if (this.syncSize()) this.requestRender();
+      if (this.syncSize()) {
+        this.measureSafe();
+        this.requestRender();
+      }
     });
     this.ro.observe(this.canvas);
     this.onPointer = (e) => {
@@ -410,8 +457,7 @@ export class Stage {
         this.pulse = { at: now, peak: hit ? 9 + 4 * I : 4, pos: p };
       }
     } else if (e.name === "tableHit") {
-      const p = this.planeToWorld(this.slapPalmPlane(now), new THREE.Vector3());
-      p.y = 0.2;
+      const p = this.onTable(this.slapPalmPlane(now), 0.2);
       if (!rm) {
         this.shake = Math.max(this.shake, 0.6);
         this.burst(p, slapCol, 18, true);
@@ -440,18 +486,67 @@ export class Stage {
   // ---------------------------------------------------------------- framing
 
   setSafeArea({ top, bottom } = {}) {
+    this.safeManual = true;
     if (typeof top === "number") this.safe.top = clamp(top, 0, 0.6);
     if (typeof bottom === "number") this.safe.bottom = clamp(bottom, 0, 0.6);
     this.requestRender();
   }
 
-  frameTarget() {
+  /**
+   * Nobody calls setSafeArea() yet (SPEC: optional), so the stage measures the duel HUD itself while it is
+   * showing (intro/live): the band runs from under the plank + instruction line to the top of the gauge.
+   * The values are kept for the other phases, so the camera never re-frames when the setup card or the
+   * result panel opens. Without that HUD (lab pages) it keeps the SPEC defaults.
+   */
+  measureSafe() {
+    if (this.safeManual) return;
+    const frame = this.canvas.parentElement;
+    const H = this.canvas.offsetHeight;
+    if (!frame || !H) return;
+    const visible = (el) => el && !el.hidden && el.offsetParent && el.offsetHeight > 0;
+    const yIn = (el) => {
+      let y = 0;
+      for (let e = el; e && e !== frame; e = e.offsetParent) y += e.offsetTop;
+      return y - this.canvas.offsetTop;
+    };
+    const tops = [...frame.querySelectorAll(".ui-hud .ui-score, .ui-hud .ui-plank, .ui-hud .ui-instr")].filter(visible);
+    const bottom = frame.querySelector(".ui-bottom");
+    if (!tops.length || !visible(bottom)) return;
+    const top = Math.max(...tops.map((el) => yIn(el) + el.offsetHeight)) / H;
+    const bot = 1 - (yIn(bottom) + 16) / H; // the gauge's fade-in padding is free space
+    if (!(top > 0.05 && top < 0.5 && bot > 0.1 && bot < 0.6)) return;
+    this.safe.top = top;
+    this.safe.bottom = bot;
+  }
+
+  /** The hands are in action (Ready through the settle): the "close" camera pushes in on them. */
+  inAction(now) {
+    const p = this.phase;
+    if (p.phase === "intro" || p.phase === "live") return true;
+    return p.phase === "resolve" && now - p.at < B.settle;
+  }
+
+  /** Where the camera is heading. `act` forces the in-action framing (for the live bounds and the resolve). */
+  frameTarget(now = this.clock.now(), act = null) {
+    const close = this.config.camera === "close";
+    const inAct = act ?? this.inAction(now);
+    const b = close ? (inAct ? C.L.boxes.closeAct : C.L.boxes.closeIdle) : C.L.boxes.table;
     return {
-      elev: this.config.camera === "close" ? this.elev.close : this.elev.table,
-      tight: this.config.camera === "close" ? 1 : 0,
+      elev: close ? this.elev.close : this.elev.table,
+      oy: close ? this.originY.close : this.originY.table,
+      x0: b.x0,
+      x1: b.x1,
+      y0: b.y0,
+      y1: b.y1,
       top: this.safe.top,
       bottom: this.safe.bottom,
+      pinK: close ? 1 : 0,
     };
+  }
+
+  /** Plane y of the guard's top edge in its held pose (the pivot of the close push-in). */
+  guardTopY() {
+    return C.anchorAt(C.L.set, this.A.guard, this.sizes().guard, this.A.guard.top).y;
   }
 
   syncSize() {
@@ -469,32 +564,44 @@ export class Stage {
   }
 
   /** Camera = TableWorld's (elevation, sway, parallax, decaying shake), distance fitted so the duel sits in the free band. */
-  updateCamera(now) {
-    if (!this.frame) this.frame = this.frameTarget();
-    const f = this.frame;
+  updateCamera(now, f = null) {
+    if (!this.frame) this.frame = this.frameTarget(now);
+    f = f || this.frame;
+    this.origin.y = f.oy;
     const w = this.cssW || 390;
     const h = this.cssH || 844;
     const aspect = w / h;
     const cam = this.camera;
     cam.aspect = aspect;
     const e = THREE.MathUtils.degToRad(f.elev);
-    const bt = C.L.boxes.table;
-    const bc = C.L.boxes.close;
-    const box = { x0: lerp(bt.x0, bc.x0, f.tight), x1: lerp(bt.x1, bc.x1, f.tight), y0: lerp(bt.y0, bc.y0, f.tight), y1: lerp(bt.y1, bc.y1, f.tight) };
+    const box = f;
     const tv = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     const band = Math.max(0.2, 1 - f.top - f.bottom);
-    const Dw = (box.x1 - box.x0) / (2 * tv * aspect * 0.98);
-    const Dh = (box.y1 - box.y0) / (2 * tv * band * 0.94);
-    const D = Math.max(Dw, Dh, 6);
-    const pxu = h / 2 / (D * tv);
-    // Where the resting hands (plane y = 0) sit: the band centre, nudged so the whole box stays in the band.
-    let yRest = (f.top + band * 0.5) * h;
-    const m = 0.015 * h;
-    const yMin = f.top * h + m + box.y1 * pxu;
-    const yMax = (1 - f.bottom) * h - m + box.y0 * pxu;
-    yRest = yMin <= yMax ? clamp(yRest, yMin, yMax) : (yMin + yMax) / 2;
+    // Distance that fits a box in the free band, and where plane y = 0 then sits on screen (the band
+    // centre, nudged so the whole box stays in the band).
+    const fit = (b) => {
+      const Dw = (b.x1 - b.x0) / (2 * tv * aspect * 0.98);
+      const Dh = (b.y1 - b.y0) / (2 * tv * band * 0.94);
+      const D = Math.max(Dw, Dh, 6);
+      const pxu = h / 2 / (D * tv);
+      const m = 0.015 * h;
+      const yMin = f.top * h + m + b.y1 * pxu;
+      const yMax = (1 - f.bottom) * h - m + b.y0 * pxu;
+      const y0 = (f.top + band * 0.5) * h;
+      return { D, pxu, yRest: yMin <= yMax ? clamp(y0, yMin, yMax) : (yMin + yMax) / 2 };
+    };
+    const { D, pxu, yRest: y0 } = fit(box);
+    let yRest = y0;
+    if (f.pinK > 0) {
+      // "close" pushes in (and pulls back) about the guard's top edge: it stays at the same height on screen,
+      // so the defender's name tag above it is right all the way through the camera move.
+      const act = fit(C.L.boxes.closeAct);
+      const Y = this.guardTopY();
+      yRest = lerp(yRest, act.yRest - Y * act.pxu + Y * pxu, f.pinK);
+    }
 
-    const target = this.tmp.set(ORIGIN.x + (box.x0 + box.x1) / 2, ORIGIN.y, ORIGIN.z);
+    const O = this.origin;
+    const target = this.tmp.set(O.x + (box.x0 + box.x1) / 2, O.y, O.z);
     const rm = this.rm();
     const t = now / 1000;
     const sc = D / 12; // TableWorld's sway/shake numbers were tuned for a ~12 unit camera distance
@@ -518,12 +625,18 @@ export class Stage {
     cam.updateProjectionMatrix();
     this.D = D;
     this.pxu = pxu;
-    // plane y where the slapper's palm meets the table (world y ≈ 0.45)
-    this.tableY = (0.45 - ORIGIN.y) / Math.max(0.3, Math.cos(e));
   }
 
   planeToWorld(p, out) {
-    return out.copy(ORIGIN).addScaledVector(this.R, p.x).addScaledVector(this.U, p.y);
+    return out.copy(this.origin).addScaledVector(this.R, p.x).addScaledVector(this.U, p.y);
+  }
+
+  /** The point on the table top (world y = h) that sits exactly behind plane point `p` on screen. */
+  onTable(p, h = 0.02, out = new THREE.Vector3()) {
+    const w = this.planeToWorld(p, out);
+    const cam = this.camera.position;
+    const k = (cam.y - h) / Math.max(1e-3, cam.y - w.y);
+    return out.set(cam.x + (w.x - cam.x) * k, h, cam.z + (w.z - cam.z) * k);
   }
 
   toCss(world) {
@@ -535,7 +648,6 @@ export class Stage {
 
   pose(role, now) {
     const ctx = this.ctx;
-    ctx.tableY = this.tableY;
     ctx.rm = this.rm();
     let p = C.poseFor(role, ctx, now);
     const b = this.blend;
@@ -544,7 +656,6 @@ export class Stage {
       if (k >= 1) {
         if (now === this.clock.now()) this.blend = null;
       } else {
-        b.from.tableY = this.tableY;
         const from = C.poseFor(role, b.from, b.at);
         p = C.mix(from, p, C.easeOut(C.clamp01(k)));
       }
@@ -553,7 +664,7 @@ export class Stage {
   }
 
   sizes() {
-    return { guard: C.sizeOf(this.A.guard, C.L.guardH), slap: C.sizeOf(this.A.slap, C.L.slapH) };
+    return { guard: C.sizeOf(this.A.guard, C.L.guardLen), slap: C.sizeOf(this.A.slap, C.L.slapLen) };
   }
 
   guardCentre(now) {
@@ -573,7 +684,9 @@ export class Stage {
     const ctx = this.ctx;
     const above = ctx.slapFrom === "above";
     if (ctx.phase === "resolve" && (ctx.outcome === "Dodged" || ctx.outcome === "Glancing")) return C.swingTarget(ctx).point;
-    return C.anchorAt(this.pose("guard", now), this.A.guard, this.sizes().guard, C.guardUV(this.A.guard, above ? "top" : "strike"));
+    // a hit lands where the swing aims (side: a touch toward the knuckles from `strike`; above: `top`)
+    const uv = ctx.outcome === "Hit" && ctx.phase === "resolve" ? C.hitUV(ctx) : C.guardUV(this.A.guard, above ? "top" : "strike");
+    return C.anchorAt(this.pose("guard", now), this.A.guard, this.sizes().guard, uv);
   }
 
   // ---------------------------------------------------------------- per tick (fixed 60 Hz in capture)
@@ -583,10 +696,12 @@ export class Stage {
     const dt = Math.min(0.05, dtMs / 1000);
     const rm = this.rm();
     // framing eases between cameras and safe areas
-    const tgt = this.frameTarget();
+    const tgt = this.frameTarget(now);
     if (!this.frame) this.frame = { ...tgt };
     const kf = rm ? 1 : 1 - Math.exp(-dtMs / 140);
-    for (const key of ["elev", "tight", "top", "bottom"]) this.frame[key] = lerp(this.frame[key], tgt[key], kf);
+    const kz = rm ? 1 : 1 - Math.exp(-dtMs / 150); // the close push-in at Ready / pull-back at the settle
+    for (const key of ["elev", "oy", "top", "bottom", "pinK"]) this.frame[key] = lerp(this.frame[key], tgt[key], kf);
+    for (const key of ["x0", "x1", "y0", "y1"]) this.frame[key] = lerp(this.frame[key], tgt[key], kz);
     // pointer parallax (TableWorld sets it directly; eased here so it never pops)
     this.parallax.lerp(this.parallaxTarget, 1 - Math.exp(-dtMs / 160));
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 3.2);
@@ -608,7 +723,8 @@ export class Stage {
     }
     if ((ctx.phase === "resolve" && el >= B.impact) || ctx.phase === "result") {
       if (ctx.winner === role) {
-        op = 0.75 + Math.sin((now / 1000) * 6) * 0.2;
+        // TableWorld's "done" cue (0.75 ± 0.2), a touch stronger: the duel's navy is lighter than the match's
+        op = 0.85 + Math.sin((now / 1000) * 6) * 0.15;
         col.copy(GREEN);
       } else if (ctx.winner) op = 0.12;
     }
@@ -712,7 +828,7 @@ export class Stage {
 
   // ---------------------------------------------------------------- per frame
 
-  placeActor(actor, pose, A, H, glowOpacity) {
+  placeActor(actor, pose, A, H, glowOpacity, contact = 0) {
     const size = C.sizeOf(A, H);
     const s = actor.sprite;
     s.center.set(A.wrist[0], 1 - A.wrist[1]);
@@ -722,23 +838,32 @@ export class Stage {
     const red = clamp(pose.red || 0, 0, 1);
     const dim = pose.dim ?? 1;
     s.material.color.setRGB(dim, dim * (1 - 0.55 * red), dim * (1 - 0.6 * red));
-    // glow behind the hand, centred on the hand (not the wrist)
-    const cUV = [(A.tips[0] + A.wrist[0]) / 2, A.wrist[1]];
-    const c = C.anchorAt(pose, A, size, cUV);
+    // glow: the hand's own silhouette halo, pivoting with the hand (like TableWorld's glow behind a seat)
     const gw = actor.glow;
-    this.planeToWorld(c, gw.position);
-    gw.scale.set(size.w * 0.95 * pose.sx, size.h * 1.55 * pose.sy, 1);
+    const pad = actor.halo?.pad || [0.2, 0.35];
+    gw.center.set((pad[0] + A.wrist[0]) / (1 + 2 * pad[0]), 1 - (pad[1] + A.wrist[1]) / (1 + 2 * pad[1]));
+    gw.scale.set(size.w * (1 + 2 * pad[0]) * pose.sx, size.h * (1 + 2 * pad[1]) * pose.sy, 1);
+    gw.position.copy(s.position);
     gw.material.rotation = pose.rot;
     gw.material.opacity = glowOpacity;
     gw.material.color.copy(actor.glowColor);
     gw.visible = glowOpacity > 0.005 && s.visible;
-    // blob shadow shrinks as the hand lifts (TableWorld numbers)
-    const wc = gw.position;
-    const sh = clamp(1.3 - (wc.y - 0.8) * 0.35, 0.5, 1.3);
+    // blob shadow shrinks as the hand lifts (TableWorld numbers). When the hand is ON the wood (an above
+    // whiff smacking the table), the shadow slides under it on screen, full size, so the two meet.
+    const c = C.anchorAt(pose, A, size, [(A.tips[0] + A.wrist[0]) / 2, A.wrist[1]]);
+    const wc = this.planeToWorld(c, this.tmp4);
+    let sxz = this.tmp2.set(wc.x * 0.98, 0.02, wc.z * 0.98);
+    let hy = wc.y;
+    if (contact > 0) {
+      const t = this.onTable(c, 0.02, this.tmp3);
+      sxz.lerp(t, contact);
+      hy = lerp(wc.y, 0.8, contact);
+    }
+    const sh = clamp(1.3 - (hy - 0.8) * 0.35, 0.5, 1.3);
     const len = Math.max(0.45, Math.abs(Math.cos(pose.rot)));
-    actor.shadow.position.set(wc.x * 0.98, 0.02, wc.z * 0.98);
+    actor.shadow.position.copy(sxz);
     actor.shadow.scale.set(size.w * 0.62 * len * sh, 1.25 * sh, 1);
-    actor.shadow.material.opacity = clamp(1 - (wc.y - 0.8) * 0.4, 0.25, 1) * 0.85;
+    actor.shadow.material.opacity = clamp(1 - (hy - 0.8) * 0.4, 0.25, 1) * 0.85;
     actor.shadow.visible = s.visible;
   }
 
@@ -764,11 +889,11 @@ export class Stage {
     this.updateCamera(now);
     const gp = this.pose("guard", now);
     const sp = this.pose("slapper", now);
-    this.placeActor(this.guard, gp, this.A.guard, C.L.guardH, this.guard.glowOpacity);
-    this.placeActor(this.slap, sp, this.A.slap, C.L.slapH, this.slap.glowOpacity);
+    this.placeActor(this.guard, gp, this.A.guard, C.L.guardLen, this.guard.glowOpacity);
+    this.placeActor(this.slap, sp, this.A.slap, C.L.slapLen, this.slap.glowOpacity, this.tableContact(now));
     // swing ghost trail: fading copies of the slapper a few ms behind (like the app's slap art)
     const env = C.ghostEnvelope(this.ctx, now - this.ctx.at);
-    const sSize = C.sizeOf(this.A.slap, C.L.slapH);
+    const sSize = C.sizeOf(this.A.slap, C.L.slapLen);
     GHOSTS.forEach((g, i) => {
       const s = this.ghosts[i];
       s.visible = env > 0.001 && this.slap.sprite.visible;
@@ -802,41 +927,73 @@ export class Stage {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /** 0..1: how much the slapper is ON the table (an above whiff, from the smack until it pulls away). */
+  tableContact(now) {
+    const ctx = this.ctx;
+    if (ctx.phase !== "resolve" || ctx.outcome !== "Dodged" || ctx.slapFrom !== "above") return 0;
+    const el = now - ctx.at;
+    return C.clamp01((el - (B.tableHit - 50)) / 50) * (1 - C.clamp01((el - 640) / 180));
+  }
+
   // ---------------------------------------------------------------- public helpers for the UI
 
   /**
    * Canvas CSS px for "contact" | "slapper" | "defender" | "coinsFrom".
-   * "slapper"/"defender" are the hands' resting centres (stable anchors for name tags);
-   * "coinsFrom" follows the defender's hand; "contact" is the strike/top point (or where the swing passes).
+   * "slapper"/"defender" are the hands' resting centres (stable anchors for name tags), in the framing the
+   * camera is heading to (the "close" camera pushes in at Ready, so the tags land where the hands will be);
+   * "coinsFrom" follows the defender's hand; "contact" is where the palm lands (or where the swing passes).
    */
   project(what) {
     if (!this.isReady || !this.cssW) return null;
     const now = this.clock.now();
-    this.updateCamera(now);
-    let p;
     const sz = this.sizes();
+    let p;
+    if (what === "slapper" || what === "defender") {
+      p = what === "slapper"
+        ? C.anchorAt(C.L.home.slapper, this.A.slap, sz.slap, C.slapUV(this.A.slap, "center"))
+        : C.anchorAt(C.L.home.guard, this.A.guard, sz.guard, C.guardUV(this.A.guard, "center"));
+      this.updateCamera(now, this.frameTarget(now));
+      const out = this.toCss(this.planeToWorld(p, new THREE.Vector3()));
+      this.updateCamera(now);
+      return out;
+    }
+    this.updateCamera(now);
     if (what === "contact") p = this.contactPlane(now);
-    else if (what === "slapper") p = C.anchorAt(C.L.home.slapper, this.A.slap, sz.slap, C.slapUV(this.A.slap, "center"));
-    else if (what === "defender") p = C.anchorAt(C.L.home.guard, this.A.guard, sz.guard, C.guardUV(this.A.guard, "center"));
     else if (what === "coinsFrom") p = this.guardCentre(now);
     else return null;
     return this.toCss(this.planeToWorld(p, new THREE.Vector3()));
   }
 
-  /** Resting bounding box of a hand ("slapper" | "defender") in canvas CSS px, for placing name tags. */
-  bounds(role) {
+  /**
+   * Bounding box of a hand's opaque pixels ("slapper" | "defender") in canvas CSS px, for placing name tags.
+   * - mode "rest" (default): the resting pose, in the framing the camera is heading to.
+   * - mode "live": every pose the hand holds from Ready through the live window (the Set, the wind-up and
+   *   its creep, the shiver and the press pops), in the in-action framing. Tags shown during the duel should
+   *   clear this box.
+   */
+  bounds(role, mode = "rest") {
     if (!this.isReady || !this.cssW) return null;
-    this.updateCamera(this.clock.now());
+    const now = this.clock.now();
     const isG = role === "defender";
     const A = isG ? this.A.guard : this.A.slap;
     const size = isG ? this.sizes().guard : this.sizes().slap;
-    const pose = isG ? C.L.home.guard : C.L.home.slapper;
+    const pts = this.outline[isG ? "guard" : "slap"] || [[0, 0.12], [1, 0.12], [0, 0.88], [1, 0.88]];
+    const live = mode === "live";
+    const poses = live ? C.heldPoses(isG ? "guard" : "slapper", { ...this.makeCtxLite(), close: this.config.camera === "close" }) : [isG ? C.L.home.guard : C.L.home.slapper];
+    this.updateCamera(now, this.frameTarget(now, live ? true : null));
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const uv of [[0, 0.12], [1, 0.12], [0, 0.88], [1, 0.88]]) {
-      const c = this.toCss(this.planeToWorld(C.anchorAt(pose, A, size, uv), new THREE.Vector3()));
-      x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y);
-    }
+    const w = new THREE.Vector3();
+    for (const pose of poses)
+      for (const uv of pts) {
+        const c = this.toCss(this.planeToWorld(C.anchorAt(pose, A, size, uv), w));
+        x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y);
+      }
+    this.updateCamera(now);
     return { left: x0, top: y0, right: x1, bottom: y1 };
+  }
+
+  makeCtxLite() {
+    return { slapFrom: this.config.slapFrom === "above" ? "above" : "side", rm: this.rm() };
   }
 
   dispose() {
@@ -847,4 +1004,29 @@ export class Stage {
     window.removeEventListener("pointermove", this.onPointer);
     this.renderer.dispose();
   }
+}
+
+/** Points on the opaque edge of a sprite image (uv, v from the top): each row's and column's first and last opaque pixel. */
+function outlineOf(img) {
+  const w = 96;
+  const h = Math.max(4, Math.round((w * img.height) / img.width));
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  const on = (x, y) => d[(y * w + x) * 4 + 3] > 128;
+  const pts = [];
+  for (let y = 0; y < h; y++) {
+    let a = -1, b = -1;
+    for (let x = 0; x < w; x++) if (on(x, y)) { if (a < 0) a = x; b = x; }
+    if (a >= 0) pts.push([a / w, (y + 0.5) / h], [(b + 1) / w, (y + 0.5) / h]);
+  }
+  for (let x = 0; x < w; x++) {
+    let a = -1, b = -1;
+    for (let y = 0; y < h; y++) if (on(x, y)) { if (a < 0) a = y; b = y; }
+    if (a >= 0) pts.push([(x + 0.5) / w, a / h], [(x + 0.5) / w, (b + 1) / h]);
+  }
+  return pts;
 }

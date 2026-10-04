@@ -1,0 +1,7 @@
+[
+  {"at": 500},
+  {"eval": "import('/lab/stage-probe.js').then(m => window.__probe = m.makeProbe({stage: __stage, director: __director, clock: __clock}))"},
+  {"eval": "__bus.emit('ui:config', {camera: 'close'})"},
+  {"at": 1500, "eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"eval": "__probe.track('close-intro', 1000, {series: \"m.el%2<1.2 && m.el<600\"})"}
+]

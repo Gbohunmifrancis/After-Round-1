@@ -23,37 +23,46 @@ export function spring(k, rm) {
 }
 
 export const L = {
-  guardH: 1.85,
-  slapH: 1.7,
-  // Setup/idle: the guard is presented in the pose, held up about as high as the Set so its outline sits on
+  // Hand size = wrist-to-fingertip length (plane units), so a re-cropped sprite keeps the same hand size.
+  guardLen: 2.44,
+  slapLen: 2.34,
+  // Setup/idle: the guard is presented in the pose, held up almost as high as the Set so its outline sits on
   // the navy above the table; the slapper rests lower and further back, tilted up at it (never its mirror).
-  home: { guard: { x: 2.42, y: 0.34, rot: -0.07 }, slapper: { x: -2.85, y: -0.5, rot: 0.34 } },
-  ready: { guard: { x: 2.42, y: 0.46, rot: -0.07 }, slapper: { x: -2.72, y: -0.02, rot: 0.42 } },
-  set: { x: 2.35, y: 0.52, rot: -0.1 },
-  wind: { side: { x: -2.62, y: 0.62, rot: 1.25 }, above: { x: -1.3, y: 1.5, rot: 0.6 } },
-  creep: { side: { x: -0.08, y: 0.04, rot: 0.15 }, above: { x: -0.1, y: 0.07, rot: 0.12 } },
-  // "close" frames tighter, so the slapper's wind-up and whiff stay further in (plane units).
-  closeShift: { side: { x: 0.5, y: -0.05 }, above: { x: 0.25, y: -0.38 } },
+  home: { guard: { x: 2.42, y: 0.44, rot: -0.07 }, slapper: { x: -2.6, y: -0.5, rot: 0.3 } },
+  // The guard's Ready/Set rise is small: held up past its resting pose it went under its name tag.
+  ready: { guard: { x: 2.42, y: 0.48, rot: -0.07 }, slapper: { x: -2.6, y: -0.02, rot: 0.42 } },
+  set: { x: 2.36, y: 0.5, rot: -0.075 },
+  // Wind-ups rotate back about the wrist, fingers toward the sky. "above" is held higher and further in
+  // than "side" (it chops down onto the top edge), but left of the space over the guard (its name tag).
+  wind: { side: { x: -2.55, y: 0.62, rot: 1.25 }, above: { x: -2.3, y: 1.05, rot: 1.0 } },
+  creep: { side: { x: -0.08, y: 0.04, rot: 0.15 }, above: { x: -0.1, y: 0.05, rot: 0.12 } },
+  // "close" frames tighter: the wind-ups come in a little (above comes DOWN, under the frame top; pulled in
+  // toward the guard it lay on the guard's fingers), and an above whiff smacks the table nearer the centre.
+  closeShift: { side: { x: 0.5, y: -0.05 }, above: { x: 0.1, y: -0.3 }, smack: 0.45 },
   // Landing angle. Side comes ACROSS from the left (a forehand, fingers a little down); above comes DOWN onto
   // the top edge, steep, with the fingers hanging over the front of the guard.
   hitRot: { side: -0.55, above: -1.2 },
   // Side lands a touch toward the knuckles, so the guard's fingers AND its cuff show on both sides.
   sideAim: 0.12,
   // Hit recoil direction per unit of push: side drives it right and down, above drives it down.
-  recoil: { side: { x: 0.28, y: -0.3, rot: 0.1 }, above: { x: 0.08, y: -0.46, rot: 0.06 } },
+  recoil: { side: { x: 0.22, y: -0.3, rot: 0.1 }, above: { x: 0.08, y: -0.46, rot: 0.06 } },
   // Dodge: the guard snaps back toward the defender, mostly DOWN, at least a hand height clear of the swing.
-  yank: { side: { x: 0.2, y: -1.3, rot: -0.2 }, above: { x: 0.24, y: -1.1, rot: 0.1 } },
+  yank: { side: { x: 0.15, y: -1.3, rot: -0.12 }, above: { x: 0.2, y: -1.1, rot: 0.1 } },
   // Where a side whiff aims, relative to the strike point (above the yanked guard), and the slapper's rotation.
-  whiff: { side: { x: -0.1, y: 0.55, rot: -0.35 } },
+  whiff: { side: { x: -0.1, y: 0.65, rot: -0.3 } },
   // After a whiff the slapper carries on (over), then pulls back to here, well left of the returning guard.
-  over: { x: 0.85, y: 0.3, rot: -0.35 },
-  retreat: { x: -2.85, y: 0.1, rot: 0.28 },
+  over: { x: 0.55, y: 0.55, rot: -0.5 },
+  retreat: { x: -2.66, y: 0.05, rot: 0.3 },
   lift: { x: -1.85, y: 1.0, rot: 0.6 },
   // Framing boxes (plane units) that must stay inside the free band, covering the wind-ups, the dodge yank,
-  // the hit recoil and the whiffs. "close" frames the two hands across the centre and crops the cuffs.
+  // the hit recoil and the whiffs.
+  // - closeIdle: setup, settle and result on the "close" camera: the resting hands with their cuffs.
+  // - closeAct: Ready to settle on the "close" camera: pushes in on the fingers-to-wrist span of the action
+  //   (about 1.4x the table), so the cuffs crop at the frame edges only while the hands are in action.
   boxes: {
     table: { x0: -3.6, x1: 3.6, y0: -1.75, y1: 3.4 },
-    close: { x0: -3.05, x1: 3.0, y0: -1.5, y1: 3.0 },
+    closeIdle: { x0: -3.62, x1: 3.38, y0: -1.7, y1: 3.0 },
+    closeAct: { x0: -2.5, x1: 2.6, y0: -1.45, y1: 2.85 },
   },
 };
 
@@ -73,9 +82,10 @@ export function mix(a, b, k) {
 
 // ------------------------------------------------------------------ sprite geometry
 
-/** Size of a sprite in plane units. */
-export function sizeOf(A, h) {
-  return { w: h * A.aspect, h };
+/** Size of a sprite in plane units for a wrist-to-fingertip length `len`. */
+export function sizeOf(A, len) {
+  const w = len / Math.max(0.2, Math.abs(A.wrist[0] - A.tips[0]));
+  return { w, h: w / A.aspect };
 }
 
 /** Plane position of an anchor ([u, v] fractions, v from the top) for a sprite pivoting at A.wrist. */
@@ -146,11 +156,37 @@ function recoil(u, rm) {
  * Two legs, a -> b -> c, with the second (an easeOut pull) blended in while the first is still settling, so
  * the hand never parks at b: a miss flows straight into the retreat, a rebound straight into the lift.
  */
-function flow(a, b, c, u, d1, s2, d2, blendMs) {
+function flow(a, b, c, u, d1, s2, d2, blendMs, arc = 0) {
   const l1 = mix(a, b, easeOut(clamp01(u / d1)));
   if (u <= s2) return l1;
-  const l2 = mix(b, c, easeOut(clamp01((u - s2) / d2)));
+  const k2 = easeOut(clamp01((u - s2) / d2));
+  const l2 = mix(b, c, k2);
+  l2.y += Math.sin(Math.PI * k2) * arc; // the second leg bows up (over the other hand)
   return mix(l1, l2, easeInOut(clamp01((u - s2) / blendMs)));
+}
+
+/**
+ * A rebound off the guard: one cubic Bezier from F to `to` (control points c1 = F + c1, c2 = to + c2), timed
+ * with a decelerating curve that starts at a moderate speed (a hand bouncing off, not a dead stop and a jump).
+ * The rotation leads (`peel` ms) so the fingers lift off the guard before the hand travels back over it.
+ */
+function rebound(F, to, u, o, rm) {
+  const ms = rm ? o.ms * 0.7 : o.ms;
+  // ease in over the first `ramp` ms (velocity grows from 0), then the decelerating curve
+  const A = o.ramp ?? 50;
+  u = u < A ? (u * u) / (2 * A) : u - A / 2;
+  const t = clamp01(u / ms);
+  const s = 1 - Math.pow(1 - t, o.pow ?? 2.2);
+  const a = 1 - s;
+  const b0 = a * a * a, b1 = 3 * a * a * s, b2 = 3 * a * s * s, b3 = s * s * s;
+  const x = b0 * F.x + b1 * (F.x + o.c1[0]) + b2 * (to.x + o.c2[0]) + b3 * to.x;
+  const y = b0 * F.y + b1 * (F.y + o.c1[1]) + b2 * (to.y + o.c2[1]) + b3 * to.y;
+  // fingers up past the lift angle while clearing the guard, then settle onto it
+  const kr = 1 - Math.pow(1 - clamp01(u / o.peel), 2);
+  const over = 0.25 * Math.sin(Math.PI * clamp01(u / (o.peel * 2.2)));
+  const rot = lerp(F.rot, to.rot, kr) + over;
+  const ks = easeOut(clamp01(u / 140)); // the contact squash springs back to 1
+  return P(x, y, rot, lerp(F.sx ?? 1, 1, ks), lerp(F.sy ?? 1, 1, ks));
 }
 
 // ------------------------------------------------------------------ guard
@@ -218,7 +254,7 @@ function guardResolve(ctx, el) {
     else if (el < DODGE_HOLD) a = 1;
     else {
       const s = (el - DODGE_HOLD) / 1000;
-      a = rm ? Math.exp(-s * 8) : Math.exp(-s * 6) * Math.cos(s * 11);
+      a = rm ? Math.exp(-s * 8) : Math.exp(-s * 6.5) * Math.cos(s * 10);
     }
     p.x += Y.x * a;
     p.y += Y.y * a;
@@ -237,10 +273,13 @@ function guardResolve(ctx, el) {
 
 // ------------------------------------------------------------------ slapper
 
+// "close" pushes in at Ready: the slapper steps in with its lift, so it is not cut at the frame edge
+const readySlapper = (ctx) => (ctx.close ? { ...L.ready.slapper, x: L.ready.slapper.x + 0.35 } : L.ready.slapper);
+
 function slapperIntro(ctx, el) {
   const rm = ctx.rm;
   const h = L.home.slapper;
-  const r = L.ready.slapper;
+  const r = readySlapper(ctx);
   if (el < T_SET) {
     const k = easeOut(clamp01(el / 350));
     return P(lerp(h.x, r.x, k), lerp(h.y, r.y, k), lerp(h.rot, r.rot, k));
@@ -271,17 +310,17 @@ function slapperLive(ctx, el, opts = {}) {
 const GLANCE_ROT = { side: 0.45, above: 0.6 };
 
 function guardSize(ctx) {
-  return sizeOf(ctx.A.guard, L.guardH);
+  return sizeOf(ctx.A.guard, L.guardLen);
 }
 
 /** The guard anchor a landed slap aims at: side = the back of the hand (a touch toward the knuckles), above = the top edge. */
-function hitUV(ctx) {
+export function hitUV(ctx) {
   const A = ctx.A.guard;
   if (keyOf(ctx) === "above") return A.top;
   return [lerp(A.strike[0], A.tips[0], L.sideAim), A.strike[1]];
 }
 
-const TABLE_ROT = -0.42; // an above whiff lands flat: the palm smacks the wood
+const TABLE_ROT = -0.2; // an above whiff lands flat: the palm smacks the wood
 
 /** Where an above whiff smacks the table: left of (in front of) the yanked guard's fingertips, on the wood. */
 function tablePoint(ctx) {
@@ -289,13 +328,15 @@ function tablePoint(ctx) {
   const held = guardHeld();
   const yanked = P(held.x + Y.x, held.y + Y.y, held.rot + Y.rot);
   const tips = anchorAt(yanked, ctx.A.guard, guardSize(ctx), ctx.A.guard.tips);
-  const sS = sizeOf(ctx.A.slap, L.slapH);
+  const sS = sizeOf(ctx.A.slap, L.slapLen);
   const reach = anchorAt(P(0, 0, TABLE_ROT), ctx.A.slap, sS, ctx.A.slap.tips);
   const palm = anchorAt(P(0, 0, TABLE_ROT), ctx.A.slap, sS, ctx.A.slap.palm);
-  // the slapper's fingertips land 0.3 left of the guard's, so the smack (and its trail) never covers the guard
-  const x = tips.x - 0.3 - (reach.x - palm.x);
-  const y = Math.max(ctx.tableY ?? -1.8, -1.95);
-  return { x, y };
+  // the slapper's fingertips land 0.3 left of the guard's, a little below them, so the smack (and its trail)
+  // never covers the guard. ctx.tableY (from the stage camera) is the highest plane y that is on the wood
+  // there: the palm never stops in the air above the far rim. The stage puts the dust and shadow on the wood.
+  const y = tips.y - 0.3;
+  const x = tips.x - 0.3 - (reach.x - palm.x) + (ctx.close ? L.closeShift.smack : 0);
+  return { x, y: ctx.tableY != null ? Math.min(y, ctx.tableY) : y };
 }
 
 /** Where the swing aims (plane units) and the slapper's rotation there. */
@@ -307,7 +348,7 @@ export function swingTarget(ctx) {
     if (key === "above") {
       // the miss passes the guard's old top edge on its way down to the table
       const pose = slapperResolve(ctx, B.impact);
-      return { point: anchorAt(pose, ctx.A.slap, sizeOf(ctx.A.slap, L.slapH), ctx.A.slap.palm), rot: pose.rot };
+      return { point: anchorAt(pose, ctx.A.slap, sizeOf(ctx.A.slap, L.slapLen), ctx.A.slap.palm), rot: pose.rot };
     }
     // a side whiff aims above the guard's old strike point: it already yanked down and away
     const w = L.whiff.side;
@@ -322,7 +363,7 @@ export function swingTarget(ctx) {
 function slapperResolve(ctx, el) {
   const rm = ctx.rm;
   const A = ctx.A.slap;
-  const sSize = sizeOf(A, L.slapH);
+  const sSize = sizeOf(A, L.slapLen);
   const palm = slapUV(A, "palm");
   const W = windPose(ctx, ctx.liveEl);
   const o = ctx.outcome;
@@ -332,7 +373,7 @@ function slapperResolve(ctx, el) {
     // the wind-up sags slowly and the hand droops back to rest
     const k = easeInOut(clamp01(el / 1000));
     const h = L.home.slapper;
-    const p = mix(W, P(h.x + 0.1, h.y - 0.15, h.rot - 0.55), k);
+    const p = mix(W, P(h.x + 0.1, h.y + 0.05, h.rot - 0.55), k);
     p.rot += shiverTail(ctx, el, 0.05, 0.03) + shiver(el, rm) * (1 - k) * clamp01(el / 80);
     return p;
   }
@@ -342,7 +383,7 @@ function slapperResolve(ctx, el) {
     p.rot += shiverTail(ctx, el, 0.05, 0.03);
     return p;
   }
-  const S = P(L.home.slapper.x + 0.1, L.home.slapper.y + 0.2, L.home.slapper.rot - 0.3); // sheepish
+  const S = P(L.home.slapper.x + (ctx.close ? 0.45 : 0.1), L.home.slapper.y + 0.2, L.home.slapper.rot - 0.3); // sheepish
   if (o === "Dodged" && above) {
     // one easeIn dive from the wind-up, past the guard's old top edge, down onto the table at tableHit
     const T = tablePoint(ctx);
@@ -372,7 +413,7 @@ function slapperResolve(ctx, el) {
     // aim with the stretch included, so the palm lands exactly on the target as k -> 1
     const end = solveWrist(tgt.point, tgt.rot, A, sSize, palm, sx, 1);
     const p = mix(A0, P(end.x, end.y, tgt.rot), k);
-    p.y += Math.sin(Math.PI * k) * (above ? 0.25 : 0.35); // arc over
+    p.y += Math.sin(Math.PI * k) * (ctx.close ? 0.1 : above ? 0.2 : 0.25); // arc over (flatter when framed close)
     p.sx = sx;
     return p;
   }
@@ -392,44 +433,38 @@ function slapperResolve(ctx, el) {
     // contact (squash) with a short follow-through push along the swing, then it rebounds UP first and only
     // then back to the left, so it never sweeps across the guard's fingers
     const ft = above ? { x: 0.06, y: -0.16, rot: -0.1 } : { x: 0.16, y: -0.1, rot: -0.14 };
-    if (u < 60) {
+    const FT = 45; // contact + follow-through (ms)
+    if (u < FT) {
       const g = glued(u);
-      const k = easeOut(u / 60);
+      const k = easeOut(u / FT);
       return { ...g, x: g.x + ft.x * k, y: g.y + ft.y * k, rot: g.rot + ft.rot * k };
     }
-    const g = glued(60);
+    const g = glued(FT);
     const F = P(g.x + ft.x, g.y + ft.y, g.rot + ft.rot, g.sx, g.sy);
-    const up = P(F.x - 0.15, F.y + 0.75, F.rot + 0.35);
-    return flow(F, up, lift, u - 60, 150, 70, 420, 110);
+    // the rebound: fingers peel up off the guard first, the hand springs up and to the left, then curves
+    // back over to the lift pose. One decelerating path: no park, no second lurch.
+    return rebound(F, lift, u - FT, { c1: above ? [-0.3, 1.35] : [-0.4, 1.45], c2: [0.7, 0.35], ms: 580, peel: 200, ramp: 60, pow: 3 }, rm);
   }
   if (o === "Glancing") {
-    // only brushes: lands short, deflects up
+    // only brushes: a small squash on the guard's top edge, then it deflects up and back, fingers tipping
+    // up, and carries straight on to the lift (it never rests on the guard)
     const q = spring(clamp01(u / 160), rm);
-    if (u < 260) {
-      const k = easeOut(clamp01(u / 260));
-      const rot = Wb.rot + 0.55 * k;
-      const sx = 1 - 0.05 * q;
-      const sy = 1 + 0.03 * q;
-      const w = solveWrist(tgt.point, rot, A, sSize, palm, sx, sy); // palm stays on the brush point at u = 0
-      return P(w.x + 0.3 * k, w.y + 0.85 * k, rot, sx, sy);
-    }
-    const wD = solveWrist(tgt.point, Wb.rot + 0.55, A, sSize, palm);
-    const D = P(wD.x + 0.3, wD.y + 0.85, Wb.rot + 0.55);
-    return mix(D, lift, easeInOut(clamp01((el - B.impact - 260) / 570)));
+    const F = P(Wb.x, Wb.y, Wb.rot, 1 - 0.05 * q, 1 + 0.03 * q);
+    return rebound(F, lift, u, { c1: [-0.35, 1.25], c2: [0.6, 0.45], ms: 520, peel: 180, ramp: 20 }, rm);
   }
   // Side whiff: carried on by its own momentum, forward over the ducked guard, over-rotating, and pulled
   // straight back (blended in before it stops) to well left of the guard, before the guard wobbles back.
   const z = ctx.close ? L.closeShift.side.x : 0;
   const over = P(Wb.x + L.over.x - z * 0.8, Wb.y + L.over.y, Wb.rot + L.over.rot, 1.04, 0.97);
-  const back = P(L.retreat.x + z * 0.6, L.retreat.y, L.retreat.rot);
-  return flow(Wb, over, back, u, 140, 80, 420, 100);
+  const back = P(L.retreat.x, L.retreat.y, L.retreat.rot); // not pulled in when close: it must clear the guard
+  return flow(Wb, over, back, u, 150, 40, 540, 140, 0.35);
 }
 
 // ------------------------------------------------------------------ public
 
 /**
  * Pose of `role` ("guard" | "slapper") at absolute time `now` for the duel context `ctx`:
- * { phase, at, slapFrom, outcome, intensity, winner, liveAt, liveEl, press:{slapper, defender}, A:{guard, slap}, tableY, close, rm }
+ * { phase, at, slapFrom, outcome, intensity, winner, liveAt, liveEl, press:{slapper, defender}, A:{guard, slap}, close, rm, tableY }
  */
 export function poseFor(role, ctx, now) {
   const el = now - ctx.at;
@@ -457,6 +492,29 @@ export function poseFor(role, ctx, now) {
     default:
       return idle(role, now, rm);
   }
+}
+
+/**
+ * Representative poses of `role` ("guard" | "slapper") while it is held in the duel (Ready, Set and the
+ * whole live window, shiver and press pops included), for name-tag bounds.
+ */
+export function heldPoses(role, ctx) {
+  const amp = 0.05 + 0.03;
+  const out = [];
+  if (role === "guard") {
+    const h = guardHeld();
+    for (const d of [-amp, 0, amp]) out.push(P(h.x, h.y, h.rot + d, 1, 1.02));
+    const r = L.ready.guard;
+    out.push(P(r.x, r.y, r.rot));
+  } else {
+    for (const el of [0, TIMING.windowMs]) {
+      const w = windPose(ctx, el);
+      for (const d of [-amp, 0, amp]) out.push(P(w.x, w.y, w.rot + d, 1.08, 1.08));
+    }
+    const r = readySlapper(ctx);
+    out.push(P(r.x, r.y, r.rot));
+  }
+  return out;
 }
 
 /** Ghost-trail visibility (0..1) for the slapper at `el` ms into resolve. */

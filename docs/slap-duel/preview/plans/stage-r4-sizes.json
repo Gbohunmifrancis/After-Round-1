@@ -1,0 +1,12 @@
+[
+  {"at": 900, "shot": "430-setup"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "live", "plus": 400, "shot": "430-live400"},
+  {"eval": "__bus.emit('ui:config', {camera: 'close', slapFrom: 'above'})"},
+  {"after": 600, "shot": "430-close-above-live1000"},
+  {"size": [768, 1024]},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "live", "plus": 400, "shot": "768-close-above-live400"},
+  {"eval": "__bus.emit('ui:config', {camera: 'table', slapFrom: 'side'})"},
+  {"until": "result", "plus": 700, "shot": "768-table-result700"}
+]

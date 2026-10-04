@@ -1,0 +1,17 @@
+[
+  {"at": 800, "shot": "setup"},
+  {"eval": "__director.startDuel({slapper: .99, defender: .5})"},
+  {"until": "resolve", "plus": 300, "shot": "hit-r0300"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "resolve", "plus": 300, "shot": "dodge-r0300"},
+  {"after": 650, "shot": "dodge-r0950"},
+  {"eval": "__bus.emit('ui:config', {camera: 'close'})"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "live", "plus": 400, "shot": "close-live400"},
+  {"until": "resolve", "plus": 160, "shot": "close-dodge-r0160"},
+  {"after": 790, "shot": "close-dodge-r0950"},
+  {"eval": "__bus.emit('ui:config', {slapFrom: 'above'})"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "live", "plus": 400, "shot": "close-above-live400"},
+  {"until": "resolve", "plus": 290, "shot": "close-above-dodge-r0290"}
+]

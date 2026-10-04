@@ -1,0 +1,7 @@
+[
+  {"at": 700},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"eval": "__probe.track('table-side-hit', 5200, {series: \"m.ph==='resolve' && m.el>=250 && m.el<=470\"})"},
+  {"eval": "__director.startDuel({slapper: .74, defender: .745})"},
+  {"eval": "__probe.track('table-side-glance', 5200, {series: \"m.ph==='resolve' && m.el>=217 && m.el<=340\"})"}
+]

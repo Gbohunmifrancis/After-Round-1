@@ -1,0 +1,22 @@
+[
+  {"at": 500},
+  {"eval": "import('/lab/stage-probe.js').then(m => window.__probe = m.makeProbe({stage: __stage, director: __director, clock: __clock}))"},
+  {"eval": "__bus.emit('ui:config', {camera: 'close'})"},
+  {"at": 1600, "shot": "setup"},
+  {"eval": "__probe.at('close-setup')"},
+  {"eval": "__director.startDuel({slapper: .95, defender: .5})"},
+  {"until": "live", "plus": 400, "shot": "live400"},
+  {"eval": "__probe.track('close-side-hit', 5400)"},
+  {"until": "result", "plus": 700, "shot": "hit-result700"},
+  {"eval": "__probe.at('close-hit-result700')"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "resolve", "plus": 160, "shot": "dodge-r0160"},
+  {"after": 300, "shot": "dodge-r0460"},
+  {"until": "result", "plus": 700, "shot": "dodge-result700"},
+  {"eval": "__bus.emit('ui:config', {slapFrom: 'above'})"},
+  {"eval": "__director.startDuel({slapper: .6, defender: .93})"},
+  {"until": "resolve", "plus": 290, "shot": "above-dodge-r0290"},
+  {"eval": "__director.startDuel({slapper: .74, defender: .745})"},
+  {"until": "resolve", "plus": 260, "shot": "above-glance-r0260"},
+  {"eval": "__probe.track('close-above-glance', 4000)"}
+]
