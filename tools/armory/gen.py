@@ -3,11 +3,16 @@
 Every hand is the same six base renders (fist + 1..5) with a heritage-specific skin
 material, a new cuff textile, overlays (henna, uli, glyphs...) and wrist jewellery.
 Outputs webp sprites, a slap pose, a guard (joined palms) pose and a shop card.
+
+Slap Duel sprites (guard-one, guard-two, slap-side per hand) use the owner's guard pose: hand held out sideways, fingers pressed
+together pointing at the slapper, thumb on top, back of the hand to the camera. Run duel_pose.py first;
+it writes hand-guard.png next to the renders, and the same skin recipe is applied to it here.
 """
 import json, math, os, random
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
-from seg import load, masks, N
+from seg import load, masks, N, SRC
+SRC_GUARD = SRC["guard"]
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get("ARMORY_OUT", os.path.join(HERE, "..", "..", "frontend", "public", "assets", "armory"))
@@ -391,6 +396,43 @@ def slap_pose(open_hand):
     canvas.alpha_composite(h, (200, 150))
     return canvas
 
+def duel_sprites(spec, out_dir, width=900):
+    """guard-one / guard-two (fingers left, cuff right), slap-side (mirrored: fingers right) and their anchors.
+
+    Anchors are fractions of each sprite's width/height: wrist = where the hand meets the cuff (pivot),
+    strike = back of the near hand (slap target), top = thumbs / top edge, tips = fingertips."""
+    from duel_pose import pair
+    full = render(spec, "guard").transpose(Image.TRANSPOSE)  # horizontal: fingers left, thumb on top
+    bb = full.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
+    pad = 14
+    x0, y0 = max(0, bb[0] - pad), max(0, bb[1] - pad)
+    side = full.crop((x0, y0, min(full.width, bb[2] + pad), min(full.height, bb[3] + pad)))
+    cuff = base("guard")[2].T  # masks are in the stored (vertical) orientation
+    cuff_x = int(np.where(cuff.any(0))[0].min()) - x0
+    a = np.asarray(side.getchannel("A")) > 128
+    rows = np.where(a[:, : max(1, cuff_x)].any(1))[0]
+    mid = (rows.min() + rows.max()) / 2
+    tip_x = int(np.where(a.any(0))[0].min())
+    dx, dy = -14, -24
+    two = pair(side, dx=dx, dy=dy, dark=0.58)
+
+    def anchors(im, ox, oy, mirror=False):
+        f = lambda x, y: [round((im.width - (x + ox)) / im.width if mirror else (x + ox) / im.width, 4), round((y + oy) / im.height, 4)]
+        return {
+            "aspect": round(im.width / im.height, 4),
+            "wrist": f(cuff_x, mid),
+            "strike": f(tip_x + (cuff_x - tip_x) * 0.62, mid - 0.03 * side.height),
+            "top": f(tip_x + (cuff_x - tip_x) * 0.55, rows.min() + 0.04 * side.height),
+            "tips": f(tip_x, mid),
+        }
+    meta = {"guardOne": anchors(side, 0, 0), "guardTwo": anchors(two, abs(dx), abs(dy))}
+    meta["slapSide"] = anchors(side, 0, 0, mirror=True)
+    meta["slapSide"]["palm"] = meta["slapSide"].pop("strike")
+    for name, im in (("guard-one", side), ("guard-two", two), ("slap-side", side.transpose(Image.FLIP_LEFT_RIGHT))):
+        im = im.copy(); im.thumbnail((width, width), Image.LANCZOS)
+        im.save(f"{out_dir}/{name}.webp", "WEBP", quality=86, method=6)
+    return meta
+
 # ----------------------------------------------------------------------------- cards
 def card(spec, open_hand):
     W, H = 600, 840
@@ -506,15 +548,26 @@ def main():
         g = guard_pose(opened); g.thumbnail((640, 640), Image.LANCZOS); g.save(f"{d}/guard.webp", "WEBP", quality=84, method=6)
         s = slap_pose(opened); s.thumbnail((560, 560), Image.LANCZOS); s.save(f"{d}/slap.webp", "WEBP", quality=84, method=6)
         c = card(spec, opened); c.save(f"{d}/card.webp", "WEBP", quality=84, method=6)
+        duel = duel_sprites(spec, d) if os.path.exists(SRC_GUARD) else None
         manifest.append({k: v for k, v in spec.items() if k not in ("skin", "cuff", "overlay", "bangles")} | {
             "assets": {"fingers": [f"/assets/armory/{spec['key']}/fingers-{n}.webp" for n in range(6)], "slap": f"/assets/armory/{spec['key']}/slap.webp",
-                       "guard": f"/assets/armory/{spec['key']}/guard.webp", "card": f"/assets/armory/{spec['key']}/card.webp"}})
+                       "guard": f"/assets/armory/{spec['key']}/guard.webp", "card": f"/assets/armory/{spec['key']}/card.webp",
+                       **({"duel": {"guardOne": f"/assets/armory/{spec['key']}/guard-one.webp", "guardTwo": f"/assets/armory/{spec['key']}/guard-two.webp",
+                                    "slapSide": f"/assets/armory/{spec['key']}/slap-side.webp", "anchors": duel}} if duel else {})}})
         print("built", spec["key"], flush=True)
     fx()
     json.dump({"tiers": TIERS, "hands": manifest}, open(f"{OUT}/manifest.json", "w"), indent=2)
 
 if __name__ == "__main__":
     import sys
+    if len(sys.argv) > 1 and sys.argv[1] == "--duel-only":
+        keys = set(sys.argv[2:]); out = os.environ.get("DUEL_OUT", OUT)
+        res = {}
+        for spec in HANDS:
+            if keys and spec["key"] not in keys: continue
+            d = f"{out}/{spec['key']}"; os.makedirs(d, exist_ok=True); res[spec["key"]] = duel_sprites(spec, d); print("duel", spec["key"], flush=True)
+        json.dump(res, open(f"{out}/duel-anchors.json", "w"), indent=1)
+        sys.exit(0)
     if len(sys.argv) > 1:
         only = set(sys.argv[1:]); HANDS[:] = [h for h in HANDS if h["key"] in only]
     main()

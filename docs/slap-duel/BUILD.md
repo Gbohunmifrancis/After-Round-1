@@ -11,7 +11,7 @@
 
 ## 1. Summary
 
-When a round ends, the winner slaps the loser's palms. The loser holds both palms out together, like hands raised in prayer. Both players then race a fast-moving timing gauge. The slapper presses to strike, the loser presses to dodge, and whoever times their press better wins the exchange.
+When a round ends, the winner slaps the loser's hands. The loser holds both hands out pressed palm to palm, as in prayer, but pushed forward sideways: fingers straight and together pointing at the slapper, thumbs on top, the back of the hand facing out (the owner's reference pose, see `preview/`). The winner slaps the back of the hand. Both players then race a fast-moving timing gauge. The slapper presses to strike, the loser presses to dodge, and whoever times their press better wins the exchange.
 
 - If the **slapper** times better, the slap lands. The loser is debited Game Coins in proportion to the slap's intensity and to the two players' hands.
 - If the **loser** times better, they pull their hands away. The slap hits the table and nobody loses coins.
@@ -41,7 +41,7 @@ This feature collides with two principles already written into the BRD. The buil
 
 ```
 … Reveal (7.0s) ─▶ Duel intro (1.2s) ─▶ Gauge live (≤2.5s) ─▶ Resolve (1.8s) ─▶ next round
-                     palms rise          both press once        PAH! or WHIFF!
+                     hands rise          both press once        PAH! or WHIFF!
                      slapper winds up                           coins fly, rating stamp
 ```
 
@@ -82,17 +82,17 @@ Mockups are in `docs/slap-duel/mockups/`. Open `mockups.html?screen=armory|detai
 
 **S3 — Duel: slapper view.**
 - *Top:* round chip "Round 3 · You won", title **"Oya, slap am!"** and a one-line instruction.
-- *Main:* the 3D table. The opponent's guard pose sits at the far side with their name, hand and Guard value. Your slap hand is wound up at the near side with your name, hand and Power value.
+- *Main:* the 3D table, with the duel played side-on across its centre. The guard (hands held out sideways, fingers pointing at the slapper) is on the right with the defender's name, hand and Guard value. The slap hand is wound up on the left with the slapper's name, hand and Power value. The positions stay the same in both views; the name tags say who is who.
 - *Gauge:* a wide bar with zones Weak, Good, Great, Perfect, Great, Good, Weak. A white needle sweeps back and forth. The Perfect zone is centred at a server-chosen point, so it moves each duel. Below it, a thin read-only bar shows the opponent's needle and the time left.
 - *Bottom:* one huge **SLAP!** button. Tapping anywhere on the gauge also counts.
 
 **S4 — Duel: loser view.** Same layout, mirrored:
-- Title **"Hold out your palms…"** with the instruction "Dodge when the needle hits the green".
-- Your guard pose is at the near side and the slapper's hand at the far side.
+- Title **"Hold your hands out…"** with the instruction "Dodge when the needle hits the green".
+- The guard is yours; the layout is unchanged.
 - The button is a blue **DODGE!**
 
 **S5 — Resolution.**
-- *Hit:* the slap lands with a "PAH!" burst, screen shake, a red flash on the palms and a rating stamp (Perfect, Great, Good or Weak). A coin-loss chip flies off the loser's HUD, for example "−24". A breakdown panel shows the timing comparison and the formula with real numbers.
+- *Hit:* the slap lands with a "PAH!" burst, screen shake, a red flash on the back of the hand and a rating stamp (Perfect, Great, Good or Weak). A coin-loss chip flies off the loser's HUD, for example "−24". A breakdown panel shows the timing comparison and the formula with real numbers.
 - *Dodge:* the defender's hands snap back with a "WHIFF!" swoosh, the slapper's hand hits the table, and "0 coins lost" appears.
 - *Glancing (tie):* a small "pap" and half intensity.
 - *Bottom:* `Next round ›`. The next round also starts automatically from server time.
@@ -313,7 +313,11 @@ Location: `frontend/public/assets/armory/` (143 files, about 4.8 MB, lazy-loaded
 | Asset | Per hand | Size | Use |
 |---|---|---|---|
 | `fingers-0.webp` … `fingers-5.webp` | 6 | 384×384, transparent | Finger picker, 3D table seats, reveal |
-| `guard.webp` | 1 | ≤640 px wide | Loser's palms-together pose in the duel |
+| `guard-two.webp` | 1 | ≤900 px wide | **Duel guard (default)**: both hands pressed together, held out sideways, fingers pointing left at the slapper, thumbs on top, back of the hand to the camera |
+| `guard-one.webp` | 1 | ≤900 px wide | Same pose with one hand (exactly the reference photo) |
+| `slap-side.webp` | 1 | ≤900 px wide | Slapper's flat hand, fingers pointing right; animated by rotating about the wrist |
+| `duel-anchors.json` | shared | – | Per hand and sprite: wrist pivot, strike point, top edge, fingertips, aspect (fractions of the sprite) |
+| `guard.webp` | 1 | ≤640 px wide | *Superseded*: the earlier palms-out guard the owner rejected; kept until the duel ships |
 | `slap.webp` | 1 | ≤560 px | Slapper's wind-up and strike, with motion trail |
 | `card.webp` | 1 | 600×840 | Armory grid and detail, share card |
 | `fx/impact-pah.webp`, `fx/dodge-whiff.webp`, `fx/rating-{perfect,great,good,weak}.webp`, `fx/coin-loss.webp` | shared | – | Duel resolution effects |
@@ -325,6 +329,13 @@ Location: `frontend/public/assets/armory/` (143 files, about 4.8 MB, lazy-loaded
 3. Draws a new cuff textile and re-lights it with the original cuff's shading: Anger stripes, Akwete diamonds, Ankara circles, danfo stripes, babban riga embroidery, Uli lines, Adire resist, leather studs, gele weave, terracotta incisions, Durbar embroidery, coral beads or a glyph band.
 4. Adds overlays: lalle fingertips and palm bloom, Uli spirals, resist dots, ember sparks, gold foil, firing cracks, bronze patina or glowing invented glyphs.
 5. Adds wrist jewellery: brass, silver or gold bangles, or a coral bead strand.
+
+The duel guard pose comes from `duel_pose.py`:
+1. It cuts the open-palm render into fingers, thumb and palm.
+2. It rotates each finger about its base until the fingers lie parallel and touching, and tucks the thumb along the top.
+3. It removes the palm creases, adds knuckle bumps and grafts real nails from the fist render, which turns the palm view into the back of the hand.
+
+`gen.py --duel-only` then applies each hand's skin recipe to it. An animated preview is in [`preview/`](preview/).
 
 Visual hierarchy follows the tier. Commons are plain skin. Rares change the cuff. Epics change the material and add patterns. Legendaries and Mythics get metal or clay finishes, jewellery, aura and particles on the card.
 

@@ -19,3 +19,10 @@ npm-debug.log*
 Thumbs.db
 .idea/
 .vscode/
+
+# Slap Duel preview tooling
+docs/slap-duel/preview/node_modules/
+docs/slap-duel/preview/shots/
+
+tools/armory/__pycache__/
+docs/slap-duel/preview/dist/

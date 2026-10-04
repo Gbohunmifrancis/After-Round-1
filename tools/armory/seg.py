@@ -6,6 +6,7 @@ import os
 # hand-0 (fist) is the composite made from hand-1; see README.md in this folder.
 RENDERS=os.environ.get("HAND_RENDERS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "renders"))
 SRC={n: os.path.join(RENDERS, f"hand-{n}.png") for n in range(6)}
+SRC["guard"]=os.path.join(RENDERS, "hand-guard.png")  # made by duel_pose.py
 N=1024
 def load(n):
     im=Image.open(SRC[n]).convert("RGBA").resize((N,N),Image.LANCZOS)

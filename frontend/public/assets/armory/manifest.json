@@ -43,7 +43,71 @@
         ],
         "slap": "/assets/armory/classic/slap.webp",
         "guard": "/assets/armory/classic/guard.webp",
-        "card": "/assets/armory/classic/card.webp"
+        "card": "/assets/armory/classic/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/classic/guard-one.webp",
+          "guardTwo": "/assets/armory/classic/guard-two.webp",
+          "slapSide": "/assets/armory/classic/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.7448,
+                0.5
+              ],
+              "strike": [
+                0.4674,
+                0.47
+              ],
+              "top": [
+                0.4163,
+                0.0681
+              ],
+              "tips": [
+                0.0149,
+                0.5
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.8297,
+              "wrist": [
+                0.7483,
+                0.5215
+              ],
+              "strike": [
+                0.4747,
+                0.4928
+              ],
+              "top": [
+                0.4243,
+                0.1082
+              ],
+              "tips": [
+                0.0284,
+                0.5215
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.2552,
+                0.5
+              ],
+              "top": [
+                0.5837,
+                0.0681
+              ],
+              "tips": [
+                0.9851,
+                0.5
+              ],
+              "palm": [
+                0.5326,
+                0.47
+              ]
+            }
+          }
+        }
       }
     },
     {
@@ -67,7 +131,71 @@
         ],
         "slap": "/assets/armory/chalk-dust/slap.webp",
         "guard": "/assets/armory/chalk-dust/guard.webp",
-        "card": "/assets/armory/chalk-dust/card.webp"
+        "card": "/assets/armory/chalk-dust/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/chalk-dust/guard-one.webp",
+          "guardTwo": "/assets/armory/chalk-dust/guard-two.webp",
+          "slapSide": "/assets/armory/chalk-dust/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.7448,
+                0.5
+              ],
+              "strike": [
+                0.4674,
+                0.47
+              ],
+              "top": [
+                0.4163,
+                0.0681
+              ],
+              "tips": [
+                0.0149,
+                0.5
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.8297,
+              "wrist": [
+                0.7483,
+                0.5215
+              ],
+              "strike": [
+                0.4747,
+                0.4928
+              ],
+              "top": [
+                0.4243,
+                0.1082
+              ],
+              "tips": [
+                0.0284,
+                0.5215
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.2552,
+                0.5
+              ],
+              "top": [
+                0.5837,
+                0.0681
+              ],
+              "tips": [
+                0.9851,
+                0.5
+              ],
+              "palm": [
+                0.5326,
+                0.47
+              ]
+            }
+          }
+        }
       }
     },
     {
@@ -91,7 +219,71 @@
         ],
         "slap": "/assets/armory/tiv-anger/slap.webp",
         "guard": "/assets/armory/tiv-anger/guard.webp",
-        "card": "/assets/armory/tiv-anger/card.webp"
+        "card": "/assets/armory/tiv-anger/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/tiv-anger/guard-one.webp",
+          "guardTwo": "/assets/armory/tiv-anger/guard-two.webp",
+          "slapSide": "/assets/armory/tiv-anger/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.7448,
+                0.5
+              ],
+              "strike": [
+                0.4674,
+                0.47
+              ],
+              "top": [
+                0.4163,
+                0.0681
+              ],
+              "tips": [
+                0.0149,
+                0.5
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.8297,
+              "wrist": [
+                0.7483,
+                0.5215
+              ],
+              "strike": [
+                0.4747,
+                0.4928
+              ],
+              "top": [
+                0.4243,
+                0.1082
+              ],
+              "tips": [
+                0.0284,
+                0.5215
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.2552,
+                0.5
+              ],
+              "top": [
+                0.5837,
+                0.0681
+              ],
+              "tips": [
+                0.9851,
+                0.5
+              ],
+              "palm": [
+                0.5326,
+                0.47
+              ]
+            }
+          }
+        }
       }
     },
     {
@@ -115,7 +307,71 @@
         ],
         "slap": "/assets/armory/akwete/slap.webp",
         "guard": "/assets/armory/akwete/guard.webp",
-        "card": "/assets/armory/akwete/card.webp"
+        "card": "/assets/armory/akwete/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/akwete/guard-one.webp",
+          "guardTwo": "/assets/armory/akwete/guard-two.webp",
+          "slapSide": "/assets/armory/akwete/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.7448,
+                0.5
+              ],
+              "strike": [
+                0.4674,
+                0.47
+              ],
+              "top": [
+                0.4163,
+                0.0681
+              ],
+              "tips": [
+                0.0149,
+                0.5
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.8297,
+              "wrist": [
+                0.7483,
+                0.5215
+              ],
+              "strike": [
+                0.4747,
+                0.4928
+              ],
+              "top": [
+                0.4243,
+                0.1082
+              ],
+              "tips": [
+                0.0284,
+                0.5215
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.2552,
+                0.5
+              ],
+              "top": [
+                0.5837,
+                0.0681
+              ],
+              "tips": [
+                0.9851,
+                0.5
+              ],
+              "palm": [
+                0.5326,
+                0.47
+              ]
+            }
+          }
+        }
       }
     },
     {
@@ -139,7 +395,71 @@
         ],
         "slap": "/assets/armory/ankara/slap.webp",
         "guard": "/assets/armory/ankara/guard.webp",
-        "card": "/assets/armory/ankara/card.webp"
+        "card": "/assets/armory/ankara/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/ankara/guard-one.webp",
+          "guardTwo": "/assets/armory/ankara/guard-two.webp",
+          "slapSide": "/assets/armory/ankara/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.7448,
+                0.5
+              ],
+              "strike": [
+                0.4674,
+                0.47
+              ],
+              "top": [
+                0.4163,
+                0.0681
+              ],
+              "tips": [
+                0.0149,
+                0.5
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.8297,
+              "wrist": [
+                0.7483,
+                0.5215
+              ],
+              "strike": [
+                0.4747,
+                0.4928
+              ],
+              "top": [
+                0.4243,
+                0.1082
+              ],
+              "tips": [
+                0.0284,
+                0.5215
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.2552,
+                0.5
+              ],
+              "top": [
+                0.5837,
+                0.0681
+              ],
+              "tips": [
+                0.9851,
+                0.5
+              ],
+              "palm": [
+                0.5326,
+                0.47
+              ]
+            }
+          }
+        }
       }
     },
     {
@@ -163,7 +483,71 @@
         ],
         "slap": "/assets/armory/danfo-night/slap.webp",
         "guard": "/assets/armory/danfo-night/guard.webp",
-        "card": "/assets/armory/danfo-night/card.webp"
+        "card": "/assets/armory/danfo-night/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/danfo-night/guard-one.webp",
+          "guardTwo": "/assets/armory/danfo-night/guard-two.webp",
+          "slapSide": "/assets/armory/danfo-night/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.7448,
+                0.5
+              ],
+              "strike": [
+                0.4674,
+                0.47
+              ],
+              "top": [
+                0.4163,
+                0.0681
+              ],
+              "tips": [
+                0.0149,
+                0.5
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.8297,
+              "wrist": [
+                0.7483,
+                0.5215
+              ],
+              "strike": [
+                0.4747,
+                0.4928
+              ],
+              "top": [
+                0.4243,
+                0.1082
+              ],
+              "tips": [
+                0.0284,
+                0.5215
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.2552,
+                0.5
+              ],
+              "top": [
+                0.5837,
+                0.0681
+              ],
+              "tips": [
+                0.9851,
+                0.5
+              ],
+              "palm": [
+                0.5326,
+                0.47
+              ]
+            }
+          }
+        }
       }
     },
     {
@@ -187,7 +571,71 @@
         ],
         "slap": "/assets/armory/lalle-henna/slap.webp",
         "guard": "/assets/armory/lalle-henna/guard.webp",
-        "card": "/assets/armory/lalle-henna/card.webp"
+        "card": "/assets/armory/lalle-henna/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/lalle-henna/guard-one.webp",
+          "guardTwo": "/assets/armory/lalle-henna/guard-two.webp",
+          "slapSide": "/assets/armory/lalle-henna/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.7448,
+                0.5
+              ],
+              "strike": [
+                0.4674,
+                0.47
+              ],
+              "top": [
+                0.4163,
+                0.0681
+              ],
+              "tips": [
+                0.0149,
+                0.5
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.8297,
+              "wrist": [
+                0.7483,
+                0.5215
+              ],
+              "strike": [
+                0.4747,
+                0.4928
+              ],
+              "top": [
+                0.4243,
+                0.1082
+              ],
+              "tips": [
+                0.0284,
+                0.5215
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.2552,
+                0.5
+              ],
+              "top": [
+                0.5837,
+                0.0681
+              ],
+              "tips": [
+                0.9851,
+                0.5
+              ],
+              "palm": [
+                0.5326,
+                0.47
+              ]
+            }
+          }
+        }
       }
     },
     {
@@ -211,7 +659,71 @@
         ],
         "slap": "/assets/armory/uli-artist/slap.webp",
         "guard": "/assets/armory/uli-artist/guard.webp",
-        "card": "/assets/armory/uli-artist/card.webp"
+        "card": "/assets/armory/uli-artist/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/uli-artist/guard-one.webp",
+          "guardTwo": "/assets/armory/uli-artist/guard-two.webp",
+          "slapSide": "/assets/armory/uli-artist/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.7448,
+                0.5
+              ],
+              "strike": [
+                0.4674,
+                0.47
+              ],
+              "top": [
+                0.4163,
+                0.0681
+              ],
+              "tips": [
+                0.0149,
+                0.5
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.8297,
+              "wrist": [
+                0.7483,
+                0.5215
+              ],
+              "strike": [
+                0.4747,
+                0.4928
+              ],
+              "top": [
+                0.4243,
+                0.1082
+              ],
+              "tips": [
+                0.0284,
+                0.5215
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.2552,
+                0.5
+              ],
+              "top": [
+                0.5837,
+                0.0681
+              ],
+              "tips": [
+                0.9851,
+                0.5
+              ],
+              "palm": [
+                0.5326,
+                0.47
+              ]
+            }
+          }
+        }
       }
     },
     {
@@ -235,7 +747,71 @@
         ],
         "slap": "/assets/armory/adire-indigo/slap.webp",
         "guard": "/assets/armory/adire-indigo/guard.webp",
-        "card": "/assets/armory/adire-indigo/card.webp"
+        "card": "/assets/armory/adire-indigo/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/adire-indigo/guard-one.webp",
+          "guardTwo": "/assets/armory/adire-indigo/guard-two.webp",
+          "slapSide": "/assets/armory/adire-indigo/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.7448,
+                0.5
+              ],
+              "strike": [
+                0.4674,
+                0.47
+              ],
+              "top": [
+                0.4163,
+                0.0681
+              ],
+              "tips": [
+                0.0149,
+                0.5
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.8297,
+              "wrist": [
+                0.7483,
+                0.5215
+              ],
+              "strike": [
+                0.4747,
+                0.4928
+              ],
+              "top": [
+                0.4243,
+                0.1082
+              ],
+              "tips": [
+                0.0284,
+                0.5215
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.2552,
+                0.5
+              ],
+              "top": [
+                0.5837,
+                0.0681
+              ],
+              "tips": [
+                0.9851,
+                0.5
+              ],
+              "palm": [
+                0.5326,
+                0.47
+              ]
+            }
+          }
+        }
       }
     },
     {
@@ -259,7 +835,71 @@
         ],
         "slap": "/assets/armory/sukur-iron/slap.webp",
         "guard": "/assets/armory/sukur-iron/guard.webp",
-        "card": "/assets/armory/sukur-iron/card.webp"
+        "card": "/assets/armory/sukur-iron/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/sukur-iron/guard-one.webp",
+          "guardTwo": "/assets/armory/sukur-iron/guard-two.webp",
+          "slapSide": "/assets/armory/sukur-iron/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.7448,
+                0.5
+              ],
+              "strike": [
+                0.4674,
+                0.47
+              ],
+              "top": [
+                0.4163,
+                0.0681
+              ],
+              "tips": [
+                0.0149,
+                0.5
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.8297,
+              "wrist": [
+                0.7483,
+                0.5215
+              ],
+              "strike": [
+                0.4747,
+                0.4928
+              ],
+              "top": [
+                0.4243,
+                0.1082
+              ],
+              "tips": [
+                0.0284,
+                0.5215
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.2552,
+                0.5
+              ],
+              "top": [
+                0.5837,
+                0.0681
+              ],
+              "tips": [
+                0.9851,
+                0.5
+              ],
+              "palm": [
+                0.5326,
+                0.47
+              ]
+            }
+          }
+        }
       }
     },
     {
@@ -283,7 +923,71 @@
         ],
         "slap": "/assets/armory/owambe-gold/slap.webp",
         "guard": "/assets/armory/owambe-gold/guard.webp",
-        "card": "/assets/armory/owambe-gold/card.webp"
+        "card": "/assets/armory/owambe-gold/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/owambe-gold/guard-one.webp",
+          "guardTwo": "/assets/armory/owambe-gold/guard-two.webp",
+          "slapSide": "/assets/armory/owambe-gold/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.7448,
+                0.5
+              ],
+              "strike": [
+                0.4674,
+                0.47
+              ],
+              "top": [
+                0.4163,
+                0.0681
+              ],
+              "tips": [
+                0.0149,
+                0.5
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.8297,
+              "wrist": [
+                0.7483,
+                0.5215
+              ],
+              "strike": [
+                0.4747,
+                0.4928
+              ],
+              "top": [
+                0.4243,
+                0.1082
+              ],
+              "tips": [
+                0.0284,
+                0.5215
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.2552,
+                0.5
+              ],
+              "top": [
+                0.5837,
+                0.0681
+              ],
+              "tips": [
+                0.9851,
+                0.5
+              ],
+              "palm": [
+                0.5326,
+                0.47
+              ]
+            }
+          }
+        }
       }
     },
     {
@@ -307,7 +1011,71 @@
         ],
         "slap": "/assets/armory/nok-terracotta/slap.webp",
         "guard": "/assets/armory/nok-terracotta/guard.webp",
-        "card": "/assets/armory/nok-terracotta/card.webp"
+        "card": "/assets/armory/nok-terracotta/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/nok-terracotta/guard-one.webp",
+          "guardTwo": "/assets/armory/nok-terracotta/guard-two.webp",
+          "slapSide": "/assets/armory/nok-terracotta/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.7448,
+                0.5
+              ],
+              "strike": [
+                0.4674,
+                0.47
+              ],
+              "top": [
+                0.4163,
+                0.0681
+              ],
+              "tips": [
+                0.0149,
+                0.5
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.8297,
+              "wrist": [
+                0.7483,
+                0.5215
+              ],
+              "strike": [
+                0.4747,
+                0.4928
+              ],
+              "top": [
+                0.4243,
+                0.1082
+              ],
+              "tips": [
+                0.0284,
+                0.5215
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.2552,
+                0.5
+              ],
+              "top": [
+                0.5837,
+                0.0681
+              ],
+              "tips": [
+                0.9851,
+                0.5
+              ],
+              "palm": [
+                0.5326,
+                0.47
+              ]
+            }
+          }
+        }
       }
     },
     {
@@ -331,7 +1099,71 @@
         ],
         "slap": "/assets/armory/durbar-royal/slap.webp",
         "guard": "/assets/armory/durbar-royal/guard.webp",
-        "card": "/assets/armory/durbar-royal/card.webp"
+        "card": "/assets/armory/durbar-royal/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/durbar-royal/guard-one.webp",
+          "guardTwo": "/assets/armory/durbar-royal/guard-two.webp",
+          "slapSide": "/assets/armory/durbar-royal/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.7448,
+                0.5
+              ],
+              "strike": [
+                0.4674,
+                0.47
+              ],
+              "top": [
+                0.4163,
+                0.0681
+              ],
+              "tips": [
+                0.0149,
+                0.5
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.8297,
+              "wrist": [
+                0.7483,
+                0.5215
+              ],
+              "strike": [
+                0.4747,
+                0.4928
+              ],
+              "top": [
+                0.4243,
+                0.1082
+              ],
+              "tips": [
+                0.0284,
+                0.5215
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.2552,
+                0.5
+              ],
+              "top": [
+                0.5837,
+                0.0681
+              ],
+              "tips": [
+                0.9851,
+                0.5
+              ],
+              "palm": [
+                0.5326,
+                0.47
+              ]
+            }
+          }
+        }
       }
     },
     {
@@ -355,7 +1187,71 @@
         ],
         "slap": "/assets/armory/benin-bronze/slap.webp",
         "guard": "/assets/armory/benin-bronze/guard.webp",
-        "card": "/assets/armory/benin-bronze/card.webp"
+        "card": "/assets/armory/benin-bronze/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/benin-bronze/guard-one.webp",
+          "guardTwo": "/assets/armory/benin-bronze/guard-two.webp",
+          "slapSide": "/assets/armory/benin-bronze/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.7448,
+                0.5
+              ],
+              "strike": [
+                0.4674,
+                0.47
+              ],
+              "top": [
+                0.4163,
+                0.0681
+              ],
+              "tips": [
+                0.0149,
+                0.5
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.8297,
+              "wrist": [
+                0.7483,
+                0.5215
+              ],
+              "strike": [
+                0.4747,
+                0.4928
+              ],
+              "top": [
+                0.4243,
+                0.1082
+              ],
+              "tips": [
+                0.0284,
+                0.5215
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.2552,
+                0.5
+              ],
+              "top": [
+                0.5837,
+                0.0681
+              ],
+              "tips": [
+                0.9851,
+                0.5
+              ],
+              "palm": [
+                0.5326,
+                0.47
+              ]
+            }
+          }
+        }
       }
     },
     {
@@ -379,7 +1275,71 @@
         ],
         "slap": "/assets/armory/nsibidi-ebony/slap.webp",
         "guard": "/assets/armory/nsibidi-ebony/guard.webp",
-        "card": "/assets/armory/nsibidi-ebony/card.webp"
+        "card": "/assets/armory/nsibidi-ebony/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/nsibidi-ebony/guard-one.webp",
+          "guardTwo": "/assets/armory/nsibidi-ebony/guard-two.webp",
+          "slapSide": "/assets/armory/nsibidi-ebony/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.7448,
+                0.5
+              ],
+              "strike": [
+                0.4674,
+                0.47
+              ],
+              "top": [
+                0.4163,
+                0.0681
+              ],
+              "tips": [
+                0.0149,
+                0.5
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.8297,
+              "wrist": [
+                0.7483,
+                0.5215
+              ],
+              "strike": [
+                0.4747,
+                0.4928
+              ],
+              "top": [
+                0.4243,
+                0.1082
+              ],
+              "tips": [
+                0.0284,
+                0.5215
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.8858,
+              "wrist": [
+                0.2552,
+                0.5
+              ],
+              "top": [
+                0.5837,
+                0.0681
+              ],
+              "tips": [
+                0.9851,
+                0.5
+              ],
+              "palm": [
+                0.5326,
+                0.47
+              ]
+            }
+          }
+        }
       }
     }
   ]
