@@ -24,7 +24,8 @@ public sealed record DuelConfig(
     int NeedleSlowestMs = 1100,
     long NeedleTopPrice = 25_000,
     double SpecialNeedleFactor = 1.15,
-    int NeedleMaxMs = 1400);
+    int NeedleMaxMs = 1400,
+    double SteadyBreathFactor = 1.10);
 
 /// <summary>
 /// Needle speed from what a hand costs: one sweep across the gauge takes <c>NeedleFastestMs</c> on a free hand, rising with the
@@ -86,12 +87,24 @@ public sealed record DuelSide(string PlayerId, decimal Power, decimal Guard, IRe
 
 public sealed record DuelSpec(string DuelId, DuelSide Slapper, DuelSide Defender, long StartsAtMs, double ZoneCenter, DuelConfig Config)
 {
-    /// <summary>This side's sweep time: their hand's speed, slowed further by their own Slow Needle power.</summary>
+    /// <summary>
+    /// This side's sweep time: their hand's speed, slowed further by their own Slow Needle power (35%), or else by Steady Breath (10%).
+    /// The two never stack: Slow Needle wins.
+    /// </summary>
     public int PeriodFor(DuelSide side)
     {
         var basePeriod = side.PeriodMs ?? Config.PeriodMs;
-        return side.Has(PowerKind.SlowNeedle) ? (int)Math.Round(basePeriod * Config.SlowNeedleFactor) : basePeriod;
+        return NeedlePower(side) switch
+        {
+            PowerKind.SlowNeedle => (int)Math.Round(basePeriod * Config.SlowNeedleFactor),
+            PowerKind.SteadyBreath => (int)Math.Round(basePeriod * Config.SteadyBreathFactor),
+            _ => basePeriod,
+        };
     }
+
+    /// <summary>The needle power that applies to a side: Slow Needle, else Steady Breath, else none.</summary>
+    public static PowerKind NeedlePower(DuelSide side) =>
+        side.Has(PowerKind.SlowNeedle) ? PowerKind.SlowNeedle : side.Has(PowerKind.SteadyBreath) ? PowerKind.SteadyBreath : PowerKind.None;
 }
 
 /// <summary>Outcome of one duel. <c>RawCoins</c> is before caps; <c>CapMultiplier</c> raises the per-duel cap (Coin Leech).</summary>
@@ -197,9 +210,9 @@ public static class SlapDuelEngine
 
         foreach (var side in new[] { spec.Slapper, spec.Defender })
         {
-            if (side.Has(PowerKind.SlowNeedle))
+            if (DuelSpec.NeedlePower(side) is var needle and not PowerKind.None)
             {
-                used.Add((side.PlayerId, PowerKind.SlowNeedle));
+                used.Add((side.PlayerId, needle));
             }
         }
 
