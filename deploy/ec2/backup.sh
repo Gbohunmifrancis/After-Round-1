@@ -6,6 +6,7 @@
 #                                  then sync the uploads volume to s3://<bucket>/backups/uploads/ and publish the
 #                                  AfterRound1/BackupSucceeded metric (an alarm fires when a day passes without one)
 #   backup.sh --to-dir <dir>       write the dump to a local directory instead (before risky maintenance)
+#   backup.sh --tag <word>         add a tag to the file name (deploy.sh takes a "pre-<commit>" backup before every deploy)
 #
 # Uses the instance role (host AWS CLI); the dump runs inside the postgres container, so pg_dump always matches the server.
 # Retention is an S3 lifecycle rule (Terraform: backup_retention_days). Restore: docs/deploy-aws.md, "Restore drill".
@@ -19,6 +20,7 @@ ROOT="${AR1_ROOT:-/opt/after-round-1}"
 PROJECT="${AR1_PROJECT:-after-round-1}"
 DEPLOY="$ROOT/stack/deploy/ec2/deploy.sh"
 TO_DIR=""
+TAG=""
 
 log() { printf '%s [backup] %s\n' "$(date -u +%FT%TZ)" "$*"; }
 die() {
@@ -30,6 +32,10 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --to-dir)
       TO_DIR="$2"
+      shift 2
+      ;;
+    --tag)
+      TAG="$2"
       shift 2
       ;;
     -h | --help)
@@ -52,7 +58,7 @@ pg_id="$("$DEPLOY" --compose ps -q postgres)"
 [ -n "$pg_id" ] || die "the postgres container is not running"
 db="$(docker exec "$pg_id" sh -c 'printf %s "$POSTGRES_DB"')"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-name="${db}-${stamp}.dump.gz"
+name="${db}-${stamp}${TAG:+-$TAG}.dump.gz"
 
 # Custom format (pg_restore can restore it selectively and in parallel), compressed by gzip on the host.
 dump() {

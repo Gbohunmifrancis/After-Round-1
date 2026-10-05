@@ -134,6 +134,13 @@ services:
     image: ${API_IMAGE:?API_IMAGE is required (deploy/ec2/deploy.sh sets it to the release image in ECR)}
     restart: always
     stop_grace_period: 30s
+    # Every setting in the server's .env (one per SSM parameter under /after-round-1/<env>/env/) also reaches the API as an
+    # environment variable, so any app setting can be set without editing this file, e.g. a parameter named
+    # Auth__AccessTokenMinutes or Bachs__PaymentMethodTypes. The values below take precedence. (The stack directory is
+    # /opt/after-round-1/stack, so ../.env is /opt/after-round-1/.env.)
+    env_file:
+      - path: ../.env
+        required: false
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET is required in production}

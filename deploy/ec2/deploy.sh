@@ -319,6 +319,17 @@ prune() {
   done < <(find "$RELEASES" -mindepth 1 -maxdepth 1 -type d ! -name '.tmp-*' -printf '%T@ %p\n' | sort -rn | cut -d' ' -f2-)
 }
 
+# Migrations run when the new API starts; take a dump first so a bad release can be undone. Nothing has changed yet if it fails.
+backup_before_deploy() {
+  local sha="$1" pg_id
+  [ "$OFFLINE" != "1" ] || return 0
+  [ -x "$STACK/deploy/ec2/backup.sh" ] || return 0
+  pg_id="$(compose ps -q postgres 2> /dev/null || true)"
+  [ -n "$pg_id" ] || return 0
+  log "backing up the database before the deploy"
+  "$STACK/deploy/ec2/backup.sh" --tag "pre-${sha:0:12}" || die "the pre-deploy backup failed; nothing was changed (deploy again)"
+}
+
 # ---- Modes -------------------------------------------------------------------------------------------------------------
 
 deploy_release() {
@@ -329,6 +340,7 @@ deploy_release() {
   fetch_release "$sha"
   fetch_env
   ecr_login "$image"
+  backup_before_deploy "$sha"
   activate "$sha" "$image"
 
   if start_stack "$pull_all" && wait_healthy; then
