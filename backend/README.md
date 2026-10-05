@@ -4,7 +4,7 @@
 Redis leaderboards), and xunit tests.
 
 ```bash
-docker compose up -d postgres redis                  # from the repo root
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis                  # from the repo root
 dotnet test                                          # rules + API integration tests (real Postgres and Redis)
 cd src/AfterRound1.Api && dotnet run                 # http://localhost:5080 (OpenAPI at /openapi/v1.json)
 ```

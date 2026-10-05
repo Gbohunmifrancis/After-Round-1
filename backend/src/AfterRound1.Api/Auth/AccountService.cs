@@ -4,17 +4,21 @@ using AfterRound1.Api.Content;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Economy;
 using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Leaderboards;
 using AfterRound1.Api.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace AfterRound1.Api.Auth;
 
 public sealed record RegisterRequest(string? Email, string? Password, string? Username, string? DisplayName, string? AvatarId, bool AcceptTerms);
 public sealed record LoginRequest(string? Email, string? Password);
+public sealed record GuestRequest(string? DisplayName, string? AvatarId);
 
 /// <summary>
 /// Email + password accounts for everyone, admins included. Emails are unique case-insensitively; usernames follow UsernameService;
 /// passwords are PBKDF2-hashed (rehashed on sign-in when the parameters change). Five failed sign-ins in a row lock the account for 15 minutes.
+/// Guests (GuestPolicy) play without an account; signing up from a guest session turns that same player into an account.
 /// </summary>
 public sealed partial class AccountService
 {
@@ -30,14 +34,16 @@ public sealed partial class AccountService
     private readonly UsernameService _usernames;
     private readonly EconomyService _economy;
     private readonly Db _db;
+    private readonly LeaderboardStore _boards;
     private readonly AuthOptions _auth;
     private readonly AdminOptions _admin;
     private readonly GameOptions _game;
     private readonly ILogger<AccountService> _log;
 
     public AccountService(InMemoryStore store, PlayerRepository players, ISystemClock clock, UsernameService usernames, EconomyService economy, Db db,
-        IOptions<AuthOptions> auth, IOptions<AdminOptions> admin, IOptions<GameOptions> game, ILogger<AccountService> log)
+        LeaderboardStore boards, IOptions<AuthOptions> auth, IOptions<AdminOptions> admin, IOptions<GameOptions> game, ILogger<AccountService> log)
     {
+        _boards = boards;
         _store = store;
         _players = players;
         _clock = clock;
@@ -85,8 +91,49 @@ public sealed partial class AccountService
         }
     }
 
-    public Player Register(RegisterRequest req)
+    /// <summary>
+    /// A new guest: generated name ("Guest 4821") unless one is given, no email, username or password, and the normal starter coins.
+    /// </summary>
+    public Player CreateGuest(GuestRequest? req)
     {
+        var displayName = string.IsNullOrWhiteSpace(req?.DisplayName) ? GuestPolicy.NewName() : req.DisplayName.Trim();
+        if (displayName.Length > 24)
+        {
+            displayName = displayName[..24];
+        }
+
+        var now = _clock.UtcNow;
+        var player = new Player
+        {
+            Id = Ids.New("plr"),
+            DisplayName = displayName,
+            AvatarId = string.IsNullOrWhiteSpace(req?.AvatarId) ? $"avatar-{Random.Shared.Next(1, 13)}" : req.AvatarId.Trim()[..Math.Min(256, req.AvatarId.Trim().Length)],
+            CreatedAt = now,
+            LastSeenAt = now,
+            LastLoginAt = now,
+            City = "Lagos",
+            Tagline = "Just passing through.",
+            Role = Roles.Guest,
+        };
+
+        _db.Tx(_ =>
+        {
+            _players.Insert(player);
+            if (_game.StarterGameCoins > 0)
+            {
+                _economy.Post(player.Id, Currency.GameCoins, _game.StarterGameCoins, "starter_grant", "player", player.Id, $"starter:{player.Id}");
+            }
+        });
+        return player;
+    }
+
+    /// <summary>
+    /// Sign-up. When <paramref name="currentPlayerId"/> is a guest (the request carried a valid guest access token), that same player
+    /// becomes the account: id, coins, ledger, inventory, story progress and stats all stay; the caller rotates the tokens.
+    /// </summary>
+    public Player Register(RegisterRequest req, string? currentPlayerId = null)
+    {
+        var guest = currentPlayerId is not null && _store.Players.TryGetValue(currentPlayerId, out var current) && current.IsGuest ? current : null;
         var email = NormalizeEmail(req.Email);
         ValidateEmail(email);
         var username = NormalizeUsername(req.Username);
@@ -105,6 +152,11 @@ public sealed partial class AccountService
         if (_store.PlayerIdByEmail.ContainsKey(email))
         {
             throw EmailTaken();
+        }
+
+        if (guest is not null)
+        {
+            return UpgradeGuest(guest, req, email, check.Username);
         }
 
         var displayName = string.IsNullOrWhiteSpace(req.DisplayName) ? username : req.DisplayName.Trim();
@@ -158,6 +210,95 @@ public sealed partial class AccountService
         }
 
         return player;
+    }
+
+    private Player UpgradeGuest(Player guest, RegisterRequest req, string email, string username)
+    {
+        var now = _clock.UtcNow;
+        var role = _admin.IsAdminEmail(email) ? Roles.Admin : Roles.Player;
+        try
+        {
+            _db.Tx(ctx =>
+            {
+                _db.LockPlayer(guest.Id);
+                if (!guest.IsGuest)
+                {
+                    throw new ApiException("ALREADY_SIGNED_UP", "This guest already signed up. Sign in instead.", 409);
+                }
+
+                var check = _usernames.Check(username, guest.Id);
+                if (!check.Available)
+                {
+                    throw new ApiException(check.Code ?? "USERNAME_UNAVAILABLE", check.Message, check.Code is "USERNAME_TAKEN" ? 409 : check.Code is "USERNAME_PREMIUM" ? 402 : 400);
+                }
+
+                _players.UpdateIdentity(guest, p =>
+                {
+                    p.Username = check.Username;
+                    p.UsernameSkeleton = UsernamePolicy.Normalize(check.Username);
+                    p.Email = req.Email!.Trim();
+                    p.EmailNormalized = email;
+                    p.PasswordHash = PasswordHasher.Hash(req.Password!);
+                    p.TermsAcceptedAt = now;
+                    p.Role = role;
+                    p.LastLoginAt = now;
+                    p.LastSeenAt = now;
+                    if (!string.IsNullOrWhiteSpace(req.DisplayName))
+                    {
+                        p.DisplayName = req.DisplayName.Trim()[..Math.Min(24, req.DisplayName.Trim().Length)];
+                    }
+                    else if (GuestPolicy.IsGeneratedName(p.DisplayName))
+                    {
+                        p.DisplayName = check.Username;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(req.AvatarId))
+                    {
+                        p.AvatarId = req.AvatarId.Trim()[..Math.Min(256, req.AvatarId.Trim().Length)];
+                    }
+                });
+
+                CreditBoardsForUpgrade(ctx, guest.Id);
+            });
+        }
+        catch (Exception ex) when (Db.IsUniqueViolation(ex, "ix_players_email_normalized"))
+        {
+            throw EmailTaken();
+        }
+        catch (Exception ex) when (Db.IsUniqueViolation(ex, "ix_players_username") || Db.IsUniqueViolation(ex, "ix_players_username_skeleton"))
+        {
+            throw new ApiException("USERNAME_TAKEN", "That username is taken. Try another one.", 409);
+        }
+
+        _log.LogInformation("Guest {PlayerId} signed up as @{Username}", guest.Id, guest.Username);
+        if (guest.IsAdmin)
+        {
+            _log.LogWarning("Account {Email} signed up and was made an admin (ADMIN_EMAILS)", email);
+        }
+
+        return guest;
+    }
+
+    /// <summary>
+    /// Guests stay off the public boards, so a guest who signs up brings their points onto them: Round Points credited per period (from
+    /// the ledger, grouped by the periods each credit fell in) and the story stars they earned for their clan.
+    /// </summary>
+    private void CreditBoardsForUpgrade(GameDbContext ctx, string playerId)
+    {
+        var credits = ctx.Ledger.AsNoTracking()
+            .Where(e => e.PlayerId == playerId && e.Currency == Currency.RoundPoints && e.Direction == LedgerDirection.Credit)
+            .Select(e => new { e.Amount, e.Timestamp }).ToList();
+        foreach (var group in credits.GroupBy(c => string.Join("|", LeaderboardPeriods.All(c.Timestamp).Select(p => p.Id))))
+        {
+            _boards.AddScore(LeaderboardStore.Players, playerId, group.Sum(c => c.Amount), group.First().Timestamp);
+        }
+
+        var clan = ctx.StoryPlayers.AsNoTracking().Where(x => x.PlayerId == playerId).Select(x => x.ClanId).FirstOrDefault();
+        if (clan is not null)
+        {
+            var stars = ctx.StoryProgress.AsNoTracking().Where(x => x.PlayerId == playerId).Sum(x => x.Stars);
+            _boards.AddScore(AfterRound1.Api.Story.StoryService.ClanBoard, clan, stars, _clock.UtcNow);
+        }
     }
 
     public Player Login(LoginRequest req)
@@ -225,6 +366,11 @@ public sealed partial class AccountService
         if (target.IsBot)
         {
             throw new ApiException("BOT_ROLE", "Bots can't be admins.", 409);
+        }
+
+        if (target.IsGuest)
+        {
+            throw new ApiException("GUEST_ROLE", "Guests have no account yet. They get a role by signing up.", 409);
         }
 
         if (target.Id == actor.Id && role != Roles.Admin)

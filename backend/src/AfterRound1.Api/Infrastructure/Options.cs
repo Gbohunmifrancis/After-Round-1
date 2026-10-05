@@ -20,8 +20,14 @@ public sealed class AuthOptions
     public int MaxFailedLogins { get; set; } = 5;
     public int LockoutMinutes { get; set; } = 15;
 
-    /// <summary>Sign-in / sign-up / refresh attempts per client IP per minute.</summary>
+    /// <summary>Sign-in / sign-up / refresh / guest attempts per client IP per minute.</summary>
     public int PermitPerMinute { get; set; } = 20;
+
+    /// <summary>Guests not seen for this many days are deleted with everything they earned (GuestSweeper). They keep it all by signing up.</summary>
+    public int GuestRetentionDays { get; set; } = 30;
+
+    /// <summary>How often the guest sweeper runs.</summary>
+    public int GuestSweepMinutes { get; set; } = 60;
 }
 
 /// <summary>

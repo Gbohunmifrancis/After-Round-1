@@ -435,7 +435,8 @@ public sealed class StoryService
 
             // Clan board: only star improvements count, for the player's clan.
             var delta = Math.Max(0, row.Stars - previousStars);
-            if (delta > 0 && clan is not null)
+            // Guests' stars count once they sign up (AccountService credits them then).
+            if (delta > 0 && clan is not null && !(_store.Players.TryGetValue(input.PlayerId, out var storyPlayer) && storyPlayer.IsGuest))
             {
                 _boards.AddScore(ClanBoard, clan.Id, delta, now);
             }

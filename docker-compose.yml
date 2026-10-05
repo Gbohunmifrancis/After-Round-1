@@ -1,10 +1,15 @@
-# After Round 1: local infrastructure and (optionally) the whole app.
+# After Round 1 backend stack: one command on your server starts the API with its own PostgreSQL and Redis.
 #
-#   docker compose up -d postgres redis          # dev default: just the databases (then run the API and web app from source)
-#   docker compose --profile app up -d --build   # everything in containers: postgres, redis, api (:5080) and web (:3000)
+#   docker compose up -d                      # caddy (HTTPS, :80/:443) -> api -> postgres + redis
 #
-# Settings come from .env (copy .env.example). Host ports are configurable (POSTGRES_PORT, REDIS_PORT, API_PORT, WEB_PORT) in case
-# 5432/6379 are already taken.
+# PostgreSQL and Redis live only on the internal Docker network: no ports are published, nothing outside the stack can reach
+# them, and their data sits in named volumes that survive restarts and upgrades. Caddy is the only public entry point and gets
+# a free HTTPS certificate for API_DOMAIN automatically (the web app on Vercel must call the API over https).
+#
+# Local development: add the dev override, which publishes Postgres/Redis on localhost for running the API and tests from
+# source:  docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis
+#
+# Settings come from .env next to this file (copy .env.example). Never commit .env.
 name: after-round-1
 
 services:
@@ -15,10 +20,9 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-afterround1}
       POSTGRES_USER: ${POSTGRES_USER:-afterround1}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-afterround1}
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    networks: [internal]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
@@ -30,10 +34,9 @@ services:
     restart: unless-stopped
     # Append-only file so the leaderboard survives a Redis restart (it is rebuilt from Postgres anyway if lost).
     command: ["redis-server", "--appendonly", "yes"]
-    ports:
-      - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redisdata:/data
+    networks: [internal]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -41,7 +44,8 @@ services:
       retries: 20
 
   api:
-    profiles: ["app"]
+    # The deploy workflow pushes ghcr.io/<owner>/<repo>-api and sets API_IMAGE; without it compose builds from source.
+    image: ${API_IMAGE:-after-round-1-api:local}
     build: ./backend
     restart: unless-stopped
     depends_on:
@@ -51,6 +55,9 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      # Behind Caddy: use the real client address (rate limits, lockouts) and scheme. Only Caddy can reach the API.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      # The databases by their service names on the internal network.
       DATABASE_URL: postgres://${POSTGRES_USER:-afterround1}:${POSTGRES_PASSWORD:-afterround1}@postgres:5432/${POSTGRES_DB:-afterround1}
       REDIS_URL: redis://redis:6379
       # Required outside Development (the API refuses to start with the development signing key).
@@ -64,26 +71,55 @@ services:
       Bachs__SuccessUrl: ${WEB_ORIGIN:-http://localhost:3000}/checkout/return
       Bachs__CancelUrl: ${WEB_ORIGIN:-http://localhost:3000}/checkout/cancel
       Cors__Origins__0: ${WEB_ORIGIN:-http://localhost:3000}
-    ports:
-      - "${API_PORT:-5080}:8080"
+      Cors__Origins__1: ${WEB_ORIGIN_2:-}
     volumes:
       # Admin uploads (images and audio). Their records are in Postgres; the files live here.
       - uploads:/app/data/uploads
+    # internal: the databases; edge: Caddy, and outbound internet (Bachs.io payments API).
+    networks: [internal, edge]
 
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      # Your API's public host name, e.g. api.afterround1.com (DNS A record -> this server). Empty = plain http on :80.
+      API_DOMAIN: ${API_DOMAIN:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+
+  # Optional: the web app in a container too (most setups host it on Vercel instead).
   web:
-    profiles: ["app"]
+    profiles: ["web"]
     build:
       context: ./frontend
       args:
         # Compiled into the browser bundle: the API address as the browser sees it.
-        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:5080}
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost}
     restart: unless-stopped
     depends_on:
       - api
     ports:
       - "${WEB_PORT:-3000}:3000"
+    networks: [edge]
+
+networks:
+  # No published ports and no internet access: only services in this stack can reach Postgres and Redis.
+  internal:
+    internal: true
+  edge:
 
 volumes:
   pgdata:
   redisdata:
   uploads:
+  caddy_data:
+  caddy_config:

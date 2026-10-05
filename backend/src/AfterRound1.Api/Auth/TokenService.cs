@@ -63,7 +63,7 @@ public sealed class TokenService
         var claims = new Dictionary<string, object>
         {
             [AuthClaims.Subject] = player.Id,
-            [AuthClaims.Role] = player.IsAdmin ? Roles.Admin : Roles.Player,
+            [AuthClaims.Role] = Roles.Of(player),
             [AuthClaims.Name] = player.DisplayName,
         };
         if (player.Email is { } email)

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Text.Json;
+using AfterRound1.Api.Auth;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Economy;
 using AfterRound1.Api.Infrastructure;
@@ -70,6 +71,8 @@ public sealed class PaymentService
 
     public async Task<PaymentOrder> CreateOrderAsync(Player player, string productId, string idempotencyKey, CancellationToken ct)
     {
+        // Guests can't pay: their coins are deleted with them if they never sign up (GuestPolicy).
+        player.RequireAccount("buy coins");
         if (!_flags.PaymentsEnabled)
         {
             throw new ApiException("PAYMENTS_DISABLED", "Purchases are paused right now.", 503);

@@ -1,3 +1,4 @@
+using AfterRound1.Api.Auth;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Infrastructure;
 using AfterRound1.Api.Persistence;
@@ -43,6 +44,8 @@ public sealed class ShopService
             throw ApiException.NotFound("Item");
         }
 
+        // Guests play with what they have; buying needs an account (GuestPolicy).
+        player.RequireAccount("buy from the shop");
         if (item.StoryOnly)
         {
             throw new ApiException("NOT_FOR_SALE", "Story characters can't be bought: beat them in Story Mode.", 409);

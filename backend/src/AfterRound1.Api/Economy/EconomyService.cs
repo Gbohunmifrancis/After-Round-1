@@ -193,9 +193,10 @@ public sealed class EconomyService
         var entry = new LedgerEntry(Ids.New("led"), balance.PlayerId, currency, Math.Abs(amount), amount > 0 ? LedgerDirection.Credit : LedgerDirection.Debit,
             reasonCode, referenceType, referenceId, idempotencyKey, before, after, balance.GameCoinsHeld, actor, _rewards.EconomyVersion, now);
         Write(ctx, balance, entry);
-        if (currency == Currency.RoundPoints && amount > 0)
+        if (currency == Currency.RoundPoints && amount > 0 && !(_store.Players.TryGetValue(balance.PlayerId, out var p) && p.IsGuest))
         {
-            // Round Points drive the leaderboards: same transaction, Redis after commit.
+            // Round Points drive the leaderboards: same transaction, Redis after commit. Guests stay off the public boards until they
+            // sign up (AccountService then credits what they earned).
             _boards.AddScore(LeaderboardStore.Players, balance.PlayerId, amount, now);
         }
 

@@ -47,6 +47,25 @@ public sealed class PlayerRepository
         ctx.SaveChanges();
     });
 
+    /// <summary>
+    /// Like <see cref="Update(Player, Action{Player})"/> for changes to the username or email (a guest signing up): the new values are
+    /// indexed once written, and unindexed again if the transaction rolls back.
+    /// </summary>
+    public void UpdateIdentity(Player player, Action<Player> change) => _db.Tx(_ =>
+    {
+        Update(player, change);
+        var added = new Player { Id = player.Id, DisplayName = player.DisplayName, Username = player.Username, UsernameSkeleton = player.UsernameSkeleton, EmailNormalized = player.EmailNormalized };
+        _store.IndexPlayer(player);
+        _db.OnRollback(() => UnindexKeys(added));
+    });
+
+    /// <summary>Drops a deleted player from the cache and its indexes (GuestSweeper, after the delete commits).</summary>
+    public void Forget(Player player)
+    {
+        Unindex(player);
+        _seenFlushed.TryRemove(player.Id, out _);
+    }
+
     public T Update<T>(Player player, Func<Player, T> change)
     {
         T result = default!;
@@ -86,6 +105,12 @@ public sealed class PlayerRepository
     private void Unindex(Player p)
     {
         _store.Players.TryRemove(p.Id, out _);
+        UnindexKeys(p);
+    }
+
+    /// <summary>Removes the player's username, skeleton and email index entries (only where they still point at this player).</summary>
+    private void UnindexKeys(Player p)
+    {
         if (p.Username is { } u)
         {
             _store.PlayerIdByUsername.TryRemove(new KeyValuePair<string, string>(u, p.Id));
