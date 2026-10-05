@@ -337,8 +337,11 @@ public class GameFeatureTests : IClassFixture<FastFactory>
         var (boss, _) = await AccountAsync("boss_lady");
         var who = await boss.GetFromJsonAsync<JsonElement>("/api/v1/admin/whoami");
         Assert.Equal("@boss_lady", who.GetProperty("actor").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await boss.GetAsync("/api/v1/admin/orders")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await boss.GetAsync("/api/v1/admin/analytics/overview")).StatusCode);
         var (notBoss, _) = await AccountAsync("not_the_boss");
         Assert.Equal(HttpStatusCode.Unauthorized, (await notBoss.GetAsync("/api/v1/admin/whoami")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await notBoss.GetAsync("/api/v1/admin/orders")).StatusCode);
     }
 
     [Fact]

@@ -323,10 +323,10 @@ public static class ApiEndpoints
         // ---- Admin ----------------------------------------------------------
         var admin = api.MapGroup("/admin").AddEndpointFilter(async (ctx, next) =>
         {
-            var options = ctx.HttpContext.RequestServices.GetRequiredService<IOptions<AdminOptions>>().Value;
-            if (!ctx.HttpContext.Request.Headers.TryGetValue("X-Admin-Key", out var key) || key != options.ApiKey)
+            // Same sign-in as the admin dashboard: the X-Admin-Key header, or a player account listed in Admin:AdminUsernames.
+            if (GameContentEndpoints.AdminActor(ctx.HttpContext) is null)
             {
-                return Results.Json(new { code = "ADMIN_KEY_REQUIRED", message = "Provide a valid X-Admin-Key header." }, statusCode: 401);
+                return Results.Json(new { code = "ADMIN_KEY_REQUIRED", message = "Provide a valid X-Admin-Key header or sign in with an admin account." }, statusCode: 401);
             }
 
             return await next(ctx);
