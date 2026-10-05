@@ -18,14 +18,14 @@ The game owner settled the open questions. The code in `backend/` implements thi
 | When slaps happen | **Only at the end of a match, and only because someone lost.** There are no per-round duels. | `MatchOrchestrator.Duel.cs` `BeginSlapPhaseOrComplete` |
 | 1v1 | The match winner slaps the loser once. | same |
 | Group rooms | **Elimination.** Whoever hits the target "escapes": they leave the table and spectate. Play continues until one player is left (or the round cap, 40 by default). Then the **champion** (first to escape) slaps every loser, last place first. | `RulesEngine.ResolveElimination` |
-| Coins | **Paid to the slapper** (taken from the loser), in Stakes mode, when both players are people. Practice duels and any duel with a bot move no coins. The per-duel cap (60), daily loss cap (300) and protected floor (50) still apply. | `ResolveDuel`, ledger reasons `slap_loss` / `slap_win` |
-| Default mode | Stakes in casual rooms. Ranked rooms have powers off. | `Ruleset` |
+| Coins | **Paid to the slapper** (taken from the loser) in every duel, people and bots alike (Stakes is the default everywhere; Practice is opt-in per room). Bots pay from a house purse (topped up to 10,000) and a player's winnings from bots are capped at 300 a day. The per-duel cap (60), daily loss cap (300) and protected floor (50) still apply. | `ResolveDuel`, ledger reasons `slap_loss` / `slap_win` |
+| Default mode | Stakes everywhere: rooms, challenges, computer and story matches. Ranked rooms have powers off. | `Ruleset` |
 | Win prize | Scales with the weight of the room: each human opponent counts 1, each bot 0.5, minimum 1. Prize = base 1v1 prize × weight. | `MatchOrchestrator.RoomWeight` |
 | Target board | Proportional to the table: raw totals **0 to 5 × active players** (two players 0–10, five players 0–25). The last-digit mapping is gone from the default rulesets (ruleset version 2). | `Ruleset.OneVsOne` / `Group` |
 | Diabolical characters and hands | Some characters and hands carry special powers that bend the rules (table below). Powers work in **casual rooms only**, are **off in ranked**, and **every use is announced to the whole table**. | `Rules/Powers.cs` |
 | Bots | Every computer opponent is a named **character** that admins create, rename and retire. One persistent bot player per character; it appears in the directory and on the leaderboard. | `ContentService.BotFor` |
 
-Legal note: R2 below still stands, and paying coins to the slapper sharpens it. Coins are non-redeemable, but a contest where players stake purchased currency on a timing duel needs Nigerian legal sign-off (and the 18+ gate for Stakes rooms) before launch. `FeatureFlags:SlapDuelEnabled` and the room's `slapDuel: "Practice"` setting are the off switches.
+Switches: `FeatureFlags:SlapDuelEnabled` turns duels off everywhere; a room's `slapDuel: "Practice"` makes that room coin-free. Sections 2–4 below are the original draft and are superseded where they disagree with this table (Practice default, burning coins, Practice-only computer matches).
 
 ### 0.1 Powers
 

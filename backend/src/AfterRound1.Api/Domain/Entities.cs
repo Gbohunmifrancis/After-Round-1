@@ -41,6 +41,9 @@ public sealed class Player
     public long SlapCoinsLost { get; set; }
     public DateOnly? SlapLossDay { get; set; }
     public long SlapLostToday { get; set; }
+    /// <summary>Coins won from bots today (capped by DuelConfig.DailyBotWinCap so bots can't be farmed).</summary>
+    public DateOnly? BotWinDay { get; set; }
+    public long BotWonToday { get; set; }
 
     /// <summary>Null for guests. Stored lower-case; unique across players.</summary>
     public string? Username { get; set; }

@@ -120,4 +120,4 @@ Usernames are unique, case-insensitive, 3–20 characters of letters, digits, `_
 - **Game words** (otungbede, oga, wahala, juju, ...) are premium: 5,000 Game Coins.
 - **Celebrity names**, Nigerian and international, are premium: 25,000 Game Coins. Decorated forms (`realdavido`, `davido_ng`, `davido123`) are blocked too.
 
-Premium names are bought with coins by registered players and can be added, repriced or taken off sale from the admin dashboard. Selling well-known people's names carries personality-rights and trademark risk. The safer launch setting is to keep the celebrity list reserved and off sale (admins can flip `forSale` per name) until legal review.
+Premium names are on sale by default and are bought with coins by registered players. Admins can add, reprice or take names off sale from the admin dashboard.

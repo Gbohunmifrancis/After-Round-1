@@ -29,7 +29,7 @@ function CreateRoom() {
   const [auction, setAuction] = useState(true);
   const [isPublic, setIsPublic] = useState(true);
   const [format, setFormat] = useState<"elimination" | "rounds">("elimination");
-  const [slapDuel, setSlapDuel] = useState<SlapMode>("Practice");
+  const [slapDuel, setSlapDuel] = useState<SlapMode>("Stakes");
   const [powers, setPowers] = useState(true);
   const [error, setError] = useState<string | null>(null);
 

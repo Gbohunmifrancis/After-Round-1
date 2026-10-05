@@ -50,7 +50,7 @@ Open http://localhost:3000 on a phone-sized viewport. Sign up, or jump in as a g
 * Targets are **unique per round**. The server rejects infeasible, taken, reserved or stale submissions with stable codes (`TARGET_NOT_FEASIBLE`, `TARGET_ALREADY_SELECTED`, `FINGER_VALUE_REPEATED`, `STALE_ACTION`, …) even if a modified client sends them.
 * Phases per round: **target selection (20s, auction runs alongside) → finger selection (15s) → reveal (7s)**. Deadlines are server time; players who do not lock get a legal random choice and the round records `auto_selected`.
 * **1v1**: first to N round wins (3 / 5 / 10, default 5), optional win-by-two. **Group** (elimination, default): whoever hits the total escapes and spectates; play continues until one player is left. Fixed rounds are still available (`format: "rounds"`). Disconnecting past the reconnect grace (30s) forfeits a 1v1 and removes you from a group table.
-* **Slap Duel**: slaps only come from losing. At the end of a match the winner (in a group, the first to escape) slaps every loser, last place first, in a timing duel. In Stakes rooms between people the slapper takes the coins from the loser (capped per duel and per day, with a protected floor); Practice and bot duels move no coins. The win prize scales with the room: each human opponent counts 1, each bot ½.
+* **Slap Duel**: slaps only come from losing. At the end of a match the winner (in a group, the first to escape) slaps every loser, last place first, in a timing duel. Duels are played for coins (Stakes) by default, against people and bots alike: the slapper takes the coins from the loser, capped per duel and per day, with a protected floor. Bots pay from a house purse, and a player's winnings from bots are capped per day so bots can't be farmed. Practice (no coins) is an opt-in room setting. The win prize scales with the room: each human opponent counts 1, each bot ½.
 * **Powers** (casual rooms only, off in ranked, every use announced): Third Eye, Shapeshift, Iron Palm, Double Slap, Coin Leech, Slow Needle. They come with diabolical characters and hands. Details in [`docs/slap-duel/BUILD.md`](docs/slap-duel/BUILD.md) §0.
 * Every round result carries the ruleset id/version and a SHA-256 `resultHash`; admin replay shows inputs, auctions and events.
 
@@ -88,11 +88,11 @@ The return page reads `?checkout_id=` and shows "processing" until the webhook l
 
 ## Slap Duel & Hand Armory
 
-The build document is [`docs/slap-duel/BUILD.md`](docs/slap-duel/BUILD.md); §0 records the owner's decisions, which the code follows. The loser holds both hands out pressed together, back of the hand facing out; both players race a timing gauge to land or dodge the slap; heritage hands from all six geopolitical zones change the coin stakes. The 15 generated hands (fingers 0–5, guard poses, slap, card), FX sprites and `manifest.json` are in `frontend/public/assets/armory/`; the generator is in `tools/armory/`. **Legal:** Stakes duels move purchased currency between players on the outcome of a timing contest. Get Nigerian legal sign-off and an 18+ gate before enabling Stakes in production; until then set rooms to Practice or turn `SlapDuelEnabled` off.
+The build document is [`docs/slap-duel/BUILD.md`](docs/slap-duel/BUILD.md); §0 records the owner's decisions, which the code follows. The loser holds both hands out pressed together, back of the hand facing out; both players race a timing gauge to land or dodge the slap; heritage hands from all six geopolitical zones change the coin stakes. The 15 generated hands (fingers 0–5, guard poses, slap, card), FX sprites and `manifest.json` are in `frontend/public/assets/armory/`; the generator is in `tools/armory/`.
 
 ## Usernames
 
-Unique, 3–20 characters, case-insensitive, and checked on a look-alike skeleton (`j0hn_doe` = `johndoe`). System names can never be taken. Game words (5,000 coins) and Nigerian and international celebrity names (25,000 coins) are premium; registered players buy them from their profile. Admins add, reprice or take names off sale. Selling real people's names carries personality-rights and trademark risk; keep celebrity names off sale until legal review.
+Unique, 3–20 characters, case-insensitive, and checked on a look-alike skeleton (`j0hn_doe` = `johndoe`). System names can never be taken. Game words (5,000 coins) and Nigerian and international celebrity names (25,000 coins) are premium; registered players buy them from their profile. All premium names are on sale by default; admins can add, reprice or take names off sale.
 
 ## Layout
 

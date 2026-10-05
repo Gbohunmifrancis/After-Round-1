@@ -195,7 +195,7 @@ public sealed partial class MatchOrchestrator
                 Index = i,
                 SlapperId = champion,
                 DefenderId = loser,
-                Stakes = mode == SlapDuelMode.Stakes && !slapper.IsBot && !defender.IsBot,
+                Stakes = mode == SlapDuelMode.Stakes,
             });
         }
 
@@ -369,8 +369,34 @@ public sealed partial class MatchOrchestrator
                 defRecord.SlapLostToday = 0;
             }
 
+            if (defRecord.IsBot)
+            {
+                // Bots pay from a house purse, topped up when it runs low.
+                var purse = _economy.GetBalance(d.DefenderId).GameCoinsAvailable;
+                if (purse < Duel.BotPurse / 10)
+                {
+                    _economy.Post(d.DefenderId, Currency.GameCoins, Duel.BotPurse - purse, "bot_purse", "slap_duel", d.DuelId, $"{d.DuelId}:purse", "slap-duel");
+                }
+            }
+
             var balance = _economy.GetBalance(d.DefenderId).GameCoinsAvailable;
-            d.Debit = SlapDuelEngine.ApplyCaps(result.RawCoins, result.CapMultiplier, defRecord.SlapLostToday, balance, Duel);
+            var lostToday = defRecord.IsBot ? 0 : defRecord.SlapLostToday;
+            d.Debit = SlapDuelEngine.ApplyCaps(result.RawCoins, result.CapMultiplier, lostToday, balance, Duel);
+            if (defRecord.IsBot && slapRecord is { IsBot: false } && d.Debit.Debit > 0)
+            {
+                // A person's winnings from bots are capped per day.
+                if (slapRecord.BotWinDay != today)
+                {
+                    slapRecord.BotWinDay = today;
+                    slapRecord.BotWonToday = 0;
+                }
+
+                var room = Math.Max(0, Duel.DailyBotWinCap - slapRecord.BotWonToday);
+                if (d.Debit.Debit > room)
+                {
+                    d.Debit = d.Debit with { Debit = (int)room, LimitedBy = "dailyBotWinCap" };
+                }
+            }
             if (d.Debit.Debit > 0)
             {
                 var amount = d.Debit.Debit;
@@ -378,6 +404,11 @@ public sealed partial class MatchOrchestrator
                 _economy.Post(d.SlapperId, Currency.GameCoins, amount, "slap_win", "slap_duel", d.DuelId, $"{d.DuelId}:credit", "slap-duel");
                 d.CoinsMoved = amount;
                 defRecord.SlapLostToday += amount;
+                if (defRecord.IsBot && slapRecord is { IsBot: false })
+                {
+                    slapRecord.BotWonToday += amount;
+                }
+
                 defRecord.SlapCoinsLost += amount;
                 if (slapRecord is not null) slapRecord.SlapCoinsWon += amount;
                 AddRewardLine(s, d.SlapperId, $"Slapped {defender.DisplayName}", amount);
@@ -386,7 +417,7 @@ public sealed partial class MatchOrchestrator
         }
         else if (landed)
         {
-            // Practice, or a bot involved: show what it would have cost.
+            // Practice: show what it would have cost.
             d.Debit = SlapDuelEngine.ApplyCaps(result.RawCoins, result.CapMultiplier, 0, long.MaxValue / 2, Duel) with { Debit = 0 };
         }
 

@@ -13,7 +13,9 @@ public sealed record DuelConfig(
     int DailyLossCap = 300,
     int ProtectedFloor = 50,
     double SlowNeedleFactor = 1.35,
-    double PowerMultiplier = 1.5);
+    double PowerMultiplier = 1.5,
+    int DailyBotWinCap = 300,
+    int BotPurse = 10_000);
 
 public enum PressRating
 {

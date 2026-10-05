@@ -150,6 +150,7 @@ public class GameFeatureTests : IClassFixture<FastFactory>
         Assert.True(sawSlapPhase);
         Assert.Equal(2, result.Duels!.Count); // the champion slaps both losers, last place first
         Assert.All(result.Duels, d => Assert.Equal(result.Winners[0], d.SlapperId));
+        Assert.All(result.Duels, d => Assert.True(d.Stakes)); // duels with bots are played for coins too
         Assert.Equal(result.LastLoser, result.Duels[0].DefenderId);
         Assert.All(m.Players, p => Assert.NotNull(p.Placement));
         if (result.Winners[0] == me)
