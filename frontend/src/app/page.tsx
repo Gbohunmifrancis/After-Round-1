@@ -17,12 +17,14 @@ import { Tilt } from "@/components/Tilt";
 import { api } from "@/lib/api";
 import { gameApi } from "@/lib/game-api";
 import { characters, featuredRoomArt, games } from "@/lib/assets";
-import { useLobbyEvents } from "@/lib/realtime";
+import { useLobbyEvents, type LobbyTopic, type PresenceBatch } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { usePrefs, useSession } from "@/lib/session";
 import type { ChallengeView, PresenceView, RoomView } from "@/lib/types";
 
 const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
+/** The "who's around" panel follows presence live while the home page is open. */
+const LOBBY_TOPICS: LobbyTopic[] = ["presence"];
 
 export default function HomePage() {
   const router = useRouter();
@@ -62,22 +64,24 @@ export default function HomePage() {
       setIncoming((list) => [payload as ChallengeView, ...list.filter((c) => c.id !== (payload as ChallengeView).id)]);
     }
     if (type === "ChallengeAccepted" || type === "MatchFound") router.push(`/match/${(payload as { matchId: string }).matchId}`);
-    if (type === "PresenceChanged") {
-      const p = payload as PresenceView;
-      if (p.playerId === player?.id) return;
+    if (type === "PresenceBatch") {
+      const batch = payload as PresenceBatch;
       setAround((cur) => {
         if (!cur) return cur;
-        const was = cur.players.find((x) => x.playerId === p.playerId);
-        const players = mergePresence(cur.players, p, false);
-        const delta = (p.status !== "Offline" ? 1 : 0) - (was && was.status !== "Offline" ? 1 : 0);
-        return { players, online: Math.max(0, cur.online + delta) };
+        // Oldest change first, so the most recent ends up on top.
+        let players = cur.players;
+        for (const p of [...batch.players].reverse()) {
+          if (p.playerId !== player?.id) players = mergePresence(players, p, false);
+        }
+        // The server's count includes this player (online while connected); the directory leaves them out.
+        return { players, online: Math.max(0, batch.online - 1) };
       });
     }
     if (type === "RoomInvite") {
       sfx("notify");
       setRoomInvite(payload as { fromName: string; roomCode: string; roomName: string });
     }
-  });
+  }, LOBBY_TOPICS);
 
   async function join(e: React.FormEvent) {
     e.preventDefault();

@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { mediaUrl } from "@/lib/assets";
-import { useLobbyEvents } from "@/lib/realtime";
+import { useLobbyEvents, type LobbyTopic } from "@/lib/realtime";
 import type { ClanBoardPeriod, ClanBoardView } from "@/lib/story";
 import { storyApi } from "@/lib/story-api";
 
@@ -13,6 +13,9 @@ const PERIODS: { id: ClanBoardPeriod; label: string }[] = [
   { id: "season", label: "Season" },
   { id: "all-time", label: "All time" },
 ];
+
+/** The board follows the "clanboard" topic while it is on screen. */
+const CLAN_TOPICS: LobbyTopic[] = ["clanboard"];
 
 /** Clans ranked by their members' story stars. The weekly board updates live (lobby hub "ClanBoardUpdated"). */
 export function ClanBoard() {
@@ -37,7 +40,7 @@ export function ClanBoard() {
     if ((view.period ?? "weekly") !== period) return;
     setState({ period, view });
     setFlash((n) => n + 1);
-  });
+  }, CLAN_TOPICS);
 
   const view = state.period === period ? state.view : undefined;
   const error = state.period === period ? state.error : undefined;
