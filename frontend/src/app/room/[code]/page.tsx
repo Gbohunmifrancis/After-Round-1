@@ -272,7 +272,7 @@ function RoomLobby({ code }: { code: string }) {
             <p className="text-[11px] uppercase tracking-[0.3em] text-muted">Room code</p>
             <p className="title-3d text-4xl tracking-[0.3em] text-yellow">{room.code}</p>
             <p className="text-xs text-muted">
-              {room.mode === "Group" ? (elimination ? `Elimination · board 0–${room.players.length * 5}` : `Group · ${room.rounds} rounds`) : `1v1 · first to ${room.scoreTarget}`} · {room.auctionEnabled ? "auction on" : "no auction"} · {room.players.length}/
+              {room.mode === "Group" ? (elimination ? `Elimination · board ${room.targetMin ?? 0}–${room.targetMax ?? room.players.length * 5}` : `Group · ${room.rounds} rounds`) : `1v1 · first to ${room.scoreTarget}`} · {room.auctionEnabled ? "auction on" : "no auction"} · {room.players.length}/
               {room.maxPlayers}
               {room.slapDuel && room.slapDuel !== "Off" ? ` · slap duel ${room.slapDuel.toLowerCase()}` : ""}
               {room.powers ? " · powers on" : ""}

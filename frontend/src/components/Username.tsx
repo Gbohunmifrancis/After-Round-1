@@ -137,7 +137,7 @@ export function UsernameCard() {
             setDone(null);
             setError(null);
           }}
-          placeholder="Look up a name"
+          placeholder="Pick a new name"
           autoCapitalize="none"
           spellCheck={false}
           maxLength={21}
