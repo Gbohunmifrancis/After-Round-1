@@ -51,6 +51,8 @@ const NAV: { href: string; label: string; icon: AnyIcon }[] = [
   { href: "/admin/story", label: "Story", icon: { icon: "sparkle" } },
   { href: "/admin/usernames", label: "Usernames", icon: { glyph: "at" } },
   { href: "/admin/players", label: "Players", icon: { icon: "users" } },
+  { href: "/admin/moderation", label: "Moderation", icon: { icon: "shield" } },
+  { href: "/admin/emails", label: "Emails", icon: { icon: "send" } },
   { href: "/admin/flags", label: "Flags", icon: { icon: "settings" } },
   { href: "/admin/orders", label: "Orders", icon: { coin: true } },
   { href: "/admin/audit", label: "Audit log", icon: { glyph: "list" } },
