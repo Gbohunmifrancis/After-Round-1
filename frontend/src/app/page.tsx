@@ -12,6 +12,7 @@ import { Logo } from "@/components/Logo";
 import { Modal } from "@/components/Modal";
 import { PlayerRow, mergePresence, useChallenge } from "@/components/Players";
 import { Shell } from "@/components/Shell";
+import { StoryHomeCard } from "@/components/story/StoryHomeCard";
 import { Tilt } from "@/components/Tilt";
 import { api } from "@/lib/api";
 import { gameApi } from "@/lib/game-api";
@@ -150,6 +151,8 @@ export default function HomePage() {
           <span className="sub">Enter a room code</span>
         </button>
       </div>
+
+      <StoryHomeCard />
 
       <DailyChest />
 
