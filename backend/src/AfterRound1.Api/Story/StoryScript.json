@@ -1,0 +1,354 @@
+{
+  "version": 1,
+  "title": "Count of the Gods",
+  "placeholders": {
+    "{player}": "the player's display name",
+    "{clan}": "the player's clan name, e.g. Indigo Clan",
+    "{craft}": "the clan's craft, e.g. dyers of the hill pits"
+  },
+  "prologue": [
+    { "speaker": "narrator", "line": "Every hundred harmattans, the sky over the land grows thin." },
+    { "speaker": "narrator", "line": "This year, five gods stepped down through the dust. Bored of eternity. Hungry for a good count." },
+    { "speaker": "god-nna-onuogu", "line": "Children of the land. We have watched you play the finger count in your markets for a thousand years." },
+    { "speaker": "god-nna-onuogu", "line": "Now play it with us. Every clan sends a champion. A clan whose champion falls is counted into silence." },
+    { "speaker": "narrator", "line": "Silence: no songs, no drums, no market days. A clan that is forgotten while it still breathes." },
+    { "speaker": "narrator", "line": "The elders of every clan looked at their children. One stood up. That one is you." }
+  ],
+  "clanChosen": [
+    { "speaker": "narrator", "line": "The {clan}, {craft}, tie their colours on your wrist." },
+    { "speaker": "elder", "line": "Remember: nobody can show the same fingers twice in a row. Not you. Not even a god. Count what they cannot play." }
+  ],
+  "clans": [
+    { "id": "clan-indigo", "name": "Indigo Clan", "craft": "dyers of the hill pits", "color": "#3B4BA8", "motto": "Deep colour does not wash out.", "rewardHand": "adire-indigo" },
+    { "id": "clan-bronze", "name": "Bronze Clan", "craft": "casters of the old city", "color": "#B07A3A", "motto": "What we pour, stays.", "rewardHand": "benin-bronze" },
+    { "id": "clan-palmwine", "name": "Palm-Wine Clan", "craft": "tappers of the tall palms", "color": "#2E8B57", "motto": "Patience makes the sweetest drink.", "rewardHand": "owambe-gold" },
+    { "id": "clan-harmattan", "name": "Harmattan Clan", "craft": "riders of the dry wind", "color": "#C9A25C", "motto": "We arrive before the dust.", "rewardHand": "durbar-royal" },
+    { "id": "clan-creek", "name": "Creek Clan", "craft": "fishers of the mangrove creeks", "color": "#1F8A8A", "motto": "The tide always comes back.", "rewardHand": "akwete" },
+    { "id": "clan-kola", "name": "Kola Clan", "craft": "traders of the long roads", "color": "#B2443A", "motto": "Every road has a price. We know it.", "rewardHand": "uli-artist" }
+  ],
+  "chapters": [
+    {
+      "id": "ch1", "index": 1, "title": "The Market Gate", "region": "market-gate", "god": "god-kpata",
+      "intro": [
+        { "speaker": "narrator", "line": "The first god chose the busiest place he could find: the great market gate, where everybody lies a little." }
+      ],
+      "outro": [
+        { "speaker": "narrator", "line": "The market drums start again. Somewhere in the stalls, someone is already telling the story wrong." }
+      ]
+    },
+    {
+      "id": "ch2", "index": 2, "title": "The Dusk Creek", "region": "dusk-creek", "god": "god-irole",
+      "intro": [
+        { "speaker": "narrator", "line": "Downriver, the water stopped moving the day the second god arrived. The canoes wait. The fish wait. She waits." }
+      ],
+      "outro": [
+        { "speaker": "narrator", "line": "The tide breathes out. The canoes move again, and the Creek remembers your name." }
+      ]
+    },
+    {
+      "id": "ch3", "index": 3, "title": "The Forge Hills", "region": "forge-hills", "god": "god-sarkin-yatsu",
+      "intro": [
+        { "speaker": "narrator", "line": "In the hills, every forge burns at once, and every hammer falls on the same beat. The King of Fingers likes a rhythm." }
+      ],
+      "outro": [
+        { "speaker": "narrator", "line": "The hammers fall out of time, one by one, and the smiths laugh for the first time in a season." }
+      ]
+    },
+    {
+      "id": "ch4", "index": 4, "title": "The Harmattan Court", "region": "harmattan-court", "god": "god-eleri-meta",
+      "intro": [
+        { "speaker": "narrator", "line": "The fourth god built a court out of dust. No judge has ever spoken in it. She doesn't need to." }
+      ],
+      "outro": [
+        { "speaker": "narrator", "line": "The dust settles. For the first time, the court has a verdict it did not expect." }
+      ]
+    },
+    {
+      "id": "ch5", "index": 5, "title": "The Hall of Numbers", "region": "hall-of-numbers", "god": "god-nna-onuogu",
+      "intro": [
+        { "speaker": "narrator", "line": "At the edge of the world stands a hall with no walls, only numbers, hanging in the dark like stars." },
+        { "speaker": "god-nna-onuogu", "line": "You came all this way, little one. Sit. Let us see what you have learned." }
+      ],
+      "outro": [
+        { "speaker": "narrator", "line": "The oldest god laughs, and the numbers in the dark rearrange themselves into the shape of your clan's name." }
+      ]
+    }
+  ],
+  "characters": [
+    { "id": "herald-dimeji", "kind": "herald", "name": "Dimeji the Drum Boy", "title": "Herald of Kpàtá", "god": "god-kpata", "art": "herald-dimeji" },
+    { "id": "herald-iya-bisi", "kind": "herald", "name": "Iya Bisi of the Stalls", "title": "Herald of Kpàtá", "god": "god-kpata", "art": "herald-iya-bisi" },
+    { "id": "god-kpata", "kind": "god", "name": "Kpàtá", "title": "the Gecko of Small Lies", "art": "god-kpata" },
+    { "id": "herald-tamuno", "kind": "herald", "name": "Tamuno the Ferryman", "title": "Herald of Ìrọ̀lẹ́", "god": "god-irole", "art": "herald-tamuno" },
+    { "id": "herald-ebiere", "kind": "herald", "name": "Ebiere of the Nets", "title": "Herald of Ìrọ̀lẹ́", "god": "god-irole", "art": "herald-ebiere" },
+    { "id": "god-irole", "kind": "god", "name": "Ìrọ̀lẹ́", "title": "Lady of the Dusk Tide", "art": "god-irole" },
+    { "id": "herald-garba", "kind": "herald", "name": "Garba the Bellows", "title": "Herald of Sarkin Yatsu", "god": "god-sarkin-yatsu", "art": "herald-garba" },
+    { "id": "herald-hauwa", "kind": "herald", "name": "Hauwa of the Anvil", "title": "Herald of Sarkin Yatsu", "god": "god-sarkin-yatsu", "art": "herald-hauwa" },
+    { "id": "god-sarkin-yatsu", "kind": "god", "name": "Sarkin Yatsu", "title": "King of Fingers", "art": "god-sarkin-yatsu" },
+    { "id": "herald-obinna", "kind": "herald", "name": "Obinna the Scribe", "title": "Herald of Ẹlẹ́rìí Mẹ́ta", "god": "god-eleri-meta", "art": "herald-obinna" },
+    { "id": "herald-adaeze", "kind": "herald", "name": "Adaeze of the Scales", "title": "Herald of Ẹlẹ́rìí Mẹ́ta", "god": "god-eleri-meta", "art": "herald-adaeze" },
+    { "id": "god-eleri-meta", "kind": "god", "name": "Ẹlẹ́rìí Mẹ́ta", "title": "the Three-Eyed Witness", "art": "god-eleri-meta" },
+    { "id": "herald-twin-counters", "kind": "herald", "name": "The Twin Counters", "title": "Heralds of Nna Ọnụọgụ", "god": "god-nna-onuogu", "art": "herald-twin-counters" },
+    { "id": "herald-ore", "kind": "herald", "name": "Ọ̀rẹ́", "title": "the Last Champion", "god": "god-nna-onuogu", "art": "herald-ore" },
+    { "id": "god-nna-onuogu", "kind": "god", "name": "Nna Ọnụọgụ", "title": "Father of Numbers", "art": "god-nna-onuogu" }
+  ],
+  "levels": [
+    {
+      "id": "L01", "chapter": "ch1", "index": 1, "opponent": "herald-dimeji", "mind": "M1", "scoreTarget": 3, "hints": "Full", "whispers": 0, "powers": [],
+      "tip": "Dimeji plays whatever his hands feel like. Watch the Oracle's Whisper: it shows the one finger he can't play.",
+      "mindHint": "No plan at all. Pure drumming.",
+      "intro": [
+        { "speaker": "herald-dimeji", "line": "Ehen! So you are the {clan} champion? My oga Kpàtá said to warm you up first." },
+        { "speaker": "herald-dimeji", "line": "I don't count o. I just drum. Ta-ka-ta! Whatever my hands say, that's what I play." },
+        { "speaker": "elder", "line": "Pick a number, then pick your fingers. If the total of both hands lands on your number, the round is yours." }
+      ],
+      "winRound": ["Ta-ka-ta! The drum knew.", "Even a blind drummer hits the beat sometimes!"],
+      "loseRound": ["Ah, you counted that one, abi?", "My drum is out of tune today."],
+      "playerWins": [
+        { "speaker": "herald-dimeji", "line": "You... you were counting what I could NOT play. That's cheating! ...Is it cheating?" },
+        { "speaker": "elder", "line": "It is not cheating. It is the whole game." }
+      ],
+      "playerLoses": [{ "speaker": "herald-dimeji", "line": "See? No plan needed! Come again, champion, I'll drum slower." }]
+    },
+    {
+      "id": "L02", "chapter": "ch1", "index": 2, "opponent": "herald-iya-bisi", "mind": "M2", "scoreTarget": 3, "hints": "Full", "whispers": 0, "powers": [],
+      "tip": "Every trader has a favourite price. Iya Bisi has favourite fingers. Watch what she plays most.",
+      "mindHint": "Loves two and three. Like her prices: never too high, never too low.",
+      "intro": [
+        { "speaker": "herald-iya-bisi", "line": "Customer! Come, come. Today's special: one round of finger count, very fair price." },
+        { "speaker": "herald-iya-bisi", "line": "I have sold pepper at this gate for forty years. I know every trick. Two fingers, three fingers, that's honest business." }
+      ],
+      "winRound": ["Market sense, my dear. Market sense.", "No refunds!"],
+      "loseRound": ["Hmm. You're watching my hands. Rude.", "Okay, okay, I'll give you discount."],
+      "playerWins": [{ "speaker": "herald-iya-bisi", "line": "You noticed I like my twos and threes. Forty years nobody noticed. Go, before I raise your price." }],
+      "playerLoses": [{ "speaker": "herald-iya-bisi", "line": "Come back when you can read a trader, my child." }]
+    },
+    {
+      "id": "L03", "chapter": "ch1", "index": 3, "opponent": "god-kpata", "mind": "M3", "scoreTarget": 3, "hints": "Full", "whispers": 0, "powers": [{ "kind": "Shapeshift", "uses": 1 }],
+      "tip": "Kpàtá talks a lot, and most of it is lies. But one thing is true: he can't repeat his last finger either.",
+      "mindHint": "Swears he never plays the fist or the full hand. He's lying.",
+      "intro": [
+        { "speaker": "god-kpata", "line": "Hssss-ha! A champion! Let me tell you a secret, champion: I never, ever play the closed fist." },
+        { "speaker": "god-kpata", "line": "Also, I don't play five. Also, my tail has never fallen off. Also, I am very, very tall." },
+        { "speaker": "narrator", "line": "His tail falls off. A new one grows back while you watch." },
+        { "speaker": "god-kpata", "line": "Don't look at that. Look at my hands. My honest, honest hands." }
+      ],
+      "winRound": ["Hssss! Told you the truth that time. Or did I?", "A lie is just a number you didn't expect!"],
+      "loseRound": ["That one doesn't count. My tail was in the way.", "I meant to do that. I'm a god."],
+      "playerWins": [
+        { "speaker": "god-kpata", "line": "Fist and five! You saw it! You saw through me!" },
+        { "speaker": "god-kpata", "line": "Fine. A deal is a deal, even for a liar. The market gate is yours, little champion." }
+      ],
+      "bow": [{ "speaker": "god-kpata", "line": "And me? I'll come with you. Somebody has to lie for you in the next rounds. Hssss-ha!" }],
+      "playerLoses": [{ "speaker": "god-kpata", "line": "Every word I said was a lie. Including this one. Come back and try again!" }]
+    },
+    {
+      "id": "L04", "chapter": "ch2", "index": 1, "opponent": "herald-tamuno", "mind": "M4", "scoreTarget": 3, "hints": "Full", "whispers": 0, "powers": [],
+      "tip": "Tamuno knows the rule too: he knows which finger YOU can't play. He'll avoid giving you easy numbers.",
+      "mindHint": "Knows you can't repeat your last finger, and counts on it.",
+      "intro": [
+        { "speaker": "herald-tamuno", "line": "Nobody crosses the creek until the Lady says so. And the Lady says: count with me first." },
+        { "speaker": "herald-tamuno", "line": "You played three just now, eh? Then this round you can't play three. I'm a ferryman. I know where the water can't go." }
+      ],
+      "winRound": ["The water goes where it must.", "You can't paddle the same stroke twice, champion."],
+      "loseRound": ["Hm. The current turned.", "You read the river well."],
+      "playerWins": [{ "speaker": "herald-tamuno", "line": "You crossed. Mind Ebiere's nets; she catches what she sees." }],
+      "playerLoses": [{ "speaker": "herald-tamuno", "line": "Back to the bank, champion. The river is patient. So am I." }]
+    },
+    {
+      "id": "L05", "chapter": "ch2", "index": 2, "opponent": "herald-ebiere", "mind": "M5", "scoreTarget": 4, "hints": "Full", "whispers": 0, "powers": [],
+      "tip": "Ebiere remembers your favourite fingers. Don't have favourites.",
+      "mindHint": "Learns your habits, round by round.",
+      "intro": [
+        { "speaker": "herald-ebiere", "line": "Every fisher knows the fish come back to the same place. Champions are the same." },
+        { "speaker": "herald-ebiere", "line": "Play a little. Show me your favourite spot. Then I'll throw my net." }
+      ],
+      "winRound": ["Caught! You swam there before.", "Same spot, same fish."],
+      "loseRound": ["Slippery one.", "You changed water. Clever."],
+      "playerWins": [{ "speaker": "herald-ebiere", "line": "No favourite spot. Hard fish to catch. The Lady will like you. That's not good news." }],
+      "playerLoses": [{ "speaker": "herald-ebiere", "line": "You always come back to the same fingers. Swim somewhere new." }]
+    },
+    {
+      "id": "L06", "chapter": "ch2", "index": 3, "opponent": "god-irole", "mind": "M6", "scoreTarget": 4, "hints": "Partial", "whispers": 0, "powers": [{ "kind": "ThirdEye", "uses": 1 }],
+      "tip": "From here the Oracle only shows what she can't play. Do the counting yourself.",
+      "mindHint": "Watches you, then gives your own habits back to you.",
+      "intro": [
+        { "speaker": "god-irole", "line": "Sit, champion. The tide is not in a hurry." },
+        { "speaker": "god-irole", "line": "I will watch you. Everything you do, I will remember. Everything you remember, I will make you doubt." },
+        { "speaker": "god-irole", "line": "And once tonight, I will look into your hand before it opens. Everyone at this table will know when I do." }
+      ],
+      "winRound": ["The tide returns. It always does.", "You showed me that one hours ago, little river."],
+      "loseRound": ["A wave I did not see. Interesting.", "Mm. You are learning to be water."],
+      "playerWins": [
+        { "speaker": "god-irole", "line": "You gave me nothing to remember. That is very rare, and very rude." },
+        { "speaker": "god-irole", "line": "The creek moves again. Go. Sarkin Yatsu is already shouting about you." }
+      ],
+      "bow": [{ "speaker": "god-irole", "line": "I will travel with you. The tide likes a champion who refuses to be predicted." }],
+      "playerLoses": [{ "speaker": "god-irole", "line": "You are a habit, champion. Break yourself, then return." }]
+    },
+    {
+      "id": "L07", "chapter": "ch3", "index": 1, "opponent": "herald-garba", "mind": "M7", "scoreTarget": 4, "hints": "Partial", "whispers": 0, "powers": [],
+      "tip": "Garba listens to your rhythm: what you play after what you just played.",
+      "mindHint": "Hears patterns: 'after a two, this one plays four'.",
+      "intro": [
+        { "speaker": "herald-garba", "line": "Hoo, hoo, hoo. That's the bellows. Up, down, up, down. Everything has a rhythm, champion." },
+        { "speaker": "herald-garba", "line": "Your hands too. After this, you play that. After that, you play this. I can hear it." }
+      ],
+      "winRound": ["Hoo! Heard it coming.", "Up, down, up, down. Predictable."],
+      "loseRound": ["Off-beat! Who taught you that?", "My fire went cold on that one."],
+      "playerWins": [{ "speaker": "herald-garba", "line": "No rhythm! How do you even live like that? Go on. Hauwa will flatten you." }],
+      "playerLoses": [{ "speaker": "herald-garba", "line": "Up, down, up, down. Break the beat, champion." }]
+    },
+    {
+      "id": "L08", "chapter": "ch3", "index": 2, "opponent": "herald-hauwa", "mind": "M8", "scoreTarget": 4, "hints": "Partial", "whispers": 0, "powers": [{ "kind": "IronPalm", "uses": 1 }],
+      "tip": "Hauwa's Iron Palm turns one of your slaps aside. Win the count anyway.",
+      "mindHint": "A sharper ear than Garba's, and a palm like an anvil.",
+      "intro": [
+        { "speaker": "herald-hauwa", "line": "I shape iron for a living. Iron is easy. It does what the hammer says." },
+        { "speaker": "herald-hauwa", "line": "You are not easy. Good. Let's find out what your hammer says." }
+      ],
+      "winRound": ["Struck true.", "The anvil doesn't move. You do."],
+      "loseRound": ["A clean hit. Respect.", "Hm. Hot metal bends."],
+      "playerWins": [{ "speaker": "herald-hauwa", "line": "Good work, smith. The King is waiting at the top of the hill. He's... loud." }],
+      "playerLoses": [{ "speaker": "herald-hauwa", "line": "Back in the fire with you. Come out harder." }]
+    },
+    {
+      "id": "L09", "chapter": "ch3", "index": 3, "opponent": "god-sarkin-yatsu", "mind": "M9", "scoreTarget": 5, "hints": "Partial", "whispers": 0, "powers": [{ "kind": "SlowNeedle", "uses": 2 }, { "kind": "IronPalm", "uses": 1 }],
+      "tip": "The King grabs the best numbers fast. Lock your number early when you know what you want.",
+      "mindHint": "Reads rhythm and habit together, and claims the likeliest totals first.",
+      "intro": [
+        { "speaker": "god-sarkin-yatsu", "line": "KNEEL! ...No? Fine, sit. I am Sarkin Yatsu, King of Fingers!" },
+        { "speaker": "god-sarkin-yatsu", "line": "Look at my hands! A ring on every finger, and each ring is a champion I beat!" },
+        { "speaker": "god-sarkin-yatsu", "line": "I have one finger left without a ring. It is reserved for you, champion of the {clan}!" }
+      ],
+      "winRound": ["HA! The King counts first!", "Another ring! Polish it!"],
+      "loseRound": ["WHAT? Recount! ...No? Fine.", "A lucky finger. Even kings have bad days."],
+      "playerWins": [
+        { "speaker": "god-sarkin-yatsu", "line": "My rings... my beautiful rings..." },
+        { "speaker": "god-sarkin-yatsu", "line": "You beat the King of Fingers. Then you are a king of something too. The hills are free!" }
+      ],
+      "bow": [{ "speaker": "god-sarkin-yatsu", "line": "I will march with you! Loudly! Every court in the land will hear you are coming!" }],
+      "playerLoses": [{ "speaker": "god-sarkin-yatsu", "line": "The ring fits you perfectly, champion! Come back when you want to take it off." }]
+    },
+    {
+      "id": "L10", "chapter": "ch4", "index": 1, "opponent": "herald-obinna", "mind": "M10", "scoreTarget": 5, "hints": "Partial", "whispers": 0, "powers": [],
+      "tip": "Obinna writes everything down: your habits, your rhythms, all of it. He uses whichever has been right lately.",
+      "mindHint": "Keeps a ledger of every move. Trusts whichever page is right.",
+      "intro": [
+        { "speaker": "herald-obinna", "line": "Name: {player}. Clan: {clan}. Record: dangerous. I write everything, you see." },
+        { "speaker": "herald-obinna", "line": "Your favourite fingers, your rhythms, your nerves. It's all in the book. Shall we add a page?" }
+      ],
+      "winRound": ["As written.", "Page forty-two predicted that."],
+      "loseRound": ["Hm. That's not in the book.", "Let me make a note of that."],
+      "playerWins": [{ "speaker": "herald-obinna", "line": "I'll need a new book. Adaeze weighs everything. She's harder." }],
+      "playerLoses": [{ "speaker": "herald-obinna", "line": "Recorded. Come back with a different story." }]
+    },
+    {
+      "id": "L11", "chapter": "ch4", "index": 2, "opponent": "herald-adaeze", "mind": "M11", "scoreTarget": 5, "hints": "Whisper", "whispers": 3, "powers": [{ "kind": "DoubleSlap", "uses": 1 }],
+      "tip": "No more free hints: you have three whispers this match. Adaeze mixes her play so you can't read her. Count what she can't play, then decide.",
+      "mindHint": "Balances every choice so no habit shows.",
+      "intro": [
+        { "speaker": "herald-adaeze", "line": "On one side, what you want. On the other side, what I can't let you have." },
+        { "speaker": "herald-adaeze", "line": "My scales never tip by accident, champion. If you want to read me, read the rule, not the woman." }
+      ],
+      "winRound": ["Balanced.", "The scales agree with me."],
+      "loseRound": ["A fair weight. Well played.", "The scales tipped your way. This time."],
+      "playerWins": [{ "speaker": "herald-adaeze", "line": "You found the weight I couldn't hide: the finger I couldn't play. The Witness is waiting." }],
+      "playerLoses": [{ "speaker": "herald-adaeze", "line": "You tried to read me. Read the rule next time." }]
+    },
+    {
+      "id": "L12", "chapter": "ch4", "index": 3, "opponent": "god-eleri-meta", "mind": "M12", "scoreTarget": 5, "hints": "Whisper", "whispers": 3, "powers": [{ "kind": "ThirdEye", "uses": 2 }],
+      "tip": "She has no tells. The only thing you can always know is the finger she just played, and she can't play it again.",
+      "mindHint": "No habits. No mercy. She claims the best numbers before you blink.",
+      "intro": [
+        { "speaker": "narrator", "line": "The Witness doesn't speak. Her third eye opens, looks at your hands, and closes." },
+        { "speaker": "narrator", "line": "Twice tonight it will open during a round, and the whole table will see it." },
+        { "speaker": "elder", "line": "She cannot be read, child. But she is bound by the same rule. Count what she cannot play." }
+      ],
+      "winRound": ["(The third eye blinks once.)", "(The dust settles in a perfect circle.)"],
+      "loseRound": ["(The third eye narrows.)", "(A single grain of dust falls.)"],
+      "playerWins": [
+        { "speaker": "god-eleri-meta", "line": "...Witnessed." },
+        { "speaker": "narrator", "line": "It is the only word she says. The whole court hears it." }
+      ],
+      "bow": [{ "speaker": "god-eleri-meta", "line": "...I will watch over you." }],
+      "playerLoses": [{ "speaker": "narrator", "line": "The third eye closes. Come back when you can count without being seen." }]
+    },
+    {
+      "id": "L13", "chapter": "ch5", "index": 1, "opponent": "herald-twin-counters", "mind": "M13", "scoreTarget": 5, "hints": "Whisper", "whispers": 2, "powers": [{ "kind": "Shapeshift", "uses": 1 }],
+      "tip": "Two voices, one hand. They finish each other's numbers.",
+      "mindHint": "Two minds sharing one hand. They grab the best totals first.",
+      "intro": [
+        { "speaker": "herald-twin-counters", "line": "One." },
+        { "speaker": "herald-twin-counters", "line": "Two." },
+        { "speaker": "herald-twin-counters", "line": "We count together, champion. We have never lost a count. We have never finished a sentence alone." }
+      ],
+      "winRound": ["One... — ...two.", "Together!"],
+      "loseRound": ["You — ...interrupted us.", "That was — ...rude."],
+      "playerWins": [{ "speaker": "herald-twin-counters", "line": "We lost. — We lost? — Together. — Go. — Ọ̀rẹ́ is waiting." }],
+      "playerLoses": [{ "speaker": "herald-twin-counters", "line": "Two against one. — Count faster." }]
+    },
+    {
+      "id": "L14", "chapter": "ch5", "index": 2, "opponent": "herald-ore", "mind": "M14", "scoreTarget": 5, "hints": "Whisper", "whispers": 2, "powers": [{ "kind": "CoinLeech", "uses": 1 }],
+      "tip": "Ọ̀rẹ́ was the last champion before you. She knows every trick you've learned.",
+      "mindHint": "The champion of the last Count. She plays like you, only better.",
+      "intro": [
+        { "speaker": "herald-ore", "line": "A hundred harmattans ago, I stood where you're standing. I beat four gods." },
+        { "speaker": "herald-ore", "line": "Then I lost to the fifth, and my clan went silent. I've served him ever since." },
+        { "speaker": "herald-ore", "line": "Beat me, and maybe you'll do what I couldn't. Lose, and you'll wear this robe next." }
+      ],
+      "winRound": ["I was you once.", "I know that move. I invented it."],
+      "loseRound": ["Good. Better than I was.", "That's the one he never saw coming either."],
+      "playerWins": [
+        { "speaker": "herald-ore", "line": "You did it. Go in there and win. Win for my clan too." },
+        { "speaker": "herald-ore", "line": "And champion: he changes style every round. Don't look for a pattern. Look for the rule." }
+      ],
+      "playerLoses": [{ "speaker": "herald-ore", "line": "Again. I'll wait. I've waited a hundred harmattans." }]
+    },
+    {
+      "id": "L15", "chapter": "ch5", "index": 3, "opponent": "god-nna-onuogu", "mind": "M15", "scoreTarget": 5, "hints": "Whisper", "whispers": 1, "powers": [{ "kind": "ThirdEye", "uses": 1 }, { "kind": "Shapeshift", "uses": 1 }, { "kind": "IronPalm", "uses": 1 }],
+      "tip": "One whisper. One rule that even he obeys. Make it count.",
+      "mindHint": "Every style you've faced, changing round by round. He rarely makes mistakes.",
+      "intro": [
+        { "speaker": "god-nna-onuogu", "line": "So. The {clan} sends a champion who reaches my hall. It has been a long time." },
+        { "speaker": "god-nna-onuogu", "line": "I invented this game, little one. Before your people had fingers, I had numbers." },
+        { "speaker": "god-nna-onuogu", "line": "But I made one rule I cannot break: no hand may show the same count twice in a row. Not even mine." },
+        { "speaker": "god-nna-onuogu", "line": "Use it well." }
+      ],
+      "winRound": ["Numbers always come home.", "Mm. As it was counted, long ago."],
+      "loseRound": ["Ah. There it is.", "Good. Again."],
+      "playerWins": [
+        { "speaker": "god-nna-onuogu", "line": "...You counted me." },
+        { "speaker": "god-nna-onuogu", "line": "Then there is one last table. The Council. All of us, together. Come." }
+      ],
+      "bow": [{ "speaker": "god-nna-onuogu", "line": "Whatever the Council decides, I will bow to you, champion. Few have earned it." }],
+      "playerLoses": [{ "speaker": "god-nna-onuogu", "line": "Rest, little one. My hall is patient. The numbers will still be here." }]
+    },
+    {
+      "id": "L16", "chapter": "finale", "index": 1, "opponent": "council", "mind": "M16", "scoreTarget": 0, "hints": "None", "whispers": 0,
+      "group": ["god-kpata", "god-irole", "god-sarkin-yatsu", "god-eleri-meta"],
+      "tip": "Five hands, board 0 to 25. Hit your number to escape. The last one left at the table gets slapped by everyone's champion.",
+      "mindHint": "Four gods at one table. Every one of them counts what you can't play.",
+      "intro": [
+        { "speaker": "narrator", "line": "The Council of the Count: five seats around a table carved from a fallen star." },
+        { "speaker": "god-kpata", "line": "Hssss-ha! I told everyone you were weak! That was a lie, obviously." },
+        { "speaker": "god-irole", "line": "The tide has come to watch." },
+        { "speaker": "god-sarkin-yatsu", "line": "ONE TABLE! FIVE HANDS! THE LOUDEST WINS!" },
+        { "speaker": "god-eleri-meta", "line": "..." },
+        { "speaker": "god-nna-onuogu", "line": "Escape the table first, and your clan sings again. Let us count." }
+      ],
+      "winRound": ["The Council remembers.", "Five hands, one number."],
+      "loseRound": ["The mortal escapes a round!", "The Council stirs."],
+      "playerWins": [
+        { "speaker": "god-nna-onuogu", "line": "The Council has counted. The {clan} is saved." },
+        { "speaker": "narrator", "line": "Far away, in the {clan}'s quiet compounds, a drum starts. Then another. Then all of them." }
+      ],
+      "playerLoses": [{ "speaker": "god-nna-onuogu", "line": "So close. The Council will sit again whenever you are ready." }]
+    }
+  ],
+  "epilogue": [
+    { "speaker": "narrator", "line": "The gods went back up through the dust, the way they came, arguing about who had counted best." },
+    { "speaker": "narrator", "line": "Kpàtá says it was him. That is a lie." },
+    { "speaker": "narrator", "line": "And in every market of the land, when children play the finger count, they say the {clan} champion's name before the first round. For luck." },
+    { "speaker": "elder", "line": "Count what they cannot play, child. You always did." }
+  ]
+}
