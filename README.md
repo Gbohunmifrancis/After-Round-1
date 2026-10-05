@@ -18,9 +18,10 @@ This repository is the first playable vertical slice described in the product do
 | Bots as named characters; player directory with online status; invites; live leaderboard with bots | ✅ |
 | Unique usernames: system names blocked, game words and celebrity names premium | ✅ |
 | Admin dashboard at `/admin` (catalog, uploads, bots, usernames, players, flags, orders, audit), analytics, replay | ✅ |
+| Exact analytics (`/admin/analytics`): DAU/WAU/MAU, sign-ups vs guests, conversion, retention, concurrency, matches, sessions, story funnel, economy, revenue, duels, top players, CSV per table; Players tab with live status and last seen; admin gifts and take-backs of items and coins with in-app notices. See [`docs/analytics.md`](docs/analytics.md) | ✅ |
 | Next.js screens: login/sign-up, home, play, challenge, room, match, shop, leaderboard, profile, checkout | ✅ |
 | Accounts for everyone (players and admins): email + password sign-up and sign-in, JWT access tokens (30 min) + rotating refresh tokens with reuse detection, progressive sign-in backoff, email verification and forgot/reset password by 6-digit code, admin role in the token, rate-limited auth. Guest play without an account (sign up later and keep everything; inactive guests removed after 30 days) | ✅ |
-| Gamification: XP levels from lifetime Round Points, level-up celebration, 7-day daily reward chest, confetti, 3D buttons | ✅ |
+| Gamification: XP levels from lifetime Round Points, level-up celebration, 7-day daily reward chest (a 7-day streak unlocks *Mai Gadi Sule*, a character coins can't buy), confetti, 3D buttons | ✅ |
 | three.js: 3D wooden match table with tappable number tokens and hand-slam reveal, 3D lobby backdrop | ✅ |
 | Sound: synthesized afrobeat/highlife music loops and ~20 game sound effects, no audio files | ✅ |
 | Story mode "Count of the Gods": 5 gods, 10 heralds, 6 clans, 16 levels of rising opponent AI, Oracle's Whisper hints, live clan board | ✅ |
@@ -82,7 +83,7 @@ Running the API somewhere else (Fly, Render, Kubernetes)? The image takes `DATAB
 * Phases per round: **target selection (20s, auction runs alongside) → finger selection (15s) → reveal (7s)**. Deadlines are server time; players who do not lock get a legal random choice and the round records `auto_selected`.
 * **1v1**: first to N round wins (3 / 5 / 10, default 5), optional win-by-two. **Group** (elimination, default): whoever hits the total escapes and spectates; play continues until one player is left. Fixed rounds are still available (`format: "rounds"`). Disconnecting past the reconnect grace (30s) forfeits a 1v1 and removes you from a group table.
 * **Slap Duel**: slaps only come from losing. At the end of a match the winner (in a group, the first to escape) slaps every loser, last place first, in a timing duel. Duels are played for coins (Stakes) by default, against people and bots alike: the slapper takes the coins from the loser, capped per duel and per day, with a protected floor. Bots pay from a house purse, and a player's winnings from bots and guests share a daily cap, so neither bots nor throwaway guest accounts can be farmed. Practice (no coins) is an opt-in room setting. The win prize scales with the room: each human opponent counts 1, each bot ½.
-* **Powers** (casual rooms only, off in ranked, every use announced): Third Eye, Shapeshift, Iron Palm, Double Slap, Coin Leech, Slow Needle. They come with diabolical characters and hands. Details in [`docs/slap-duel/BUILD.md`](docs/slap-duel/BUILD.md) §0.
+* **Powers** (casual rooms only, off in ranked, every use announced): Third Eye, Shapeshift, Iron Palm, Double Slap, Coin Leech, Slow Needle, and the mild passive Steady Breath (your needle 10% slower; the 7-day streak character's perk). They come with diabolical characters and hands. Details in [`docs/slap-duel/BUILD.md`](docs/slap-duel/BUILD.md) §0.
 * Every round result carries the ruleset id/version and a SHA-256 `resultHash`; admin replay shows inputs, auctions and events.
 
 ## Look, feel and sound

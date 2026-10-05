@@ -62,6 +62,12 @@ The model is `Persistence/GameDbContext.cs`; migrations are in `Persistence/Migr
 | `story_players` | `player_id` | Story Mode: clan, prologue seen, clan saved, story completed, match count, `finger_history` (jsonb `OpponentHistory`, shared by every mind) | Index `clan_id` (clan board member counts) |
 | `story_level_progress` | `(player_id, level_id)` | Per player and level: attempts, wins, losses, best stars, best score / finale place, first clear (time, match) | Index `level_id` (admin stats) |
 | `story_level_overrides` | `level_id` | Admin tuning of a story level: mind, score to win, timers, hints, whispers, powers (jsonb), enabled; null = the script's value | Row removed when every override is cleared |
+| `player_activity_days` | `(player_id, day)` | One row per person per calendar day (Calendar:TimeZone) they used the app | Natural key = counted once per day. Batched writes. See [`analytics.md`](analytics.md) |
+| `analytics_players` | `player_id` | How each person arrived (guest or account) and when they signed up | Kept when the sweeper removes a guest |
+| `player_sessions` | `id` | Play sessions: first lobby connect to last disconnect, reconnects within 5 min coalesced | Index `started_at` |
+| `online_samples` | `at` | People online and in a match, one sample per minute | |
+| `item_grants` | `id` | Admin gifts / take-backs and the 7-day streak unlock | **Unique `idempotency_key`** |
+| `player_notices` | `id` | In-app notices shown the next time the player opens the app | Partial index on unseen |
 | `__ef_migrations_history` | | EF Core migration history | |
 
 ## Guests: the upgrade path and the retention sweeper
