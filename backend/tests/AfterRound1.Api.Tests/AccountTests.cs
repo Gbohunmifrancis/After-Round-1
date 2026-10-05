@@ -165,39 +165,33 @@ public class AccountTests : IClassFixture<AccountFactory>
     }
 
     [Fact]
-    public async Task Five_wrong_passwords_lock_the_account_for_fifteen_minutes()
+    public async Task Wrong_passwords_slow_sign_in_down_instead_of_locking_the_account()
     {
         var username = Unique("locked");
         var email = $"{username}@test.local";
         await _factory.RegisterAsync("Locked Out", username);
         var client = _factory.CreateClient();
-        for (var i = 1; i <= 4; i++)
+        for (var i = 1; i <= 2; i++)
         {
             var wrong = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = $"wrong-{i}-password" });
             Assert.Equal("INVALID_CREDENTIALS", await TestAuth.CodeOf(wrong));
         }
 
-        var fifth = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "wrong-5-password" });
-        Assert.Equal((HttpStatusCode)423, fifth.StatusCode);
-        Assert.Equal("ACCOUNT_LOCKED", await TestAuth.CodeOf(fifth));
-
-        // Even the right password is refused while locked.
-        var right = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = AppFactory.Password });
-        Assert.Equal((HttpStatusCode)423, right.StatusCode);
-        Assert.Contains("15 minute", (await right.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+        // The third failure starts the backoff: the answer says how long to wait, and trying sooner is refused (even the right password).
+        var third = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "wrong-3-password" });
+        Assert.Equal(HttpStatusCode.Unauthorized, third.StatusCode);
+        Assert.Equal(1, (await third.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("retryAfterSeconds").GetInt32());
+        var tooSoon = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = AppFactory.Password });
+        Assert.Equal(HttpStatusCode.TooManyRequests, tooSoon.StatusCode);
+        Assert.Equal("LOGIN_BACKOFF", await TestAuth.CodeOf(tooSoon));
+        Assert.NotNull(tooSoon.Headers.RetryAfter);
 
         // A successful sign-in resets the counter (another account is unaffected).
-        var username2 = Unique("fine");
-        await _factory.RegisterAsync("Fine", username2);
-        for (var i = 0; i < 3; i++)
+        await Task.Delay(1100);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = AppFactory.Password })).StatusCode);
+        for (var i = 0; i < 2; i++)
         {
-            await client.PostAsJsonAsync("/api/v1/auth/login", new { email = $"{username2}@test.local", password = "nope-nope-nope" });
-        }
-
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/v1/auth/login", new { email = $"{username2}@test.local", password = AppFactory.Password })).StatusCode);
-        for (var i = 0; i < 4; i++)
-        {
-            Assert.Equal("INVALID_CREDENTIALS", await TestAuth.CodeOf(await client.PostAsJsonAsync("/api/v1/auth/login", new { email = $"{username2}@test.local", password = "nope-nope-nope" })));
+            Assert.Equal("INVALID_CREDENTIALS", await TestAuth.CodeOf(await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "nope-nope-nope" })));
         }
     }
 

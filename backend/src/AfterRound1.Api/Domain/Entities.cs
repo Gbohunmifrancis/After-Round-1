@@ -71,6 +71,23 @@ public sealed class Player
     public DateOnly? LastDailyClaim { get; set; }
     public int DailyStreak { get; set; }
 
+    /// <summary>When the account proved it owns <see cref="Email"/> (a code from the verification email). Null = not verified yet.</summary>
+    public DateTimeOffset? EmailVerifiedAt { get; set; }
+
+    /// <summary>Feature-update (marketing) emails. Players opt out from their profile or any update's unsubscribe link.</summary>
+    public bool EmailFeatureUpdates { get; set; } = true;
+
+    /// <summary>Suspension by an admin (Moderation/ModerationService): from when, until when (null = indefinitely), why and by whom.</summary>
+    public DateTimeOffset? SuspendedAt { get; set; }
+    public DateTimeOffset? SuspendedUntil { get; set; }
+    public string? SuspensionReason { get; set; }
+    public string? SuspendedBy { get; set; }
+
+    public bool EmailVerified => EmailVerifiedAt is not null;
+
+    /// <summary>Suspended right now (a suspension with an end date lifts by itself when it passes).</summary>
+    public bool IsSuspendedAt(DateTimeOffset now) => SuspendedAt is not null && (SuspendedUntil is null || SuspendedUntil > now);
+
     public bool IsAdmin => Role == Roles.Admin && !IsBot;
 
     /// <summary>A guest: plays without an account (no email, username or password) until they sign up. See Auth/GuestPolicy.cs.</summary>

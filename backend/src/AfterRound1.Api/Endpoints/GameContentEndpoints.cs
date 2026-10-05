@@ -145,8 +145,8 @@ public static class GameContentEndpoints
                 .Where(r => r.Class != UsernameClass.System && r.ForSale && r.OwnerPlayerId is null && (string.IsNullOrWhiteSpace(q) || r.Name.Contains(q.Trim(), StringComparison.OrdinalIgnoreCase)))
                 .OrderBy(r => r.Class).ThenBy(r => r.Name).Take(Math.Clamp(take ?? 60, 1, 200))
                 .Select(r => new { r.Name, Class = r.Class.ToString(), r.PriceGameCoins }))).AllowAnonymous();
-        api.MapPost("/usernames/premium", (PremiumUsernameRequest req, ClaimsPrincipal user, PlayerService players, UsernameService usernames) =>
-            Results.Ok(usernames.BuyPremium(players.Require(user.PlayerId()).RequireAccount("buy a premium username"), req.Username))).RequireAuthorization();
+        api.MapPost("/usernames/premium", (PremiumUsernameRequest req, ClaimsPrincipal user, PlayerService players, UsernameService usernames, AccountSecurity security) =>
+            Results.Ok(usernames.BuyPremium(security.RequireVerified(players.Require(user.PlayerId()), "buy a premium username"), req.Username))).RequireAuthorization();
         // Switch to a free username. Reserved and premium names answer with the same codes as /check.
         api.MapPut("/me/username", (PremiumUsernameRequest req, ClaimsPrincipal user, PlayerService players, UsernameService usernames) =>
         {

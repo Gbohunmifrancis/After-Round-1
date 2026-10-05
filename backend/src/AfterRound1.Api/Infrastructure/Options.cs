@@ -16,18 +16,15 @@ public sealed class AuthOptions
     /// <summary>Lifetime of a refresh token (each refresh rotates it and starts a new lifetime).</summary>
     public int RefreshTokenDays { get; set; } = 30;
 
-    /// <summary>Consecutive failed sign-ins that lock an account, and for how long.</summary>
-    public int MaxFailedLogins { get; set; } = 5;
-    public int LockoutMinutes { get; set; } = 15;
-
     /// <summary>
     /// Sign-in / sign-up / refresh / guest attempts per client address per minute. Generous on purpose: Nigerian mobile carriers put many
     /// players behind one carrier-grade NAT address. IPv6 clients are grouped by their /64 (one household or phone). Brute force against a
-    /// single account is stopped by <see cref="LoginPermitPerMinutePerAccount"/> and the lockout instead.
+    /// single account is stopped by <see cref="LoginPermitPerMinutePerAccount"/> and the progressive sign-in backoff
+    /// (<c>Accounts:LoginBackoff</c>) instead.
     /// </summary>
     public int PermitPerMinute { get; set; } = 120;
 
-    /// <summary>Sign-in attempts per account (email) per minute, from any address, on top of the lockout after <see cref="MaxFailedLogins"/>.</summary>
+    /// <summary>Sign-in attempts per account (email) per minute, from any address, on top of the progressive backoff (Accounts:LoginBackoff).</summary>
     public int LoginPermitPerMinutePerAccount { get; set; } = 10;
 
     /// <summary>Guests not seen for this many days are deleted with everything they earned (GuestSweeper). They keep it all by signing up.</summary>

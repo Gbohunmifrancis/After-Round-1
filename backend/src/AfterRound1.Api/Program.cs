@@ -148,6 +148,9 @@ builder.Services.AddHttpClient("self");
 // secrets. Fake client when no API key is configured, real client otherwise.
 builder.AddBachs();
 
+// Account security, branded email (SMTP_* / EMAIL_FROM, outbox + worker) and moderation (suspensions, multi-account limits).
+AfterRound1.Api.Moderation.AccountsSetup.AddAccounts(builder);
+
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
@@ -241,8 +244,8 @@ if (compress)
 }
 
 // Brute-force protection for sign-in, sign-up, guest creation and refresh: per client address (IPv6 by /64), fixed window, generous
-// for carrier-grade NAT (Auth:PermitPerMinute, default 120). Sign-in is also limited per account (AuthRateLimits) and accounts lock
-// after repeated failures.
+// for carrier-grade NAT (Auth:PermitPerMinute, default 120). Sign-in is also limited per account (AuthRateLimits) and slowed down
+// progressively after wrong passwords (LoginBackoff).
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -314,7 +317,21 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
 
     ctx.Response.StatusCode = status;
     ctx.Response.ContentType = "application/problem+json";
-        await ctx.Response.WriteAsync(JsonSerializer.Serialize(new { type = "about:blank", title = code, status, detail = message, code }));
+    var problem = new Dictionary<string, object?> { ["type"] = "about:blank", ["title"] = code, ["status"] = status, ["detail"] = message, ["code"] = code };
+    if (ex is ApiException { Extensions.Count: > 0 } withExtras)
+    {
+        foreach (var (name, value) in withExtras.Extensions)
+        {
+            problem[name] = value;
+        }
+
+        if (withExtras.Extensions.TryGetValue("retryAfterSeconds", out var retry) && retry is int seconds)
+        {
+            ctx.Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+    }
+
+        await ctx.Response.WriteAsync(JsonSerializer.Serialize(problem, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
     },
 });
 
@@ -388,6 +405,7 @@ app.MapHub<AuctionHub>("/hubs/auction");
 app.MapApi();
 app.MapGameContent();
 app.MapStory();
+app.MapAccounts();
 app.MapAdminOps();
 
 app.Run();

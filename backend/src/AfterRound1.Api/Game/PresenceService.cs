@@ -290,6 +290,12 @@ public sealed class PresenceService
                 continue;
             }
 
+            // Suspended players are hidden from the public directory while suspended (the admin view still lists them).
+            if (!includeStoryBots && p.IsSuspendedAt(_clock.UtcNow))
+            {
+                continue;
+            }
+
             var (status, matchId) = StatusOf(p);
             entries.Add(new Entry(p, status, matchId, p.LastSeenAt));
         }

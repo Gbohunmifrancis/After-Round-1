@@ -13,7 +13,7 @@ namespace AfterRound1.Api.Auth;
 /// "auth" rate-limiter policy. Generous because mobile carriers share one address among many players (CGNAT); IPv6 clients are grouped by
 /// /64, the block one subscriber gets, so rotating addresses inside it does not reset the limit.</item>
 /// <item><b>Per account</b> (<c>Auth:LoginPermitPerMinutePerAccount</c>, default 10): sign-in attempts for one email from anywhere, so
-/// guessing a password from many addresses is still slow, on top of the lockout after <c>Auth:MaxFailedLogins</c>.</item>
+/// guessing a password from many addresses is still slow, on top of the progressive backoff (LoginBackoff).</item>
 /// </list>
 /// </summary>
 public sealed class AuthRateLimits : IDisposable

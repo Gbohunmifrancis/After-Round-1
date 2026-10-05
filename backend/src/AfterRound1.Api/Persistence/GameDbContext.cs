@@ -45,6 +45,14 @@ public sealed class GameDbContext : DbContext
     public DbSet<ItemGrant> ItemGrants => Set<ItemGrant>();
     public DbSet<PlayerNotice> Notices => Set<PlayerNotice>();
 
+    // Account security, email and moderation (Persistence/AccountRows.cs).
+    public DbSet<EmailOutboxRow> EmailOutbox => Set<EmailOutboxRow>();
+    public DbSet<EmailTemplateRow> EmailTemplates => Set<EmailTemplateRow>();
+    public DbSet<EmailCampaign> EmailCampaigns => Set<EmailCampaign>();
+    public DbSet<OneTimeCode> OneTimeCodes => Set<OneTimeCode>();
+    public DbSet<AuthThrottle> AuthThrottles => Set<AuthThrottle>();
+    public DbSet<DeviceSighting> DeviceSightings => Set<DeviceSighting>();
+
     /// <summary>Provider settings shared by the app and the design-time factory (dotnet ef).</summary>
     public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder o, string connectionString) => o
         .UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history"))
@@ -93,6 +101,9 @@ public sealed class GameDbContext : DbContext
             b.Property(p => p.EquippedCharacter).HasMaxLength(64);
             b.Ignore(p => p.IsAdmin);
             b.Ignore(p => p.IsGuest);
+            b.Ignore(p => p.EmailVerified);
+            b.Property(p => p.SuspensionReason).HasMaxLength(500);
+            b.Property(p => p.SuspendedBy).HasMaxLength(120);
             // The guest sweeper looks for inactive guests.
             b.HasIndex(p => new { p.Role, p.LastSeenAt });
             b.HasIndex(p => p.Username).IsUnique();
@@ -347,7 +358,14 @@ public sealed class GameDbContext : DbContext
         });
 
         MapAnalytics(m);
+
+        AccountModel.Configure(m);
     }
+
+    /// <summary>jsonb conversion (and comparer) for a mutable value type, for mappings outside this file.</summary>
+    public static (ValueConverter<T, string> Converter, ValueComparer<T> Comparer) JsonValueParts<T>() where T : new() =>
+        (new(v => JsonSerializer.Serialize(v, Json), v => JsonSerializer.Deserialize<T>(v, Json) ?? new T()),
+         new((a, b) => JsonSerializer.Serialize(a, Json) == JsonSerializer.Serialize(b, Json), v => JsonSerializer.Serialize(v, Json).GetHashCode(StringComparison.Ordinal), v => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(v, Json), Json)!));
 
     /// <summary>Analytics and admin-operations tables (Persistence/AnalyticsRows.cs, docs/analytics.md).</summary>
     private static void MapAnalytics(ModelBuilder m)

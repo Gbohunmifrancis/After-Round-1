@@ -46,6 +46,16 @@ public sealed class ApiException : Exception
         Status = status;
     }
 
+    /// <summary>Extra fields added to the problem body (e.g. retryAfterSeconds, suspendedUntil).</summary>
+    public Dictionary<string, object?> Extensions { get; } = new();
+
+    /// <summary>Adds a field to the problem body. <c>retryAfterSeconds</c> also sets the Retry-After header.</summary>
+    public ApiException With(string name, object? value)
+    {
+        Extensions[name] = value;
+        return this;
+    }
+
     public static ApiException NotFound(string what) => new("NOT_FOUND", $"{what} not found.", 404);
     public static ApiException Forbidden(string message = "Not allowed.") => new("FORBIDDEN", message, 403);
 }
