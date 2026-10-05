@@ -64,6 +64,12 @@ interface Score {
 
 const POWER_NAMES: Record<string, string> = { IronPalm: "Iron Palm", DoubleSlap: "Double Slap", CoinLeech: "Coin Leech", SlowNeedle: "Slow Needle" };
 
+/** Warm the duel art (hand content + anchors) before the first duel starts. */
+export function preloadDuelArt() {
+  void loadHands().catch(() => undefined);
+  void loadAnchors();
+}
+
 let anchorsPromise: Promise<Record<string, HandArt["anchors"]>> | null = null;
 function loadAnchors() {
   anchorsPromise ??= fetch("/assets/armory/duel-anchors.json")
@@ -138,6 +144,7 @@ class DuelDirector {
       this.spec.slapper.hand = s.slapper.hand;
       this.spec.defender.hand = s.defender.hand;
       this.engine.bus.emit("duel:config", { hands: { slapper: s.slapper.hand, defender: s.defender.hand } });
+      this.engine.bus.emit("duel:refresh", {});
     }
   }
 
@@ -423,7 +430,10 @@ class DuelDirector {
       }
     }
     beat("settle", B.settle);
-    this.later(TIMING.resolveMs, () => {
+    // The server starts the next duel ~2.5 s after this one resolves: between duels the result shows right after the
+    // settle so it can be read; the last one keeps the preview's full resolve.
+    const last = spec.index + 1 >= spec.count;
+    this.later(last ? TIMING.resolveMs : B.settle + 200, () => {
       this.phase = "result";
       this.emitQueue();
       this.engine.bus.emit("duel:phase", { phase: "result", at: this.now(), spec, result, money });

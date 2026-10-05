@@ -223,6 +223,7 @@ export class UI {
     on("duel:early", this.onEarly);
     on("duel:beat", this.onBeat);
     on("duel:queue", this.renderQueue);
+    on("duel:refresh", () => this.updateRoleViews());
   }
 
   /** The gauge role shown big: yours, or the slapper's when you are watching. */
@@ -318,7 +319,7 @@ export class UI {
       this.cards.slapper.coins.classList.remove("hurt");
       this.cards.defender.coins.classList.remove("hurt");
       this.updateRoleViews();
-      this.plank.textContent = you === "slapper" ? "Oya, slap am!" : you === "defender" ? "Hold your hands out…" : `${s.slapper.name} vs ${s.defender.name}`;
+      this.plank.textContent = you === "slapper" ? "Oya, slap am!" : you === "defender" ? "Hold your hands out…" : "Watch the slap!";
       this.plank.classList.toggle("gold", you === "slapper");
       replay(this.plank, "anim-pop");
       this.instr.textContent =

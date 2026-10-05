@@ -10,7 +10,9 @@ import { Icon } from "./Icon";
 import { characters } from "@/lib/assets";
 import { copy } from "@/lib/copy";
 import { sfx } from "@/lib/sound";
-import type { MatchView } from "@/lib/types";
+import type { DuelView, MatchView } from "@/lib/types";
+
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 
 interface Props {
   match: MatchView;
@@ -29,8 +31,31 @@ export function ResultScreen({ match, me, onRematch }: Props) {
   const [waiting, setWaiting] = useState(false);
   const [shared, setShared] = useState(false);
   const [burst] = useState(() => (won ? Date.now() : null));
-  const title = won ? copy.youWin : drawn ? copy.draw : copy.youLose;
-  const subtitle = result.abandonedBy ? (result.abandonedBy === me ? "You left the match." : "Your opponent left the match.") : won ? "Another round, another victory!" : drawn ? "Nobody hit the total this time." : copy.betterLuck;
+  const standings = result.standings ?? [];
+  const elim = match.format === "Elimination" && standings.length > 0;
+  const myPlace = standings.indexOf(me) + 1;
+  const lastPlace = elim && myPlace === standings.length;
+  const myDuel = result.duels?.find((d) => d.defenderId === me);
+  const title = won ? copy.youWin : drawn ? copy.draw : elim && !lastPlace && myPlace > 0 ? `${ordinal(myPlace)} place` : copy.youLose;
+  const subtitle = result.abandonedBy
+    ? result.abandonedBy === me
+      ? "You left the match."
+      : "Your opponent left the match."
+    : elim
+      ? won
+        ? `First out of ${standings.length}. The slaps were yours to give.`
+        : myDuel
+          ? myDuel.outcome === "Dodged" || myDuel.outcome === "NoSlap"
+            ? "You dodged the champion's slap!"
+            : "The champion's slap found you."
+          : lastPlace
+            ? "Last one at the table."
+            : `Escaped in place ${myPlace} of ${standings.length}.`
+      : won
+        ? "Another round, another victory!"
+        : drawn
+          ? "Nobody hit the total this time."
+          : copy.betterLuck;
 
   useEffect(() => {
     const t = setTimeout(() => sfx(won ? "win" : "lose"), 250);
@@ -76,8 +101,10 @@ export function ResultScreen({ match, me, onRematch }: Props) {
         </div>
       </section>
 
-      <div className="panel -mt-2 p-3">
-        <div className="flex items-center justify-center gap-3">
+      {elim && <EliminationBoard match={match} me={me} />}
+
+      <div className={`panel -mt-2 p-3 ${elim ? "!mt-4" : ""}`}>
+        <div className={`flex items-center justify-center gap-3 ${elim ? "hidden" : ""}`}>
           <Score name="You" avatar={self} score={self?.score ?? 0} highlight={won} />
           <span className="flex h-10 w-10 items-center justify-center rounded-full bg-ink-deep font-[family-name:var(--font-display)] text-cream shadow-[0_0_0_2px_#2ed38f]">VS</span>
           {others.map((o) => (
@@ -86,16 +113,25 @@ export function ResultScreen({ match, me, onRematch }: Props) {
         </div>
         {rewards && (
           <div className="mt-3 grid grid-cols-2 gap-2 text-center">
-            <div className="rounded-2xl bg-ink-deep/60 py-2">
-              <div className="eyebrow !tracking-[0.18em]">Rounds won</div>
-              <div className="mt-1 text-xl" aria-label={`${self?.score ?? 0} rounds won`}>
-                {Array.from({ length: Math.min(10, target) }).map((_, i) => (
-                  <span key={i} className={i < (self?.score ?? 0) ? "" : "opacity-20 grayscale"}>
-                    👑
-                  </span>
-                ))}
+            {elim ? (
+              <div className="rounded-2xl bg-ink-deep/60 py-2">
+                <div className="eyebrow !tracking-[0.18em]">Your place</div>
+                <div className="heading mt-1 text-xl text-yellow">
+                  {myPlace > 0 ? `${ordinal(myPlace)} of ${standings.length}` : "—"} {won ? "👑" : ""}
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="rounded-2xl bg-ink-deep/60 py-2">
+                <div className="eyebrow !tracking-[0.18em]">Rounds won</div>
+                <div className="mt-1 text-xl" aria-label={`${self?.score ?? 0} rounds won`}>
+                  {Array.from({ length: Math.min(10, target) }).map((_, i) => (
+                    <span key={i} className={i < (self?.score ?? 0) ? "" : "opacity-20 grayscale"}>
+                      👑
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="rounded-2xl bg-ink-deep/60 py-2">
               <div className="eyebrow !tracking-[0.18em]">Current streak</div>
               <div className="heading mt-1 text-xl text-yellow">🔥 {rewards.winStreak} win{rewards.winStreak === 1 ? "" : "s"}</div>
@@ -107,12 +143,12 @@ export function ResultScreen({ match, me, onRematch }: Props) {
       {rewards && (
         <div className="panel stagger mt-4 space-y-2 p-3">
           {rewards.lines.map((l, i) => (
-            <div key={i} className="flex items-center gap-3 rounded-xl bg-ink-deep/50 px-3 py-2">
+            <div key={i} className={`flex items-center gap-3 rounded-xl px-3 py-2 ${l.amount < 0 ? "bg-coral/15" : "bg-ink-deep/50"}`}>
               {l.currency === "RoundPoints" ? <i className="star" style={{ ["--s" as string]: "1.6rem" }} /> : <i className="coin" style={{ ["--s" as string]: "1.6rem" }} />}
               <span className="flex-1 text-sm font-extrabold">
                 {l.label} <span className="text-muted">· {l.currency === "RoundPoints" ? "Round Points" : "Game Coins"}</span>
               </span>
-              <b className="heading text-xl text-yellow">+{l.amount}</b>
+              <b className={`heading text-xl ${l.amount < 0 ? "text-coral" : "text-yellow"}`}>{l.amount < 0 ? `−${Math.abs(l.amount)}` : `+${l.amount}`}</b>
             </div>
           ))}
           {rewards.auctionSpent > 0 && (
@@ -190,5 +226,58 @@ function Score({ name, avatar, score, highlight }: { name: string; avatar?: { av
       <span className="mt-1 max-w-24 truncate text-xs font-black">{name}</span>
       <span className={`title-3d digits ${highlight ? "gold" : ""} text-4xl leading-none`}>{score}</span>
     </div>
+  );
+}
+
+function duelLine(d: DuelView | undefined): { text: string; tone: string } {
+  if (!d || !d.outcome) return { text: "No slap", tone: "text-muted" };
+  const coins = d.coins ? ` · −${d.coins}` : d.wouldCoins ? ` · would be −${d.wouldCoins}` : "";
+  if (d.outcome === "Hit") return { text: `Slapped (${d.slapper?.rating ?? "Hit"})${coins}`, tone: "text-coral" };
+  if (d.outcome === "Glancing") return { text: `Glancing slap${coins}`, tone: "text-yellow" };
+  if (d.outcome === "Dodged") return { text: "Dodged the slap!", tone: "text-sky" };
+  return { text: "Champion froze · no slap", tone: "text-green-glow" };
+}
+
+/** Elimination: the final standings (champion first, last at the table last) and what each slap did. */
+function EliminationBoard({ match, me }: { match: MatchView; me: string }) {
+  const result = match.result!;
+  const standings = result.standings ?? [];
+  const champion = standings[0];
+  const duels = result.duels ?? [];
+  const landed = duels.filter((d) => d.outcome === "Hit" || d.outcome === "Glancing").length;
+  return (
+    <section className="panel mt-3 p-3" aria-label="Final standings">
+      <div className="flex items-center justify-between">
+        <h2 className="eyebrow !tracking-[0.18em]">Final standings</h2>
+        {duels.length > 0 && (
+          <span className="chip !py-0.5 text-[10px]">
+            👋 {landed}/{duels.length} slaps landed · {match.slapDuel === "Stakes" ? "Stakes" : "Practice"}
+          </span>
+        )}
+      </div>
+      <ol className="mt-2 space-y-1.5">
+        {standings.map((id, i) => {
+          const p = match.players.find((x) => x.playerId === id);
+          const d = duels.find((x) => x.defenderId === id);
+          const line = id === champion ? { text: duels.length ? `Champion · gave ${duels.length} slap${duels.length === 1 ? "" : "s"}` : "Champion · first out", tone: "text-yellow" } : duels.length ? duelLine(d) : { text: i === standings.length - 1 ? "Last at the table" : "Escaped", tone: "text-muted" };
+          return (
+            <li key={id} className={`flex items-center gap-2.5 rounded-2xl px-2 py-1.5 ${id === me ? "bg-green/25 shadow-[0_0_0_1.5px_#2ed38f]" : "bg-ink-deep/55"}`}>
+              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-[family-name:var(--font-heading)] text-lg ${i === 0 ? "bg-gradient-to-b from-[#ffe27a] to-[#b07f12] text-ink shadow-[0_2px_0_#7a5208]" : i === standings.length - 1 ? "bg-gradient-to-b from-[#ff8f80] to-coral-deep text-ink" : "bg-ink-soft text-cream"}`}>
+                {i + 1}
+              </span>
+              <Avatar id={p?.avatarId ?? "avatar-1"} name={p?.displayName ?? "?"} size={34} bot={p?.isBot} ring={i === 0 ? "#f6c744" : undefined} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-black">
+                  {id === me ? "You" : p?.displayName}
+                  {p?.isBot ? <span className="ml-1 text-[10px] font-bold text-muted">bot</span> : null}
+                </div>
+                <div className={`truncate text-[11px] font-extrabold ${line.tone}`}>{line.text}</div>
+              </div>
+              {i === 0 && <span className="text-xl" aria-hidden>👑</span>}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }

@@ -10,14 +10,16 @@ import { DailyChest } from "@/components/DailyChest";
 import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { Modal } from "@/components/Modal";
+import { PlayerRow, mergePresence, useChallenge, withCharacters } from "@/components/Players";
 import { Shell } from "@/components/Shell";
 import { Tilt } from "@/components/Tilt";
 import { api } from "@/lib/api";
+import { gameApi, loadCharacters } from "@/lib/game-api";
 import { characters, featuredRoomArt, games } from "@/lib/assets";
 import { useLobbyEvents } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { usePrefs, useSession } from "@/lib/session";
-import type { ChallengeView, RoomView } from "@/lib/types";
+import type { CatalogItemView, ChallengeView, PresenceView, RoomView } from "@/lib/types";
 
 const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
 
@@ -32,12 +34,24 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null);
   const [incoming, setIncoming] = useState<ChallengeView[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  const [around, setAround] = useState<{ players: PresenceView[]; online: number } | null>(null);
+  const [roomInvite, setRoomInvite] = useState<{ fromName: string; roomCode: string; roomName: string } | null>(null);
+  const { challenge, sent, busy } = useChallenge();
+  const [cast, setCast] = useState<CatalogItemView[]>([]);
 
   useEffect(() => {
     if (!player) return;
     api.rooms().then(setRooms).catch(() => undefined);
     api.incomingChallenges().then(setIncoming).catch(() => undefined);
+    gameApi
+      .directory({ status: "online", take: 12 })
+      .then((d) => setAround({ players: d.players, online: d.online }))
+      .catch(() => undefined);
+    loadCharacters()
+      .then(setCast)
+      .catch(() => undefined);
   }, [player]);
+  const aroundBots = withCharacters(around?.players.filter((p) => p.isBot) ?? [], cast);
 
   useEffect(() => {
     if (!toast) return;
@@ -51,6 +65,21 @@ export default function HomePage() {
       setIncoming((list) => [payload as ChallengeView, ...list.filter((c) => c.id !== (payload as ChallengeView).id)]);
     }
     if (type === "ChallengeAccepted" || type === "MatchFound") router.push(`/match/${(payload as { matchId: string }).matchId}`);
+    if (type === "PresenceChanged") {
+      const p = payload as PresenceView;
+      if (p.playerId === player?.id) return;
+      setAround((cur) => {
+        if (!cur) return cur;
+        const was = cur.players.find((x) => x.playerId === p.playerId);
+        const players = mergePresence(cur.players, p, false);
+        const delta = (p.status !== "Offline" ? 1 : 0) - (was && was.status !== "Offline" ? 1 : 0);
+        return { players, online: Math.max(0, cur.online + delta) };
+      });
+    }
+    if (type === "RoomInvite") {
+      sfx("notify");
+      setRoomInvite(payload as { fromName: string; roomCode: string; roomName: string });
+    }
   });
 
   async function join(e: React.FormEvent) {
@@ -152,6 +181,50 @@ export default function HomePage() {
           ))}
         </section>
       )}
+
+      {roomInvite && (
+        <section className="panel flat anim-bounce-in mt-5 flex items-center gap-3 p-3">
+          <span className="text-3xl" aria-hidden>
+            📨
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="heading truncate">{roomInvite.fromName} invited you</div>
+            <div className="truncate text-xs text-muted">
+              {roomInvite.roomName} · {roomInvite.roomCode}
+            </div>
+          </div>
+          <button className="btn3d sm" onClick={() => router.push(`/room/${roomInvite.roomCode}`)}>
+            Join
+          </button>
+          <button className="icon-btn !h-9 !w-9" aria-label="Dismiss" onClick={() => setRoomInvite(null)}>
+            <Icon name="x" size={14} />
+          </button>
+        </section>
+      )}
+
+      <section className="mt-5" aria-label="Who's around">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="heading flex items-center gap-2 text-lg tracking-wide">
+            WHO&apos;S AROUND
+            <span className="chip !py-0.5 !text-green-glow">
+              <span className="h-2 w-2 rounded-full bg-green-glow shadow-[0_0_6px_#2ed38f]" aria-hidden /> {around?.online ?? "…"} online
+            </span>
+          </h2>
+          <Link href="/players" className="text-xs font-black text-green-glow">
+            See all ›
+          </Link>
+        </div>
+        <ul className="space-y-2">
+          {[...(around?.players.filter((p) => !p.isBot) ?? []).slice(0, 3), ...aroundBots.slice(0, 2)].map((p) => (
+            <PlayerRow key={p.playerId} p={p} me={player?.id} onChallenge={challenge} note={sent[p.playerId]} busy={busy === p.playerId} />
+          ))}
+          {around && around.players.length === 0 && aroundBots.length === 0 && (
+            <li className="panel flat p-3 text-center text-sm text-muted">
+              Nobody else online right now. <Link href="/players" className="font-black text-green-glow">Find players ›</Link>
+            </li>
+          )}
+        </ul>
+      </section>
 
       <section className="mt-5">
         <div className="panel overflow-hidden">

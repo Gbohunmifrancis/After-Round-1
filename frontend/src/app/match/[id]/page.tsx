@@ -14,7 +14,7 @@ import { PowerBadges, ThirdEyePanel, powerLook } from "@/components/Powers";
 import { ResultScreen } from "@/components/ResultScreen";
 import { RevealBoard } from "@/components/RevealBoard";
 import { Shell, SoundToggles } from "@/components/Shell";
-import { SlapDuel } from "@/components/SlapDuel";
+import { SlapDuel, preloadDuelArt } from "@/components/SlapDuel";
 import { refreshBalance } from "@/lib/api";
 import { playerColors } from "@/lib/assets";
 import { copy } from "@/lib/copy";
@@ -179,6 +179,11 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   useEffect(() => {
     if (match?.rematchMatchId && match.phase !== "Completed" && match.phase !== "Abandoned") router.replace(`/match/${match.rematchMatchId}`);
   }, [match?.rematchMatchId, match?.phase, router]);
+
+  const slapDuelOn = !!match && match.slapDuel !== "Off";
+  useEffect(() => {
+    if (slapDuelOn) preloadDuelArt();
+  }, [slapDuelOn]);
 
   const selecting = match?.phase === "TargetSelection" || match?.phase === "FingerSelection";
   useCountdownTicks(match?.phaseDeadline, ctl.serverOffset, !!selecting && !watching);
@@ -628,7 +633,7 @@ function ScoreCard({
           </div>
         )}
         {elimination ? (
-          <div className={`title-3d digits ${out ? "green" : me ? "green" : "gold"} ${compact ? "text-base" : "text-xl"} leading-none`}>{out ? "Safe" : "In"}</div>
+          <div className={`title-3d digits ${out ? "green" : me ? "green" : "gold"} ${compact ? "text-base" : "text-xl"} leading-none`}>{out ? "Safe" : player.placement ? `#${player.placement}` : "In"}</div>
         ) : (
           <div className={`title-3d digits ${me ? "green" : "gold"} text-[1.8rem] leading-none`}>{player.score}</div>
         )}

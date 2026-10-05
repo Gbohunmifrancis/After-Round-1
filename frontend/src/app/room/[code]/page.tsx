@@ -1,12 +1,18 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element */
 import { useRouter } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
+import { powerLook } from "@/components/Powers";
 import { Shell, TopBar } from "@/components/Shell";
 import { api } from "@/lib/api";
+import { avatarSrc } from "@/lib/assets";
+import { gameApi, loadCharacters } from "@/lib/game-api";
 import { useSession } from "@/lib/session";
-import type { RoomView } from "@/lib/types";
+import type { CatalogItemView, PresenceView, RoomView } from "@/lib/types";
+
+type SlapMode = "Off" | "Practice" | "Stakes";
 
 export default function RoomPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = use(params);
@@ -22,11 +28,25 @@ function CreateRoom() {
   const [scoreTarget, setScoreTarget] = useState(5);
   const [auction, setAuction] = useState(true);
   const [isPublic, setIsPublic] = useState(true);
+  const [format, setFormat] = useState<"elimination" | "rounds">("elimination");
+  const [slapDuel, setSlapDuel] = useState<SlapMode>("Practice");
+  const [powers, setPowers] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   async function create() {
     try {
-      const room = await api.createRoom({ name: name || undefined, mode, maxPlayers, rounds, scoreTarget, auction, isPublic });
+      const room = await gameApi.createRoom({
+        name: name || undefined,
+        mode,
+        maxPlayers,
+        rounds: mode === "group" && format === "rounds" ? rounds : undefined,
+        scoreTarget,
+        auction,
+        isPublic,
+        format: mode === "group" ? format : undefined,
+        slapDuel,
+        powers,
+      });
       router.replace(`/room/${room.code}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not create the room.");
@@ -52,15 +72,55 @@ function CreateRoom() {
           </button>
         </div>
         {mode === "group" ? (
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <Stepper label="Max players" value={maxPlayers} min={2} max={8} onChange={setMaxPlayers} />
-            <Stepper label="Rounds" value={rounds} min={1} max={10} onChange={setRounds} />
-          </div>
+          <>
+            <div className="mt-3">
+              <span className="eyebrow">Format</span>
+              <Segmented
+                value={format}
+                onChange={setFormat}
+                options={[
+                  ["elimination", "Elimination", "Hit your number, leave the table"],
+                  ["rounds", "Fixed rounds", "Top score after the rounds"],
+                ]}
+              />
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <Stepper label="Max players" value={maxPlayers} min={2} max={8} onChange={setMaxPlayers} />
+              {format === "rounds" ? (
+                <Stepper label="Rounds" value={rounds} min={1} max={10} onChange={setRounds} />
+              ) : (
+                <div className="rounded-xl bg-ink-soft p-2">
+                  <div className="text-[11px] text-muted">Board</div>
+                  <div className="heading text-lg leading-tight">0–{maxPlayers * 5}</div>
+                  <div className="text-[10px] text-muted">shrinks as players escape</div>
+                </div>
+              )}
+            </div>
+          </>
         ) : (
           <div className="mt-3">
             <Stepper label="First to" value={scoreTarget} min={1} max={10} onChange={setScoreTarget} />
           </div>
         )}
+        <div className="mt-3">
+          <span className="eyebrow">Slap duel at the end</span>
+          <Segmented
+            value={slapDuel}
+            onChange={setSlapDuel}
+            options={[
+              ["Off", "Off", "No slaps"],
+              ["Practice", "Practice", "Slaps, no coins"],
+              ["Stakes", "Stakes", "Loser pays the slapper"],
+            ]}
+          />
+          <p className="mt-1 px-1 text-[11px] text-muted">The champion slaps every loser, last place first. Coins only move between two people, never with bots.</p>
+        </div>
+        <label className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-ink-soft px-3 py-2 text-sm">
+          <span>
+            Diabolical powers <span className="block text-[11px] text-muted">Casual only. Characters and hands bring them; every use is announced.</span>
+          </span>
+          <input type="checkbox" checked={powers} onChange={(e) => setPowers(e.target.checked)} className="h-5 w-5 shrink-0 accent-green" />
+        </label>
         <label className="mt-3 flex items-center justify-between rounded-xl bg-ink-soft px-3 py-2 text-sm">
           <span>Number reservation auction</span>
           <input type="checkbox" checked={auction} onChange={(e) => setAuction(e.target.checked)} className="h-5 w-5 accent-green" />
@@ -75,6 +135,27 @@ function CreateRoom() {
         </button>
       </section>
     </Shell>
+  );
+}
+
+function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: [T, string, string][] }) {
+  return (
+    <div className={`mt-1 grid gap-1.5 rounded-2xl bg-ink-deep/70 p-1.5 shadow-[inset_0_2px_4px_rgba(0,0,0,.6)]`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="radiogroup">
+      {options.map(([v, label, sub]) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          data-sfx="select"
+          onClick={() => onChange(v)}
+          className={`rounded-xl px-1.5 py-2 text-center transition ${value === v ? "bg-gradient-to-b from-green-glow to-green text-ink shadow-[inset_0_2px_0_rgba(255,255,255,.4),0_3px_0_#075c40]" : "text-cream/80"}`}
+        >
+          <span className="heading block text-[0.95rem] leading-tight">{label}</span>
+          <span className={`block text-[10px] font-bold leading-tight ${value === v ? "text-ink/75" : "text-muted"}`}>{sub}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -128,6 +209,63 @@ function RoomLobby({ code }: { code: string }) {
   }, [code, me, router]);
 
   const isHost = room?.hostId === me?.id;
+  const [characters, setCharacters] = useState<CatalogItemView[]>([]);
+  const [people, setPeople] = useState<PresenceView[]>([]);
+  const [seating, setSeating] = useState<string | null>(null);
+  const [invited, setInvited] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!me) return;
+    loadCharacters()
+      .then((list) => setCharacters(list.filter((c) => c.botDifficulty)))
+      .catch(() => undefined);
+    gameApi
+      .directory({ status: "all", take: 100 })
+      .then((d) => setPeople(d.players))
+      .catch(() => undefined);
+  }, [me]);
+
+  // Bots play as characters: the bot already at the table for each character (by name), and each character's bot player.
+  const seatedNames = new Set(room?.players.filter((p) => p.isBot).map((p) => p.displayName) ?? []);
+  const botByCharacter = new Map(people.filter((p) => p.isBot && p.characterId).map((p) => [p.characterId!, p]));
+  const humansOnline = people.filter((p) => !p.isBot && p.status !== "Offline" && !room?.players.some((x) => x.playerId === p.playerId)).slice(0, 6);
+  // RoomView has no format field: elimination rooms carry 5–60 rounds (40 by default), fixed-rounds rooms 1–10.
+  const elimination = room?.mode === "Group" && (room.rounds ?? 0) > 10;
+
+  async function seat(c: CatalogItemView) {
+    if (!room) return;
+    setSeating(c.id);
+    setError(null);
+    try {
+      const bot = botByCharacter.get(c.id);
+      if (bot) {
+        // Seat exactly this character (its bot player exists once it has played).
+        await gameApi.invite({ toPlayerId: bot.playerId, kind: "room", roomCode: room.code });
+        setRoom(await api.room(room.code));
+      } else {
+        // First time this character plays: the server seats a character of the same difficulty.
+        setRoom(await api.addBot(room.code, c.botDifficulty ?? "Sharp"));
+        gameApi
+          .directory({ status: "all", take: 100 })
+          .then((d) => setPeople(d.players))
+          .catch(() => undefined);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not seat that character.");
+    } finally {
+      setSeating(null);
+    }
+  }
+
+  async function invite(p: PresenceView) {
+    if (!room) return;
+    try {
+      await gameApi.invite({ toPlayerId: p.playerId, kind: "room", roomCode: room.code });
+      setInvited((s) => new Set(s).add(p.playerId));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not send the invite.");
+    }
+  }
 
   async function share() {
     const url = `${window.location.origin}/room/${code}`;
@@ -149,7 +287,8 @@ function RoomLobby({ code }: { code: string }) {
             <p className="text-[11px] uppercase tracking-[0.3em] text-muted">Room code</p>
             <p className="title-3d text-4xl tracking-[0.3em] text-yellow">{room.code}</p>
             <p className="text-xs text-muted">
-              {room.mode === "Group" ? `Group · ${room.rounds} rounds` : `1v1 · first to ${room.scoreTarget}`} · {room.auctionEnabled ? "auction on" : "no auction"} · {room.players.length}/{room.maxPlayers}
+              {room.mode === "Group" ? (elimination ? `Elimination · board 0–${room.players.length * 5}` : `Group · ${room.rounds} rounds`) : `1v1 · first to ${room.scoreTarget}`} · {room.auctionEnabled ? "auction on" : "no auction"} · {room.players.length}/
+              {room.maxPlayers}
             </p>
             <div className="mt-2 flex flex-wrap justify-center gap-1">
               {room.ruleChips.map((c) => (
@@ -170,7 +309,7 @@ function RoomLobby({ code }: { code: string }) {
                   <div className="truncate text-sm font-bold">
                     {p.displayName} {p.playerId === me?.id ? "(you)" : ""}
                   </div>
-                  <div className="text-[11px] text-muted">{p.isHost ? "Host" : p.isBot ? `Computer · ${p.difficulty}` : "Player"}</div>
+                  <div className="text-[11px] text-muted">{p.isHost ? "Host" : p.isBot ? `Character · ${p.difficulty}` : "Player"}</div>
                 </div>
               </li>
             ))}
@@ -180,14 +319,63 @@ function RoomLobby({ code }: { code: string }) {
               </li>
             ))}
           </ul>
-          {isHost && (
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              {["Chill", "Sharp", "Oga"].map((d) => (
-                <button key={d} className="btn btn-ghost text-xs" disabled={room.players.length >= room.maxPlayers} onClick={() => api.addBot(code, d).then(setRoom).catch((e) => setError(e.message))}>
-                  + 🤖 {d}
-                </button>
-              ))}
-            </div>
+          {isHost && room.status === "Open" && (
+            <section className="panel mt-3 p-3" aria-label="Seat a character">
+              <div className="flex items-baseline justify-between">
+                <h2 className="eyebrow">Seat a character</h2>
+                <span className="text-[10px] font-bold text-muted">Bots play as these characters</span>
+              </div>
+              <ul className="scrollbar-none -mx-1 mt-2 flex gap-2 overflow-x-auto px-1 pb-1">
+                {characters.map((c) => {
+                  const taken = seatedNames.has(c.name);
+                  return (
+                    <li key={c.id} className="shrink-0">
+                      <button
+                        data-test="add-bot"
+                        className={`relative flex w-[5.6rem] flex-col items-center rounded-2xl px-1 pb-2 pt-1.5 text-center transition ${taken ? "bg-green/25 shadow-[0_0_0_2px_#2ed38f]" : "wood-tile active:translate-y-0.5"} disabled:opacity-60`}
+                        disabled={taken || seating !== null || room.players.length >= room.maxPlayers}
+                        onClick={() => seat(c)}
+                        aria-label={`Seat ${c.name}, ${c.botDifficulty}`}
+                      >
+                        <img src={avatarSrc(c.assetUrl ?? "avatar-bot", true)} alt="" className="h-14 w-14 rounded-full object-cover shadow-[0_0_0_2px_rgba(255,255,255,.25)]" />
+                        <span className="mt-1 line-clamp-1 text-[11px] font-black leading-tight">{c.name}</span>
+                        <span className="text-[9px] font-black uppercase tracking-wider text-yellow">{c.botDifficulty}</span>
+                        {c.powers.length > 0 && (
+                          <span className="absolute right-1 top-1 rounded-full bg-[#2a0b5c] px-1 text-[10px] leading-4 shadow-[0_0_0_1px_#c79bff]" title={c.powers.map((p) => p.name).join(", ")}>
+                            {c.powers.map((p) => powerLook(p.kind).icon).join("")}
+                          </span>
+                        )}
+                        <span className="mt-0.5 text-[10px] font-black text-green-glow">{taken ? "Seated" : seating === c.id ? "…" : "+ Seat"}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+                {characters.length === 0 &&
+                  ["Chill", "Sharp", "Oga"].map((d) => (
+                    <li key={d}>
+                      <button className="btn btn-ghost text-xs" disabled={room.players.length >= room.maxPlayers} onClick={() => api.addBot(code, d).then(setRoom).catch((e) => setError(e.message))}>
+                        + 🤖 {d}
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            </section>
+          )}
+          {room.status === "Open" && humansOnline.length > 0 && (
+            <section className="panel flat mt-3 p-3" aria-label="Invite players">
+              <h2 className="eyebrow">Invite people online</h2>
+              <ul className="mt-2 space-y-1.5">
+                {humansOnline.map((p) => (
+                  <li key={p.playerId} className="flex items-center gap-2">
+                    <Avatar id={p.avatarId} name={p.displayName} size={30} />
+                    <span className="min-w-0 flex-1 truncate text-sm font-bold">{p.displayName}</span>
+                    <button className="btn3d blue sm !min-h-9 !text-sm" disabled={invited.has(p.playerId)} onClick={() => invite(p)}>
+                      {invited.has(p.playerId) ? "Invited" : "Invite"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
           {error && <p className="mt-2 text-sm text-coral">{error}</p>}
           {isHost ? (
