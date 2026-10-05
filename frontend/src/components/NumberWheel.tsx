@@ -13,21 +13,29 @@ interface Props {
   inAuction?: Set<number>;
 }
 
-/** Circular 1–10 selector with feasible / selected / taken / reserved / in-auction states and explanations. */
+/**
+ * Target selector for the board (snapshot.targetMin..targetMax, 0..5×players): a wooden wheel for small boards, a
+ * wooden grid for big ones. Feasible / selected / taken / reserved / in-auction states with explanations.
+ */
 export function NumberWheel({ snapshot, selected, locked, players, me, onPick, inAuction }: Props) {
-  const targets = snapshot.targets;
+  const targets = [...snapshot.targets].sort((a, b) => a.target - b.target);
   const count = targets.length;
   const radius = 128;
   const center = 160;
+  const grid = count > 12;
   const nameOf = (id?: string | null) => players.find((p) => p.playerId === id);
 
   return (
-    <div className="relative mx-auto" style={{ width: 320, height: 320 }}>
-      <div className="wood absolute inset-0 rounded-full" aria-hidden />
-      <div className="absolute inset-[92px] rounded-full border-4 border-wood-dark/70 bg-wood-dark/40 shadow-inner" aria-hidden>
-        <div className="flex h-full w-full items-center justify-center text-5xl opacity-70">🌍</div>
-      </div>
-      <ul className="absolute inset-0 m-0 list-none p-0" aria-label="Target numbers">
+    <div className={grid ? "wood-panel mx-auto w-full max-w-[400px] p-3" : "relative mx-auto"} style={grid ? undefined : { width: 320, height: 320 }}>
+      {!grid && (
+        <>
+          <div className="wood absolute inset-0 rounded-full" aria-hidden />
+          <div className="absolute inset-[92px] rounded-full border-4 border-wood-dark/70 bg-wood-dark/40 shadow-inner" aria-hidden>
+            <div className="flex h-full w-full items-center justify-center text-5xl opacity-70">🌍</div>
+          </div>
+        </>
+      )}
+      <ul className={grid ? "m-0 grid list-none grid-cols-6 gap-2 p-0 min-[400px]:grid-cols-7" : "absolute inset-0 m-0 list-none p-0"} aria-label={`Target numbers ${snapshot.targetMin} to ${snapshot.targetMax}`}>
         {targets.map((t, i) => {
           const angle = (i / count) * 2 * Math.PI - Math.PI / 2;
           const x = center + radius * Math.cos(angle);
@@ -37,7 +45,9 @@ export function NumberWheel({ snapshot, selected, locked, players, me, onPick, i
           const takenByMe = t.heldBy === me;
           const auction = inAuction?.has(t.target) && t.status !== "Selected" && t.status !== "Reserved";
           const disabled = locked || (t.status !== "Reachable" && !takenByMe);
-          const base = "absolute flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-4 text-2xl font-black transition";
+          const base = grid
+            ? "relative flex aspect-square w-full flex-col items-center justify-center rounded-full border-[3px] text-lg font-black transition"
+            : "absolute flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-4 text-2xl font-black transition";
           let look = "border-wood-light bg-gradient-to-b from-[#c48a4d] to-[#8a5529] text-wood-dark shadow-lg";
           if (t.status === "DisabledByRule") look = "border-black/40 bg-[#2a2a33] text-white/40";
           else if (takenBy && !takenByMe) look = "border-black/40 bg-[#2a2a33] text-white/70";
@@ -45,7 +55,7 @@ export function NumberWheel({ snapshot, selected, locked, players, me, onPick, i
           if (isMine || takenByMe) look = "border-yellow bg-gradient-to-b from-green-glow to-green text-ink shadow-glow-yellow scale-110";
           const reason = t.status === "Selected" ? `Taken by ${takenBy?.displayName ?? "another player"}` : t.status === "Reserved" ? `Reserved by ${takenBy?.displayName ?? "another player"}` : auction ? "In auction right now" : t.reason ?? undefined;
           return (
-            <li key={t.target} className="absolute" style={{ left: x, top: y }}>
+            <li key={t.target} className={grid ? "relative" : "absolute"} style={grid ? undefined : { left: x, top: y }}>
               <button
                 type="button"
                 className={`${base} ${look} ${disabled ? "cursor-not-allowed" : "active:scale-95"}`}

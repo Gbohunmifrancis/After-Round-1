@@ -10,15 +10,18 @@ import { Countdown } from "@/components/Countdown";
 import { FingerPicker } from "@/components/FingerPicker";
 import { Icon } from "@/components/Icon";
 import { NumberWheel } from "@/components/NumberWheel";
+import { PowerBadges, ThirdEyePanel, powerLook } from "@/components/Powers";
 import { ResultScreen } from "@/components/ResultScreen";
 import { RevealBoard } from "@/components/RevealBoard";
 import { Shell, SoundToggles } from "@/components/Shell";
+import { SlapDuel } from "@/components/SlapDuel";
 import { refreshBalance } from "@/lib/api";
 import { playerColors } from "@/lib/assets";
 import { copy } from "@/lib/copy";
-import { useMatch } from "@/lib/realtime";
+import { useMatch, type PlayerEscapedPayload, type PowerUsedPayload } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { usePrefs, useSession } from "@/lib/session";
+import type { GameEvent, MatchPlayerView, MatchView, PowerUseView } from "@/lib/types";
 import type { TableReveal, TableSeat } from "@/three/TableScene";
 import type { RevealStage, TablePhase } from "@/three/TableWorld";
 
@@ -27,7 +30,99 @@ const TableScene = dynamic(() => import("@/three/TableScene").then((m) => m.Tabl
   loading: () => <div className="mx-auto aspect-[1/1.02] w-full max-w-[460px] animate-pulse rounded-full bg-wood/20" />,
 });
 
-const phaseSeconds: Record<string, number> = { Lobby: 4, TargetSelection: 20, FingerSelection: 15, Reveal: 7 };
+const phaseSeconds: Record<string, number> = { Lobby: 4, TargetSelection: 20, FingerSelection: 15, Reveal: 7, SlapDuel: 4 };
+
+interface TableNote {
+  id: number;
+  tone: "power" | "escape";
+  icon: string;
+  text: string;
+}
+
+const powerKey = (p: { round: number; playerId: string; power: string; detail: string }) => `${p.round}|${p.playerId}|${p.power}|${p.detail}`;
+
+/**
+ * Table announcements: every diabolical power used (powers are never secret) and every escape. Socket events toast at
+ * once; the shared view's powerLog / escapeOrder backfill anything missed (polling, reconnects), deduplicated.
+ */
+function useTableNotes(match: MatchView | null, me: string, subscribe: (fn: (evt: GameEvent) => void) => () => void) {
+  const [notes, setNotes] = useState<TableNote[]>([]);
+  const seen = useRef<{ matchId: string | null; powers: Map<string, number>; escapes: Set<string>; primed: boolean }>({ matchId: null, powers: new Map(), escapes: new Set(), primed: false });
+  const counter = useRef(0);
+  const matchRef = useRef(match);
+  useEffect(() => {
+    matchRef.current = match;
+  });
+
+  const name = (id: string) => (id === me ? "You" : (matchRef.current?.players.find((p) => p.playerId === id)?.displayName ?? "Someone"));
+  const push = useRef<(n: Omit<TableNote, "id">) => void>(() => undefined);
+  useEffect(() => {
+    push.current = (n) => {
+      const id = ++counter.current;
+      setNotes((list) => [...list.slice(-3), { ...n, id }]);
+      setTimeout(() => setNotes((list) => list.filter((x) => x.id !== id)), 4200);
+    };
+  });
+  const sayPower = useRef<(p: { playerId: string; power: string; name: string; detail: string }) => void>(() => undefined);
+  useEffect(() => {
+    sayPower.current = (p) => {
+      sfx("power");
+      push.current({ tone: "power", icon: powerLook(p.power).icon, text: `${name(p.playerId)} used ${p.name}: ${p.detail.replace(/^peeked at You's/, "peeked at your")}` });
+    };
+  });
+  const sayEscape = useRef<(id: string, placement?: number) => void>(() => undefined);
+  useEffect(() => {
+    sayEscape.current = (id, placement) => {
+      push.current({ tone: "escape", icon: "🏃🏾", text: id === me ? `You escaped${placement ? ` in place ${placement}` : ""}! Watch the rest.` : `${name(id)} escaped${placement ? ` · place ${placement}` : ""}!` });
+    };
+  });
+
+  useEffect(
+    () =>
+      subscribe((evt) => {
+        const st = seen.current;
+        if (evt.type === "PowerUsed") {
+          const p = evt.payload as PowerUsedPayload;
+          const key = powerKey({ round: evt.roundIndex, playerId: p.playerId, power: p.power, detail: p.detail });
+          st.powers.set(key, (st.powers.get(key) ?? 0) + 1);
+          sayPower.current(p);
+        } else if (evt.type === "PlayerEscaped") {
+          const p = evt.payload as PlayerEscapedPayload;
+          if (st.escapes.has(p.playerId)) return;
+          st.escapes.add(p.playerId);
+          sayEscape.current(p.playerId, p.placement);
+        }
+      }),
+    [subscribe],
+  );
+
+  useEffect(() => {
+    if (!match) return;
+    const st = seen.current;
+    if (st.matchId !== match.matchId) seen.current = { matchId: match.matchId, powers: new Map(), escapes: new Set(), primed: false };
+    const s = seen.current;
+    const counts = new Map<string, { n: number; use: PowerUseView }>();
+    for (const u of match.powerLog ?? []) {
+      const key = powerKey(u);
+      counts.set(key, { n: (counts.get(key)?.n ?? 0) + 1, use: u });
+    }
+    for (const [key, { n, use }] of counts) {
+      const had = s.powers.get(key) ?? 0;
+      if (n > had) {
+        s.powers.set(key, n);
+        if (s.primed) for (let i = had; i < n; i++) sayPower.current(use);
+      }
+    }
+    (match.escapeOrder ?? []).forEach((id, i) => {
+      if (s.escapes.has(id)) return;
+      s.escapes.add(id);
+      if (s.primed) sayEscape.current(id, i + 1);
+    });
+    s.primed = true;
+  }, [match]);
+
+  return notes;
+}
 
 /** Plays a tick each second in the last five seconds of a selection phase. */
 function useCountdownTicks(deadline: string | null | undefined, serverOffset: number, active: boolean) {
@@ -58,13 +153,23 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const myId = me?.id ?? "";
   const myPlayer = match?.players.find((p) => p.playerId === myId);
   const spectator = !!match && !myPlayer;
+  const elimination = match?.format === "Elimination";
+  // Escaped (elimination) or out of the table: you watch the rest and cannot act.
+  const escaped = !!myPlayer?.escaped || !!mine?.spectating;
+  const watching = spectator || escaped || (!!myPlayer && !myPlayer.active);
+  const notes = useTableNotes(match, myId, ctl.subscribe);
+  const [peekBusy, setPeekBusy] = useState(false);
+  // The duel overlay stays up after the last slap until its result has been seen.
+  const [duel, setDuel] = useState<{ matchId: string | null; seen: boolean; done: boolean }>({ matchId: null, seen: false, done: false });
+  const duelState = duel.matchId === (match?.matchId ?? null) ? duel : { matchId: match?.matchId ?? null, seen: false, done: false };
+  if (match?.phase === "SlapDuel" && !duelState.seen) setDuel({ ...duelState, seen: true });
 
   const phaseKey = `${match?.roundIndex ?? 0}:${match?.phase ?? ""}`;
   const live = pending.key === phaseKey ? pending : { key: phaseKey };
   const patch = (next: Partial<typeof live>) => setPending((prev) => ({ ...(prev.key === phaseKey ? prev : { key: phaseKey }), ...next, key: phaseKey }));
 
   useEffect(() => {
-    if (match?.phase === "Reveal" || match?.phase === "Completed" || match?.phase === "Abandoned" || match?.phase === "FingerSelection") refreshBalance().catch(() => undefined);
+    if (match?.phase === "Reveal" || match?.phase === "Completed" || match?.phase === "Abandoned" || match?.phase === "FingerSelection" || match?.phase === "SlapDuel") refreshBalance().catch(() => undefined);
   }, [match?.phase]);
   useEffect(() => {
     if (!toast) return;
@@ -76,7 +181,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   }, [match?.rematchMatchId, match?.phase, router]);
 
   const selecting = match?.phase === "TargetSelection" || match?.phase === "FingerSelection";
-  useCountdownTicks(match?.phaseDeadline, ctl.serverOffset, !!selecting && !spectator);
+  useCountdownTicks(match?.phaseDeadline, ctl.serverOffset, !!selecting && !watching);
 
   const inAuction = useMemo(() => new Set(match?.auctions.filter((a) => a.status === "Open" && a.bidCount > 0).map((a) => a.target) ?? []), [match?.auctions]);
   const selectedTarget = mine?.target ?? live.target ?? null;
@@ -115,7 +220,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   }, [match?.lastResult, match?.phase]);
 
   async function pickTarget(t: number) {
-    if (targetLocked || spectator) return;
+    if (targetLocked || watching) return;
     sfx("select", t);
     patch({ target: t });
     const r = await ctl.selectTarget(t);
@@ -143,6 +248,17 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       setToast(r.message ?? "Could not lock.");
     }
   }
+  async function peek(playerId: string) {
+    setPeekBusy(true);
+    const r = await ctl.usePower("ThirdEye", playerId);
+    setPeekBusy(false);
+    // A peek changes no shared state, so no StateChanged follows: re-read the view for the new uses left.
+    if (r.ok) void ctl.refresh();
+    else {
+      sfx("error");
+      setToast(r.message ?? "The Third Eye stayed shut.");
+    }
+  }
 
   if (!me || !match) {
     return (
@@ -161,7 +277,8 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   }
 
   const phase = match.phase;
-  const finished = phase === "Completed" || phase === "Abandoned";
+  const showDuel = phase === "SlapDuel" || (phase === "Completed" && duelState.seen && !duelState.done && !!match.result?.duels?.length);
+  const finished = (phase === "Completed" || phase === "Abandoned") && !showDuel;
   const tablePhase: TablePhase = phase === "Lobby" ? "lobby" : phase === "TargetSelection" ? "targets" : phase === "FingerSelection" ? "fingers" : phase === "Reveal" ? "reveal" : "done";
   const opponents = match.players.filter((p) => p.playerId !== myId);
   const activeCount = match.players.filter((p) => p.active).length;
@@ -169,8 +286,16 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const running = revealUi.key === reveal?.key ? revealUi.running : 0;
   const iWon = !!reveal && reveal.winners.includes(myId);
 
+  const myPowers = match.powersEnabled ? (myPlayer?.powers ?? []) : [];
+  const thirdEye = myPowers.find((p) => p.kind === "ThirdEye");
+  const boardMin = match.snapshot?.targetMin ?? match.targetMin ?? 1;
+  const boardMax = match.snapshot?.targetMax ?? match.targetMax ?? 10;
+  const rawBoard = boardMin === 0 || boardMax > 10;
+
   const banner =
-    phase === "Lobby"
+    escaped && !finished
+      ? { title: "You don escape!", sub: "You hit your number. Watch the rest fight for the last seat." }
+      : phase === "Lobby"
       ? { title: "Get Ready!", sub: "Everybody gathers. Everybody chooses. Everybody drops." }
       : phase === "TargetSelection"
         ? { title: "Choose Your Number", sub: copy.pickHint }
@@ -211,10 +336,13 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       {/* Match HUD */}
       <header className="flex items-center justify-between gap-2">
         <div className="wood-tile px-3 py-1.5">
-          <div className="text-[9px] font-black uppercase tracking-[0.2em] text-cream/70">{match.mode === "OneVsOne" ? `First to ${match.scoreTarget}` : `${match.maxRounds} rounds`}</div>
+          <div className="text-[9px] font-black uppercase tracking-[0.2em] text-cream/70">
+            {match.mode === "OneVsOne" ? `First to ${match.scoreTarget}` : elimination ? `Elimination · ${activeCount} at the table` : `${match.maxRounds} rounds`}
+          </div>
           <div className="heading text-lg leading-tight">
             Round {match.roundIndex || "–"}
-            {match.maxRounds ? <span className="text-cream/60"> of {match.maxRounds}</span> : null}
+            {match.maxRounds && !elimination ? <span className="text-cream/60"> of {match.maxRounds}</span> : null}
+            <span className="text-cream/60"> · {boardMin}–{boardMax}</span>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -228,22 +356,39 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 
       {/* Scoreboard */}
       <section className="mt-3 flex items-center justify-between gap-2" aria-label="Scores">
-        <ScoreCard player={myPlayer} label="You" me scoreTarget={match.scoreTarget} />
+        <ScoreCard player={myPlayer} label="You" me scoreTarget={match.scoreTarget} elimination={elimination} />
         <div className="flex shrink-0 flex-col items-center">
           {!finished && phase !== "Lobby" ? <Countdown deadline={match.phaseDeadline} serverOffset={ctl.serverOffset} total={phaseSeconds[phase] ?? 20} size={64} label={phase === "Reveal" ? "next" : "secs"} /> : <span className="heading text-xl text-muted">VS</span>}
         </div>
         <div className="flex min-w-0 flex-1 justify-end gap-1 overflow-x-auto scrollbar-none">
           {opponents.map((o) => (
-            <ScoreCard key={o.playerId} player={o} label={o.displayName} scoreTarget={match.scoreTarget} compact={opponents.length > 1} />
+            <ScoreCard key={o.playerId} player={o} label={o.displayName} scoreTarget={match.scoreTarget} compact={opponents.length > 1} elimination={elimination} powers={match.powersEnabled} />
           ))}
         </div>
       </section>
+      {myPowers.length > 0 && !finished && (
+        <div className="mt-2 flex items-center justify-center gap-2">
+          <span className="eyebrow !tracking-[0.16em]">Your powers</span>
+          <PowerBadges powers={myPowers} />
+        </div>
+      )}
       {match.vsComputer && !finished && (
         <p className="mt-2 flex items-center justify-center gap-1 text-[10px] font-black uppercase tracking-[0.2em] text-muted">
           <Icon name="robot" size={14} /> Computer · {match.botDifficulty} · same rules as you
         </p>
       )}
 
+      {showDuel ? (
+        <SlapDuel
+          match={match}
+          me={myId}
+          balance={balance?.gameCoinsAvailable ?? null}
+          subscribe={ctl.subscribe}
+          press={ctl.pressGauge}
+          onDone={() => setDuel({ ...duelState, done: true })}
+          onCoins={() => void refreshBalance().catch(() => undefined)}
+        />
+      ) : null}
       {finished && match.result ? (
         <main className="mt-4">
           <ResultScreen match={match} me={myId} onRematch={ctl.rematch} />
@@ -257,13 +402,16 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             <p className="mt-2 text-xs font-bold text-cream/80">{banner.sub}</p>
           </div>
 
+          {elimination && (escaped || (match.escapeOrder?.length ?? 0) > 0) && <Standings match={match} me={myId} escaped={escaped} />}
+
           <div className="relative -mx-3 mt-1">
             <TableScene
               phase={tablePhase}
               targets={match.snapshot?.targets ?? null}
+              range={{ min: boardMin, max: boardMax }}
               me={myId}
               selected={phase === "TargetSelection" ? selectedTarget : phase === "FingerSelection" ? (mine?.target ?? null) : null}
-              interactive={phase === "TargetSelection" && !targetLocked && !spectator}
+              interactive={phase === "TargetSelection" && !targetLocked && !watching}
               inAuction={inAuction}
               seats={seats}
               reveal={reveal}
@@ -273,7 +421,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
               center={center}
               fallback={
                 phase === "TargetSelection" && match.snapshot ? (
-                  <NumberWheel snapshot={match.snapshot} selected={selectedTarget} locked={!!targetLocked || spectator} players={match.players} me={myId} onPick={pickTarget} inAuction={inAuction} />
+                  <NumberWheel snapshot={match.snapshot} selected={selectedTarget} locked={!!targetLocked || watching} players={match.players} me={myId} onPick={pickTarget} inAuction={inAuction} />
                 ) : phase === "Reveal" && match.lastResult ? (
                   <RevealBoard key={match.lastResult.resultHash} result={match.lastResult} players={match.players} me={myId} />
                 ) : (
@@ -293,7 +441,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             </div>
           )}
 
-          {phase === "TargetSelection" && match.snapshot && (
+          {phase === "TargetSelection" && match.snapshot && !watching && (
             <div className="mt-1">
               <div className="panel flat flex items-center gap-3 px-3 py-2 text-xs">
                 <span className="title-3d gold text-3xl">Σ</span>
@@ -301,19 +449,21 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
                   <div className="heading text-sm">Possible totals this round</div>
                   <div className="font-black text-yellow">{match.snapshot.feasibleTargets.join(", ")}</div>
                   <div className="text-muted">
-                    Raw {match.snapshot.reachableRawTotals[0]}–{match.snapshot.reachableRawTotals.at(-1)} with {match.snapshot.playerCount} players. Last digit counts; 0 is 10.
+                    {rawBoard
+                      ? `Board ${boardMin}–${boardMax}: 5 per player at the table (${match.snapshot.playerCount}). The exact total counts.`
+                      : `Raw ${match.snapshot.reachableRawTotals[0]}–${match.snapshot.reachableRawTotals.at(-1)} with ${match.snapshot.playerCount} players. Last digit counts; 0 is 10.`}
                   </div>
                 </div>
               </div>
               <div className="mt-3 grid grid-cols-[1fr_auto] gap-3">
-                <button className="btn3d !h-auto flex-col !py-2.5" data-sfx="none" onClick={lock} disabled={selectedTarget == null || !!targetLocked || spectator}>
+                <button className="btn3d !h-auto flex-col !py-2.5" data-sfx="none" onClick={lock} disabled={selectedTarget == null || !!targetLocked || watching}>
                   <span className="flex items-center gap-2">
                     <Icon name="lock" size={20} /> {targetLocked ? "Locked!" : copy.lockNumber}
                   </span>
                   <span className="sub">{targetLocked ? `Waiting · ${match.targetLocked.length}/${activeCount} locked` : "Tap a number on the board, then lock am"}</span>
                 </button>
                 {match.auctionEnabled && (
-                  <button className="btn3d yellow !h-auto flex-col !py-2.5" data-sfx="open" disabled={!!targetLocked || spectator} onClick={() => patch({ auctionOpen: true, auctionTarget: selectedTarget ?? null })}>
+                  <button className="btn3d yellow !h-auto flex-col !py-2.5" data-sfx="open" disabled={!!targetLocked || watching} onClick={() => patch({ auctionOpen: true, auctionTarget: selectedTarget ?? null })}>
                     <span className="flex items-center gap-1.5">
                       <i className="coin" style={{ ["--s" as string]: "1.2rem" }} /> {copy.reserve}
                     </span>
@@ -327,7 +477,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             </div>
           )}
 
-          {phase === "FingerSelection" && match.snapshot && myPlayer && (
+          {phase === "FingerSelection" && match.snapshot && myPlayer && !watching && (
             <div className="mt-1">
               <FingerPicker feasibility={match.snapshot.playerFingers[myId]} selected={selectedFinger} locked={!!fingerLocked} skin={myPlayer.handSkin} onPick={pickFinger} />
               <div className="wood-tile mt-3 flex items-center justify-center gap-2 px-3 py-2 text-sm font-bold text-cream">
@@ -336,7 +486,22 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
               <button className="btn3d xl mt-3 w-full" data-sfx="none" onClick={lock} disabled={selectedFinger == null || !!fingerLocked}>
                 <Icon name="lock" size={24} /> {fingerLocked ? `Locked · ${match.fingerLocked.length}/${activeCount}` : `${copy.lockFingers} ›`}
               </button>
+              {thirdEye && (
+                <ThirdEyePanel
+                  usesLeft={thirdEye.usesLeft}
+                  opponents={match.players.filter((p) => p.active && p.playerId !== myId)}
+                  locked={match.fingerLocked}
+                  peeks={mine?.peeks ?? {}}
+                  busy={peekBusy}
+                  onPeek={peek}
+                />
+              )}
             </div>
+          )}
+          {watching && (phase === "TargetSelection" || phase === "FingerSelection") && (
+            <p className="wood-tile mt-2 flex items-center justify-center gap-2 px-3 py-2 text-center text-sm font-bold text-cream">
+              <Icon name="eye" size={18} className="text-sky" /> {phase === "TargetSelection" ? `${match.targetLocked.length}/${activeCount} numbers locked` : `${match.fingerLocked.length}/${activeCount} hands locked`} · you&apos;re watching
+            </p>
           )}
 
           {phase === "Reveal" && (
@@ -370,7 +535,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             </div>
           )}
 
-          {!spectator && (
+          {!watching && (
             <button
               className="mt-5 self-center text-xs font-bold text-muted underline"
               onClick={async () => {
@@ -387,9 +552,24 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       )}
 
       {toast && (
-        <div role="status" className="anim-pop fixed inset-x-0 bottom-6 z-50 mx-auto w-fit max-w-[90%] rounded-xl bg-coral px-4 py-2 text-sm font-black text-ink shadow-lg">
+        <div role="status" className="anim-pop fixed inset-x-0 bottom-6 z-[80] mx-auto w-fit max-w-[90%] rounded-xl bg-coral px-4 py-2 text-sm font-black text-ink shadow-lg">
           {toast}
         </div>
+      )}
+      {notes.length > 0 && (
+        <ul className="pointer-events-none fixed inset-x-0 top-3 z-[80] mx-auto flex w-full max-w-md flex-col items-center gap-1.5 px-3" aria-live="polite">
+          {notes.map((n) => (
+            <li
+              key={n.id}
+              className={`anim-bounce-in flex max-w-full items-center gap-2 rounded-2xl px-3 py-2 text-sm font-black shadow-[0_8px_20px_rgba(0,0,0,.5)] ${n.tone === "power" ? "bg-gradient-to-b from-[#5b1fb8] to-[#2a0b5c] text-soft shadow-[0_0_0_2px_#c79bff,0_8px_20px_rgba(0,0,0,.5)]" : "bg-gradient-to-b from-green to-green-deep text-ink shadow-[0_0_0_2px_#f6c744,0_8px_20px_rgba(0,0,0,.5)]"}`}
+            >
+              <span className="text-lg" aria-hidden>
+                {n.icon}
+              </span>
+              <span className="min-w-0">{n.text}</span>
+            </li>
+          ))}
+        </ul>
       )}
 
       {live.auctionOpen && (
@@ -399,20 +579,59 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   );
 }
 
-function ScoreCard({ player, label, me = false, scoreTarget, compact = false }: { player?: { avatarId: string; displayName: string; isBot: boolean; score: number; connected: boolean; active: boolean }; label: string; me?: boolean; scoreTarget: number; compact?: boolean }) {
+function ScoreCard({
+  player,
+  label,
+  me = false,
+  scoreTarget,
+  compact = false,
+  elimination = false,
+  powers = false,
+}: {
+  player?: MatchPlayerView;
+  label: string;
+  me?: boolean;
+  scoreTarget: number;
+  compact?: boolean;
+  elimination?: boolean;
+  powers?: boolean;
+}) {
   if (!player) return null;
-  const dots = Math.min(10, scoreTarget || 0);
+  const dots = elimination ? 0 : Math.min(10, scoreTarget || 0);
+  const out = player.escaped;
+  const live = (player.powers ?? []).filter((p) => p.usesLeft > 0);
   return (
-    <div className={`relative flex items-center gap-2 rounded-2xl p-1.5 pr-3 ${me ? "bg-gradient-to-br from-green-deep to-ink-soft shadow-[0_0_0_2px_#2ed38f]" : "bg-gradient-to-br from-[#5a3d10] to-ink-soft shadow-[0_0_0_2px_#f6c744]"} ${compact ? "pr-2" : ""}`}>
-      <Avatar id={player.avatarId} name={player.displayName} size={compact ? 34 : 44} bot={player.isBot} ring={player.connected ? (me ? "#2ed38f" : "#f6c744") : "#f05d4e"} />
+    <div
+      className={`relative flex shrink-0 items-center gap-2 rounded-2xl p-1.5 pr-3 ${out ? "bg-gradient-to-br from-[#0f4d3a] to-ink-soft opacity-80 shadow-[0_0_0_2px_#2ed38f]" : me ? "bg-gradient-to-br from-green-deep to-ink-soft shadow-[0_0_0_2px_#2ed38f]" : "bg-gradient-to-br from-[#5a3d10] to-ink-soft shadow-[0_0_0_2px_#f6c744]"} ${compact ? "pr-2" : ""}`}
+      title={out ? `${player.displayName} escaped${player.placement ? ` · place ${player.placement}` : ""}` : player.displayName}
+    >
+      <Avatar id={player.avatarId} name={player.displayName} size={compact ? 34 : 44} bot={player.isBot} ring={out ? "#2ed38f" : player.connected ? (me ? "#2ed38f" : "#f6c744") : "#f05d4e"} />
+      {out && (
+        <span className="absolute -left-1 -top-2 rounded-full bg-green-glow px-1.5 text-[9px] font-black uppercase leading-4 text-ink shadow-[0_2px_0_#075c40]">
+          {player.placement ? `#${player.placement}` : "Out"}
+        </span>
+      )}
+      {powers && live.length > 0 && (
+        <span className="absolute -bottom-1.5 -right-1 flex gap-0.5 rounded-full bg-[#2a0b5c] px-1 text-[11px] leading-4 shadow-[0_0_0_1.5px_#c79bff]" title={live.map((p) => p.name).join(", ")}>
+          {live.slice(0, 3).map((p) => (
+            <span key={p.kind} aria-hidden>
+              {powerLook(p.kind).icon}
+            </span>
+          ))}
+        </span>
+      )}
       <div className="min-w-0">
         {!compact && (
           <div className="max-w-[5.5rem] truncate text-[10px] font-black uppercase tracking-wider text-cream/80">
             {label}
-            {!player.active ? " (left)" : ""}
+            {!player.active && !out ? " (left)" : ""}
           </div>
         )}
-        <div className={`title-3d digits ${me ? "green" : "gold"} text-[1.8rem] leading-none`}>{player.score}</div>
+        {elimination ? (
+          <div className={`title-3d digits ${out ? "green" : me ? "green" : "gold"} ${compact ? "text-base" : "text-xl"} leading-none`}>{out ? "Safe" : "In"}</div>
+        ) : (
+          <div className={`title-3d digits ${me ? "green" : "gold"} text-[1.8rem] leading-none`}>{player.score}</div>
+        )}
         {dots > 0 && !compact && (
           <div className="mt-1 flex gap-0.5" aria-hidden>
             {Array.from({ length: dots }).map((_, i) => (
@@ -422,5 +641,48 @@ function ScoreCard({ player, label, me = false, scoreTarget, compact = false }: 
         )}
       </div>
     </div>
+  );
+}
+
+/** Elimination standings forming: who escaped (in order) and who is still at the table. */
+function Standings({ match, me, escaped }: { match: MatchView; me: string; escaped: boolean }) {
+  const order = match.escapeOrder ?? [];
+  const byId = (id: string) => match.players.find((p) => p.playerId === id);
+  const still = match.players.filter((p) => p.active && !p.escaped);
+  const total = match.players.length;
+  return (
+    <section className={`panel mt-3 p-3 ${escaped ? "!shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_0_0_2px_#3a2a12,0_0_0_4px_#2ed38f,0_14px_30px_rgba(0,0,0,.55)]" : "flat"}`} aria-label="Standings">
+      {escaped && (
+        <div className="mb-2 flex items-center gap-2">
+          <span className="chip !border-0 !bg-green-glow !text-ink">
+            <Icon name="eye" size={14} /> Spectating
+          </span>
+          <span className="text-xs font-bold text-cream/85">Slaps come at the end: the champion slaps every loser, last place first.</span>
+        </div>
+      )}
+      <div className="eyebrow mb-1.5 !tracking-[0.18em]">Standings forming</div>
+      <ol className="flex flex-wrap gap-1.5">
+        {order.map((id, i) => {
+          const p = byId(id);
+          return (
+            <li key={id} className={`flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2.5 text-xs font-black ${id === me ? "bg-green text-ink" : "bg-ink-deep/70"}`}>
+              <span className={`flex h-6 w-6 items-center justify-center rounded-full font-[family-name:var(--font-heading)] text-sm ${i === 0 ? "bg-gradient-to-b from-[#ffe27a] to-[#b07f12] text-ink" : "bg-ink-soft text-cream"}`}>{i + 1}</span>
+              {p && <Avatar id={p.avatarId} name={p.displayName} size={20} bot={p.isBot} />}
+              {id === me ? "You" : p?.displayName}
+            </li>
+          );
+        })}
+        {still.map((p) => (
+          <li key={p.playerId} className="flex items-center gap-1.5 rounded-full bg-coral/15 py-0.5 pl-0.5 pr-2.5 text-xs font-black text-cream shadow-[0_0_0_1px_rgba(240,93,78,.5)]">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-ink-soft text-[10px]">?</span>
+            <Avatar id={p.avatarId} name={p.displayName} size={20} bot={p.isBot} />
+            {p.playerId === me ? "You" : p.displayName}
+          </li>
+        ))}
+      </ol>
+      <p className="mt-1.5 text-[11px] font-bold text-muted">
+        {order.length} of {total - 1} escaped · {still.length} still at the table{still.length === 2 ? " · next hit decides the last seat" : ""}
+      </p>
+    </section>
   );
 }

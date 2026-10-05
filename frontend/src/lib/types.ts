@@ -29,6 +29,15 @@ export interface RuleSnapshot {
   auctionEnabled: boolean;
 }
 
+export type PowerKind = "Shapeshift" | "ThirdEye" | "IronPalm" | "DoubleSlap" | "CoinLeech" | "SlowNeedle";
+
+export interface PowerStateView {
+  kind: PowerKind | string;
+  name: string;
+  description: string;
+  usesLeft: number;
+}
+
 export interface MatchPlayerView {
   playerId: string;
   displayName: string;
@@ -39,6 +48,17 @@ export interface MatchPlayerView {
   lastFingerValue?: number | null;
   handSkin: string;
   active: boolean;
+  /** Elimination: hit the target and left the table. */
+  escaped?: boolean;
+  /** Watching the rest of an elimination table after escaping. */
+  spectating?: boolean;
+  /** Final (or escape) placement, 1 = first out. */
+  placement?: number | null;
+  abandoned?: boolean;
+  handPower?: number;
+  handGuard?: number;
+  powers?: PowerStateView[] | null;
+  characterId?: string | null;
 }
 
 export interface PlayerRoundResult {
@@ -82,6 +102,66 @@ export interface MatchResultView {
   finalScores: Record<string, number>;
   rewards: Record<string, RewardSummary>;
   abandonedBy?: string | null;
+  /** Elimination: champion first, last loser last. */
+  standings?: string[] | null;
+  lastLoser?: string | null;
+  duels?: DuelView[] | null;
+}
+
+export type DuelRating = "Frozen" | "Weak" | "Good" | "Great" | "Perfect";
+export type DuelOutcome = "NoSlap" | "Dodged" | "Glancing" | "Hit";
+
+export interface DuelPressView {
+  pressed: boolean;
+  position?: number | null;
+  accuracy: number;
+  rating: DuelRating;
+}
+
+/**
+ * One end-of-match slap duel. Times are server epoch ms: the gauge is live from startsAtMs for windowMs, and each side's
+ * needle is the triangle wave of (now − startsAtMs) / period. serverNowMs gives the clock offset.
+ */
+export interface DuelView {
+  duelId: string;
+  index: number;
+  count: number;
+  slapperId: string;
+  defenderId: string;
+  status: "Pending" | "Live" | "Resolved" | string;
+  startsAtMs: number;
+  windowMs: number;
+  slapperPeriodMs: number;
+  defenderPeriodMs: number;
+  zoneCenter: number;
+  perfectBand: number;
+  greatBand: number;
+  goodBand: number;
+  slapperPower: number;
+  defenderGuard: number;
+  slapperPowers: string[];
+  defenderPowers: string[];
+  slapperPressed: boolean;
+  defenderPressed: boolean;
+  outcome?: DuelOutcome | null;
+  intensity?: number | null;
+  slapper?: DuelPressView | null;
+  defender?: DuelPressView | null;
+  rawCoins?: number | null;
+  coins?: number | null;
+  wouldCoins?: number | null;
+  limitedBy?: string | null;
+  stakes: boolean;
+  powersUsed: string[];
+  serverNowMs: number;
+}
+
+export interface PowerUseView {
+  round: number;
+  playerId: string;
+  power: string;
+  name: string;
+  detail: string;
 }
 
 export interface AuctionView {
@@ -102,7 +182,7 @@ export interface AuctionView {
   lossBidsRefunded: boolean;
 }
 
-export type MatchPhase = "Lobby" | "TargetSelection" | "FingerSelection" | "Reveal" | "Completed" | "Abandoned";
+export type MatchPhase = "Lobby" | "TargetSelection" | "FingerSelection" | "Reveal" | "SlapDuel" | "Completed" | "Abandoned";
 
 export interface MatchView {
   matchId: string;
@@ -135,6 +215,17 @@ export interface MatchView {
   rematchMatchId?: string | null;
   rematchRequestedBy: string[];
   ruleChips: string[];
+  /** Group format: "Elimination" | "FixedRounds" (null for 1v1). */
+  format?: string | null;
+  /** The target board runs targetMin..targetMax (0..5×players). */
+  targetMin?: number;
+  targetMax?: number;
+  duel?: DuelView | null;
+  /** Elimination: who escaped, in order. */
+  escapeOrder?: string[] | null;
+  powersEnabled?: boolean;
+  powerLog?: PowerUseView[] | null;
+  slapDuel?: "Off" | "Practice" | "Stakes" | string;
 }
 
 export interface BidView {
@@ -153,6 +244,10 @@ export interface PrivateSelectionView {
   heldCredits: number;
   autoSelectedTarget: boolean;
   autoSelectedFinger: boolean;
+  /** Third Eye: opponent id → their locked finger. */
+  peeks?: Record<string, number> | null;
+  /** Escaped from an elimination table; watching until it ends. */
+  spectating?: boolean;
 }
 
 export interface MatchEnvelope {
@@ -284,6 +379,12 @@ export interface LeaderboardRow {
   roundPoints: number;
   wins: number;
   winStreak: number;
+  isBot?: boolean;
+  username?: string | null;
+  losses?: number;
+  matchesPlayed?: number;
+  slapsLanded?: number;
+  slapCoinsWon?: number;
 }
 
 export interface LeaderboardView {
@@ -343,4 +444,100 @@ export interface AuthResult {
   token: string;
   player: PlayerView;
   balance: Balance;
+}
+
+// ---------------------------------------------------------------- players, presence, invites
+
+export type PresenceStatus = "Online" | "InMatch" | "Spectating" | "Offline";
+
+export interface PresenceView {
+  playerId: string;
+  displayName: string;
+  username?: string | null;
+  avatarId: string;
+  isBot: boolean;
+  status: PresenceStatus;
+  matchId?: string | null;
+  lastSeenAt: string;
+  level: number;
+  wins: number;
+  losses: number;
+  matchesPlayed: number;
+  characterId?: string | null;
+  botDifficulty?: string | null;
+}
+
+export interface PlayerDirectoryView {
+  players: PresenceView[];
+  total: number;
+  online: number;
+}
+
+export interface InviteResult {
+  kind: "duel" | "room";
+  matchId?: string | null;
+  match?: MatchEnvelope | null;
+  challenge?: ChallengeView | null;
+  roomCode?: string | null;
+  botSeated?: boolean;
+  sent?: boolean;
+}
+
+export interface InvitesView {
+  incoming: ChallengeView[];
+  outgoing: ChallengeView[];
+}
+
+// ---------------------------------------------------------------- content
+
+export interface PowerView {
+  kind: string;
+  name: string;
+  description: string;
+  usesPerMatch: number;
+}
+
+export interface CatalogItemView {
+  id: string;
+  category: string;
+  name: string;
+  description: string;
+  priceGameCoins: number;
+  priceMoney?: string | null;
+  moneyCurrency?: string | null;
+  grantsGameCoins: number;
+  theme: string;
+  defaultOwned: boolean;
+  /** "/assets/…" (bundled) or "/uploads/…" (admin upload on the API host). */
+  assetUrl?: string | null;
+  assets: Record<string, string>;
+  tier: string;
+  power: number;
+  guard: number;
+  powers: PowerView[];
+  diabolical: boolean;
+  botDifficulty?: string | null;
+  soundEvent?: string | null;
+  region?: string | null;
+  enabled: boolean;
+  sortOrder: number;
+  updatedAt: string;
+}
+
+// ---------------------------------------------------------------- usernames
+
+export interface UsernameCheck {
+  username: string;
+  available: boolean;
+  /** USERNAME_TAKEN | USERNAME_RESERVED | USERNAME_PREMIUM | format codes */
+  code?: string | null;
+  message: string;
+  class?: string | null;
+  priceGameCoins?: number | null;
+}
+
+export interface PremiumUsername {
+  name: string;
+  class: string;
+  priceGameCoins: number;
 }

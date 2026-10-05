@@ -31,6 +31,8 @@ export interface TableReveal {
 interface Props {
   phase: TablePhase;
   targets: TargetAvailability[] | null;
+  /** The board's numbers when no snapshot is out (between rounds): targetMin..targetMax. */
+  range?: { min: number; max: number } | null;
   me: string;
   selected: number | null;
   interactive: boolean;
@@ -46,7 +48,7 @@ interface Props {
 }
 
 export function TableScene(props: Props) {
-  const { phase, targets, me, selected, interactive, inAuction, seats, reveal, reducedMotion, center, fallback } = props;
+  const { phase, targets, range, me, selected, interactive, inAuction, seats, reveal, reducedMotion, center, fallback } = props;
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const world = useRef<TableWorld | null>(null);
@@ -60,9 +62,12 @@ export function TableScene(props: Props) {
     revealKeyRef.current = props.reveal?.key ?? null;
   });
 
+  const rangeMin = range?.min ?? 1;
+  const rangeMax = range?.max ?? 10;
   const tokenStates = useMemo(() => {
     const list: { target: number; state: TokenState }[] = [];
-    for (let n = 1; n <= 10; n++) {
+    const numbers = targets?.length ? targets.map((t) => t.target).sort((a, b) => a - b) : Array.from({ length: Math.max(0, rangeMax - rangeMin + 1) }, (_, i) => rangeMin + i);
+    for (const n of numbers) {
       const t = targets?.find((x) => x.target === n);
       let state: TokenState = "free";
       if (!t || t.status === "DisabledByRule") state = "disabled";
@@ -72,7 +77,7 @@ export function TableScene(props: Props) {
       list.push({ target: n, state });
     }
     return list;
-  }, [targets, selected, me, inAuction]);
+  }, [targets, selected, me, inAuction, rangeMin, rangeMax]);
 
   useEffect(() => {
     if (!webgl || !container.current || !canvas.current) return;

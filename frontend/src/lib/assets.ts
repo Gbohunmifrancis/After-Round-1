@@ -25,7 +25,16 @@ export const avatars: AvatarDef[] = [
 
 export const botAvatar = "/assets/avatars/avatar-bot.webp";
 
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5080").replace(/\/$/, "");
+
+/** Admin uploads ("/uploads/…") are served by the API host; bundled art ("/assets/…") by this app. */
+export function mediaUrl(url: string): string {
+  return url.startsWith("/uploads/") ? `${API_BASE}${url}` : url;
+}
+
+/** Avatar ids are preset keys ("avatar-3") or, for characters and uploads, URLs starting with "/". */
 export function avatarSrc(id: string | null | undefined, isBot = false): string {
+  if (id && id.startsWith("/")) return mediaUrl(id);
   if (isBot || id === "avatar-bot") return botAvatar;
   return avatars.find((a) => a.id === id)?.src ?? avatars[0].src;
 }

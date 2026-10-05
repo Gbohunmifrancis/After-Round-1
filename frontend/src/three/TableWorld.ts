@@ -37,6 +37,53 @@ export interface WorldCallbacks {
 
 const TABLE_R = 4.2;
 const TOKEN_R = 2.95;
+/** Token radius at scale 1 (the cylinder's bottom radius). */
+const TOKEN_SIZE = 0.56;
+
+/**
+ * Where each target token sits on the table for a board of `n` numbers (0..5×players, so up to 41): one ring like
+ * the classic 1–10 board while the tokens stay big, otherwise concentric rings of smaller tokens. The centre stays
+ * clear for the pick / total label. Numbers run clockwise from the top, outer ring first.
+ */
+export function boardLayout(n: number): { x: number; z: number; s: number }[] {
+  const out: { x: number; z: number; s: number }[] = [];
+  const ring = (count: number, r: number, s: number, offset: number) => {
+    for (let i = 0; i < count; i++) {
+      const theta = ((i + offset) / count) * Math.PI * 2;
+      out.push({ x: r * Math.sin(theta), z: -r * Math.cos(theta), s });
+    }
+  };
+  if (n <= 0) return out;
+  const single = Math.min(1, (2 * Math.PI * TOKEN_R) / n / (2 * TOKEN_SIZE * 1.12));
+  if (single >= 0.78) {
+    ring(n, TOKEN_R, single, 0);
+    return out;
+  }
+  for (let s = 0.85; s >= 0.36; s -= 0.025) {
+    const pitch = 2 * TOKEN_SIZE * s * 1.12;
+    const rings: { r: number; cap: number }[] = [];
+    for (let r = 3.5 - TOKEN_SIZE * s; r >= 1.3 + TOKEN_SIZE * s; r -= pitch * 0.98) rings.push({ r, cap: Math.floor((2 * Math.PI * r) / pitch) });
+    const total = rings.reduce((a, x) => a + x.cap, 0);
+    if (total < n) continue;
+    // Share the numbers by circumference, never over a ring's capacity.
+    let left = n;
+    const counts = rings.map((x, i) => {
+      const want = i === rings.length - 1 ? left : Math.min(x.cap, Math.round((n * x.cap) / total));
+      left -= want;
+      return want;
+    });
+    for (let i = counts.length - 1; i > 0; i--) {
+      if (counts[i] > rings[i].cap) {
+        counts[i - 1] += counts[i] - rings[i].cap;
+        counts[i] = rings[i].cap;
+      }
+    }
+    rings.forEach((x, i) => counts[i] > 0 && ring(counts[i], x.r, s, i % 2 ? 0.5 : 0));
+    return out;
+  }
+  ring(n, TOKEN_R, 0.36, 0);
+  return out;
+}
 const ELEV = THREE.MathUtils.degToRad(54);
 const LOOK = new THREE.Vector3(0, 0, 0.35);
 const T_SET = 450;
@@ -47,6 +94,8 @@ const STEP = 380;
 
 interface TokenObj {
   target: number;
+  /** Token scale on this board (1 = the classic 1–10 size). */
+  s: number;
   group: THREE.Group;
   mesh: THREE.Mesh;
   top: THREE.MeshStandardMaterial;
@@ -84,6 +133,9 @@ export class TableWorld {
   private ready = false;
   private state: WorldState | null = null;
   private tokens = new Map<number, TokenObj>();
+  private tokenKey = "";
+  private tokenGeo = new THREE.CylinderGeometry(0.52, TOKEN_SIZE, 0.2, 48);
+  private tokenBottom = new THREE.MeshStandardMaterial({ color: 0x2a160a });
   private seats = new Map<string, SeatObj>();
   private handTex: THREE.Texture[] = [];
   private glowTex = glowTexture();
@@ -183,26 +235,40 @@ export class TableWorld {
     this.scene.add(halo);
   }
 
-  private buildTokens() {
-    const geo = new THREE.CylinderGeometry(0.52, 0.56, 0.2, 48);
-    const bottom = new THREE.MeshStandardMaterial({ color: 0x2a160a });
-    for (let i = 0; i < 10; i++) {
-      const target = i + 1;
-      const theta = (i / 10) * Math.PI * 2;
+  /** (Re)builds the number tokens when the board's range changes (it shrinks as players escape). */
+  private layoutTokens(targets: number[]) {
+    const key = targets.join(",");
+    if (key === this.tokenKey) return;
+    this.tokenKey = key;
+    for (const tok of this.tokens.values()) {
+      this.scene.remove(tok.group);
+      tok.top.dispose();
+      tok.side.dispose();
+    }
+    this.tokens.clear();
+    const spots = boardLayout(targets.length);
+    targets.forEach((target, i) => {
+      const spot = spots[i];
       const group = new THREE.Group();
-      group.position.set(TOKEN_R * Math.sin(theta), 0, -TOKEN_R * Math.cos(theta));
+      group.position.set(spot.x, 0, spot.z);
+      group.scale.setScalar(spot.s);
       const topTex = tokenTexture(target, "free");
+      topTex.center.set(0.5, 0.5);
+      topTex.rotation = Math.PI / 2;
       const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.5, emissive: 0x000000 });
       const sideMat = new THREE.MeshStandardMaterial({ color: 0x8a5529, roughness: 0.6 });
-      const mesh = new THREE.Mesh(geo, [sideMat, topMat, bottom]);
+      const mesh = new THREE.Mesh(this.tokenGeo, [sideMat, topMat, this.tokenBottom]);
       mesh.position.y = 0.1;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.userData.target = target;
       group.add(mesh);
       this.scene.add(group);
-      this.tokens.set(target, { target, group, mesh, top: topMat, side: sideMat, state: "free", y: 0, hover: false });
-    }
+      this.tokens.set(target, { target, s: spot.s, group, mesh, top: topMat, side: sideMat, state: "free", y: 0, hover: false });
+    });
+  }
+
+  private buildTokens() {
     this.selRing = new THREE.Mesh(
       new THREE.TorusGeometry(0.66, 0.06, 12, 64),
       new THREE.MeshStandardMaterial({ color: 0xf6c744, emissive: 0xf6c744, emissiveIntensity: 1.2, roughness: 0.3, metalness: 0.4 }),
@@ -290,6 +356,7 @@ export class TableWorld {
 
   private apply(s: WorldState) {
     // tokens
+    this.layoutTokens(s.tokens.map((t) => t.target));
     for (const t of s.tokens) {
       const tok = this.tokens.get(t.target);
       if (!tok) continue;
@@ -411,7 +478,7 @@ export class TableWorld {
       let best: TokenObj | null = null;
       let bestD = 0.85;
       for (const t of this.tokens.values()) {
-        const d = Math.hypot(t.group.position.x - p.x, t.group.position.z - p.z);
+        const d = Math.hypot(t.group.position.x - p.x, t.group.position.z - p.z) / Math.max(0.5, t.s);
         if (d < bestD && (t.state === "free" || t.state === "auction")) {
           best = t;
           bestD = d;
@@ -496,7 +563,7 @@ export class TableWorld {
     this.selRing.visible = !!sel && !sunk;
     if (sel) {
       this.selRing.position.set(sel.group.position.x, sel.y + 0.12, sel.group.position.z);
-      const k = 1 + Math.sin(t * 5) * 0.06;
+      const k = (1 + Math.sin(t * 5) * 0.06) * sel.s;
       this.selRing.scale.set(k, k, k);
     }
   }
@@ -756,7 +823,7 @@ export class TableWorld {
         }
       } else if (key.startsWith("token:")) {
         const tok = this.tokens.get(Number(key.slice(6)));
-        if (tok) p = this.project(new THREE.Vector3(tok.group.position.x + 0.42, tok.y + 0.35, tok.group.position.z - 0.3));
+        if (tok) p = this.project(new THREE.Vector3(tok.group.position.x + 0.42 * tok.s, tok.y + 0.35 * tok.s, tok.group.position.z - 0.3 * tok.s));
       }
       if (p) el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
     }

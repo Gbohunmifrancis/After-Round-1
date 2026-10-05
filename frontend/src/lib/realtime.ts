@@ -3,8 +3,31 @@
 import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, API_URL, ApiError } from "./api";
+import { gameApi } from "./game-api";
 import { useSession } from "./session";
-import type { ActionOutcome, GameEvent, MatchEnvelope, MatchView, PrivateSelectionView } from "./types";
+import type { ActionOutcome, DuelView, GameEvent, LeaderboardView, MatchEnvelope, MatchView, PresenceView, PrivateSelectionView } from "./types";
+
+/** Match event types beyond StateChanged that the UI reacts to. Payload shapes mirror backend Realtime/GameEvents.cs. */
+export interface PlayerEscapedPayload {
+  playerId: string;
+  placement: number;
+  remaining: string[];
+}
+export interface PowerUsedPayload {
+  playerId: string;
+  power: string;
+  name: string;
+  detail: string;
+  targetPlayerId?: string | null;
+  usesLeft: number;
+}
+export interface SlapDuelPressPayload {
+  duelId: string;
+  role: "slapper" | "defender";
+  playerId: string;
+  serverMs: number;
+}
+export type SlapDuelPayload = DuelView;
 
 export type ConnectionStatus = "connecting" | "live" | "polling" | "offline";
 
@@ -31,6 +54,12 @@ export interface MatchController {
   rematch: () => Promise<string | null>;
   leave: () => Promise<void>;
   refresh: () => Promise<void>;
+  /** Slap duel: one press per duel, timed by the server on arrival. */
+  pressGauge: (duelId: string) => Promise<ActionOutcome>;
+  /** Manual diabolical power (Third Eye) on an opponent. */
+  usePower: (power: string, targetPlayerId: string) => Promise<ActionOutcome>;
+  /** Every match event from the socket, in arrival order (StateChanged included). Returns an unsubscribe. */
+  subscribe: (fn: (evt: GameEvent) => void) => () => void;
 }
 
 /**
@@ -50,6 +79,7 @@ export function useMatch(matchId: string | null): MatchController {
 
   const phaseKeyRef = useRef<string | null>(null);
   const refreshRef = useRef<() => void>(() => undefined);
+  const listeners = useRef(new Set<(evt: GameEvent) => void>());
 
   const applyView = useCallback((view: MatchView) => {
     if (view.sequence < seqRef.current) return; // stale
@@ -100,6 +130,13 @@ export function useMatch(matchId: string | null): MatchController {
       if (evt.matchId !== matchId) return;
       setLastEvent(evt);
       if (evt.type === "StateChanged") applyView(evt.payload as MatchView);
+      for (const fn of listeners.current) {
+        try {
+          fn(evt);
+        } catch {
+          /* a listener must never break the socket */
+        }
+      }
     });
     conn.onreconnecting(() => setStatus("polling"));
     conn.onreconnected(async () => {
@@ -214,6 +251,14 @@ export function useMatch(matchId: string | null): MatchController {
         if (matchId) await api.leaveMatch(matchId);
       },
       refresh,
+      pressGauge: (duelId) => invoke("PressGauge", () => gameApi.pressGauge(matchId ?? "", duelId), matchId, duelId),
+      usePower: (power, targetPlayerId) => invoke("UsePower", () => gameApi.usePower(matchId ?? "", power, targetPlayerId), matchId, power, targetPlayerId),
+      subscribe: (fn) => {
+        listeners.current.add(fn);
+        return () => {
+          listeners.current.delete(fn);
+        };
+      },
     }),
     [match, mine, status, error, lastEvent, serverOffset, invoke, matchId, roundId, roundIndex, refresh],
   );
@@ -221,7 +266,13 @@ export function useMatch(matchId: string | null): MatchController {
   return controller;
 }
 
-/** Lobby hub: challenge notifications and matchmaking pushes. */
+export type LobbyEventPayloads = {
+  PresenceChanged: PresenceView;
+  LeaderboardUpdated: LeaderboardView;
+  RoomInvite: { from: string; fromName: string; roomCode: string; roomName: string };
+};
+
+/** Lobby hub: challenge notifications, matchmaking, presence ("PresenceChanged") and the live leaderboard ("LeaderboardUpdated"). */
 export function useLobbyEvents(onEvent: (type: string, payload: unknown) => void) {
   const token = useSession((s) => s.token);
   const handler = useRef(onEvent);

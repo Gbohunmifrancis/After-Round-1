@@ -1,9 +1,15 @@
 "use client";
 
+import { mediaUrl } from "./assets";
+import { gameApi } from "./game-api";
+
 /**
  * After Round 1 sound engine. Everything is synthesized with WebAudio (no sample files, no licensing questions):
  * percussion (kick, rim, shaker, agogo bell, talking drum, log drum), a highlife-style pluck, chord pads,
  * a generated reverb, two looping music tracks and ~20 UI/game effects.
+ *
+ * Admins can upload a replacement for a sound event (GET /content/sounds → { "slap.hit": "/uploads/…" }). When one
+ * exists it plays instead of the synthesized sound; music overrides loop in place of the sequencer.
  */
 
 export type SfxName =
@@ -29,7 +35,35 @@ export type SfxName =
   | "error"
   | "notify"
   | "whoosh"
-  | "spotlight";
+  | "spotlight"
+  | "power";
+
+/** App sound → admin sound event (backend CatalogSeed.SoundEvents). */
+const SOUND_EVENT: Partial<Record<SfxName, string>> = {
+  tap: "ui.tap",
+  ready: "reveal.ready",
+  set: "reveal.set",
+  slam: "reveal.slam",
+  win: "round.win",
+  lose: "round.lose",
+  coin: "coins.gain",
+  coins: "coins.gain",
+  power: "power.used",
+};
+
+let overridesPromise: Promise<Record<string, string>> | null = null;
+
+/** Uploaded sounds by event, as absolute URLs. Loaded once per page; an empty map when none or offline. */
+export function loadSoundOverrides(): Promise<Record<string, string>> {
+  overridesPromise ??= gameApi
+    .sounds()
+    .then((map) => Object.fromEntries(Object.entries(map ?? {}).map(([k, v]) => [k, mediaUrl(v)])))
+    .catch(() => {
+      overridesPromise = null;
+      return {};
+    });
+  return overridesPromise;
+}
 
 export type Track = "lobby" | "match";
 
@@ -52,6 +86,9 @@ class SoundEngine {
   private step = 0;
   private nextStepTime = 0;
   private unlocked = false;
+  private overrides: Record<string, string> = {};
+  private buffers = new Map<string, AudioBuffer | null>();
+  private loop: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
 
   /** Must be called from a user gesture at least once (autoplay policy). Safe to call repeatedly. */
   unlock() {
@@ -69,7 +106,41 @@ class SoundEngine {
     if (!this.unlocked) {
       this.unlocked = true;
       if (this.wantTrack) this.startMusic(this.wantTrack);
+      void loadSoundOverrides().then((map) => {
+        this.overrides = map;
+        this.decodeOverrides();
+      });
     }
+  }
+
+  /** Decodes uploaded sounds; a music override that arrives late takes over the current track. */
+  private decodeOverrides() {
+    const c = this.ctx;
+    if (!c) return;
+    for (const [event, url] of Object.entries(this.overrides)) {
+      if (this.buffers.has(event)) continue;
+      this.buffers.set(event, null);
+      fetch(url)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((b) => c.decodeAudioData(b))
+        .then((buf) => {
+          this.buffers.set(event, buf);
+          if (this.track && event === `music.${this.track}`) this.startMusic(this.track);
+        })
+        .catch(() => this.buffers.delete(event));
+    }
+  }
+
+  private playBuffer(buf: AudioBuffer, out: AudioNode, loop = false, gain = 1) {
+    const c = this.ctx!;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    src.loop = loop;
+    const g = c.createGain();
+    g.gain.value = gain;
+    src.connect(g).connect(out);
+    src.start(c.currentTime + 0.005);
+    return { src, gain: g };
   }
 
   private build() {
@@ -279,6 +350,12 @@ class SoundEngine {
     const c = this.ctx;
     const t = c.currentTime + 0.005;
     const out = this.sfxBus;
+    const event = SOUND_EVENT[name];
+    const custom = event ? this.buffers.get(event) : null;
+    if (custom) {
+      this.playBuffer(custom, out, false, 0.9);
+      return;
+    }
     switch (name) {
       case "tap":
         this.osc("sine", 820, t, 0.06, out, 0.22, 0.001, 520);
@@ -382,6 +459,14 @@ class SoundEngine {
         this.bell(t, out, true, 0.2);
         this.bell(t + 0.13, out, false, 0.18);
         break;
+      case "power":
+        // Diabolical: a detuned minor drone, a reversed-feeling swell and a low talking-drum answer.
+        this.osc("sawtooth", midi(45), t, 0.9, out, 0.05, 0.25, midi(44), 0.5);
+        this.osc("sawtooth", midi(45) * 1.012, t, 0.9, out, 0.05, 0.25, midi(44) * 1.012, 0.5);
+        this.noiseHit(t, 0.7, out, 0.08, "bandpass", 300, 3, 2400, 0.6);
+        [81, 80, 77].forEach((n, i) => this.marimba(t + 0.12 + i * 0.11, n, out, 0.16));
+        this.talkingDrum(t + 0.5, 150, 95, out, 0.4, 0.4);
+        break;
     }
   }
 
@@ -403,6 +488,11 @@ class SoundEngine {
     if (!this.ctx) return;
     this.stopMusic();
     this.track = track;
+    const custom = this.buffers.get(`music.${track}`);
+    if (custom) {
+      this.loop = this.playBuffer(custom, this.musicBus, true, 1.6);
+      return;
+    }
     this.step = 0;
     this.nextStepTime = this.ctx.currentTime + 0.1;
     this.schedulerId = setInterval(() => this.schedule(), 25);
@@ -411,6 +501,12 @@ class SoundEngine {
   stopMusic() {
     if (this.schedulerId) clearInterval(this.schedulerId);
     this.schedulerId = null;
+    if (this.loop && this.ctx) {
+      const { src, gain } = this.loop;
+      gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.15);
+      src.stop(this.ctx.currentTime + 0.8);
+    }
+    this.loop = null;
     this.track = null;
   }
 
