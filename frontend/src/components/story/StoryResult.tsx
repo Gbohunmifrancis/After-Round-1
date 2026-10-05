@@ -12,6 +12,7 @@ import { STORY_ART, opponentName, rewardHandName, type DialogueLine, type StoryS
 import { loadStory, storyApi } from "@/lib/story-api";
 import type { MatchView } from "@/lib/types";
 import { Credits } from "./Credits";
+import { shortName } from "./MatchStory";
 import { DialoguePlayer } from "./DialoguePlayer";
 import { Stars, StoryFace } from "./Stars";
 
@@ -266,7 +267,7 @@ export function StoryResult({ match, me, story, script, onSettled }: Props) {
             <span className="flex items-center gap-2">
               <Icon name="sound" size={20} /> Their words
             </span>
-            <span className="sub">Hear {name} again</span>
+            <span className="sub">Hear {shortName(name)} again</span>
           </button>
         )}
         {won && sr.storyCompleted && (
