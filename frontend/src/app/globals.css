@@ -642,6 +642,8 @@ a {
   animation: rays 18s linear infinite;
   border-radius: 50%;
   mask-image: radial-gradient(circle, #000 25%, transparent 70%);
+  /* Decoration only: never steal taps from the buttons under it. */
+  pointer-events: none;
 }
 
 .stagger > * {

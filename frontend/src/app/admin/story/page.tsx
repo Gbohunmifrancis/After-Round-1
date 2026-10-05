@@ -6,7 +6,7 @@ import { Icon } from "@/components/Icon";
 import { Modal } from "@/components/Modal";
 import { admin } from "@/lib/admin";
 import { HINT_LEVELS, MINDS, STORY_ART, type AdminStoryLevelView, type AdminStoryPlayerView, type HintLevel, type StoryLevelOverrideInput, type StoryLevelSettings } from "@/lib/story";
-import { storyAdminApi } from "@/lib/story-api";
+import { storyAdminApi, storyApi } from "@/lib/story-api";
 import { useAdmin } from "../_components/AdminShell";
 import { EmptyState, ErrorNote, Label, PageHeader, SearchField, Segmented, Spinner, Toggle, Unavailable, fmtTime, timeAgo, useAdminData, useDebounced } from "../_components/ui";
 
@@ -18,6 +18,9 @@ const pct = (n: number) => `${Math.round((n ?? 0) * (n <= 1 ? 100 : 1))}%`;
 export default function StoryAdminPage() {
   const levels = useAdminData(() => storyAdminApi.levels(), "story-levels");
   const [editing, setEditing] = useState<AdminStoryLevelView | null>(null);
+  // Character names and titles come from the story view (the admin is a player too); ids are the fallback.
+  const view = useAdminData(() => storyApi.story(), "story-view");
+  const names: Record<string, { name: string; title: string }> = Object.fromEntries((view.data?.characters ?? []).map((c) => [c.id, { name: c.name, title: c.title }]));
   const totals = (levels.data ?? []).reduce((a, l) => ({ attempts: a.attempts + (l.stats?.attempts ?? 0), clears: a.clears + (l.stats?.clears ?? 0), players: Math.max(a.players, l.stats?.players ?? 0) }), { attempts: 0, clears: 0, players: 0 });
 
   return (
@@ -53,7 +56,7 @@ export default function StoryAdminPage() {
         <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
           {levels.data.map((l) => (
             <li key={l.id}>
-              <LevelCard level={l} onEdit={() => setEditing(l)} />
+              <LevelCard level={l} names={names} onEdit={() => setEditing(l)} />
             </li>
           ))}
         </ul>
@@ -93,7 +96,8 @@ function faceFor(l: AdminStoryLevelView): string[] {
 
 const overridden = (l: AdminStoryLevelView) => Object.values(l.overrides ?? {}).some((v) => v !== undefined && v !== null);
 
-function LevelCard({ level: l, onEdit }: { level: AdminStoryLevelView; onEdit: () => void }) {
+function LevelCard({ level: l, names, onEdit }: { level: AdminStoryLevelView; names: Record<string, { name: string; title: string }>; onEdit: () => void }) {
+  const who = l.opponentId ? names[l.opponentId] : undefined;
   const e = l.effective ?? {};
   const o = l.overrides ?? {};
   const s = l.stats;
@@ -117,8 +121,10 @@ function LevelCard({ level: l, onEdit }: { level: AdminStoryLevelView; onEdit: (
             {e.enabled === false && <span className="chip !bg-coral/20 !py-0 !text-coral">Disabled</span>}
             {overridden(l) && <span className="chip !bg-yellow/15 !py-0 !text-yellow">Overridden</span>}
           </div>
-          <div className="heading truncate text-lg leading-tight">{l.group?.length ? "The Council of the Count" : (l.opponentId ?? l.id).replace(/^(god|herald)-/, "").replace(/-/g, " ")}</div>
-          <code className="text-[10px] text-muted">{l.id}</code>
+          <div className="heading truncate text-lg leading-tight">{l.group?.length ? "The Council of the Count" : (who?.name ?? (l.opponentId ?? l.id).replace(/^(god|herald)-/, "").replace(/-/g, " "))}</div>
+          <div className="truncate text-[10px] font-bold text-muted">
+            <code>{l.id}</code> · {l.group?.length ? l.group.map((g) => names[g]?.name ?? g).join(", ") : (who?.title ?? l.opponentId)}
+          </div>
         </div>
         <button className="btn3d sm !min-h-10 shrink-0" onClick={onEdit}>
           <Icon name="settings" size={14} /> Tune

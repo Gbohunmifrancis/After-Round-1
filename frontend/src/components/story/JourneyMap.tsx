@@ -81,7 +81,7 @@ export function JourneyMap({ story, onPick, onLocked }: Props) {
   }, [current]);
 
   return (
-    <div className="relative mb-4 w-full rounded-[1.6rem] shadow-[0_0_0_3px_#3b2210,0_0_0_5px_#a3692f,0_18px_40px_rgba(0,0,0,.6)]" style={{ aspectRatio: `${JOURNEY_MAP.width} / ${JOURNEY_MAP.height}` }}>
+    <div className="relative isolate mb-4 w-full rounded-[1.6rem] shadow-[0_0_0_3px_#3b2210,0_0_0_5px_#a3692f,0_18px_40px_rgba(0,0,0,.6)]" style={{ aspectRatio: `${JOURNEY_MAP.width} / ${JOURNEY_MAP.height}` }}>
       <img src={JOURNEY_MAP.src} alt="The journey from the Market Gate to the Council of the Count" className="absolute inset-0 h-full w-full select-none rounded-[1.6rem]" draggable={false} />
 
       {labels.map((h) => (

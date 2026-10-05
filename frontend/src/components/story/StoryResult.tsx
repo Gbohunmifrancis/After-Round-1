@@ -46,6 +46,8 @@ export function StoryResult({ match, me, story, script, onSettled }: Props) {
   const rewards = result.rewards[me];
   // First-clear lines are shown in their own section above.
   const duelLines = (rewards?.lines ?? []).filter((l) => !(sr.firstClear && /first clear/i.test(l.label)));
+  const duelRp = duelLines.filter((l) => l.currency === "RoundPoints").reduce((a, l) => a + l.amount, 0);
+  const duelCoins = duelLines.filter((l) => l.currency === "GameCoins").reduce((a, l) => a + l.amount, 0);
   const finale = !!level?.group?.length;
   const god = level?.opponent?.kind === "god";
   const name = level ? opponentName(level) : (others[0]?.displayName ?? "Your opponent");
@@ -197,16 +199,35 @@ export function StoryResult({ match, me, story, script, onSettled }: Props) {
 
       {/* The match's own rewards (replays, slaps) */}
       {duelLines.length > 0 && (
-        <section className="panel flat mt-3 space-y-1.5 p-3" aria-label="Match rewards">
-          <h2 className="eyebrow !tracking-[0.16em]">This duel</h2>
-          {duelLines.map((l, i) => (
-            <div key={i} className={`flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 ${l.amount < 0 ? "bg-coral/15" : "bg-ink-deep/50"}`}>
-              {l.currency === "RoundPoints" ? <i className="star" style={{ ["--s" as string]: "1.2rem" }} /> : <i className="coin" style={{ ["--s" as string]: "1.2rem" }} />}
-              <span className="flex-1 text-[13px] font-extrabold">{l.label}</span>
-              <b className={`heading text-lg ${l.amount < 0 ? "text-coral" : "text-yellow"}`}>{l.amount < 0 ? `−${Math.abs(l.amount)}` : `+${l.amount}`}</b>
-            </div>
-          ))}
-        </section>
+        <details className="panel flat group mt-3 p-3" aria-label="Match rewards">
+          <summary className="flex cursor-pointer list-none items-center gap-2">
+            <span className="eyebrow flex-1 !tracking-[0.16em]">This duel</span>
+            {duelRp !== 0 && (
+              <span className="chip !py-0.5 !text-sm">
+                <i className="star" style={{ ["--s" as string]: "1rem" }} /> {duelRp > 0 ? "+" : "−"}
+                {Math.abs(duelRp)}
+              </span>
+            )}
+            {duelCoins !== 0 && (
+              <span className={`chip !py-0.5 !text-sm ${duelCoins < 0 ? "!text-coral" : ""}`}>
+                <i className="coin" style={{ ["--s" as string]: "1rem" }} /> {duelCoins > 0 ? "+" : "−"}
+                {Math.abs(duelCoins)}
+              </span>
+            )}
+            <span className="text-cream/70 transition-transform group-open:rotate-180" aria-hidden>
+              ▾
+            </span>
+          </summary>
+          <div className="mt-2 space-y-1.5">
+            {duelLines.map((l, i) => (
+              <div key={i} className={`flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 ${l.amount < 0 ? "bg-coral/15" : "bg-ink-deep/50"}`}>
+                {l.currency === "RoundPoints" ? <i className="star" style={{ ["--s" as string]: "1.2rem" }} /> : <i className="coin" style={{ ["--s" as string]: "1.2rem" }} />}
+                <span className="flex-1 text-[13px] font-extrabold">{l.label}</span>
+                <b className={`heading text-lg ${l.amount < 0 ? "text-coral" : "text-yellow"}`}>{l.amount < 0 ? `−${Math.abs(l.amount)}` : `+${l.amount}`}</b>
+              </div>
+            ))}
+          </div>
+        </details>
       )}
 
       {error && (
