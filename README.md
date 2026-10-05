@@ -23,6 +23,7 @@ This repository is the first playable vertical slice described in the product do
 | Gamification: XP levels from lifetime Round Points, level-up celebration, 7-day daily reward chest, confetti, 3D buttons | ✅ |
 | three.js: 3D wooden match table with tappable number tokens and hand-slam reveal, 3D lobby backdrop | ✅ |
 | Sound: synthesized afrobeat/highlife music loops and ~20 game sound effects, no audio files | ✅ |
+| Story mode "Count of the Gods": 5 gods, 10 heralds, 6 clans, 16 levels of rising opponent AI, Oracle's Whisper hints, live clan board | ✅ |
 | Persistence: PostgreSQL system of record (EF Core migrations, transactional ledger with unique idempotency keys, orders, webhook dedup, match history); Redis sorted-set leaderboards and SignalR backplane. See [`docs/persistence.md`](docs/persistence.md) | ✅ |
 
 ## Run it
@@ -107,6 +108,12 @@ The return page reads `?checkout_id=` and shows "processing" until the webhook l
 * the webhook URL to register (`/api/v1/webhooks/bachs`), the events and key scopes;
 * the sandbox smoke workflow;
 * the go-live checklist. Durable storage comes first.
+
+## Story mode: Count of the Gods
+
+Five original gods come down to earth to run a finger-count tournament, and every clan must send a champion; a clan whose champion falls is "counted into silence". The player picks one of six clans and climbs 16 levels: two heralds and then the god in each of five chapters, and a finale at one table with four gods. Each opponent is an AI "mind" that reads the player harder than the last: random, then habits, then the player's favourite fingers, then their rhythms, then mixed strategies that can't be exploited, and every mind obeys the same no-repeat rule as the player. The **Oracle's Whisper** panel teaches the mind game: the finger the opponent can't play, and for each of your fingers the finger they'd need for your number and the risk of handing them theirs; it fades from full help to a few whispers to none. First clears pay coins, beaten gods join your roster as playable characters, and winning the finale saves your clan and grants its hand. Admins tune any level (mind, score to win, timers, hints) from the dashboard's Story tab.
+
+Design: [`docs/story-mode.md`](docs/story-mode.md) · script: `backend/src/AfterRound1.Api/Story/StoryScript.json` · AI and balance: [`docs/story-mode-minds.md`](docs/story-mode-minds.md), [`docs/story-mode-balance.md`](docs/story-mode-balance.md) · API: [`docs/story-api.md`](docs/story-api.md) · art: `frontend/public/assets/story/` (rebuild with `python3 tools/story-art/build.py`).
 
 ## Slap Duel & Hand Armory
 
