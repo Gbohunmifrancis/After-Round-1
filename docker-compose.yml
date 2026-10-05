@@ -1,0 +1,89 @@
+# After Round 1: local infrastructure and (optionally) the whole app.
+#
+#   docker compose up -d postgres redis          # dev default: just the databases (then run the API and web app from source)
+#   docker compose --profile app up -d --build   # everything in containers: postgres, redis, api (:5080) and web (:3000)
+#
+# Settings come from .env (copy .env.example). Host ports are configurable (POSTGRES_PORT, REDIS_PORT, API_PORT, WEB_PORT) in case
+# 5432/6379 are already taken.
+name: after-round-1
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-afterround1}
+      POSTGRES_USER: ${POSTGRES_USER:-afterround1}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-afterround1}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Append-only file so the leaderboard survives a Redis restart (it is rebuilt from Postgres anyway if lost).
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    profiles: ["app"]
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      DATABASE_URL: postgres://${POSTGRES_USER:-afterround1}:${POSTGRES_PASSWORD:-afterround1}@postgres:5432/${POSTGRES_DB:-afterround1}
+      REDIS_URL: redis://redis:6379
+      # Required outside Development (the API refuses to start with the development signing key).
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      BACHS_API_KEY: ${BACHS_API_KEY:-}
+      BACHS_WEBHOOK_SECRET: ${BACHS_WEBHOOK_SECRET:-dev-webhook-secret}
+      BACHS_WEBHOOK_SECRET_PREVIOUS: ${BACHS_WEBHOOK_SECRET_PREVIOUS:-}
+      Bachs__SuccessUrl: ${WEB_ORIGIN:-http://localhost:3000}/checkout/return
+      Bachs__CancelUrl: ${WEB_ORIGIN:-http://localhost:3000}/checkout/cancel
+      Cors__Origins__0: ${WEB_ORIGIN:-http://localhost:3000}
+    ports:
+      - "${API_PORT:-5080}:8080"
+    volumes:
+      # Admin uploads (images and audio). Their records are in Postgres; the files live here.
+      - uploads:/app/data/uploads
+
+  web:
+    profiles: ["app"]
+    build:
+      context: ./frontend
+      args:
+        # Compiled into the browser bundle: the API address as the browser sees it.
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:5080}
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
+volumes:
+  pgdata:
+  redisdata:
+  uploads:
