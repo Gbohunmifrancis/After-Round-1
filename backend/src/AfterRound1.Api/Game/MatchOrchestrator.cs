@@ -20,6 +20,11 @@ namespace AfterRound1.Api.Game;
 public sealed partial class MatchOrchestrator
 {
     private readonly ConcurrentDictionary<string, MatchState> _matches = new();
+
+    /// <summary>Player id -> the matches they are seated in (people only), so presence and "already in a match" checks are O(1), not a scan of every match.</summary>
+    private readonly ConcurrentDictionary<string, string[]> _matchesByPlayer = new();
+    private readonly object _indexGate = new();
+    private DateTimeOffset _lastEviction = DateTimeOffset.MinValue;
     private readonly InMemoryStore _store;
     private readonly ISystemClock _clock;
     private readonly IGameEventPublisher _publisher;
@@ -35,6 +40,7 @@ public sealed partial class MatchOrchestrator
     private readonly PlayerRepository _players;
     private readonly MatchHistoryService _history;
     private readonly StoryOptions _story;
+    private readonly RuntimeStats _stats;
 
     public MatchOrchestrator(
         InMemoryStore store,
@@ -51,8 +57,10 @@ public sealed partial class MatchOrchestrator
         Db db,
         PlayerRepository players,
         MatchHistoryService history,
-        IOptions<StoryOptions> story)
+        IOptions<StoryOptions> story,
+        RuntimeStats stats)
     {
+        _stats = stats;
         _story = story.Value;
         _content = content;
         _db = db;
@@ -71,6 +79,31 @@ public sealed partial class MatchOrchestrator
     }
 
     public IEnumerable<MatchState> All() => _matches.Values;
+
+    /// <summary>Live matches (lobby countdown through the slap duel).</summary>
+    public int ActiveCount => _matches.Values.Count(m => m.IsActive);
+
+    /// <summary>
+    /// The live match <paramref name="playerId"/> is seated in (still playing, or escaped and spectating), or null. Reads the per-player
+    /// index instead of scanning every match.
+    /// </summary>
+    public MatchState? ActiveMatchFor(string playerId)
+    {
+        if (!_matchesByPlayer.TryGetValue(playerId, out var ids))
+        {
+            return null;
+        }
+
+        foreach (var id in ids)
+        {
+            if (_matches.TryGetValue(id, out var m) && m.IsActive && m.FindPlayer(playerId) is { } seat && (seat.Active || seat.Escaped))
+            {
+                return m;
+            }
+        }
+
+        return null;
+    }
 
     public MatchState? Find(string matchId) => _matches.GetValueOrDefault(matchId);
 
@@ -138,6 +171,16 @@ public sealed partial class MatchOrchestrator
         };
         state.Score = MatchScoreState.Start(spec.Ruleset, players.Select(p => p.PlayerId));
         _matches[state.MatchId] = state;
+        lock (_indexGate)
+        {
+            foreach (var p in players.Where(p => !p.IsBot))
+            {
+                // Keep only the player's matches that are still live, plus this one.
+                var current = _matchesByPlayer.TryGetValue(p.PlayerId, out var ids) ? ids : Array.Empty<string>();
+                _matchesByPlayer[p.PlayerId] = current.Where(id => _matches.TryGetValue(id, out var m) && m.IsActive).Append(state.MatchId).ToArray();
+            }
+        }
+
         return state;
     }
 
@@ -463,35 +506,116 @@ public sealed partial class MatchOrchestrator
     // Ticker
     // ------------------------------------------------------------------
 
+    /// <summary>
+    /// One pass over every live match: bot turns, slap-duel bots, reconnect grace and phase deadlines. Matches are advanced in parallel
+    /// (<c>Game:TickParallelism</c>, default one per core) so one match waiting on the database (rewards at a round's end) never holds up
+    /// the others. Finished matches are dropped from memory after <c>Game:FinishedMatchRetentionMinutes</c>.
+    /// </summary>
     public async Task TickAsync(DateTimeOffset now)
     {
-        foreach (var s in _matches.Values)
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var live = new List<MatchState>();
+        foreach (var m in _matches.Values)
         {
-            if (!s.IsActive)
+            if (m.IsActive)
             {
-                continue;
-            }
-
-            try
-            {
-                await WithMatch(s.MatchId, (state, events) =>
-                {
-                    RunBots(state, events, now);
-                    RunDuelBots(state, events, now);
-                    CheckAbandonment(state, events, now);
-                    if (state.IsActive && state.PhaseDeadline is { } deadline && now >= deadline)
-                    {
-                        OnDeadline(state, events);
-                    }
-
-                    return 0;
-                });
-            }
-            catch (Exception ex)
-            {
-                _log.LogError(ex, "Tick failed for match {MatchId}", s.MatchId);
+                live.Add(m);
             }
         }
+
+        var parallelism = _game.TickParallelism > 0 ? _game.TickParallelism : Environment.ProcessorCount;
+        if (live.Count <= 1 || parallelism <= 1)
+        {
+            foreach (var s in live)
+            {
+                await TickOne(s, now);
+            }
+        }
+        else
+        {
+            await Parallel.ForEachAsync(live, new ParallelOptions { MaxDegreeOfParallelism = parallelism }, async (s, _) => await TickOne(s, now));
+        }
+
+        if (now - _lastEviction > TimeSpan.FromSeconds(30))
+        {
+            _lastEviction = now;
+            Evict(now);
+        }
+
+        _stats.Tick(System.Diagnostics.Stopwatch.GetElapsedTime(started));
+    }
+
+    private async Task TickOne(MatchState s, DateTimeOffset now)
+    {
+        try
+        {
+            await WithMatch(s.MatchId, (state, events) =>
+            {
+                if (!state.IsActive)
+                {
+                    return 0;
+                }
+
+                RunBots(state, events, now);
+                RunDuelBots(state, events, now);
+                CheckAbandonment(state, events, now);
+                if (state.IsActive && state.PhaseDeadline is { } deadline && now >= deadline)
+                {
+                    OnDeadline(state, events);
+                }
+
+                return 0;
+            });
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Tick failed for match {MatchId}", s.MatchId);
+        }
+    }
+
+    /// <summary>
+    /// Drops finished matches older than the retention (and lobbies that never started within an hour) so memory stays proportional to
+    /// the live matches, not to every match since startup.
+    /// </summary>
+    public int Evict(DateTimeOffset now)
+    {
+        var retention = TimeSpan.FromMinutes(Math.Max(0, _game.FinishedMatchRetentionMinutes));
+        var dropped = new List<MatchState>();
+        foreach (var m in _matches.Values)
+        {
+            var finished = !m.IsActive && (m.EndedAt ?? m.CreatedAt) <= now - retention;
+            var neverStarted = m.Phase == MatchPhase.Lobby && m.StartedAt is null && m.CreatedAt <= now - TimeSpan.FromHours(1);
+            if ((finished || neverStarted) && _matches.TryRemove(m.MatchId, out _))
+            {
+                dropped.Add(m);
+            }
+        }
+
+        if (dropped.Count == 0)
+        {
+            return 0;
+        }
+
+        lock (_indexGate)
+        {
+            foreach (var playerId in dropped.SelectMany(m => m.Players).Where(p => !p.IsBot).Select(p => p.PlayerId).Distinct())
+            {
+                if (_matchesByPlayer.TryGetValue(playerId, out var ids))
+                {
+                    var keep = ids.Where(_matches.ContainsKey).ToArray();
+                    if (keep.Length == 0)
+                    {
+                        _matchesByPlayer.TryRemove(playerId, out _);
+                    }
+                    else
+                    {
+                        _matchesByPlayer[playerId] = keep;
+                    }
+                }
+            }
+        }
+
+        return dropped.Count;
     }
 
     private void OnDeadline(MatchState s, List<GameEvent> events)
@@ -556,6 +680,11 @@ public sealed partial class MatchOrchestrator
         if (!_flags.BotsEnabled || s.Round is null)
         {
             return;
+        }
+
+        if (!s.BotActions.Exists(a => a.DueAt <= now && a.Phase == s.Phase && a.RoundIndex == s.RoundIndex))
+        {
+            return; // the common case on most ticks: nothing to allocate
         }
 
         var due = s.BotActions.Where(a => a.DueAt <= now && a.Phase == s.Phase && a.RoundIndex == s.RoundIndex).ToList();

@@ -105,6 +105,18 @@ public static class ConnectionSettings
         return options.ToString(includePassword: true);
     }
 
+    /// <summary>Sets <c>Maximum Pool Size</c> to <paramref name="maxPoolSize"/> unless the connection string already chooses one.</summary>
+    public static string WithPoolDefaults(string connectionString, int maxPoolSize)
+    {
+        var raw = new System.Data.Common.DbConnectionStringBuilder { ConnectionString = connectionString };
+        if (maxPoolSize <= 0 || raw.ContainsKey("Maximum Pool Size") || raw.ContainsKey("Max Pool Size") || raw.ContainsKey("MaxPoolSize"))
+        {
+            return connectionString;
+        }
+
+        return new NpgsqlConnectionStringBuilder(connectionString) { MaxPoolSize = maxPoolSize }.ConnectionString;
+    }
+
     private static string? First(params string?[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
 }
 

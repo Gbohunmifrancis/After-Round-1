@@ -39,10 +39,13 @@ public sealed partial class AccountService
     private readonly AdminOptions _admin;
     private readonly GameOptions _game;
     private readonly ILogger<AccountService> _log;
+    private readonly AuthRateLimits _limits;
 
     public AccountService(InMemoryStore store, PlayerRepository players, ISystemClock clock, UsernameService usernames, EconomyService economy, Db db,
-        LeaderboardStore boards, IOptions<AuthOptions> auth, IOptions<AdminOptions> admin, IOptions<GameOptions> game, ILogger<AccountService> log)
+        LeaderboardStore boards, IOptions<AuthOptions> auth, IOptions<AdminOptions> admin, IOptions<GameOptions> game, ILogger<AccountService> log,
+        AuthRateLimits limits)
     {
+        _limits = limits;
         _boards = boards;
         _store = store;
         _players = players;
@@ -305,6 +308,8 @@ public sealed partial class AccountService
     {
         var email = NormalizeEmail(req.Email);
         var password = req.Password ?? string.Empty;
+        // Per-account budget first (known or not, so the response doesn't reveal which emails exist).
+        _limits.LoginAttempt(email);
         if (!_store.PlayerIdByEmail.TryGetValue(email, out var id) || !_store.Players.TryGetValue(id, out var player) || player.PasswordHash is null || player.IsBot)
         {
             PasswordHasher.Verify(password, DummyHash);

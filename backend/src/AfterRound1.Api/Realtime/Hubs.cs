@@ -1,5 +1,6 @@
 using AfterRound1.Api.Contracts;
 using AfterRound1.Api.Game;
+using AfterRound1.Api.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
@@ -36,35 +37,45 @@ public sealed class SignalRGameEventPublisher : IGameEventPublisher
     public Task PublishToPlayerAsync(string playerId, string type, object payload) =>
         _lobby.Clients.User(playerId).SendAsync("LobbyEvent", new { type, payload, serverTime = DateTimeOffset.UtcNow });
 
-    public Task PublishToAllAsync(string type, object payload) =>
-        _lobby.Clients.All.SendAsync("LobbyEvent", new { type, payload, serverTime = DateTimeOffset.UtcNow });
+    public Task PublishToTopicAsync(string topic, string type, object payload) =>
+        _lobby.Clients.Group(LiveTopics.Group(topic)).SendAsync("LobbyEvent", new { type, payload, serverTime = DateTimeOffset.UtcNow });
 }
 
-/// <summary>Matchmaking, room membership, presence, and challenge notifications.</summary>
+/// <summary>
+/// Matchmaking, room membership, challenge notifications (to the player), and live topics: a page that shows presence, a leaderboard or
+/// the clan board calls <see cref="Watch"/> when it opens and <see cref="Unwatch"/> when it closes, and gets that topic's pushes only meanwhile.
+/// </summary>
 [Authorize]
 public sealed class LobbyHub : Hub
 {
     private readonly PlayerService _players;
     private readonly PresenceService _presence;
+    private readonly LiveTopics _topics;
+    private readonly RuntimeStats _stats;
 
-    public LobbyHub(PlayerService players, PresenceService presence)
+    public LobbyHub(PlayerService players, PresenceService presence, LiveTopics topics, RuntimeStats stats)
     {
         _players = players;
         _presence = presence;
+        _topics = topics;
+        _stats = stats;
     }
 
     private string PlayerId => Context.UserIdentifier ?? throw new HubException("Unauthenticated");
 
     public override async Task OnConnectedAsync()
     {
+        _stats.LobbyConnected();
         _players.Touch(PlayerId);
-        await _presence.ConnectedAsync(PlayerId);
+        _presence.Connected(PlayerId);
         await base.OnConnectedAsync();
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        await _presence.DisconnectedAsync(PlayerId);
+        _stats.LobbyDisconnected();
+        _topics.RemoveConnection(Context.ConnectionId);
+        _presence.Disconnected(PlayerId);
         await base.OnDisconnectedAsync(exception);
     }
 
@@ -72,6 +83,29 @@ public sealed class LobbyHub : Hub
     {
         _players.Touch(PlayerId);
         return Task.CompletedTask;
+    }
+
+    /// <summary>Start receiving a live topic: "presence", "leaderboard:weekly|season|all-time" or "clanboard".</summary>
+    public async Task Watch(string topic)
+    {
+        if (!LiveTopics.Known.Contains(topic))
+        {
+            throw new HubException($"Unknown topic '{topic}'.");
+        }
+
+        if (_topics.Add(Context.ConnectionId, topic))
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, LiveTopics.Group(topic));
+        }
+    }
+
+    /// <summary>Stop receiving a live topic.</summary>
+    public async Task Unwatch(string topic)
+    {
+        if (_topics.Remove(Context.ConnectionId, topic))
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, LiveTopics.Group(topic));
+        }
     }
 }
 
@@ -81,11 +115,19 @@ public sealed class MatchHub : Hub
 {
     private readonly MatchOrchestrator _orchestrator;
     private readonly PlayerService _players;
+    private readonly RuntimeStats _stats;
 
-    public MatchHub(MatchOrchestrator orchestrator, PlayerService players)
+    public MatchHub(MatchOrchestrator orchestrator, PlayerService players, RuntimeStats stats)
     {
         _orchestrator = orchestrator;
         _players = players;
+        _stats = stats;
+    }
+
+    public override Task OnConnectedAsync()
+    {
+        _stats.MatchConnected();
+        return base.OnConnectedAsync();
     }
 
     private string PlayerId => Context.UserIdentifier ?? throw new HubException("Unauthenticated");
@@ -133,6 +175,7 @@ public sealed class MatchHub : Hub
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
+        _stats.MatchDisconnected();
         if (Context.Items.TryGetValue("matchId", out var id) && id is string matchId && _orchestrator.Find(matchId)?.FindPlayer(PlayerId) is not null)
         {
             await _orchestrator.SetConnectedAsync(matchId, PlayerId, false);

@@ -123,6 +123,8 @@ public class LeaderboardTests : IClassFixture<LeaderboardFactory>
             }
         });
         await connection.StartAsync();
+        // Pushes go only to connections watching that scope (the leaderboard page, on that tab).
+        await connection.InvokeAsync("Watch", "leaderboard:all-time");
         await _factory.Services.GetRequiredService<LeaderboardPublisher>().MatchEndedAsync();
         var board = await pushed.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Contains(board.GetProperty("rows").EnumerateArray(), r => r.GetProperty("playerId").GetString() == id && r.GetProperty("roundPoints").GetInt64() == 77);

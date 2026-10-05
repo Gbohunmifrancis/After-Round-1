@@ -59,8 +59,25 @@ public sealed class PlayerService
             p.EquippedHandSkin, p.EquippedOutfit, p.EquippedRoomTheme, p.EquippedChantPack, p.IsGuest);
     }
 
-    public IReadOnlyList<PlayerView> Online(string? exceptId, int take = 30) =>
-        _store.Players.Values.Where(p => !p.IsBot && p.Id != exceptId && IsOnline(p)).OrderByDescending(p => p.LastSeenAt).Take(take).Select(View).ToList();
+    /// <summary>
+    /// People seen in the last 90 seconds, most recent first. The scan over every cached player is shared: it runs at most once a second
+    /// (the challenge page polls this), and keeps the 100 most recent.
+    /// </summary>
+    public IReadOnlyList<PlayerView> Online(string? exceptId, int take = 30)
+    {
+        var cached = _online;
+        if (cached is null || System.Diagnostics.Stopwatch.GetElapsedTime(cached.At) > TimeSpan.FromSeconds(1))
+        {
+            var recent = _store.Players.Values.Where(p => !p.IsBot && IsOnline(p)).OrderByDescending(p => p.LastSeenAt).Take(101).ToList();
+            _online = cached = new OnlineList(System.Diagnostics.Stopwatch.GetTimestamp(), recent);
+        }
+
+        return cached.Players.Where(p => p.Id != exceptId && IsOnline(p)).Take(Math.Clamp(take, 1, 100)).Select(View).ToList();
+    }
+
+    private sealed record OnlineList(long At, IReadOnlyList<Player> Players);
+
+    private volatile OnlineList? _online;
 
     public static MatchPlayer ToMatchPlayer(Player p, AfterRound1.Rules.Bots.BotDifficulty? difficulty = null) => new()
     {

@@ -98,6 +98,9 @@ public class AppFactory : WebApplicationFactory<Program>
                 ["Admin:Password"] = AdminPassword,
                 ["Admin:Username"] = "admin",
                 ["Auth:PermitPerMinute"] = "100000",
+                ["Auth:LoginPermitPerMinutePerAccount"] = "100000",
+                // Directory reads see presence changes at once (production reuses a 2 s snapshot; RealtimeScaleTests cover it).
+                ["Presence:DirectoryCacheMs"] = "0",
                 ["Bachs:UseFake"] = "true",
                 ["Bachs:WebhookSecret"] = "test-secret",
                 ["Content:UploadsPath"] = Path.Combine(Path.GetTempPath(), "ar1-uploads-" + DatabaseName),

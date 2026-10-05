@@ -41,11 +41,19 @@ public sealed class StoryService
     private readonly RewardOptions _rewards;
     private readonly GameOptions _game;
     private readonly ILogger<StoryService> _log;
+    private readonly LiveTopics _topics;
+    private readonly LeaderboardOptions _boardOptions;
+    private volatile MemberCounts? _members;
+    private int _clanPushPending;
+    private DateTimeOffset _clanPushLast = DateTimeOffset.MinValue;
+    private int? _clanSent;
 
     public StoryService(Db db, InMemoryStore store, ISystemClock clock, StoryContentService content, ContentService catalog, ShopService shop, EconomyService economy,
         LeaderboardStore boards, MatchOrchestrator orchestrator, FeatureFlags flags, IGameEventPublisher publisher, IOptions<StoryOptions> options,
-        IOptions<RewardOptions> rewards, IOptions<GameOptions> game, ILogger<StoryService> log)
+        IOptions<RewardOptions> rewards, IOptions<GameOptions> game, ILogger<StoryService> log, LiveTopics topics, IOptions<LeaderboardOptions> boardOptions)
     {
+        _topics = topics;
+        _boardOptions = boardOptions.Value;
         _db = db;
         _store = store;
         _clock = clock;
@@ -174,6 +182,7 @@ public sealed class StoryService
 
             UpdatePlayerRow(player.Id, row => row.ClanId = clan.Id);
         });
+        _members = null;
         return View(player);
     }
 
@@ -209,7 +218,7 @@ public sealed class StoryService
         MatchState match;
         lock (_store.LockFor(player.Id))
         {
-            if (_orchestrator.All().Any(m => m.IsActive && m.Players.Any(x => x.PlayerId == player.Id && (x.Active || x.Escaped))))
+            if (_orchestrator.ActiveMatchFor(player.Id) is not null)
             {
                 throw new ApiException("ALREADY_IN_MATCH", "Finish (or leave) your current match first.", 409);
             }
@@ -493,9 +502,8 @@ public sealed class StoryService
         var clans = StoryContentService.Script.Clans;
         var page = _boards.Read(ClanBoard, scope, 50);
         var scores = page.Top.ToDictionary(e => e.Member, e => e.Score);
-        var (members, mine) = _db.Read(ctx => (
-            ctx.StoryPlayers.AsNoTracking().Where(x => x.ClanId != null).GroupBy(x => x.ClanId!).Select(g => new { g.Key, Count = g.Count() }).ToDictionary(g => g.Key, g => g.Count),
-            playerId is null ? null : ctx.StoryPlayers.AsNoTracking().Where(x => x.PlayerId == playerId).Select(x => x.ClanId).FirstOrDefault()));
+        var members = MemberCountsByClan();
+        var mine = playerId is null ? null : _db.Read(ctx => ctx.StoryPlayers.AsNoTracking().Where(x => x.PlayerId == playerId).Select(x => x.ClanId).FirstOrDefault());
         var rows = clans
             .Select((c, order) => (Clan: c, Order: order, Score: scores.GetValueOrDefault(c.Id)))
             .OrderByDescending(x => x.Score).ThenBy(x => x.Order)
@@ -507,12 +515,75 @@ public sealed class StoryService
         return new ClanBoardView(scope, rows);
     }
 
-    /// <summary>Lobby push after every story match: the weekly clan board.</summary>
+    /// <summary>
+    /// Members per clan (a GROUP BY over every story player), cached for 30 s and dropped whenever a clan is chosen or a player reset here,
+    /// so the board and its live pushes don't aggregate the whole table on every request.
+    /// </summary>
+    private IReadOnlyDictionary<string, int> MemberCountsByClan()
+    {
+        if (_members is { } cached && System.Diagnostics.Stopwatch.GetElapsedTime(cached.At) < TimeSpan.FromSeconds(30))
+        {
+            return cached.Counts;
+        }
+
+        var counts = _db.Read(ctx => ctx.StoryPlayers.AsNoTracking().Where(x => x.ClanId != null).GroupBy(x => x.ClanId!).Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionary(g => g.Key, g => g.Count));
+        _members = new MemberCounts(System.Diagnostics.Stopwatch.GetTimestamp(), counts);
+        return counts;
+    }
+
+    private sealed record MemberCounts(long At, IReadOnlyDictionary<string, int> Counts);
+
+    /// <summary>
+    /// After story matches: the weekly clan board to the "clanboard" topic (the Clan Board panel, while it is open), at most every
+    /// <c>Leaderboard:PushIntervalMs</c> and only when it changed. Nothing is computed when nobody watches.
+    /// </summary>
     public async Task PushClanBoardAsync()
     {
+        if (Interlocked.Exchange(ref _clanPushPending, 1) == 1)
+        {
+            return;
+        }
+
         try
         {
-            await _publisher.PublishToAllAsync("ClanBoardUpdated", ClanBoardView(LeaderboardPeriods.Weekly, null));
+            var wait = TimeSpan.FromMilliseconds(Math.Max(0, _boardOptions.PushIntervalMs)) - (_clock.UtcNow - _clanPushLast);
+            if (wait > TimeSpan.Zero)
+            {
+                await Task.Delay(wait);
+            }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _clanPushPending, 0);
+        }
+
+        try
+        {
+            _clanPushLast = _clock.UtcNow;
+            if (!_topics.HasWatchers(LiveTopics.ClanBoard))
+            {
+                _clanSent = null;
+                return;
+            }
+
+            var view = ClanBoardView(LeaderboardPeriods.Weekly, null);
+            var hash = new HashCode();
+            foreach (var r in view.Rows)
+            {
+                hash.Add(r.ClanId);
+                hash.Add(r.Score);
+                hash.Add(r.Members);
+            }
+
+            var signature = hash.ToHashCode();
+            if (_clanSent == signature)
+            {
+                return;
+            }
+
+            _clanSent = signature;
+            await _publisher.PublishToTopicAsync(LiveTopics.ClanBoard, "ClanBoardUpdated", view);
         }
         catch (Exception ex)
         {
@@ -682,6 +753,7 @@ public sealed class StoryService
             ctx.StoryPlayers.Where(x => x.PlayerId == playerId).ExecuteDelete();
             ctx.AdminAudit.Add(new AdminAuditEntry(_clock.UtcNow, actor, "story.player.reset", playerId, Truncate(reason)));
         });
+        _members = null;
     }
 
     private static string Truncate(string s) => s.Length > 2000 ? s[..2000] : s;
