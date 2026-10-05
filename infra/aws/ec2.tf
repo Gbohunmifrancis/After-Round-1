@@ -42,6 +42,7 @@ resource "aws_instance" "api" {
 
   user_data = templatefile("${path.module}/user_data.sh.tftpl", {
     region           = local.region
+    elastic_ip       = aws_eip.api.public_ip
     data_volume_id   = aws_ebs_volume.data.id
     compose_version  = var.compose_version
     log_group_prefix = local.log_prefix

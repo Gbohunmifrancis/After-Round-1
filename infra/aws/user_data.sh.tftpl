@@ -8,19 +8,42 @@ exec > >(tee -a /var/log/after-round-1-bootstrap.log) 2>&1
 echo "bootstrap start $(date -Is)"
 
 REGION="${region}"
+ELASTIC_IP="${elastic_ip}"
 DATA_DEVICE="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${replace(data_volume_id, "-", "")}"
 COMPOSE_VERSION="${compose_version}"
 LOG_GROUP_PREFIX="${log_group_prefix}"
 
+# ---- Wait for internet access: the subnet assigns no public IP, so outbound traffic starts once the Elastic IP is attached ----
+imds() {
+  local token
+  token="$(curl -fsS -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token)" || return 1
+  curl -fsS -H "X-aws-ec2-metadata-token: $token" "http://169.254.169.254/latest/meta-data/$1"
+}
+for _ in $(seq 1 120); do
+  [ "$(imds public-ipv4 2> /dev/null || true)" = "$ELASTIC_IP" ] && break
+  echo "waiting for the Elastic IP $ELASTIC_IP"
+  sleep 5
+done
+
+retry() {
+  local n
+  for n in 1 2 3 4 5; do
+    "$@" && return 0
+    echo "attempt $n failed: $*"
+    sleep $((n * 10))
+  done
+  return 1
+}
+
 # ---- Packages: Docker, CloudWatch agent, chrony (time), jq. The SSM agent and AWS CLI v2 ship with AL2023. ------------------
-dnf -y upgrade --security || echo "security upgrade failed (continuing)"
-dnf -y install docker amazon-cloudwatch-agent chrony jq xfsprogs
+retry dnf -y upgrade --security || echo "security upgrade failed (continuing)"
+retry dnf -y install docker amazon-cloudwatch-agent chrony jq xfsprogs
 systemctl enable --now amazon-ssm-agent chronyd
 
 mkdir -p /usr/local/lib/docker/cli-plugins
 cd /usr/local/lib/docker/cli-plugins
-curl -fsSLo docker-compose "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-x86_64"
-curl -fsSLo docker-compose.sha256 "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-x86_64.sha256"
+retry curl -fsSLo docker-compose "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-x86_64"
+retry curl -fsSLo docker-compose.sha256 "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-x86_64.sha256"
 echo "$(cut -d' ' -f1 docker-compose.sha256)  docker-compose" | sha256sum -c -
 rm -f docker-compose.sha256
 chmod 0755 docker-compose
