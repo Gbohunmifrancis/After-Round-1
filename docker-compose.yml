@@ -44,7 +44,7 @@ services:
       retries: 20
 
   api:
-    # The deploy workflow pushes ghcr.io/<owner>/<repo>-api and sets API_IMAGE; without it compose builds from source.
+    # The deploy workflow pushes ghcr.io/<owner>/after-round-1-api and sets API_IMAGE; without it compose builds from source.
     image: ${API_IMAGE:-after-round-1-api:local}
     build: ./backend
     restart: unless-stopped

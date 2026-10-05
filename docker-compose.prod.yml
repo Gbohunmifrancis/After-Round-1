@@ -1,16 +1,15 @@
-# Production override for the AWS EC2 instance (docs/deploy-aws.md). Always used together with docker-compose.yml:
+# Production override for the EC2 server (docs/deploy-ec2.md). Always used together with docker-compose.yml:
 #
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env up -d --no-build
 #
-# deploy/ec2/deploy.sh does exactly that on the instance (and `ar1 <compose args>` there is a shortcut for it). It adds:
-# the API image from ECR (API_IMAGE, set per release), restart policies, high file-descriptor limits for 10k+ WebSockets,
-# memory limits and reservations, rotated JSON logs (shipped to CloudWatch by the agent), a PostgreSQL configuration and a
-# Redis memory policy sized for the instance, an API health check, and clean shutdowns. Backups are a host timer
-# (deploy/ec2/backup.sh), not a container: the instance role is deliberately unreachable from containers.
+# deploy/ec2/deploy.sh does exactly that on the server (`ar1 <compose args>` there is a shortcut for it). It adds: the API
+# image from GHCR (API_IMAGE, set per release), restart policies, high file-descriptor limits for 10k+ WebSockets, memory
+# limits and reservations, rotated JSON logs, a PostgreSQL configuration and a Redis memory policy sized for the instance, an
+# API health check, and clean shutdowns. Backups are a host timer (deploy/ec2/backup.sh), not a container.
 #
 # Sizing defaults below are for c7i.2xlarge (8 vCPU / 16 GiB): PostgreSQL 6g + Redis 3g + API 5g + Caddy 1g limits, the rest
-# for the OS page cache. Every value is an environment variable: override it in SSM Parameter Store
-# (/after-round-1/<env>/env/<NAME>) and redeploy; docs/deploy-aws.md has the table for other instance sizes.
+# for the OS page cache. Every value is an environment variable: override it in /opt/after-round-1/.env.local on the server
+# and run `ar1 up -d` (docs/deploy-ec2.md has the table for bigger instances).
 #
 # Pool, thread and Postgres values below are sized for c7i.2xlarge from the load test (docs/scaling.md).
 # Keep PG_MAX_CONNECTIONS >= DB_POOL_MAX + 20 (backups, migrations, admin sessions).
@@ -20,7 +19,7 @@ x-logging: &logging
   options:
     max-size: "50m"
     max-file: "5"
-    # Adds the compose service name to every line ("attrs") so CloudWatch Logs Insights can filter by service.
+    # Adds the compose service name to every line ("attrs"), for log shippers that read the JSON files.
     labels: "com.docker.compose.service"
 
 services:
@@ -91,7 +90,9 @@ services:
       - -c
       - track_io_timing=on
     ulimits:
-      nofile: { soft: 65536, hard: 65536 }
+      nofile:
+        soft: ${DB_NOFILE_LIMIT:-65536}
+        hard: ${DB_NOFILE_LIMIT:-65536}
     deploy:
       resources:
         limits:
@@ -120,7 +121,9 @@ services:
       - --maxclients
       - "20000"
     ulimits:
-      nofile: { soft: 65536, hard: 65536 }
+      nofile:
+        soft: ${DB_NOFILE_LIMIT:-65536}
+        hard: ${DB_NOFILE_LIMIT:-65536}
     deploy:
       resources:
         limits:
@@ -131,21 +134,23 @@ services:
     logging: *logging
 
   api:
-    image: ${API_IMAGE:?API_IMAGE is required (deploy/ec2/deploy.sh sets it to the release image in ECR)}
+    image: ${API_IMAGE:?API_IMAGE is required (deploy/ec2/deploy.sh sets it to the release image in GHCR)}
     restart: always
     stop_grace_period: 30s
-    # Every setting in the server's .env (one per SSM parameter under /after-round-1/<env>/env/) also reaches the API as an
-    # environment variable, so any app setting can be set without editing this file, e.g. a parameter named
-    # Auth__AccessTokenMinutes or Bachs__PaymentMethodTypes. The values below take precedence. (The stack directory is
+    # Every setting in the server's .env (written by the deploy) and .env.local (yours, optional) also reaches the API as an
+    # environment variable, so any app setting can be set without editing this file, e.g. Auth__AccessTokenMinutes=60 or
+    # Presence__BroadcastIntervalMs=2000 in .env.local. The values below take precedence. (The stack directory is
     # /opt/after-round-1/stack, so ../.env is /opt/after-round-1/.env.)
     env_file:
       - path: ../.env
+        required: false
+      - path: ../.env.local
         required: false
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET is required in production}
       # Key=value form (wins over DATABASE_URL) so the Npgsql pool can be sized. POSTGRES_PASSWORD must be alphanumeric (the
-      # setup script generates one that is).
+      # setup script, scripts/setup-github-ec2.sh, generates one that is).
       ConnectionStrings__Postgres: >-
         Host=postgres;Port=5432;Database=${POSTGRES_DB:-afterround1};Username=${POSTGRES_USER:-afterround1};Password=${POSTGRES_PASSWORD};Maximum Pool Size=${DB_POOL_MAX:-100};Timeout=15;Command Timeout=${DB_COMMAND_TIMEOUT:-30};Connection Idle Lifetime=300;Keepalive=30
       # Thread-pool floor. Synchronous database calls stall the whole API if this is too low (docs/scaling.md): never below
@@ -153,7 +158,9 @@ services:
       Threading__MinThreads: ${API_MIN_THREADS:-256}
       Logging__LogLevel__Default: ${API_LOG_LEVEL:-Information}
     ulimits:
-      nofile: { soft: 1048576, hard: 1048576 }
+      nofile:
+        soft: ${NOFILE_LIMIT:-1048576}
+        hard: ${NOFILE_LIMIT:-1048576}
     healthcheck:
       # The aspnet image has bash but no curl/wget.
       test:
@@ -181,7 +188,9 @@ services:
     restart: always
     stop_grace_period: 30s
     ulimits:
-      nofile: { soft: 1048576, hard: 1048576 }
+      nofile:
+        soft: ${NOFILE_LIMIT:-1048576}
+        hard: ${NOFILE_LIMIT:-1048576}
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/config/"]
       interval: 15s
