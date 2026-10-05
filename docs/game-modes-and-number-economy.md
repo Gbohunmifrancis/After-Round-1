@@ -107,3 +107,17 @@ If the business requires the phrase `points credits`, the UI must label them as 
 The rules engine must use the same core rule objects for group rooms, 1v1 matches, and computer matches. Mode-specific settings include player count, target range, score target, duplicate-target policy, reservation policy, and tie handling.
 
 Every match stores a versioned ruleset so that historic results can be replayed and audited even after the game balance changes.
+
+### 14.9 Elimination group rooms (owner decision, October 2026)
+
+Group rooms default to elimination. Each round, every player whose target equals the total escapes. Escaped players leave the table, keep watching as spectators and take the next placement (first out is first place). The board shrinks with the table: with `N` active players the targets are 0 to `5N`. The match ends when one player is left (last place) or the round cap is reached, in which case the remaining players share the bottom places in seat order. The champion then slaps every loser, last place first (see `slap-duel/BUILD.md` §0). The original fixed-round format is still available as `format: "rounds"`.
+
+### 14.10 Usernames
+
+Usernames are unique, case-insensitive, 3–20 characters of letters, digits, `_` and `.`. Uniqueness is checked on a skeleton that ignores separators and common look-alikes (`0→o`, `1→i`, `3→e`, `4→a`, `5→s`, `7→t`, `8→b`), so `j0hn_doe` collides with `johndoe`.
+
+- **System names** (admin, support, bachs, bot, ...) can never be taken.
+- **Game words** (otungbede, oga, wahala, juju, ...) are premium: 5,000 Game Coins.
+- **Celebrity names**, Nigerian and international, are premium: 25,000 Game Coins. Decorated forms (`realdavido`, `davido_ng`, `davido123`) are blocked too.
+
+Premium names are bought with coins by registered players and can be added, repriced or taken off sale from the admin dashboard. Selling well-known people's names carries personality-rights and trademark risk. The safer launch setting is to keep the celebrity list reserved and off sale (admins can flip `forSale` per name) until legal review.

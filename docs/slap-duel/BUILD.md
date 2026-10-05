@@ -9,6 +9,39 @@
 
 ---
 
+## 0. Owner decisions (October 2026): these override the sections below
+
+The game owner settled the open questions. The code in `backend/` implements this version. Where an older section disagrees, this one wins.
+
+| Topic | Decision | Where in code |
+|---|---|---|
+| When slaps happen | **Only at the end of a match, and only because someone lost.** There are no per-round duels. | `MatchOrchestrator.Duel.cs` `BeginSlapPhaseOrComplete` |
+| 1v1 | The match winner slaps the loser once. | same |
+| Group rooms | **Elimination.** Whoever hits the target "escapes": they leave the table and spectate. Play continues until one player is left (or the round cap, 40 by default). Then the **champion** (first to escape) slaps every loser, last place first. | `RulesEngine.ResolveElimination` |
+| Coins | **Paid to the slapper** (taken from the loser), in Stakes mode, when both players are people. Practice duels and any duel with a bot move no coins. The per-duel cap (60), daily loss cap (300) and protected floor (50) still apply. | `ResolveDuel`, ledger reasons `slap_loss` / `slap_win` |
+| Default mode | Stakes in casual rooms. Ranked rooms have powers off. | `Ruleset` |
+| Win prize | Scales with the weight of the room: each human opponent counts 1, each bot 0.5, minimum 1. Prize = base 1v1 prize × weight. | `MatchOrchestrator.RoomWeight` |
+| Target board | Proportional to the table: raw totals **0 to 5 × active players** (two players 0–10, five players 0–25). The last-digit mapping is gone from the default rulesets (ruleset version 2). | `Ruleset.OneVsOne` / `Group` |
+| Diabolical characters and hands | Some characters and hands carry special powers that bend the rules (table below). Powers work in **casual rooms only**, are **off in ranked**, and **every use is announced to the whole table**. | `Rules/Powers.cs` |
+| Bots | Every computer opponent is a named **character** that admins create, rename and retire. One persistent bot player per character; it appears in the directory and on the leaderboard. | `ContentService.BotFor` |
+
+Legal note: R2 below still stands, and paying coins to the slapper sharpens it. Coins are non-redeemable, but a contest where players stake purchased currency on a timing duel needs Nigerian legal sign-off (and the 18+ gate for Stakes rooms) before launch. `FeatureFlags:SlapDuelEnabled` and the room's `slapDuel: "Practice"` setting are the off switches.
+
+### 0.1 Powers
+
+| Power | Type | Effect | Default uses per match |
+|---|---|---|---|
+| Third Eye | Active | After an opponent locks their finger, see the value they locked. | 1 |
+| Shapeshift | Passive | If your total is one away from your target, your finger silently changes by ±1 (legal values only) to make it hit. | 1 |
+| Iron Palm | Passive, in duels | A slap that would land against you is turned into a dodge. | 1 |
+| Double Slap | Passive, in duels | Your landed slap counts 1.5× intensity (capped at 1). | 2 |
+| Coin Leech | Passive, in duels | Your landed slap takes 1.5× coins, and the per-duel cap is 1.5× too. | 1 |
+| Slow Needle | Passive, in duels | Your opponent's gauge runs 1.35× faster. | 3 |
+
+Seeded diabolical content: The Conductor (Third Eye, Shapeshift), Madam Koi-Koi (Iron Palm, Coin Leech), Sukur Iron hand (Iron Palm), Nsibidi Ebony hand (Slow Needle, Double Slap). Admins add more from the dashboard.
+
+---
+
 ## 1. Summary
 
 When a round ends, the winner slaps the loser's hands. The loser holds both hands out pressed palm to palm, as in prayer, but pushed forward sideways: fingers straight and together pointing at the slapper, thumbs on top, the back of the hand facing out (the owner's reference pose, see `preview/`). The winner slaps the back of the hand. Both players then race a fast-moving timing gauge. The slapper presses to strike, the loser presses to dodge, and whoever times their press better wins the exchange.
