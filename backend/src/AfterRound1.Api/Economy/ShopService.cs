@@ -3,7 +3,9 @@ using AfterRound1.Api.Infrastructure;
 
 namespace AfterRound1.Api.Economy;
 
-public sealed record ShopItemView(string Id, string Category, string Name, string Description, long PriceGameCoins, string? PriceMoney, string? MoneyCurrency, long GrantsGameCoins, string Theme, bool Owned, bool Equipped);
+public sealed record ShopItemView(string Id, string Category, string Name, string Description, long PriceGameCoins, string? PriceMoney, string? MoneyCurrency, long GrantsGameCoins, string Theme, bool Owned, bool Equipped,
+    string? AssetUrl = null, IReadOnlyDictionary<string, string>? Assets = null, string Tier = "Common", decimal Power = 1m, decimal Guard = 1m,
+    IReadOnlyList<AfterRound1.Api.Content.PowerView>? Powers = null, bool Diabolical = false, string? Region = null);
 
 public sealed class ShopService
 {
@@ -22,14 +24,16 @@ public sealed class ShopService
         }
     }
 
+    /// <summary>What the shop shows: enabled items, without sound uploads (those are admin overrides, not products).</summary>
     public IReadOnlyList<ShopItemView> Catalog(Player player) =>
-        _store.Catalog.Values.OrderBy(i => i.Category).ThenBy(i => i.PriceGameCoins).Select(i => View(player, i)).ToList();
+        _store.Catalog.Values.Where(i => i.Enabled && i.Category != CatalogCategory.Sound)
+            .OrderBy(i => i.Category).ThenBy(i => i.SortOrder).ThenBy(i => i.PriceGameCoins).Select(i => View(player, i)).ToList();
 
     public bool Owns(string playerId, CatalogItem item) => item.DefaultOwned || _store.Inventory.ContainsKey(InMemoryStore.InventoryKey(playerId, item.Id));
 
     public ShopItemView Purchase(Player player, string itemId, string idempotencyKey)
     {
-        if (!_store.Catalog.TryGetValue(itemId, out var item) || item.Category == CatalogCategory.CoinPack)
+        if (!_store.Catalog.TryGetValue(itemId, out var item) || item.Category is CatalogCategory.CoinPack or CatalogCategory.Sound || !item.Enabled)
         {
             throw ApiException.NotFound("Item");
         }
@@ -62,6 +66,7 @@ public sealed class ShopService
             case CatalogCategory.Outfit: player.EquippedOutfit = item.Id; break;
             case CatalogCategory.RoomTheme: player.EquippedRoomTheme = item.Id; break;
             case CatalogCategory.ChantPack: player.EquippedChantPack = item.Id; break;
+            case CatalogCategory.Character: player.EquippedCharacter = item.Id; break;
             default: throw new ApiException("NOT_EQUIPPABLE", "This item cannot be equipped.");
         }
 
@@ -82,7 +87,9 @@ public sealed class ShopService
 
     private ShopItemView View(Player p, CatalogItem i)
     {
-        var equipped = i.Id == p.EquippedHandSkin || i.Id == p.EquippedOutfit || i.Id == p.EquippedRoomTheme || i.Id == p.EquippedChantPack;
-        return new ShopItemView(i.Id, i.Category.ToString(), i.Name, i.Description, i.PriceGameCoins, i.PriceMoney, i.MoneyCurrency, i.GrantsGameCoins, i.Theme, Owns(p.Id, i), equipped);
+        var equipped = i.Id == p.EquippedHandSkin || i.Id == p.EquippedOutfit || i.Id == p.EquippedRoomTheme || i.Id == p.EquippedChantPack || i.Id == p.EquippedCharacter;
+        var v = AfterRound1.Api.Content.ContentService.View(i);
+        return new ShopItemView(i.Id, i.Category.ToString(), i.Name, i.Description, i.PriceGameCoins, i.PriceMoney, i.MoneyCurrency, i.GrantsGameCoins, i.Theme, Owns(p.Id, i), equipped,
+            i.AssetUrl, i.Assets, i.Tier.ToString(), i.Power, i.Guard, v.Powers, i.Diabolical, i.Region);
     }
 }

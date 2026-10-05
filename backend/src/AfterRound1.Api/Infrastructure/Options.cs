@@ -25,6 +25,10 @@ public sealed class GameOptions
     public int MatchmakingBotSuggestSeconds { get; set; } = 8;
     public int RoomExpiryMinutes { get; set; } = 60;
     public int ChallengeExpiryMinutes { get; set; } = 10;
+    /// <summary>Slap duel pacing: hands rise and wind up, then the gauge is live for 2.5 s; the result animation, then a short gap.</summary>
+    public int DuelIntroMs { get; set; } = 1200;
+    public int DuelResolveMs { get; set; } = 1800;
+    public int DuelGapMs { get; set; } = 700;
     /// <summary>Set for deterministic test runs; null uses a random seed per match.</summary>
     public int? FixedSeed { get; set; }
 }
@@ -56,15 +60,124 @@ public sealed class AuctionOptions
 public sealed class BachsOptions
 {
     public const string Section = "Bachs";
-    public string BaseUrl { get; set; } = "https://sandbox-api.bachs.io";
+    public const string DevWebhookSecret = "dev-webhook-secret";
+    public const string SandboxBaseUrl = "https://sandbox-api.bachs.io";
+    public const string LiveBaseUrl = "https://api.bachs.io";
+
+    /// <summary>Optional. When empty the base URL is inferred from the key prefix (<c>sk_live_</c> = production, anything else = sandbox).</summary>
+    public string? BaseUrl { get; set; }
+
+    /// <summary>Secret key (<c>sk_sandbox_...</c> or <c>sk_live_...</c>). Also read from the plain <c>BACHS_API_KEY</c> env var. Never logged.</summary>
     public string ApiKey { get; set; } = "";
-    public string WebhookSecret { get; set; } = "dev-webhook-secret";
-    /// <summary>When true (default in Development) checkout sessions are simulated locally and never hit Bachs.</summary>
-    public bool UseFake { get; set; } = true;
+
+    /// <summary>Current webhook signing secret. Also read from <c>BACHS_WEBHOOK_SECRET</c>.</summary>
+    public string WebhookSecret { get; set; } = DevWebhookSecret;
+
+    /// <summary>Previous signing secret, accepted during a rotation window. Also read from <c>BACHS_WEBHOOK_SECRET_PREVIOUS</c>.</summary>
+    public string? WebhookSecretPrevious { get; set; }
+
+    /// <summary>Null (default) = automatic: fake when no API key is configured, real client when one is. Set explicitly to force a mode.</summary>
+    public bool? UseFake { get; set; }
+
     public string SuccessUrl { get; set; } = "http://localhost:3000/checkout/return";
     public string CancelUrl { get; set; } = "http://localhost:3000/checkout/cancel";
     public string Currency { get; set; } = "NGN";
+
+    /// <summary>Optional comma-separated corridor list, e.g. <c>NGN_CARD,NGN_BANK_TRANSFER</c>. Empty = every corridor the account is enabled for.</summary>
+    public string? PaymentMethodTypes { get; set; }
+
+    /// <summary>Optional <c>customer_creation</c> value (<c>if_required</c> or <c>always</c>). Empty = Bachs default.</summary>
+    public string? CustomerCreation { get; set; }
+
+    public int CheckoutExpiresInMinutes { get; set; } = 60;
     public int WebhookToleranceSeconds { get; set; } = 300;
+    public int RequestTimeoutSeconds { get; set; } = 20;
+
+    /// <summary>Total attempts for a request that fails with a 5xx, 429 or timeout (same Idempotency-Key on every attempt).</summary>
+    public int MaxAttempts { get; set; } = 3;
+    public int RetryBaseDelayMilliseconds { get; set; } = 400;
+
+    /// <summary>Background reconciler period. 0 disables it. Only runs with the real client.</summary>
+    public int ReconcileIntervalSeconds { get; set; } = 120;
+
+    /// <summary>Minimum gap between two GET checkout-session calls for the same order (return-page polling is throttled to this).</summary>
+    public int ReconcileMinGapSeconds { get; set; } = 5;
+
+    public bool IsFake => UseFake ?? string.IsNullOrWhiteSpace(ApiKey);
+    public bool IsLiveKey => ApiKey.StartsWith("sk_live_", StringComparison.Ordinal);
+    public bool IsSandboxKey => ApiKey.StartsWith("sk_sandbox_", StringComparison.Ordinal);
+
+    /// <summary>Human-readable mode for logs and /health. Never contains the key.</summary>
+    public string Mode => IsFake ? "fake" : IsLiveKey ? "live" : "sandbox";
+
+    public string ResolvedBaseUrl => ResolveBaseUrl(ApiKey, BaseUrl);
+
+    public static string ResolveBaseUrl(string? apiKey, string? explicitBaseUrl)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitBaseUrl))
+        {
+            return explicitBaseUrl.Trim().TrimEnd('/');
+        }
+
+        return apiKey is not null && apiKey.StartsWith("sk_live_", StringComparison.Ordinal) ? LiveBaseUrl : SandboxBaseUrl;
+    }
+
+    /// <summary>Every secret a webhook may be signed with: the current one first, then the previous one during a rotation.</summary>
+    public IReadOnlyList<string> WebhookSecrets() =>
+        new[] { WebhookSecret, WebhookSecretPrevious }.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!.Trim()).Distinct().ToList();
+
+    public string[]? PaymentMethodTypeList()
+    {
+        var list = (PaymentMethodTypes ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(t => t.ToUpperInvariant()).Distinct().ToArray();
+        return list.Length == 0 ? null : list;
+    }
+
+    /// <summary>Configuration errors that must stop the API from starting. Empty when the configuration is usable.</summary>
+    public IReadOnlyList<string> StartupErrors()
+    {
+        var errors = new List<string>();
+        var key = ApiKey.Trim();
+        if (UseFake == false && key.Length == 0)
+        {
+            errors.Add("Bachs:UseFake is false but no Bachs API key is configured (set BACHS_API_KEY or Bachs__ApiKey).");
+        }
+
+        if (key.Length > 0 && !IsLiveKey && !IsSandboxKey)
+        {
+            errors.Add("The Bachs API key must start with sk_sandbox_ or sk_live_.");
+        }
+
+        if (IsLiveKey && (string.IsNullOrWhiteSpace(WebhookSecret) || WebhookSecret.Trim() == DevWebhookSecret))
+        {
+            errors.Add("A live Bachs key is configured with the default development webhook secret. Set BACHS_WEBHOOK_SECRET (or Bachs__WebhookSecret) to the endpoint's signing secret.");
+        }
+
+        if (!IsFake && string.IsNullOrWhiteSpace(WebhookSecret))
+        {
+            errors.Add("No Bachs webhook secret is configured.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(BaseUrl) && key.Length > 0)
+        {
+            var host = Uri.TryCreate(BaseUrl, UriKind.Absolute, out var u) ? u.Host : "";
+            if (IsLiveKey && host.Contains("sandbox", StringComparison.OrdinalIgnoreCase))
+            {
+                errors.Add("A live Bachs key is configured against a sandbox base URL. Remove Bachs__BaseUrl to infer it from the key.");
+            }
+            else if (IsSandboxKey && host.Equals("api.bachs.io", StringComparison.OrdinalIgnoreCase))
+            {
+                errors.Add("A sandbox Bachs key is configured against the production base URL. Remove Bachs__BaseUrl to infer it from the key.");
+            }
+        }
+
+        if (CheckoutExpiresInMinutes is < 1 or > 1440)
+        {
+            errors.Add("Bachs:CheckoutExpiresInMinutes must be between 1 and 1440.");
+        }
+
+        return errors;
+    }
 }
 
 /// <summary>Runtime feature flags; admin can flip them without a deploy (kill switches).</summary>
@@ -74,6 +187,10 @@ public sealed class FeatureFlags
     public volatile bool BotsEnabled = true;
     public volatile bool OneVsOneEnabled = true;
     public volatile bool PaymentsEnabled = true;
+    /// <summary>Diabolical powers (characters and skins). Off stops every power in every room.</summary>
+    public volatile bool PowersEnabled = true;
+    /// <summary>End-of-match slap duels. Off skips the duel everywhere (no coins move).</summary>
+    public volatile bool SlapDuelEnabled = true;
 
-    public object Snapshot() => new { auctionEnabled = AuctionEnabled, botsEnabled = BotsEnabled, oneVsOneEnabled = OneVsOneEnabled, paymentsEnabled = PaymentsEnabled };
+    public object Snapshot() => new { auctionEnabled = AuctionEnabled, botsEnabled = BotsEnabled, oneVsOneEnabled = OneVsOneEnabled, paymentsEnabled = PaymentsEnabled, powersEnabled = PowersEnabled, slapDuelEnabled = SlapDuelEnabled };
 }

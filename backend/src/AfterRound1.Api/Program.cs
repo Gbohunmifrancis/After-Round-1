@@ -22,7 +22,6 @@ builder.Services.Configure<AdminOptions>(builder.Configuration.GetSection(AdminO
 builder.Services.Configure<GameOptions>(builder.Configuration.GetSection(GameOptions.Section));
 builder.Services.Configure<RewardOptions>(builder.Configuration.GetSection(RewardOptions.Section));
 builder.Services.Configure<AuctionOptions>(builder.Configuration.GetSection(AuctionOptions.Section));
-builder.Services.Configure<BachsOptions>(builder.Configuration.GetSection(BachsOptions.Section));
 
 builder.Services.AddSingleton<ISystemClock, SystemClock>();
 builder.Services.AddSingleton<InMemoryStore>();
@@ -35,26 +34,22 @@ builder.Services.AddSingleton<PricingService>();
 builder.Services.AddSingleton<ShopService>();
 builder.Services.AddSingleton<LeaderboardService>();
 builder.Services.AddSingleton<PlayerService>();
+builder.Services.Configure<AfterRound1.Api.Content.ContentOptions>(builder.Configuration.GetSection(AfterRound1.Api.Content.ContentOptions.Section));
+builder.Services.AddSingleton<AfterRound1.Api.Content.ContentService>();
+builder.Services.AddSingleton<AfterRound1.Api.Content.UsernameService>();
+builder.Services.AddSingleton<AfterRound1.Api.Content.AssetStorage>();
 builder.Services.AddSingleton<MatchOrchestrator>();
 builder.Services.AddSingleton<RoomService>();
 builder.Services.AddSingleton<MatchmakingService>();
 builder.Services.AddSingleton<ChallengeService>();
 builder.Services.AddSingleton<AnalyticsService>();
-builder.Services.AddSingleton<BachsWebhookVerifier>();
-builder.Services.AddSingleton<PaymentService>();
 builder.Services.AddSingleton<IGameEventPublisher, SignalRGameEventPublisher>();
 builder.Services.AddHostedService<MatchTickerService>();
 builder.Services.AddHttpClient("self");
 
-var bachs = builder.Configuration.GetSection(BachsOptions.Section).Get<BachsOptions>() ?? new BachsOptions();
-if (bachs.UseFake || string.IsNullOrWhiteSpace(bachs.ApiKey))
-{
-    builder.Services.AddSingleton<IBachsClient, FakeBachsClient>();
-}
-else
-{
-    builder.Services.AddHttpClient<IBachsClient, HttpBachsClient>();
-}
+// Payments: Bachs__* env vars, plus the plain BACHS_API_KEY / BACHS_WEBHOOK_SECRET / BACHS_WEBHOOK_SECRET_PREVIOUS names used as GitHub
+// secrets. Fake client when no API key is configured, real client otherwise.
+builder.AddBachs();
 
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
@@ -117,6 +112,7 @@ builder.Services.AddRateLimiter(o =>
 });
 
 var app = builder.Build();
+app.ValidateBachs();
 
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
@@ -148,7 +144,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 app.MapOpenApi();
 app.MapGet("/", () => Results.Ok(new { name = "After Round 1 API", version = "0.1.0", docs = "/openapi/v1.json", health = "/health" }));
-app.MapGet("/health", (FeatureFlags flags, IOptions<BachsOptions> bachsOptions) => Results.Ok(new { status = "ok", time = DateTimeOffset.UtcNow, flags = flags.Snapshot(), bachs = bachsOptions.Value.UseFake ? "fake" : "live" }));
+app.MapGet("/health", (FeatureFlags flags, IOptions<BachsOptions> bachsOptions) => Results.Ok(new { status = "ok", time = DateTimeOffset.UtcNow, flags = flags.Snapshot(), bachs = bachsOptions.Value.Mode }));
 app.MapHub<LobbyHub>("/hubs/lobby");
 app.MapHub<MatchHub>("/hubs/match");
 app.MapHub<AuctionHub>("/hubs/auction");

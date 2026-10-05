@@ -11,6 +11,8 @@ public sealed class InMemoryStore
 {
     public ConcurrentDictionary<string, Player> Players { get; } = new();
     public ConcurrentDictionary<string, string> PlayerIdByUsername { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Look-alike guard: usernames normalized by UsernamePolicy.Normalize ("j0hn" and "john" share one entry).</summary>
+    public ConcurrentDictionary<string, string> PlayerIdByUsernameSkeleton { get; } = new();
     public ConcurrentDictionary<string, Room> Rooms { get; } = new();
     public ConcurrentDictionary<string, string> RoomIdByCode { get; } = new();
     public ConcurrentDictionary<string, Challenge> Challenges { get; } = new();
@@ -25,6 +27,12 @@ public sealed class InMemoryStore
     public ConcurrentDictionary<string, string> OrderIdByCheckoutId { get; } = new();
     public ConcurrentDictionary<string, ProcessedWebhook> ProcessedWebhooks { get; } = new();
     public ConcurrentDictionary<string, object> PlayerLocks { get; } = new();
+    public ConcurrentDictionary<string, UploadedAsset> Assets { get; } = new();
+    /// <summary>Keyed by the normalized name (see UsernamePolicy.Normalize).</summary>
+    public ConcurrentDictionary<string, ReservedUsername> ReservedUsernames { get; } = new();
+    /// <summary>Bot player id per character id, so each character exists once on the leaderboard.</summary>
+    public ConcurrentDictionary<string, string> BotIdByCharacter { get; } = new();
+    public ConcurrentQueue<AdminAuditEntry> AdminAudit { get; } = new();
 
     public object LockFor(string playerId) => PlayerLocks.GetOrAdd(playerId, _ => new object());
 

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using AfterRound1.Api.Content;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Game;
 using AfterRound1.Api.Infrastructure;
@@ -17,34 +18,32 @@ public sealed partial class AccountService
     private readonly InMemoryStore _store;
     private readonly PlayerService _players;
     private readonly ISystemClock _clock;
+    private readonly UsernameService _usernames;
 
-    public AccountService(InMemoryStore store, PlayerService players, ISystemClock clock)
+    public AccountService(InMemoryStore store, PlayerService players, ISystemClock clock, UsernameService usernames)
     {
         _store = store;
         _players = players;
         _clock = clock;
+        _usernames = usernames;
     }
-
-    [GeneratedRegex("^[a-z0-9_]{3,20}$")]
-    private static partial Regex UsernamePattern();
 
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
     private static partial Regex EmailPattern();
 
     public static string NormalizeUsername(string? raw) => (raw ?? string.Empty).Trim().TrimStart('@').ToLowerInvariant();
 
-    public bool IsAvailable(string? username)
-    {
-        var u = NormalizeUsername(username);
-        return UsernamePattern().IsMatch(u) && !_store.PlayerIdByUsername.ContainsKey(u);
-    }
+    public bool IsAvailable(string? username) => _usernames.Check(username).Available;
+
+    public UsernameCheck CheckUsername(string? username, string? forPlayerId = null) => _usernames.Check(username, forPlayerId);
 
     public Player Register(RegisterRequest req, string? currentPlayerId)
     {
         var username = NormalizeUsername(req.Username);
-        if (!UsernamePattern().IsMatch(username))
+        var check = _usernames.Check(username, currentPlayerId);
+        if (!check.Available)
         {
-            throw new ApiException("INVALID_USERNAME", "Usernames are 3–20 characters: letters, numbers and underscores.");
+            throw new ApiException(check.Code ?? "USERNAME_UNAVAILABLE", check.Message, check.Code is "USERNAME_TAKEN" ? 409 : check.Code is "USERNAME_PREMIUM" ? 402 : 400);
         }
 
         if (string.IsNullOrEmpty(req.Password) || req.Password.Length < MinPasswordLength)
@@ -78,12 +77,7 @@ public sealed partial class AccountService
 
         player ??= _players.CreateGuest(displayName, req.AvatarId);
 
-        if (!_store.PlayerIdByUsername.TryAdd(username, player.Id))
-        {
-            throw new ApiException("USERNAME_TAKEN", "That username is taken. Try another one.", 409);
-        }
-
-        player.Username = username;
+        _usernames.Claim(player, username);
         player.PasswordHash = PasswordHasher.Hash(req.Password);
         player.Email = email;
         player.DisplayName = displayName;

@@ -25,6 +25,23 @@ public sealed class Player
     public string EquippedRoomTheme { get; set; } = "room-lagos-night";
     public string EquippedChantPack { get; set; } = "chant-classic";
 
+    /// <summary>Optional premium character persona (catalog item of category Character). Its powers apply in casual rooms.</summary>
+    public string? EquippedCharacter { get; set; }
+
+    /// <summary>Bots only: the character they play as (name, art, difficulty and powers come from it).</summary>
+    public string? CharacterId { get; set; }
+
+    /// <summary>Bots only: decision quality.</summary>
+    public BotDifficulty? BotDifficulty { get; set; }
+
+    /// <summary>Slap duel record (bots too, so everyone shares one leaderboard). SlapLostToday resets each UTC day (daily loss cap).</summary>
+    public long SlapsLanded { get; set; }
+    public long SlapsTaken { get; set; }
+    public long SlapCoinsWon { get; set; }
+    public long SlapCoinsLost { get; set; }
+    public DateOnly? SlapLossDay { get; set; }
+    public long SlapLostToday { get; set; }
+
     /// <summary>Null for guests. Stored lower-case; unique across players.</summary>
     public string? Username { get; set; }
     public string? PasswordHash { get; set; }
@@ -145,7 +162,23 @@ public enum CatalogCategory
     RoomTheme,
     ChantPack,
     CoinPack,
+    /// <summary>A playable persona or bot personality, with art and optional powers.</summary>
+    Character,
+    /// <summary>An uploaded sound effect or music track that replaces a synthesized one.</summary>
+    Sound,
 }
+
+public enum ItemTier
+{
+    Common,
+    Rare,
+    Epic,
+    Legendary,
+    Mythic,
+}
+
+/// <summary>A power a character or skin grants, and how many times it can be used per match.</summary>
+public sealed record PowerGrant(PowerKind Kind, int UsesPerMatch);
 
 public sealed record CatalogItem(
     string Id,
@@ -157,7 +190,57 @@ public sealed record CatalogItem(
     string? MoneyCurrency,
     long GrantsGameCoins,
     string Theme,
-    bool DefaultOwned);
+    bool DefaultOwned)
+{
+    /// <summary>Main art (card, avatar or hand image) or audio file URL. Uploaded files live under /uploads.</summary>
+    public string? AssetUrl { get; init; }
+
+    /// <summary>Extra art: for hands the duel sprites (guardTwo, guardOne, slapSide) and fingers-0..5; for characters a portrait.</summary>
+    public IReadOnlyDictionary<string, string> Assets { get; init; } = new Dictionary<string, string>();
+
+    public ItemTier Tier { get; init; } = ItemTier.Common;
+
+    /// <summary>Hands only: slap strength (1.00–1.60).</summary>
+    public decimal Power { get; init; } = 1m;
+
+    /// <summary>Hands only: slap resistance (1.00–1.60).</summary>
+    public decimal Guard { get; init; } = 1m;
+
+    /// <summary>Diabolical items carry powers that bend the rules (casual rooms only).</summary>
+    public IReadOnlyList<PowerGrant> Powers { get; init; } = Array.Empty<PowerGrant>();
+
+    public bool Diabolical => Powers.Count > 0;
+
+    /// <summary>Characters only: can be dealt as a computer opponent, at this difficulty.</summary>
+    public BotDifficulty? BotDifficulty { get; init; }
+
+    /// <summary>Sounds only: the game event it plays on (for example "slap.hit", "music.match").</summary>
+    public string? SoundEvent { get; init; }
+
+    public string? Region { get; init; }
+    public bool Enabled { get; init; } = true;
+    public int SortOrder { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
+/// <summary>A file an admin uploaded (image or audio), served from /uploads/{FileName}.</summary>
+public sealed record UploadedAsset(string Id, string FileName, string OriginalName, string ContentType, long Bytes, string Kind, string Sha256, string UploadedBy, DateTimeOffset UploadedAt)
+{
+    public string Url => $"/uploads/{FileName}";
+}
+
+public enum UsernameClass
+{
+    /// <summary>Never available (admin, support, brand words).</summary>
+    System,
+    /// <summary>Words that resonate with the game; premium, sold for coins.</summary>
+    Game,
+    /// <summary>Names of well-known people; premium.</summary>
+    Celebrity,
+}
+
+/// <summary>A reserved username. Players cannot register it; premium ones can be bought when <see cref="ForSale"/>.</summary>
+public sealed record ReservedUsername(string Name, UsernameClass Class, long PriceGameCoins, bool ForSale, string? OwnerPlayerId = null, DateTimeOffset? SoldAt = null);
 
 public sealed record InventoryItem(string PlayerId, string ItemId, DateTimeOffset AcquiredAt, string Source);
 
@@ -172,6 +255,8 @@ public enum OrderStatus
     Failed,
     Refunded,
     Disputed,
+    /// <summary>Money arrived but did not match the order (underpaid, wrong currency, short amount): not fulfilled, needs a human.</summary>
+    NeedsReview,
 }
 
 public sealed class PaymentOrder
@@ -193,6 +278,51 @@ public sealed class PaymentOrder
     public DateTimeOffset? PaidAt { get; set; }
     public DateTimeOffset? FulfilledAt { get; set; }
     public Dictionary<string, string> Metadata { get; } = new();
+
+    // ---- Bachs state (all optional; filled by webhooks and reconciliation) ----
+    public DateTimeOffset? ExpiresAt { get; set; }
+    /// <summary>Checkout session status as last seen (<c>open</c>, <c>completed</c>, <c>expired</c>, <c>cancelled</c>).</summary>
+    public string? CheckoutStatus { get; set; }
+    /// <summary><c>payment_status</c> from checkout.completed or GET checkout-session.</summary>
+    public string? PaymentStatus { get; set; }
+    /// <summary>Uppercase collection state from the last collection.* webhook (SUCCEEDED, ACCEPTED, OVERPAID, UNDERPAID, FAILED, EXPIRED).</summary>
+    public string? ProviderStatus { get; set; }
+    public string? AmountReceived { get; set; }
+    public DateTimeOffset? LastReconciledAt { get; set; }
+
+    /// <summary>Set when something about this order needs a human (amount mismatch, refund shortfall, dispute). See <see cref="ReviewReason"/>.</summary>
+    public bool Flagged { get; set; }
+    public string? ReviewReason { get; set; }
+
+    public long CoinsGranted { get; set; }
+    public long CoinsReversed { get; set; }
+    /// <summary>Coins that could not be clawed back on a refund or lost dispute because the player had already spent them (recorded debt).</summary>
+    public long CoinsDebt { get; set; }
+
+    public string? RefundId { get; set; }
+    public string? RefundReference { get; set; }
+    /// <summary><c>processing</c>, <c>paid</c> or <c>failed</c>.</summary>
+    public string? RefundStatus { get; set; }
+    public string? RefundReason { get; set; }
+    public DateTimeOffset? RefundRequestedAt { get; set; }
+    public DateTimeOffset? RefundedAt { get; set; }
+    public int RefundAttempts { get; set; }
+
+    public string? DisputeId { get; set; }
+    public string? DisputeStatus { get; set; }
+    public bool CoinsFrozen { get; set; }
+    /// <summary>Coins moved out of the player's balance (ledger debit <c>dispute_freeze</c>) while a dispute is open; credited back if it is won.</summary>
+    public long CoinsFrozenAmount { get; set; }
+    public OrderStatus? StatusBeforeDispute { get; set; }
+
+    public void Flag(string reason)
+    {
+        Flagged = true;
+        ReviewReason = string.IsNullOrEmpty(ReviewReason) || ReviewReason == reason ? reason : $"{ReviewReason}; {reason}";
+    }
 }
 
-public sealed record ProcessedWebhook(string EventId, string Type, DateTimeOffset ProcessedAt, string Outcome);
+/// <summary>One row per Bachs event id (deliveries are at-least-once). <see cref="Deliveries"/> counts repeats.</summary>
+public sealed record ProcessedWebhook(string EventId, string Type, DateTimeOffset ProcessedAt, string Outcome, string? OrderId = null, DateTimeOffset? EventCreatedAt = null, int Deliveries = 1);
+
+public sealed record AdminAuditEntry(DateTimeOffset At, string Actor, string Action, string Target, string? Detail);

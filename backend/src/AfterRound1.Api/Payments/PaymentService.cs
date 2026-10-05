@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Economy;
@@ -6,33 +7,57 @@ using Microsoft.Extensions.Options;
 
 namespace AfterRound1.Api.Payments;
 
-public sealed record OrderView(string Id, string ProductId, string ProductName, string Amount, string Currency, string Status, string? CheckoutUrl, string? CheckoutId, DateTimeOffset CreatedAt, DateTimeOffset? FulfilledAt, string? FailureReason);
+/// <summary>
+/// Player-facing order view. <see cref="State"/> is what a client should render: <c>processing</c> until a verified webhook decides the order,
+/// then <c>fulfilled</c>, <c>failed</c>, <c>expired</c>, <c>cancelled</c>, <c>review</c>, <c>refunded</c> or <c>disputed</c>.
+/// </summary>
+public sealed record OrderView(string Id, string ProductId, string ProductName, string Amount, string Currency, string Status, string? CheckoutUrl, string? CheckoutId, DateTimeOffset CreatedAt, DateTimeOffset? FulfilledAt, string? FailureReason, string State = "processing", string? RefundStatus = null);
+
+public sealed record AdminOrderView(
+    string Id, string PlayerId, string ProductId, string Amount, string Currency, string Status, string State,
+    string? CheckoutId, string? CheckoutStatus, string? PaymentStatus, string? ProviderStatus, string? ChargeId, string? AmountReceived,
+    bool Flagged, string? ReviewReason, string? FailureReason,
+    long CoinsGranted, long CoinsReversed, long CoinsDebt, bool CoinsFrozen, long CoinsFrozenAmount,
+    string? RefundId, string? RefundStatus, string? RefundReason, DateTimeOffset? RefundedAt,
+    string? DisputeId, string? DisputeStatus, string? LastWebhookEventId,
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? FulfilledAt, DateTimeOffset? LastReconciledAt);
 
 public sealed record WebhookOutcome(string EventId, string Type, string Outcome, string? OrderId);
 
 /// <summary>
-/// Orders are persisted before redirect; only a verified webhook fulfils. Duplicate webhooks return success without a second ledger entry.
+/// Orders are persisted before redirect; only a verified webhook fulfils (never the redirect, never GET checkout-session).
+/// Every event is deduplicated on its id, every ledger write carries an order-scoped idempotency key, and fulfilment is guarded by the
+/// order status under the player lock, so a replayed or reordered delivery can never grant twice.
 /// </summary>
 public sealed class PaymentService
 {
+    private static readonly HashSet<string> SucceededStatuses = new(StringComparer.OrdinalIgnoreCase) { "SUCCEEDED", "ACCEPTED", "OVERPAID" };
+
     private readonly InMemoryStore _store;
     private readonly IBachsClient _bachs;
     private readonly ShopService _shop;
+    private readonly EconomyService _economy;
     private readonly FeatureFlags _flags;
     private readonly ISystemClock _clock;
     private readonly BachsOptions _options;
     private readonly ILogger<PaymentService> _log;
+    private readonly object _webhookGate = new();
 
-    public PaymentService(InMemoryStore store, IBachsClient bachs, ShopService shop, FeatureFlags flags, ISystemClock clock, IOptions<BachsOptions> options, ILogger<PaymentService> log)
+    public PaymentService(InMemoryStore store, IBachsClient bachs, ShopService shop, EconomyService economy, FeatureFlags flags, ISystemClock clock, IOptions<BachsOptions> options, ILogger<PaymentService> log)
     {
         _store = store;
         _bachs = bachs;
         _shop = shop;
+        _economy = economy;
         _flags = flags;
         _clock = clock;
         _options = options.Value;
         _log = log;
     }
+
+    public static string CheckoutIdempotencyKey(string orderId) => $"order_{orderId}";
+
+    // ---- Checkout --------------------------------------------------------------------------------------------
 
     public async Task<PaymentOrder> CreateOrderAsync(Player player, string productId, string idempotencyKey, CancellationToken ct)
     {
@@ -46,95 +71,406 @@ public sealed class PaymentService
             throw ApiException.NotFound("Product");
         }
 
-        var existing = _store.Orders.Values.FirstOrDefault(o => o.PlayerId == player.Id && o.IdempotencyKey == idempotencyKey);
-        if (existing is not null)
+        PaymentOrder order;
+        lock (_store.LockFor(player.Id))
         {
-            return existing;
+            var existing = _store.Orders.Values.FirstOrDefault(o => o.PlayerId == player.Id && o.IdempotencyKey == idempotencyKey);
+            if (existing is not null)
+            {
+                return existing;
+            }
+
+            order = new PaymentOrder
+            {
+                Id = Ids.New("ord"),
+                PlayerId = player.Id,
+                ProductId = product.Id,
+                Amount = NormalizeAmount(product.PriceMoney),
+                Currency = (product.MoneyCurrency ?? _options.Currency).ToUpperInvariant(),
+                IdempotencyKey = idempotencyKey,
+                CreatedAt = _clock.UtcNow,
+                UpdatedAt = _clock.UtcNow,
+            };
+            order.Metadata["order_id"] = order.Id;
+            order.Metadata["player_id"] = player.Id;
+            order.Metadata["product_id"] = product.Id;
+            _store.Orders[order.Id] = order;
         }
 
-        var order = new PaymentOrder
+        var request = new CheckoutSessionRequest
         {
-            Id = Ids.New("ord"),
-            PlayerId = player.Id,
-            ProductId = product.Id,
-            Amount = product.PriceMoney,
-            Currency = product.MoneyCurrency ?? _options.Currency,
-            IdempotencyKey = idempotencyKey,
-            CreatedAt = _clock.UtcNow,
-            UpdatedAt = _clock.UtcNow,
+            Pricing = new CheckoutPricing(order.Currency, order.Amount),
+            // Pass the buyer only when we know their email; otherwise the hosted page collects it.
+            Customer = string.IsNullOrWhiteSpace(player.Email) ? null : new CheckoutCustomer(player.Email.Trim(), player.DisplayName),
+            // Bachs appends ?checkout_id= to the success URL, so it carries no query string of its own.
+            SuccessUrl = _options.SuccessUrl,
+            CancelUrl = AppendQuery(_options.CancelUrl, "order_id", order.Id),
+            Reference = order.Id,
+            Metadata = new Dictionary<string, string>(order.Metadata),
+            ExpiresInMinutes = Math.Clamp(_options.CheckoutExpiresInMinutes, 1, 1440),
+            PaymentMethodTypes = _options.PaymentMethodTypeList(),
+            CustomerCreation = string.IsNullOrWhiteSpace(_options.CustomerCreation) ? null : _options.CustomerCreation.Trim(),
         };
-        order.Metadata["player_id"] = player.Id;
-        order.Metadata["product_id"] = product.Id;
-        _store.Orders[order.Id] = order;
 
-        var session = await _bachs.CreateCheckoutSessionAsync(new CheckoutSessionRequest(
-            new CheckoutPricing(order.Currency, order.Amount),
-            $"{_options.SuccessUrl}?order_id={order.Id}",
-            $"{_options.CancelUrl}?order_id={order.Id}",
-            order.Id,
-            new Dictionary<string, string>(order.Metadata),
-            60,
-            null), ct);
+        CheckoutSessionResponse session;
+        try
+        {
+            session = await _bachs.CreateCheckoutSessionAsync(request, CheckoutIdempotencyKey(order.Id), ct);
+        }
+        catch (ApiException ex)
+        {
+            lock (_store.LockFor(player.Id))
+            {
+                order.Status = OrderStatus.Failed;
+                order.FailureReason = "Could not start checkout. Please try again.";
+                order.UpdatedAt = _clock.UtcNow;
+            }
 
-        order.CheckoutId = session.CheckoutId;
-        order.CheckoutUrl = session.CheckoutUrl;
-        order.Status = OrderStatus.CheckoutOpen;
-        order.UpdatedAt = _clock.UtcNow;
-        _store.OrderIdByCheckoutId[session.CheckoutId] = order.Id;
+            _log.LogError("Checkout creation failed for order {OrderId}: {Code} {BachsCode} {Message}", order.Id, ex.Code, ex.BachsErrorCode(), ex.Message);
+            throw;
+        }
+
+        if (string.IsNullOrWhiteSpace(session.CheckoutId) || string.IsNullOrWhiteSpace(session.CheckoutUrl))
+        {
+            throw new ApiException(BachsErrors.ProviderErrorCode, "Bachs did not return a checkout URL.", 502);
+        }
+
+        lock (_store.LockFor(player.Id))
+        {
+            order.CheckoutId = session.CheckoutId;
+            order.CheckoutUrl = session.CheckoutUrl;
+            order.CheckoutStatus = session.Status ?? "open";
+            order.ExpiresAt = session.ExpiresAt;
+            if (order.Status == OrderStatus.Created)
+            {
+                order.Status = OrderStatus.CheckoutOpen;
+            }
+
+            order.UpdatedAt = _clock.UtcNow;
+            _store.OrderIdByCheckoutId[session.CheckoutId] = order.Id;
+        }
+
+        _log.LogInformation("Checkout {CheckoutId} opened for order {OrderId} ({Amount} {Currency})", session.CheckoutId, order.Id, order.Amount, order.Currency);
         return order;
     }
 
     public PaymentOrder Require(string orderId) => _store.Orders.GetValueOrDefault(orderId) ?? throw ApiException.NotFound("Order");
 
+    public PaymentOrder RequireByCheckoutId(string checkoutId) =>
+        _store.OrderIdByCheckoutId.TryGetValue(checkoutId, out var id) && _store.Orders.TryGetValue(id, out var order) ? order : throw ApiException.NotFound("Order");
+
     public IReadOnlyList<OrderView> ForPlayer(string playerId) =>
         _store.Orders.Values.Where(o => o.PlayerId == playerId).OrderByDescending(o => o.CreatedAt).Select(View).ToList();
 
-    public OrderView View(PaymentOrder o) => new(o.Id, o.ProductId, _store.Catalog.GetValueOrDefault(o.ProductId)?.Name ?? o.ProductId, o.Amount, o.Currency, o.Status.ToString(), o.CheckoutUrl, o.CheckoutId, o.CreatedAt, o.FulfilledAt, o.FailureReason);
+    public OrderView View(PaymentOrder o) => new(o.Id, o.ProductId, _store.Catalog.GetValueOrDefault(o.ProductId)?.Name ?? o.ProductId, o.Amount, o.Currency, o.Status.ToString(),
+        o.CheckoutUrl, o.CheckoutId, o.CreatedAt, o.FulfilledAt, o.FailureReason, StateOf(o), o.RefundStatus);
 
-    /// <summary>Processes a verified webhook envelope. Idempotent on the event id.</summary>
-    public WebhookOutcome ProcessWebhook(string rawBody)
+    public AdminOrderView AdminView(PaymentOrder o) => new(o.Id, o.PlayerId, o.ProductId, o.Amount, o.Currency, o.Status.ToString(), StateOf(o),
+        o.CheckoutId, o.CheckoutStatus, o.PaymentStatus, o.ProviderStatus, o.ChargeId, o.AmountReceived,
+        o.Flagged, o.ReviewReason, o.FailureReason,
+        o.CoinsGranted, o.CoinsReversed, o.CoinsDebt, o.CoinsFrozen, o.CoinsFrozenAmount,
+        o.RefundId, o.RefundStatus, o.RefundReason, o.RefundedAt,
+        o.DisputeId, o.DisputeStatus, o.LastWebhookEventId,
+        o.CreatedAt, o.UpdatedAt, o.ExpiresAt, o.FulfilledAt, o.LastReconciledAt);
+
+    public IReadOnlyList<AdminOrderView> AdminOrders(string? status, bool? flagged, int take) =>
+        _store.Orders.Values
+            .Where(o => status is null || o.Status.ToString().Equals(status, StringComparison.OrdinalIgnoreCase))
+            .Where(o => flagged is null || o.Flagged == flagged)
+            .OrderByDescending(o => o.CreatedAt).Take(Math.Clamp(take, 1, 500)).Select(AdminView).ToList();
+
+    public IReadOnlyList<ProcessedWebhook> WebhookLog(string? orderId, int take) =>
+        _store.ProcessedWebhooks.Values
+            .Where(w => orderId is null || w.OrderId == orderId)
+            .OrderByDescending(w => w.ProcessedAt).Take(Math.Clamp(take, 1, 1000)).ToList();
+
+    public static string StateOf(PaymentOrder o) => o.Status switch
     {
-        using var doc = JsonDocument.Parse(rawBody);
-        var root = doc.RootElement;
-        var eventId = root.GetProperty("id").GetString() ?? throw new ApiException("BAD_WEBHOOK", "Missing event id.");
-        var type = root.GetProperty("type").GetString() ?? "unknown";
+        OrderStatus.Fulfilled => "fulfilled",
+        OrderStatus.Failed => "failed",
+        OrderStatus.Expired => "expired",
+        OrderStatus.Cancelled => "cancelled",
+        OrderStatus.Refunded => "refunded",
+        OrderStatus.Disputed => "disputed",
+        OrderStatus.NeedsReview => "review",
+        _ => "processing",
+    };
 
-        if (_store.ProcessedWebhooks.TryGetValue(eventId, out var seen))
+    // ---- Reconciliation (GET checkout-session). Never fulfils. ------------------------------------------------
+
+    /// <summary>
+    /// Refreshes an open order from <c>GET /v1/checkout-sessions/{id}</c>: records the checkout and payment status and marks it Expired or
+    /// Cancelled when Bachs says so. A completed session stays "processing" until the verified webhook arrives. Provider errors are logged
+    /// and swallowed so the return page keeps working.
+    /// </summary>
+    public async Task<PaymentOrder> ReconcileAsync(PaymentOrder order, bool force, CancellationToken ct)
+    {
+        if (order.CheckoutId is null)
         {
-            return new WebhookOutcome(eventId, type, "duplicate:" + seen.Outcome, null);
+            return order;
         }
 
-        var data = root.TryGetProperty("data", out var d) ? d : default;
-        string? checkoutId = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("checkout_id", out var c) ? c.GetString() : null;
-        string? reference = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("reference", out var r) ? r.GetString() : null;
-        var order = ResolveOrder(checkoutId, reference);
+        var open = order.Status is OrderStatus.Created or OrderStatus.CheckoutOpen;
+        if (!force && (!open || (order.LastReconciledAt is { } last && _clock.UtcNow - last < TimeSpan.FromSeconds(_options.ReconcileMinGapSeconds))))
+        {
+            return order;
+        }
 
-        var outcome = "ignored";
-        if (order is not null)
+        CheckoutSessionDetails details;
+        try
+        {
+            details = await _bachs.GetCheckoutSessionAsync(order.CheckoutId, ct);
+        }
+        catch (ApiException ex)
+        {
+            _log.LogWarning("Reconcile of order {OrderId} (checkout {CheckoutId}) failed: {BachsCode} {Message}", order.Id, order.CheckoutId, ex.BachsErrorCode(), ex.Message);
+            lock (_store.LockFor(order.PlayerId))
+            {
+                order.LastReconciledAt = _clock.UtcNow;
+            }
+
+            return order;
+        }
+
+        lock (_store.LockFor(order.PlayerId))
+        {
+            order.LastReconciledAt = _clock.UtcNow;
+            order.CheckoutStatus = details.Status ?? order.CheckoutStatus;
+            order.PaymentStatus = details.PaymentStatus ?? order.PaymentStatus;
+            order.ChargeId ??= details.Charge?.PaymentId;
+            order.ExpiresAt = details.ExpiresAt ?? order.ExpiresAt;
+            if (order.Status is OrderStatus.Created or OrderStatus.CheckoutOpen)
+            {
+                switch (details.Status?.ToLowerInvariant())
+                {
+                    case "expired":
+                        order.Status = OrderStatus.Expired;
+                        order.UpdatedAt = _clock.UtcNow;
+                        _log.LogInformation("Order {OrderId} marked Expired from checkout {CheckoutId}", order.Id, order.CheckoutId);
+                        break;
+                    case "cancelled":
+                    case "canceled":
+                        order.Status = OrderStatus.Cancelled;
+                        order.UpdatedAt = _clock.UtcNow;
+                        break;
+                    case "completed":
+                        // Paid at Bachs but no verified webhook yet: keep showing "processing". The reconciler warns if this persists.
+                        _log.LogInformation("Checkout {CheckoutId} for order {OrderId} is completed ({PaymentStatus}); awaiting the collection.succeeded webhook", order.CheckoutId, order.Id, details.PaymentStatus);
+                        break;
+                }
+            }
+        }
+
+        return order;
+    }
+
+    /// <summary>Background pass: refresh open orders that have been waiting a while (bounded per pass to respect Bachs rate limits).</summary>
+    public async Task<int> ReconcileOpenOrdersAsync(int maxOrders, CancellationToken ct)
+    {
+        var now = _clock.UtcNow;
+        var due = _store.Orders.Values
+            .Where(o => o.Status is OrderStatus.CheckoutOpen && o.CheckoutId is not null && now - o.CreatedAt > TimeSpan.FromMinutes(2))
+            .OrderBy(o => o.LastReconciledAt ?? DateTimeOffset.MinValue)
+            .Take(maxOrders)
+            .ToList();
+        foreach (var order in due)
+        {
+            await ReconcileAsync(order, force: false, ct);
+            if (order.Status == OrderStatus.CheckoutOpen && order.CheckoutStatus == "completed" && now - order.UpdatedAt > TimeSpan.FromMinutes(10))
+            {
+                _log.LogWarning("Order {OrderId}: checkout {CheckoutId} completed over 10 minutes ago but no collection.succeeded webhook has been verified. Check the webhook endpoint and secret in the Bachs portal.", order.Id, order.CheckoutId);
+            }
+        }
+
+        return due.Count;
+    }
+
+    // ---- Refunds -------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Issues a full refund (<c>POST /v1/refunds</c>). Coins are only reversed when the <c>refund.paid</c> webhook arrives. A payment takes one
+    /// refund; after a failed refund a new attempt gets a new reference.
+    /// </summary>
+    public async Task<PaymentOrder> RequestRefundAsync(string orderId, string? reason, CancellationToken ct)
+    {
+        var order = Require(orderId);
+        if (order.ChargeId is null && order.CheckoutId is not null)
+        {
+            await ReconcileAsync(order, force: true, ct);
+        }
+
+        string reference;
+        lock (_store.LockFor(order.PlayerId))
+        {
+            if (order.Status is not (OrderStatus.Fulfilled or OrderStatus.NeedsReview))
+            {
+                throw new ApiException("ORDER_NOT_REFUNDABLE", $"Only fulfilled or under-review orders can be refunded (this one is {order.Status}).", 409);
+            }
+
+            if (order.RefundStatus is "requested" or "processing" or "paid")
+            {
+                throw new ApiException("REFUND_EXISTS", $"This order already has a refund ({order.RefundStatus}).", 409);
+            }
+
+            if (string.IsNullOrWhiteSpace(order.ChargeId))
+            {
+                throw new ApiException("NO_CHARGE", "No Bachs charge is recorded for this order yet.", 409);
+            }
+
+            order.RefundAttempts++;
+            reference = order.RefundAttempts == 1 ? $"refund_{order.Id}" : $"refund_{order.Id}_{order.RefundAttempts}";
+            order.RefundReference = reference;
+            order.RefundStatus = "requested";
+            order.RefundReason = reason;
+            order.RefundRequestedAt = _clock.UtcNow;
+            order.UpdatedAt = _clock.UtcNow;
+        }
+
+        RefundResponse refund;
+        try
+        {
+            refund = await _bachs.CreateRefundAsync(new RefundRequest
+            {
+                ChargeId = order.ChargeId!,
+                Reference = reference,
+                Reason = string.IsNullOrWhiteSpace(reason) ? null : reason,
+                IdempotencyKey = reference,
+            }, reference, ct);
+        }
+        catch (ApiException ex)
         {
             lock (_store.LockFor(order.PlayerId))
             {
-                outcome = Apply(order, type, data, eventId);
+                order.RefundStatus = "failed";
+                order.UpdatedAt = _clock.UtcNow;
             }
-        }
-        else if (type.StartsWith("collection.", StringComparison.Ordinal) || type.StartsWith("checkout.", StringComparison.Ordinal))
-        {
-            outcome = "order_not_found";
-            _log.LogWarning("Webhook {EventId} ({Type}) did not match an order (checkout {CheckoutId})", eventId, type, checkoutId);
+
+            _log.LogError("Refund for order {OrderId} was refused: {BachsCode} {Message}", order.Id, ex.BachsErrorCode(), ex.Message);
+            throw;
         }
 
-        _store.ProcessedWebhooks[eventId] = new ProcessedWebhook(eventId, type, _clock.UtcNow, outcome);
-        return new WebhookOutcome(eventId, type, outcome, order?.Id);
+        lock (_store.LockFor(order.PlayerId))
+        {
+            order.RefundId = refund.RefundId;
+            // The refund.* webhook is authoritative; a webhook that raced ahead of this response wins.
+            if (order.RefundStatus == "requested")
+            {
+                order.RefundStatus = refund.Status?.ToLowerInvariant() == "failed" ? "failed" : "processing";
+            }
+
+            order.UpdatedAt = _clock.UtcNow;
+        }
+
+        _log.LogInformation("Refund {RefundId} ({Reference}) requested for order {OrderId}", refund.RefundId, reference, order.Id);
+        return order;
     }
 
-    private PaymentOrder? ResolveOrder(string? checkoutId, string? reference)
+    // ---- Webhooks ------------------------------------------------------------------------------------------
+
+    /// <summary>Processes a verified webhook body. Idempotent on the event id; unknown event types are acknowledged and logged.</summary>
+    public WebhookOutcome ProcessWebhook(string rawBody)
     {
-        if (checkoutId is not null && _store.OrderIdByCheckoutId.TryGetValue(checkoutId, out var id))
+        JsonDocument doc;
+        try
         {
-            return _store.Orders[id];
+            doc = JsonDocument.Parse(rawBody);
+        }
+        catch (JsonException)
+        {
+            throw new ApiException("BAD_WEBHOOK", "Webhook body is not JSON.");
         }
 
-        return reference is not null ? _store.Orders.GetValueOrDefault(reference) : null;
+        using (doc)
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                throw new ApiException("BAD_WEBHOOK", "Webhook body is not an object.");
+            }
+
+            var eventId = Str(root, "id") ?? throw new ApiException("BAD_WEBHOOK", "Missing event id.");
+            var type = Str(root, "type") ?? "unknown";
+            var createdAt = DateTimeOffset.TryParse(Str(root, "created_at"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var c) ? c : (DateTimeOffset?)null;
+            var data = root.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Object ? d : default;
+
+            lock (_webhookGate)
+            {
+                if (_store.ProcessedWebhooks.TryGetValue(eventId, out var seen))
+                {
+                    _store.ProcessedWebhooks[eventId] = seen with { Deliveries = seen.Deliveries + 1 };
+                    _log.LogInformation("Duplicate delivery of webhook {EventId} ({Type}) ignored", eventId, type);
+                    return new WebhookOutcome(eventId, type, "duplicate:" + seen.Outcome, seen.OrderId);
+                }
+
+                var order = ResolveOrder(type, data);
+                string outcome;
+                if (order is not null)
+                {
+                    lock (_store.LockFor(order.PlayerId))
+                    {
+                        outcome = Apply(order, type, data, eventId);
+                    }
+                }
+                else if (IsHandled(type))
+                {
+                    outcome = "order_not_found";
+                    _log.LogWarning("Webhook {EventId} ({Type}) did not match an order (reference {Reference}, checkout {CheckoutId}, charge {ChargeId})",
+                        eventId, type, Str(data, "reference"), Str(data, "checkout_id"), Str(data, "charge_id"));
+                }
+                else
+                {
+                    outcome = "ignored";
+                    _log.LogInformation("Webhook {EventId} of unhandled type {Type} acknowledged", eventId, type);
+                }
+
+                _store.ProcessedWebhooks[eventId] = new ProcessedWebhook(eventId, type, _clock.UtcNow, outcome, order?.Id, createdAt);
+                _log.LogInformation("Webhook {EventId} ({Type}) -> {Outcome} for order {OrderId}", eventId, type, outcome, order?.Id);
+                return new WebhookOutcome(eventId, type, outcome, order?.Id);
+            }
+        }
+    }
+
+    private static bool IsHandled(string type) =>
+        type.StartsWith("collection.", StringComparison.Ordinal) || type.StartsWith("checkout.", StringComparison.Ordinal) ||
+        type.StartsWith("refund.", StringComparison.Ordinal) || type.StartsWith("dispute.", StringComparison.Ordinal);
+
+    private PaymentOrder? ResolveOrder(string type, JsonElement data)
+    {
+        if (data.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        if (type.StartsWith("refund.", StringComparison.Ordinal))
+        {
+            var refundId = Str(data, "refund_id");
+            var refundRef = Str(data, "reference");
+            var charge = Str(data, "charge_id");
+            return _store.Orders.Values.FirstOrDefault(o => refundId is not null && o.RefundId == refundId)
+                   ?? _store.Orders.Values.FirstOrDefault(o => refundRef is not null && o.RefundReference == refundRef)
+                   ?? _store.Orders.Values.FirstOrDefault(o => charge is not null && o.ChargeId == charge);
+        }
+
+        if (type.StartsWith("dispute.", StringComparison.Ordinal))
+        {
+            var charge = Str(data, "charge_id");
+            return charge is null ? null : _store.Orders.Values.FirstOrDefault(o => o.ChargeId == charge);
+        }
+
+        // collection.* and checkout.*: our order id is the checkout reference.
+        var reference = Str(data, "reference");
+        if (reference is not null && _store.Orders.TryGetValue(reference, out var byRef))
+        {
+            return byRef;
+        }
+
+        var checkoutId = Str(data, "checkout_id");
+        if (checkoutId is not null && _store.OrderIdByCheckoutId.TryGetValue(checkoutId, out var id))
+        {
+            return _store.Orders.GetValueOrDefault(id);
+        }
+
+        return null;
     }
 
     private string Apply(PaymentOrder order, string type, JsonElement data, string eventId)
@@ -144,58 +480,302 @@ public sealed class PaymentService
         switch (type)
         {
             case "collection.succeeded":
+                return OnCollectionSucceeded(order, data);
+            case "collection.failed":
+            {
+                order.ChargeId ??= Str(data, "charge_id");
+                if (order.Status is OrderStatus.Fulfilled or OrderStatus.Refunded or OrderStatus.Disputed)
+                {
+                    return "ignored_already_fulfilled";
+                }
+
+                var status = Str(data, "status")?.ToUpperInvariant();
+                order.ProviderStatus = status ?? "FAILED";
+                order.Status = OrderStatus.Failed;
+                order.FailureReason = Str(data, "reason") ?? Str(data, "failure_reason") ?? (status == "EXPIRED" ? "Nobody paid before the charge closed." : "Payment failed");
+                return "failed";
+            }
+            case "collection.underpaid":
+            {
+                order.ChargeId ??= Str(data, "charge_id");
+                order.ProviderStatus = "UNDERPAID";
+                order.AmountReceived = Str(data, "amount_paid");
+                var note = $"Underpaid: received {Str(data, "amount_paid") ?? "?"} of {Str(data, "amount_expected") ?? order.Amount} {Str(data, "currency") ?? order.Currency}";
+                order.Flag(note);
+                if (order.Status is OrderStatus.Fulfilled or OrderStatus.Refunded or OrderStatus.Disputed)
+                {
+                    return "flagged_after_fulfilment";
+                }
+
+                order.Status = OrderStatus.NeedsReview;
+                return "underpaid_review";
+            }
             case "checkout.completed":
             {
-                if (order.Status is OrderStatus.Fulfilled or OrderStatus.Refunded)
+                order.CheckoutStatus = "completed";
+                order.PaymentStatus = Str(data, "payment_status") ?? order.PaymentStatus;
+                if (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("charge", out var charge) && charge.ValueKind == JsonValueKind.Object)
                 {
-                    return "already_fulfilled";
+                    order.ChargeId ??= Str(charge, "id") ?? Str(charge, "charge_id") ?? Str(charge, "payment_id");
                 }
 
-                var amount = data.TryGetProperty("amount", out var a) ? a.GetString() : null;
-                var currency = data.TryGetProperty("currency", out var cu) ? cu.GetString() : null;
-                if (amount is not null && currency is not null && (!decimal.TryParse(amount, out var paid) || paid != decimal.Parse(order.Amount) || !string.Equals(currency, order.Currency, StringComparison.OrdinalIgnoreCase)))
-                {
-                    order.Status = OrderStatus.Failed;
-                    order.FailureReason = $"Amount mismatch: expected {order.Amount} {order.Currency}, got {amount} {currency}";
-                    return "amount_mismatch";
-                }
-
-                order.ChargeId = data.TryGetProperty("charge_id", out var ch) ? ch.GetString() : order.ChargeId;
-                order.Status = OrderStatus.Paid;
-                order.PaidAt = _clock.UtcNow;
-                var product = _store.Catalog[order.ProductId];
-                _shop.GrantFromOrder(order.PlayerId, product, eventId);
-                order.Status = OrderStatus.Fulfilled;
-                order.FulfilledAt = _clock.UtcNow;
-                return "fulfilled";
+                // Never fulfils: only collection.succeeded does.
+                return "recorded";
             }
-            case "collection.failed":
-            case "checkout.failed":
-                order.Status = OrderStatus.Failed;
-                order.FailureReason = data.TryGetProperty("failure_reason", out var f) ? f.GetString() : "Payment failed";
-                return "failed";
             case "checkout.expired":
+                order.CheckoutStatus = "expired";
                 if (order.Status is OrderStatus.CheckoutOpen or OrderStatus.Created)
                 {
                     order.Status = OrderStatus.Expired;
+                    return "expired";
                 }
 
-                return "expired";
+                return "ignored_not_open";
             case "checkout.cancelled":
+                order.CheckoutStatus = "cancelled";
                 if (order.Status is OrderStatus.CheckoutOpen or OrderStatus.Created)
                 {
                     order.Status = OrderStatus.Cancelled;
+                    return "cancelled";
                 }
 
-                return "cancelled";
-            case "refund.succeeded":
+                return "ignored_not_open";
+            case "refund.created":
+                order.RefundId ??= Str(data, "refund_id");
+                if (order.RefundStatus is "paid" or "failed")
+                {
+                    return "ignored_refund_final";
+                }
+
+                order.RefundStatus = "processing";
+                return "refund_processing";
+            case "refund.paid":
+            {
+                order.RefundId ??= Str(data, "refund_id");
+                if (order.RefundStatus == "paid")
+                {
+                    return "already_refunded";
+                }
+
+                order.RefundStatus = "paid";
+                order.RefundedAt = _clock.UtcNow;
+                Reverse(order, "coin_purchase_refund");
                 order.Status = OrderStatus.Refunded;
                 return "refunded";
-            case "dispute.opened":
-                order.Status = OrderStatus.Disputed;
-                return "disputed";
+            }
+            case "refund.failed":
+                order.RefundId ??= Str(data, "refund_id");
+                if (order.RefundStatus == "paid")
+                {
+                    return "ignored_refund_final";
+                }
+
+                order.RefundStatus = "failed";
+                order.Flag("Refund failed" + (Str(data, "reason") is { } why ? $": {why}" : ""));
+                return "refund_failed";
+            case "dispute.created":
+            case "dispute.updated":
+                return OnDispute(order, data);
             default:
+                _log.LogInformation("Webhook type {Type} has no handler; acknowledged", type);
                 return "ignored";
         }
     }
+
+    private string OnCollectionSucceeded(PaymentOrder order, JsonElement data)
+    {
+        var status = (Str(data, "status") ?? "SUCCEEDED").ToUpperInvariant();
+        order.ProviderStatus = status;
+        order.ChargeId = Str(data, "charge_id") ?? order.ChargeId;
+
+        if (order.Status is OrderStatus.Fulfilled or OrderStatus.Refunded)
+        {
+            return "already_fulfilled";
+        }
+
+        if (order.Status is OrderStatus.Disputed)
+        {
+            order.Flag($"collection.succeeded ({status}) arrived for a disputed order");
+            return "flagged_disputed";
+        }
+
+        if (!SucceededStatuses.Contains(status))
+        {
+            return Review(order, "unexpected_status", $"collection.succeeded with status {status}");
+        }
+
+        var checkoutId = Str(data, "checkout_id");
+        if (checkoutId is not null && order.CheckoutId is not null && checkoutId != order.CheckoutId)
+        {
+            return Review(order, "checkout_mismatch", $"Payment for checkout {checkoutId} matched order reference with checkout {order.CheckoutId}");
+        }
+
+        var currency = Str(data, "currency");
+        if (currency is null || !string.Equals(currency, order.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            return Review(order, "currency_mismatch", $"Currency mismatch: expected {order.Currency}, got {currency ?? "none"}");
+        }
+
+        // OVERPAID reports what arrived in received_amount; otherwise amount is what was collected.
+        var received = (status == "OVERPAID" ? Str(data, "received_amount") : null) ?? Str(data, "received_amount") ?? Str(data, "amount");
+        order.AmountReceived = received;
+        if (!TryMoney(received, out var paid) || !TryMoney(order.Amount, out var due))
+        {
+            return Review(order, "amount_missing", $"Amount unreadable: {received ?? "none"}");
+        }
+
+        if (paid < due)
+        {
+            return Review(order, "amount_mismatch", $"Amount mismatch: expected {order.Amount} {order.Currency}, got {received} {currency}");
+        }
+
+        Fulfil(order);
+        if (status == "OVERPAID" || paid > due)
+        {
+            order.Flag($"Overpaid by {Str(data, "overpaid_amount") ?? (paid - due).ToString("0.00", CultureInfo.InvariantCulture)} {order.Currency}; fulfilled, consider refunding the difference");
+        }
+
+        return "fulfilled";
+    }
+
+    private static string Review(PaymentOrder order, string outcome, string reason)
+    {
+        order.Status = OrderStatus.NeedsReview;
+        order.Flag(reason);
+        return outcome;
+    }
+
+    private void Fulfil(PaymentOrder order)
+    {
+        order.Status = OrderStatus.Paid;
+        order.PaidAt = _clock.UtcNow;
+        var product = _store.Catalog[order.ProductId];
+        // Ledger key is fulfil:{orderId}: one grant per order no matter how many success events arrive.
+        _shop.GrantFromOrder(order.PlayerId, product, order.Id);
+        order.CoinsGranted = product.Category == CatalogCategory.CoinPack ? product.GrantsGameCoins : 0;
+        order.Status = OrderStatus.Fulfilled;
+        order.FulfilledAt = _clock.UtcNow;
+        order.FailureReason = null;
+    }
+
+    /// <summary>
+    /// Takes back what the order granted (refund paid or dispute lost). Coins already frozen by a dispute count first; the rest is debited
+    /// from the available balance but never below zero. Anything the player already spent is recorded as <see cref="PaymentOrder.CoinsDebt"/>
+    /// and the order is flagged for review. No negative balances are created.
+    /// </summary>
+    private void Reverse(PaymentOrder order, string reasonCode)
+    {
+        var product = _store.Catalog.GetValueOrDefault(order.ProductId);
+        if (product is not null && product.Category != CatalogCategory.CoinPack)
+        {
+            _store.Inventory.TryRemove(InMemoryStore.InventoryKey(order.PlayerId, product.Id), out _);
+        }
+
+        order.CoinsReversed += order.CoinsFrozenAmount;
+        order.CoinsFrozenAmount = 0;
+        order.CoinsFrozen = false;
+
+        var outstanding = order.CoinsGranted - order.CoinsReversed - order.CoinsDebt;
+        if (outstanding <= 0)
+        {
+            return;
+        }
+
+        var available = _economy.GetBalance(order.PlayerId).GameCoinsAvailable;
+        var debit = Math.Min(outstanding, Math.Max(0, available));
+        if (debit > 0)
+        {
+            _economy.Post(order.PlayerId, Currency.GameCoins, -debit, reasonCode, "order", order.Id, $"reverse:{order.Id}", "bachs-webhook");
+            order.CoinsReversed += debit;
+        }
+
+        var shortfall = outstanding - debit;
+        if (shortfall > 0)
+        {
+            order.CoinsDebt += shortfall;
+            order.Flag($"Player had already spent {shortfall} of the {order.CoinsGranted} purchased coins; recorded as debt");
+            _log.LogWarning("Order {OrderId}: could only reverse {Debit} of {Outstanding} coins for player {PlayerId}; {Shortfall} recorded as debt", order.Id, debit, outstanding, order.PlayerId, shortfall);
+        }
+    }
+
+    private string OnDispute(PaymentOrder order, JsonElement data)
+    {
+        var status = Str(data, "status")?.ToLowerInvariant() ?? "needs_response";
+        order.DisputeId = Str(data, "dispute_id") ?? order.DisputeId;
+        order.DisputeStatus = status;
+
+        if (status == "won")
+        {
+            if (order.CoinsFrozenAmount > 0)
+            {
+                _economy.Post(order.PlayerId, Currency.GameCoins, order.CoinsFrozenAmount, "dispute_unfreeze", "order", order.Id, $"dispute_unfreeze:{order.Id}", "bachs-webhook");
+                order.CoinsFrozenAmount = 0;
+            }
+
+            order.CoinsFrozen = false;
+            if (order.Status == OrderStatus.Disputed)
+            {
+                order.Status = order.StatusBeforeDispute ?? OrderStatus.Fulfilled;
+            }
+
+            return "dispute_won_unfrozen";
+        }
+
+        if (order.Status != OrderStatus.Disputed)
+        {
+            order.StatusBeforeDispute = order.Status;
+            order.Status = OrderStatus.Disputed;
+        }
+
+        if (status == "lost")
+        {
+            Reverse(order, "coin_purchase_chargeback");
+            order.Flag("Dispute lost");
+            return "dispute_lost_reversed";
+        }
+
+        // Open dispute: freeze the grant by moving the coins out of the available balance (never below zero).
+        order.Flag($"Disputed ({status})" + (Str(data, "reason") is { } why ? $": {why}" : ""));
+        if (!order.CoinsFrozen)
+        {
+            order.CoinsFrozen = true;
+            var outstanding = order.CoinsGranted - order.CoinsReversed - order.CoinsDebt;
+            var available = _economy.GetBalance(order.PlayerId).GameCoinsAvailable;
+            var freeze = Math.Min(Math.Max(0, outstanding), Math.Max(0, available));
+            if (freeze > 0)
+            {
+                _economy.Post(order.PlayerId, Currency.GameCoins, -freeze, "dispute_freeze", "order", order.Id, $"dispute_freeze:{order.Id}", "bachs-webhook");
+                order.CoinsFrozenAmount = freeze;
+            }
+        }
+
+        return "disputed_frozen";
+    }
+
+    // ---- Helpers -------------------------------------------------------------------------------------------
+
+    /// <summary>Lenient field read: strings as-is, numbers in invariant culture, anything else null.</summary>
+    private static string? Str(JsonElement obj, string name)
+    {
+        if (obj.ValueKind != JsonValueKind.Object || !obj.TryGetProperty(name, out var v))
+        {
+            return null;
+        }
+
+        return v.ValueKind switch
+        {
+            JsonValueKind.String => v.GetString(),
+            JsonValueKind.Number => v.GetRawText(),
+            _ => null,
+        };
+    }
+
+    private static bool TryMoney(string? value, out decimal amount) =>
+        decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out amount);
+
+    private static string NormalizeAmount(string amount) =>
+        TryMoney(amount, out var d) ? d.ToString("0.00", CultureInfo.InvariantCulture) : amount;
+
+    private static string AppendQuery(string url, string key, string value) =>
+        $"{url}{(url.Contains('?') ? '&' : '?')}{key}={Uri.EscapeDataString(value)}";
 }

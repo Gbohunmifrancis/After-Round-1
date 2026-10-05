@@ -29,6 +29,11 @@ public static class EventTypes
     public const string ActionRejected = "ActionRejected";
     public const string RematchRequested = "RematchRequested";
     public const string RematchReady = "RematchReady";
+    public const string PlayerEscaped = "PlayerEscaped";
+    public const string PowerUsed = "PowerUsed";
+    public const string SlapDuelStarted = "SlapDuelStarted";
+    public const string SlapDuelPress = "SlapDuelPress";
+    public const string SlapDuelResolved = "SlapDuelResolved";
 }
 
 public interface IGameEventPublisher

@@ -1,0 +1,352 @@
+using System.Text.RegularExpressions;
+using AfterRound1.Api.Domain;
+using AfterRound1.Api.Economy;
+using AfterRound1.Api.Infrastructure;
+using AfterRound1.Rules;
+using AfterRound1.Rules.Bots;
+
+namespace AfterRound1.Api.Content;
+
+public sealed record PowerGrantInput(string Kind, int? UsesPerMatch);
+
+/// <summary>Admin create/update of any catalogue item: hands, characters, sounds, outfits, rooms, chants and coin packs.</summary>
+public sealed record CatalogItemInput(
+    string? Id,
+    string Category,
+    string Name,
+    string? Description,
+    long? PriceGameCoins,
+    string? PriceMoney,
+    long? GrantsGameCoins,
+    string? Theme,
+    bool? DefaultOwned,
+    string? AssetUrl,
+    Dictionary<string, string>? Assets,
+    string? Tier,
+    decimal? Power,
+    decimal? Guard,
+    List<PowerGrantInput>? Powers,
+    string? BotDifficulty,
+    string? SoundEvent,
+    string? Region,
+    bool? Enabled,
+    int? SortOrder);
+
+public sealed record PowerView(string Kind, string Name, string Description, int UsesPerMatch);
+
+public sealed record CatalogItemView(
+    string Id, string Category, string Name, string Description, long PriceGameCoins, string? PriceMoney, string? MoneyCurrency, long GrantsGameCoins,
+    string Theme, bool DefaultOwned, string? AssetUrl, IReadOnlyDictionary<string, string> Assets, string Tier, decimal Power, decimal Guard,
+    IReadOnlyList<PowerView> Powers, bool Diabolical, string? BotDifficulty, string? SoundEvent, string? Region, bool Enabled, int SortOrder, DateTimeOffset UpdatedAt);
+
+/// <summary>
+/// Everything an admin can manage at runtime: hands, characters (and the bots that play as them), sounds, other
+/// cosmetics, powers and uploaded art. Also resolves which diabolical powers a player brings into a match.
+/// </summary>
+public sealed partial class ContentService
+{
+    private readonly InMemoryStore _store;
+    private readonly ISystemClock _clock;
+
+    public ContentService(InMemoryStore store, ISystemClock clock)
+    {
+        _store = store;
+        _clock = clock;
+        foreach (var item in CatalogSeed.Items)
+        {
+            _store.Catalog.TryAdd(item.Id, item with { UpdatedAt = clock.UtcNow });
+        }
+    }
+
+    [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,63}$")]
+    private static partial Regex IdPattern();
+
+    public static CatalogItemView View(CatalogItem i) => new(
+        i.Id, i.Category.ToString(), i.Name, i.Description, i.PriceGameCoins, i.PriceMoney, i.MoneyCurrency, i.GrantsGameCoins, i.Theme, i.DefaultOwned,
+        i.AssetUrl, i.Assets, i.Tier.ToString(), i.Power, i.Guard,
+        i.Powers.Select(p => new PowerView(p.Kind.ToString(), Rules.Powers.DisplayName(p.Kind), Rules.Powers.Description(p.Kind), p.UsesPerMatch)).ToList(),
+        i.Diabolical, i.BotDifficulty?.ToString(), i.SoundEvent, i.Region, i.Enabled, i.SortOrder, i.UpdatedAt);
+
+    public IReadOnlyList<CatalogItem> Items(CatalogCategory? category = null, bool includeDisabled = false) =>
+        _store.Catalog.Values
+            .Where(i => (category is null || i.Category == category) && (includeDisabled || i.Enabled))
+            .OrderBy(i => i.Category).ThenBy(i => i.SortOrder).ThenBy(i => i.PriceGameCoins).ThenBy(i => i.Name)
+            .ToList();
+
+    public CatalogItem Require(string id) => _store.Catalog.GetValueOrDefault(id) ?? throw ApiException.NotFound("Item");
+
+    public static IReadOnlyList<PowerView> AllPowers() =>
+        Enum.GetValues<PowerKind>().Where(k => k != PowerKind.None)
+            .Select(k => new PowerView(k.ToString(), Rules.Powers.DisplayName(k), Rules.Powers.Description(k), Rules.Powers.DefaultUses(k))).ToList();
+
+    public CatalogItem Upsert(CatalogItemInput input, string actor)
+    {
+        if (!Enum.TryParse<CatalogCategory>(input.Category, true, out var category))
+        {
+            throw new ApiException("INVALID_CATEGORY", $"Category must be one of {string.Join(", ", Enum.GetNames<CatalogCategory>())}.");
+        }
+
+        var name = (input.Name ?? string.Empty).Trim();
+        if (name.Length is < 2 or > 48)
+        {
+            throw new ApiException("INVALID_NAME", "Names are 2–48 characters.");
+        }
+
+        var id = string.IsNullOrWhiteSpace(input.Id) ? $"{Prefix(category)}-{Slug(name)}" : input.Id.Trim().ToLowerInvariant();
+        if (!IdPattern().IsMatch(id))
+        {
+            throw new ApiException("INVALID_ID", "Ids are lower-case letters, numbers and dashes.");
+        }
+
+        _store.Catalog.TryGetValue(id, out var existing);
+        if (existing is not null && existing.Category != category)
+        {
+            throw new ApiException("CATEGORY_MISMATCH", $"{id} is a {existing.Category}; categories cannot be changed.", 409);
+        }
+
+        var price = input.PriceGameCoins ?? existing?.PriceGameCoins ?? 0;
+        if (price is < 0 or > 10_000_000)
+        {
+            throw new ApiException("INVALID_PRICE", "Price must be between 0 and 10,000,000 coins.");
+        }
+
+        var tier = existing?.Tier ?? ItemTier.Common;
+        if (input.Tier is not null && !Enum.TryParse(input.Tier, true, out tier))
+        {
+            throw new ApiException("INVALID_TIER", $"Tier must be one of {string.Join(", ", Enum.GetNames<ItemTier>())}.");
+        }
+
+        var power = input.Power ?? existing?.Power ?? 1m;
+        var guard = input.Guard ?? existing?.Guard ?? 1m;
+        if (category == CatalogCategory.HandSkin && (power is < 1m or > 1.6m || guard is < 1m or > 1.6m))
+        {
+            throw new ApiException("INVALID_STATS", "Power and Guard must stay between 1.00 and 1.60 (BUILD.md §5).");
+        }
+
+        var powers = existing?.Powers ?? Array.Empty<PowerGrant>();
+        if (input.Powers is not null)
+        {
+            if (category is not (CatalogCategory.HandSkin or CatalogCategory.Character))
+            {
+                throw new ApiException("POWERS_NOT_ALLOWED", "Only hands and characters can carry powers.");
+            }
+
+            powers = input.Powers.Select(p =>
+            {
+                if (!Enum.TryParse<PowerKind>(p.Kind, true, out var kind) || kind == PowerKind.None)
+                {
+                    throw new ApiException("INVALID_POWER", $"Unknown power {p.Kind}.");
+                }
+
+                var uses = p.UsesPerMatch ?? Rules.Powers.DefaultUses(kind);
+                if (uses is < 1 or > 9)
+                {
+                    throw new ApiException("INVALID_POWER_USES", "Powers can be used 1–9 times per match.");
+                }
+
+                return new PowerGrant(kind, uses);
+            }).DistinctBy(p => p.Kind).ToList();
+        }
+
+        var bot = existing?.BotDifficulty;
+        if (input.BotDifficulty is not null)
+        {
+            if (category != CatalogCategory.Character)
+            {
+                throw new ApiException("BOT_NOT_ALLOWED", "Only characters can be computer opponents.");
+            }
+
+            bot = input.BotDifficulty is "" or "none" ? null
+                : Enum.TryParse<BotDifficulty>(input.BotDifficulty, true, out var d) ? d
+                : throw new ApiException("INVALID_DIFFICULTY", "Difficulty is Chill, Sharp or Oga.");
+        }
+
+        var soundEvent = input.SoundEvent ?? existing?.SoundEvent;
+        if (category == CatalogCategory.Sound)
+        {
+            if (soundEvent is null || CatalogSeed.SoundEvents.All(e => e.Event != soundEvent))
+            {
+                throw new ApiException("INVALID_SOUND_EVENT", $"Pick one of: {string.Join(", ", CatalogSeed.SoundEvents.Select(e => e.Event))}.");
+            }
+        }
+
+        var asset = input.AssetUrl ?? existing?.AssetUrl;
+        var assets = input.Assets ?? existing?.Assets.ToDictionary(kv => kv.Key, kv => kv.Value) ?? new Dictionary<string, string>();
+        foreach (var url in assets.Values.Append(asset ?? "/assets/x"))
+        {
+            CheckLocalUrl(url);
+        }
+
+        string? money = existing?.PriceMoney;
+        string? moneyCurrency = existing?.MoneyCurrency;
+        long grants = input.GrantsGameCoins ?? existing?.GrantsGameCoins ?? 0;
+        if (category == CatalogCategory.CoinPack)
+        {
+            money = input.PriceMoney ?? money ?? throw new ApiException("PRICE_REQUIRED", "Coin packs need a money price (for example \"1500.00\").");
+            if (!decimal.TryParse(money, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var m) || m <= 0)
+            {
+                throw new ApiException("INVALID_PRICE", "Money prices look like \"1500.00\".");
+            }
+
+            money = m.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            moneyCurrency ??= "NGN";
+            if (grants <= 0)
+            {
+                throw new ApiException("INVALID_GRANT", "Coin packs must grant coins.");
+            }
+        }
+
+        var item = new CatalogItem(id, category, name, (input.Description ?? existing?.Description ?? string.Empty).Trim(), price, money, moneyCurrency, grants,
+            input.Theme ?? existing?.Theme ?? "lagos-night", input.DefaultOwned ?? existing?.DefaultOwned ?? false)
+        {
+            AssetUrl = asset,
+            Assets = assets,
+            Tier = tier,
+            Power = power,
+            Guard = guard,
+            Powers = powers,
+            BotDifficulty = bot,
+            SoundEvent = category == CatalogCategory.Sound ? soundEvent : null,
+            Region = input.Region ?? existing?.Region,
+            Enabled = input.Enabled ?? existing?.Enabled ?? true,
+            SortOrder = input.SortOrder ?? existing?.SortOrder ?? 0,
+            UpdatedAt = _clock.UtcNow,
+        };
+
+        if (category == CatalogCategory.Sound && item.Enabled)
+        {
+            // One active upload per sound event.
+            foreach (var other in _store.Catalog.Values.Where(i => i.Category == CatalogCategory.Sound && i.SoundEvent == item.SoundEvent && i.Id != id && i.Enabled))
+            {
+                _store.Catalog[other.Id] = other with { Enabled = false, UpdatedAt = _clock.UtcNow };
+            }
+        }
+
+        _store.Catalog[id] = item;
+        SyncBotsFor(item);
+        Audit(actor, existing is null ? "catalog.create" : "catalog.update", id, $"{category} {name}");
+        return item;
+    }
+
+    public CatalogItem SetEnabled(string id, bool enabled, string actor)
+    {
+        var item = Require(id);
+        if (!enabled && item.DefaultOwned)
+        {
+            throw new ApiException("DEFAULT_ITEM", "Starter items cannot be disabled.", 409);
+        }
+
+        var next = item with { Enabled = enabled, UpdatedAt = _clock.UtcNow };
+        _store.Catalog[id] = next;
+        Audit(actor, enabled ? "catalog.enable" : "catalog.disable", id, null);
+        return next;
+    }
+
+    /// <summary>Bots play as characters: renaming or re-arting a character renames its bot everywhere, leaderboard included.</summary>
+    private void SyncBotsFor(CatalogItem item)
+    {
+        if (item.Category != CatalogCategory.Character || !_store.BotIdByCharacter.TryGetValue(item.Id, out var botId) || !_store.Players.TryGetValue(botId, out var bot))
+        {
+            return;
+        }
+
+        bot.DisplayName = item.Name;
+        bot.AvatarId = item.AssetUrl ?? bot.AvatarId;
+        if (item.BotDifficulty is { } d)
+        {
+            bot.BotDifficulty = d;
+        }
+    }
+
+    /// <summary>The bot player for a character (created once, so its record and rank persist).</summary>
+    public Player BotFor(BotDifficulty difficulty, int seatIndex, ISet<string>? exclude = null)
+    {
+        var candidates = Items(CatalogCategory.Character).Where(c => c.BotDifficulty is not null && (exclude is null || !exclude.Contains(c.Id))).ToList();
+        var pick = candidates.Where(c => c.BotDifficulty == difficulty).Skip(seatIndex % Math.Max(1, candidates.Count(c => c.BotDifficulty == difficulty))).FirstOrDefault()
+                   ?? candidates.Skip(seatIndex % Math.Max(1, candidates.Count)).FirstOrDefault();
+        if (pick is null)
+        {
+            // No bot characters configured: a nameless house bot.
+            pick = new CatalogItem("char-house-bot", CatalogCategory.Character, "House Bot", "", 0, null, null, 0, "lagos-night", false) { AssetUrl = "/assets/avatars/avatar-bot.webp", BotDifficulty = difficulty };
+        }
+
+        var botId = _store.BotIdByCharacter.GetOrAdd(pick.Id, _ =>
+        {
+            var hand = HandForBot(pick.BotDifficulty ?? difficulty, pick.Id);
+            var bot = new Player
+            {
+                Id = Ids.New("bot"),
+                DisplayName = pick.Name,
+                AvatarId = pick.AssetUrl ?? "avatar-bot",
+                IsBot = true,
+                CharacterId = pick.Id,
+                BotDifficulty = pick.BotDifficulty ?? difficulty,
+                EquippedHandSkin = hand,
+                EquippedCharacter = pick.Id,
+                CreatedAt = _clock.UtcNow,
+                LastSeenAt = _clock.UtcNow,
+                Tagline = pick.Description,
+            };
+            _store.Players[bot.Id] = bot;
+            return bot.Id;
+        });
+        return _store.Players[botId];
+    }
+
+    private string HandForBot(BotDifficulty difficulty, string seed)
+    {
+        var tier = difficulty switch { BotDifficulty.Chill => ItemTier.Common, BotDifficulty.Sharp => ItemTier.Rare, _ => ItemTier.Epic };
+        var hands = Items(CatalogCategory.HandSkin).Where(h => h.Tier == tier).OrderBy(h => h.Id).ToList();
+        return hands.Count == 0 ? "hand-classic" : hands[Math.Abs(seed.GetHashCode(StringComparison.Ordinal)) % hands.Count].Id;
+    }
+
+    /// <summary>Powers a player brings into a match: from their equipped character and hand (bots from their character and hand).</summary>
+    public IReadOnlyList<PowerGrant> PowersFor(Player p)
+    {
+        var grants = new List<PowerGrant>();
+        foreach (var id in new[] { p.EquippedCharacter ?? p.CharacterId, p.EquippedHandSkin })
+        {
+            if (id is not null && _store.Catalog.TryGetValue(id, out var item) && item.Enabled)
+            {
+                grants.AddRange(item.Powers);
+            }
+        }
+
+        return grants.GroupBy(g => g.Kind).Select(g => new PowerGrant(g.Key, g.Max(x => x.UsesPerMatch))).ToList();
+    }
+
+    public (decimal Power, decimal Guard) HandStats(string handSkinId) =>
+        _store.Catalog.TryGetValue(handSkinId, out var h) && h.Category == CatalogCategory.HandSkin ? (h.Power, h.Guard) : (1m, 1m);
+
+    /// <summary>Uploaded sounds that replace the built-in ones, keyed by game event.</summary>
+    public IReadOnlyDictionary<string, string> SoundOverrides() =>
+        Items(CatalogCategory.Sound).Where(s => s.SoundEvent is not null && s.AssetUrl is not null).GroupBy(s => s.SoundEvent!).ToDictionary(g => g.Key, g => g.First().AssetUrl!);
+
+    public void Audit(string actor, string action, string target, string? detail) =>
+        _store.AdminAudit.Enqueue(new AdminAuditEntry(_clock.UtcNow, actor, action, target, detail));
+
+    private static void CheckLocalUrl(string url)
+    {
+        if (!(url.StartsWith("/assets/", StringComparison.Ordinal) || url.StartsWith("/uploads/", StringComparison.Ordinal)) || url.Contains("..", StringComparison.Ordinal))
+        {
+            throw new ApiException("INVALID_ASSET_URL", "Art and sounds must be uploaded files (/uploads/...) or built-in assets (/assets/...).");
+        }
+    }
+
+    private static string Prefix(CatalogCategory c) => c switch
+    {
+        CatalogCategory.HandSkin => "hand",
+        CatalogCategory.Character => "char",
+        CatalogCategory.Sound => "sound",
+        CatalogCategory.Outfit => "outfit",
+        CatalogCategory.RoomTheme => "room",
+        CatalogCategory.ChantPack => "chant",
+        _ => "coins",
+    };
+
+    private static string Slug(string name)
+    {
+        var s = Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        return s.Length > 40 ? s[..40] : s.Length < 2 ? "item" : s;
+    }
+}

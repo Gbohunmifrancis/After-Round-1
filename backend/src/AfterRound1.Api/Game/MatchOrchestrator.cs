@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using AfterRound1.Api.Content;
 using AfterRound1.Api.Contracts;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Economy;
@@ -14,7 +15,7 @@ namespace AfterRound1.Api.Game;
 /// Owns every match: phase transitions, server-timed deadlines, selections, auctions, bot turns, reconnects, abandonment, scoring and rewards.
 /// All mutation happens under the match lock; events are published after the lock is released, in sequence order.
 /// </summary>
-public sealed class MatchOrchestrator
+public sealed partial class MatchOrchestrator
 {
     private readonly ConcurrentDictionary<string, MatchState> _matches = new();
     private readonly InMemoryStore _store;
@@ -27,6 +28,7 @@ public sealed class MatchOrchestrator
     private readonly RewardOptions _rewards;
     private readonly AuctionOptions _auction;
     private readonly ILogger<MatchOrchestrator> _log;
+    private readonly ContentService _content;
 
     public MatchOrchestrator(
         InMemoryStore store,
@@ -38,8 +40,10 @@ public sealed class MatchOrchestrator
         IOptions<GameOptions> game,
         IOptions<RewardOptions> rewards,
         IOptions<AuctionOptions> auction,
-        ILogger<MatchOrchestrator> log)
+        ILogger<MatchOrchestrator> log,
+        ContentService content)
     {
+        _content = content;
         _store = store;
         _clock = clock;
         _publisher = publisher;
@@ -77,6 +81,23 @@ public sealed class MatchOrchestrator
             HubConnected = p.IsBot,
             LastSeenAt = now,
         }).ToList();
+        var powersOn = spec.Ruleset.PowersEnabled && !spec.Ruleset.Ranked && _flags.PowersEnabled;
+        foreach (var mp in players)
+        {
+            var stats = _content.HandStats(mp.HandSkin);
+            (mp.HandPower, mp.HandGuard) = stats;
+            if (_store.Players.TryGetValue(mp.PlayerId, out var record))
+            {
+                mp.CharacterId = record.EquippedCharacter ?? record.CharacterId;
+                if (powersOn)
+                {
+                    foreach (var grant in _content.PowersFor(record))
+                    {
+                        mp.PowerUses[grant.Kind] = grant.UsesPerMatch;
+                    }
+                }
+            }
+        }
 
         var state = new MatchState
         {
@@ -422,6 +443,7 @@ public sealed class MatchOrchestrator
                 await WithMatch(s.MatchId, (state, events) =>
                 {
                     RunBots(state, events, now);
+                    RunDuelBots(state, events, now);
                     CheckAbandonment(state, events, now);
                     if (state.IsActive && state.PhaseDeadline is { } deadline && now >= deadline)
                     {
@@ -458,13 +480,16 @@ public sealed class MatchOrchestrator
             case MatchPhase.Reveal:
                 if (s.Score.IsComplete)
                 {
-                    Complete(s, events);
+                    BeginSlapPhaseOrComplete(s, events);
                 }
                 else
                 {
                     BeginRound(s, events, s.RoundIndex + 1);
                 }
 
+                break;
+            case MatchPhase.SlapDuel:
+                OnDuelDeadline(s, events);
                 break;
         }
     }
@@ -474,6 +499,11 @@ public sealed class MatchOrchestrator
         if (s.Phase == MatchPhase.Lobby)
         {
             return;
+        }
+
+        if (s.Phase == MatchPhase.SlapDuel)
+        {
+            return; // a missing loser just doesn't press (Frozen); a missing slapper doesn't slap
         }
 
         foreach (var p in s.Players.Where(p => !p.IsBot && p.Active && !p.HubConnected))
@@ -533,7 +563,8 @@ public sealed class MatchOrchestrator
             else if (action.Phase == MatchPhase.FingerSelection && !round.FingerLocked.Contains(bot.PlayerId))
             {
                 var ownTarget = round.Targets[bot.PlayerId];
-                var finger = BotBrain.ChooseFinger(ToRoundState(bot), ownTarget, roster, s.Ruleset, bot.Difficulty ?? BotDifficulty.Sharp, s.Rng);
+                var finger = BotThirdEyeFinger(s, round, bot, events)
+                             ?? BotBrain.ChooseFinger(ToRoundState(bot), ownTarget, roster, s.Ruleset, bot.Difficulty ?? BotDifficulty.Sharp, s.Rng);
                 var check = RulesEngine.ValidateFingerSelection(new FingerSelection(bot.PlayerId, finger), ToRoundState(bot), s.Ruleset);
                 if (!check.IsValid)
                 {
@@ -722,6 +753,8 @@ public sealed class MatchOrchestrator
             round.FingerLocked.Add(p.PlayerId);
         }
 
+        ApplyShapeshift(s, round, events);
+
         var inputs = s.ActivePlayers.Select(p => new PlayerRoundInput(
             p.PlayerId,
             round.Targets[p.PlayerId],
@@ -741,12 +774,18 @@ public sealed class MatchOrchestrator
             p.LastFingerValue = round.Fingers[p.PlayerId];
         }
 
+        ApplyEscapes(s, result, events);
+
         foreach (var winner in result.Winners)
         {
-            if (s.FindPlayer(winner) is { IsBot: false })
+            if (s.FindPlayer(winner) is { } hitter)
             {
+                // Bots earn Round Points too, so they rank on the same leaderboard; they never earn coins.
                 Reward(s, winner, $"Round {round.Index} hit", Currency.RoundPoints, _rewards.RoundHitRoundPoints, "reward_round_hit", $"{s.MatchId}:{round.Index}:hit:rp:{winner}");
-                Reward(s, winner, $"Round {round.Index} hit", Currency.GameCoins, _rewards.RoundHitGameCoins, "reward_round_hit", $"{s.MatchId}:{round.Index}:hit:gc:{winner}");
+                if (!hitter.IsBot)
+                {
+                    Reward(s, winner, $"Round {round.Index} hit", Currency.GameCoins, _rewards.RoundHitGameCoins, "reward_round_hit", $"{s.MatchId}:{round.Index}:hit:gc:{winner}");
+                }
             }
         }
 
@@ -773,6 +812,7 @@ public sealed class MatchOrchestrator
     {
         var quitter = s.FindPlayer(playerId)!;
         quitter.Active = false;
+        quitter.Abandoned = true;
         if (_store.Players.TryGetValue(playerId, out var record))
         {
             record.Abandonments++;
@@ -792,9 +832,35 @@ public sealed class MatchOrchestrator
         }
 
         var remaining = s.ActivePlayers.ToList();
+        if (IsElimination(s) && remaining.Count < 2)
+        {
+            // The quitter is the last loser; whoever is still seated escapes after the earlier escapees.
+            var order = s.Score.EscapeOrder.Concat(remaining.Select(p => p.PlayerId)).ToList();
+            var standings = order.Concat(s.Players.Where(p => p.Abandoned && !order.Contains(p.PlayerId)).Select(p => p.PlayerId)).ToList();
+            s.Score = s.Score with
+            {
+                IsComplete = true,
+                Outcome = order.Count == 0 ? MatchOutcome.Drawn : MatchOutcome.Won,
+                Winners = order.Count == 0 ? Array.Empty<string>() : new[] { order[0] },
+                EscapeOrder = order,
+                LastLoser = playerId,
+                Standings = standings,
+            };
+            s.AbandonedBy = playerId;
+            AssignPlacements(s);
+            BeginSlapPhaseOrComplete(s, events);
+            return;
+        }
+
         if (s.Ruleset.Mode == GameMode.OneVsOne || remaining.Count < 2)
         {
-            s.Score = s.Score with { IsComplete = true, Outcome = remaining.Count == 0 ? MatchOutcome.Drawn : MatchOutcome.Won, Winners = remaining.Select(p => p.PlayerId).ToList() };
+            s.Score = s.Score with
+            {
+                IsComplete = true,
+                Outcome = remaining.Count == 0 ? MatchOutcome.Drawn : MatchOutcome.Won,
+                Winners = remaining.Select(p => p.PlayerId).ToList(),
+                Standings = remaining.Select(p => p.PlayerId).Concat(s.Players.Where(p => !p.Active).Select(p => p.PlayerId)).ToList(),
+            };
             s.AbandonedBy = playerId;
             s.Phase = MatchPhase.Abandoned;
             s.PhaseDeadline = null;
@@ -828,9 +894,20 @@ public sealed class MatchOrchestrator
         }
     }
 
+    /// <summary>
+    /// Room weight: the win prize grows with the number of opponents. Human opponents count 1, bots ½ (so filling a
+    /// table with bots can't farm rewards), with a minimum of one opponent.
+    /// </summary>
+    private static double RoomWeight(MatchState s, string winnerId)
+    {
+        var opponents = s.Players.Where(p => p.PlayerId != winnerId).ToList();
+        return Math.Max(1.0, opponents.Count(p => !p.IsBot) + 0.5 * opponents.Count(p => p.IsBot));
+    }
+
     private void ApplyMatchEndRewardsAndStats(MatchState s)
     {
-        foreach (var p in s.Players.Where(p => !p.IsBot))
+        AssignPlacements(s);
+        foreach (var p in s.Players)
         {
             if (!_store.Players.TryGetValue(p.PlayerId, out var record))
             {
@@ -840,20 +917,29 @@ public sealed class MatchOrchestrator
             record.MatchesPlayed++;
             var won = s.Score.Winners.Contains(p.PlayerId);
             var drawn = s.Score.Outcome == MatchOutcome.Drawn;
+            var escapedSafely = !won && p.Escaped;
             if (won)
             {
                 record.Wins++;
                 record.WinStreak++;
                 record.BestWinStreak = Math.Max(record.BestWinStreak, record.WinStreak);
-                Reward(s, p.PlayerId, "Match win", Currency.RoundPoints, _rewards.MatchWinRoundPoints, "reward_match_win", $"{s.MatchId}:win:rp:{p.PlayerId}");
-                Reward(s, p.PlayerId, "Match win", Currency.GameCoins, _rewards.MatchWinGameCoins, "reward_match_win", $"{s.MatchId}:win:gc:{p.PlayerId}");
+                var weight = RoomWeight(s, p.PlayerId);
+                var players = s.Players.Count;
+                var label = players > 2 ? $"Match win ({players}-player room)" : "Match win";
+                Reward(s, p.PlayerId, label, Currency.RoundPoints, (long)Math.Round(_rewards.MatchWinRoundPoints * weight), "reward_match_win", $"{s.MatchId}:win:rp:{p.PlayerId}");
+                if (!p.IsBot)
+                {
+                    Reward(s, p.PlayerId, label, Currency.GameCoins, (long)Math.Round(_rewards.MatchWinGameCoins * weight), "reward_match_win", $"{s.MatchId}:win:gc:{p.PlayerId}");
+                }
+
                 if (record.WinStreak > 0 && record.WinStreak % _rewards.StreakLength == 0)
                 {
                     Reward(s, p.PlayerId, $"{record.WinStreak}-win streak", Currency.RoundPoints, _rewards.StreakBonusRoundPoints, "reward_streak", $"{s.MatchId}:streak:rp:{p.PlayerId}");
                 }
             }
-            else if (drawn)
+            else if (drawn || escapedSafely)
             {
+                // Escaping an elimination table is neither a win nor a loss.
                 record.Draws++;
             }
             else
@@ -863,6 +949,20 @@ public sealed class MatchOrchestrator
             }
         }
     }
+
+    private void AssignPlacements(MatchState s)
+    {
+        var standings = s.Score.Standings;
+        for (var i = 0; i < standings.Count; i++)
+        {
+            if (s.FindPlayer(standings[i]) is { } p)
+            {
+                p.Placement = i + 1;
+            }
+        }
+    }
+
+    private static bool IsElimination(MatchState s) => s.Ruleset.Mode == GameMode.Group && s.Ruleset.GroupFormat == GroupFormat.Elimination;
 
     // ------------------------------------------------------------------
     // Helpers
@@ -876,6 +976,11 @@ public sealed class MatchOrchestrator
         }
 
         var player = s.FindPlayer(playerId);
+        if (player is { Escaped: true })
+        {
+            return ValidationResult.Fail(RuleErrorCodes.PlayerNotInRound, "You escaped this table. Sit back and watch the others.");
+        }
+
         if (player is null || !player.Active)
         {
             return ValidationResult.Fail(RuleErrorCodes.PlayerNotInRound, "You are not part of this round.");
@@ -970,6 +1075,8 @@ public sealed class MatchOrchestrator
         var now = _clock.UtcNow;
         var ruleChips = new List<string>
         {
+            IsElimination(s) ? "Winners leave the table" : s.Ruleset.Mode == GameMode.Group ? $"{s.Ruleset.MaxRounds} rounds" : $"First to {s.Ruleset.ScoreTarget}",
+            $"Numbers 0–{s.Ruleset.TargetMax(Math.Max(2, s.ActivePlayers.Count()))}",
             s.Ruleset.ZeroAllowed ? "Zero allowed" : "No zero",
             s.Ruleset.NoRepeatFingers ? "No repeat fingers" : "Repeats allowed",
             s.Ruleset.DuplicateTargets == DuplicateTargetPolicy.Unique ? "Unique targets" : "Shared targets",
@@ -996,7 +1103,10 @@ public sealed class MatchOrchestrator
             s.Players.Select(p => new MatchPlayerView(
                 p.PlayerId, p.DisplayName, p.AvatarId, p.IsBot,
                 p.HubConnected || (now - p.LastSeenAt).TotalSeconds < 12,
-                s.Score.Scores.GetValueOrDefault(p.PlayerId), p.LastFingerValue, p.HandSkin, p.Active)).ToList(),
+                s.Score.Scores.GetValueOrDefault(p.PlayerId), p.LastFingerValue, p.HandSkin, p.Active,
+                p.Escaped, p.Escaped && s.IsActive, p.Placement, p.Abandoned, p.HandPower, p.HandGuard,
+                p.PowerUses.Select(kv => new PowerStateView(kv.Key.ToString(), Powers.DisplayName(kv.Key), Powers.Description(kv.Key), kv.Value)).ToList(),
+                p.CharacterId)).ToList(),
             round?.Snapshot,
             round is null ? new Dictionary<string, int>() : new Dictionary<string, int>(round.Targets),
             round?.TargetLocked.ToList() ?? new List<string>(),
@@ -1009,7 +1119,15 @@ public sealed class MatchOrchestrator
             s.PriorMatchId,
             s.RematchMatchId,
             s.RematchRequestedBy.ToList(),
-            ruleChips);
+            ruleChips,
+            s.Ruleset.Mode == GameMode.Group ? s.Ruleset.GroupFormat.ToString() : null,
+            round?.Snapshot?.TargetMin ?? s.Ruleset.TargetMin,
+            round?.Snapshot?.TargetMax ?? s.Ruleset.TargetMax(s.ActivePlayers.Count()),
+            s.CurrentDuel is { } d ? BuildDuelView(s, d) : null,
+            s.Score.EscapeOrder,
+            s.Players.Any(p => p.PowerUses.Count > 0),
+            s.PowerLog.Select(x => new PowerUseView(x.Round, x.PlayerId, x.Power.ToString(), Powers.DisplayName(x.Power), x.Detail)).ToList(),
+            SlapModeFor(s).ToString());
     }
 
     private PrivateSelectionView BuildPrivate(MatchState s, string playerId)
@@ -1044,7 +1162,9 @@ public sealed class MatchOrchestrator
             bids,
             held,
             round?.AutoTarget.Contains(playerId) ?? false,
-            round?.AutoFinger.Contains(playerId) ?? false);
+            round?.AutoFinger.Contains(playerId) ?? false,
+            round is not null && round.Peeks.TryGetValue(playerId, out var peeks) ? peeks : null,
+            s.FindPlayer(playerId) is { Escaped: true });
     }
 
     private AuctionView BuildAuctionView(MatchState s, AuctionRecord a)
@@ -1079,7 +1199,8 @@ public sealed class MatchOrchestrator
             return new RewardSummary(lines, lines.Where(l => l.Currency == "RoundPoints").Sum(l => l.Amount), lines.Where(l => l.Currency == "GameCoins").Sum(l => l.Amount), auction.Spent, auction.Refunded, streak);
         });
 
-        return new MatchResultView(s.Score.Outcome.ToString(), s.Score.Winners, s.Score.Scores, rewards, s.AbandonedBy);
+        return new MatchResultView(s.Score.Outcome.ToString(), s.Score.Winners, s.Score.Scores, rewards, s.AbandonedBy,
+            s.Score.Standings, s.Score.LastLoser, s.Duels.Where(d => d.Status == "Resolved").Select(d => BuildDuelView(s, d)).ToList());
     }
 
     private static RoundResultView ToResultView(RoundResult r) => new(r.RoundIndex, r.RawTotal, r.TransformedTotal, r.Winners, r.Players, r.Exceptions, r.ResultHash);

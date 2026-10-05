@@ -25,6 +25,7 @@ public sealed record PurchaseRequest(string ItemId, string? IdempotencyKey);
 public sealed record EquipRequest(string ItemId);
 public sealed record OrderRequest(string ProductId, string? IdempotencyKey);
 public sealed record SimulateWebhookRequest(string OrderId, string? Type);
+public sealed record RefundOrderRequest(string? Reason);
 public sealed record FeatureFlagRequest(bool? AuctionEnabled, bool? BotsEnabled, bool? OneVsOneEnabled, bool? PaymentsEnabled, string Reason);
 
 public static class ApiEndpoints
@@ -225,28 +226,68 @@ public static class ApiEndpoints
             return Results.Ok(payments.View(order));
         }).RequireAuthorization();
         api.MapGet("/orders", (ClaimsPrincipal user, PaymentService payments) => Results.Ok(payments.ForPlayer(user.PlayerId()))).RequireAuthorization();
-        api.MapGet("/orders/{orderId}", (string orderId, ClaimsPrincipal user, PaymentService payments) =>
+        api.MapGet("/orders/{orderId}", async (string orderId, bool? refresh, ClaimsPrincipal user, PaymentService payments, CancellationToken ct) =>
         {
             var order = payments.Require(orderId);
-            return order.PlayerId != user.PlayerId() ? Results.Forbid() : Results.Ok(payments.View(order));
-        }).RequireAuthorization();
-        api.MapPost("/webhooks/bachs", async (HttpRequest request, BachsWebhookVerifier verifier, PaymentService payments) =>
-        {
-            using var reader = new StreamReader(request.Body);
-            var body = await reader.ReadToEndAsync();
-            if (!verifier.Verify(request.Headers, body, out var reason))
+            if (order.PlayerId != user.PlayerId())
             {
+                return Results.Forbid();
+            }
+
+            if (refresh == true)
+            {
+                await payments.ReconcileAsync(order, force: false, ct);
+            }
+
+            return Results.Ok(payments.View(order));
+        }).RequireAuthorization();
+
+        // Return page: Bachs redirects to SuccessUrl?checkout_id=... . Refreshes from GET checkout-session (throttled) but never fulfils;
+        // the order stays "processing" until the verified webhook does.
+        api.MapGet("/orders/by-checkout/{checkoutId}", async (string checkoutId, ClaimsPrincipal user, PaymentService payments, CancellationToken ct) =>
+        {
+            var order = payments.RequireByCheckoutId(checkoutId);
+            if (order.PlayerId != user.PlayerId())
+            {
+                return Results.Forbid();
+            }
+
+            await payments.ReconcileAsync(order, force: false, ct);
+            return Results.Ok(payments.View(order));
+        }).RequireAuthorization();
+
+        // Register this URL in the Bachs developer portal: https://<api-host>/api/v1/webhooks/bachs
+        api.MapPost("/webhooks/bachs", async (HttpRequest request, BachsWebhookVerifier verifier, PaymentService payments, ILoggerFactory lf) =>
+        {
+            const int maxBytes = 1024 * 1024;
+            if (request.ContentLength > maxBytes)
+            {
+                return Results.Json(new { code = "WEBHOOK_TOO_LARGE" }, statusCode: 413);
+            }
+
+            // Verify against the exact bytes received, before any JSON parsing.
+            using var buffer = new MemoryStream();
+            await request.Body.CopyToAsync(buffer);
+            if (buffer.Length > maxBytes)
+            {
+                return Results.Json(new { code = "WEBHOOK_TOO_LARGE" }, statusCode: 413);
+            }
+
+            var raw = buffer.ToArray();
+            if (!verifier.Verify(request.Headers, raw, out var reason))
+            {
+                lf.CreateLogger("Bachs").LogWarning("Rejected Bachs webhook: {Reason}", reason);
                 return Results.Json(new { code = "WEBHOOK_SIGNATURE_INVALID", reason }, statusCode: 401);
             }
 
-            var outcome = payments.ProcessWebhook(body);
+            var outcome = payments.ProcessWebhook(System.Text.Encoding.UTF8.GetString(raw));
             return Results.Ok(outcome);
         }).AllowAnonymous();
 
         // Development helper: signs and delivers a webhook for an order so the full fulfilment path runs without Bachs.
-        api.MapPost("/dev/bachs/simulate", async (SimulateWebhookRequest req, ClaimsPrincipal user, PaymentService payments, IOptions<BachsOptions> bachs, IHttpClientFactory http, HttpContext ctx, IHostEnvironment env) =>
+        api.MapPost("/dev/bachs/simulate", async (SimulateWebhookRequest req, ClaimsPrincipal user, PaymentService payments, IOptions<BachsOptions> bachs, IHttpClientFactory http, HttpContext ctx) =>
         {
-            if (!bachs.Value.UseFake)
+            if (!bachs.Value.IsFake)
             {
                 return Results.Json(new { code = "NOT_AVAILABLE", message = "Simulation is only available with the fake Bachs client." }, statusCode: 403);
             }
@@ -259,19 +300,21 @@ public static class ApiEndpoints
 
             var eventId = "evt_sim_" + Guid.NewGuid().ToString("N")[..12];
             var type = req.Type ?? "collection.succeeded";
-            var body = System.Text.Json.JsonSerializer.Serialize(new
+            var chargeId = order.ChargeId ?? "ch_sim_" + Guid.NewGuid().ToString("N")[..10];
+            object data = type switch
             {
-                id = eventId,
-                type,
-                created_at = DateTimeOffset.UtcNow,
-                data = new { charge_id = "ch_sim_" + Guid.NewGuid().ToString("N")[..10], checkout_id = order.CheckoutId, reference = order.Id, status = type == "collection.succeeded" ? "SUCCEEDED" : "FAILED", amount = order.Amount, currency = order.Currency },
-            });
+                "collection.succeeded" => new { charge_id = chargeId, checkout_id = order.CheckoutId, reference = order.Id, status = "SUCCEEDED", amount = order.Amount, currency = order.Currency },
+                "collection.failed" => new { charge_id = chargeId, checkout_id = order.CheckoutId, reference = order.Id, status = "FAILED", amount = order.Amount, currency = order.Currency, reason = "Simulated decline" },
+                "checkout.expired" or "checkout.completed" => new { checkout_id = order.CheckoutId, reference = order.Id, status = type == "checkout.expired" ? "expired" : "completed", payment_status = type == "checkout.expired" ? null : "paid", amount = order.Amount, currency = order.Currency },
+                _ when type.StartsWith("refund.", StringComparison.Ordinal) => new { refund_id = order.RefundId ?? "rfnd_sim", charge_id = chargeId, reference = order.RefundReference ?? $"refund_{order.Id}", status = type == "refund.paid" ? "paid" : type == "refund.failed" ? "failed" : "processing", requested_amount = order.Amount },
+                _ => new { charge_id = chargeId, checkout_id = order.CheckoutId, reference = order.Id, amount = order.Amount, currency = order.Currency },
+            };
+            var body = System.Text.Json.JsonSerializer.Serialize(new { id = eventId, type, created_at = DateTimeOffset.UtcNow, organization_id = "acct_sim", data });
             var ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
-            var sig = BachsWebhookVerifier.Sign(bachs.Value.WebhookSecret, ts, body);
             var client = http.CreateClient("self");
             var url = $"{ctx.Request.Scheme}://{ctx.Request.Host}/api/v1/webhooks/bachs";
             using var msg = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
-            msg.Headers.Add("X-Bachs-Signature-V2", $"t={ts},v1={sig}");
+            msg.Headers.Add(BachsWebhookVerifier.HeaderV2, BachsWebhookVerifier.SignatureV2(ts, body, bachs.Value.WebhookSecret));
             using var resp = await client.SendAsync(msg);
             var text = await resp.Content.ReadAsStringAsync();
             return Results.Content(text, "application/json", statusCode: (int)resp.StatusCode);
@@ -292,7 +335,18 @@ public static class ApiEndpoints
         admin.MapGet("/matches/{matchId}/replay", (string matchId, AnalyticsService analytics) => analytics.Replay(matchId) is { } r ? Results.Ok(r) : Results.NotFound());
         admin.MapGet("/auctions", (AnalyticsService analytics) => Results.Ok(analytics.Auctions()));
         admin.MapGet("/rules", (AnalyticsService analytics) => Results.Ok(analytics.Rules()));
-        admin.MapGet("/orders", (InMemoryStore store, PaymentService payments) => Results.Ok(store.Orders.Values.OrderByDescending(o => o.CreatedAt).Take(100).Select(payments.View)));
+        admin.MapGet("/orders", (string? status, bool? flagged, int? take, PaymentService payments) => Results.Ok(payments.AdminOrders(status, flagged, take ?? 100)));
+        admin.MapGet("/orders/{orderId}", (string orderId, PaymentService payments) =>
+            Results.Ok(new { order = payments.AdminView(payments.Require(orderId)), webhooks = payments.WebhookLog(orderId, 100) }));
+        admin.MapPost("/orders/{orderId}/reconcile", async (string orderId, PaymentService payments, CancellationToken ct) =>
+            Results.Ok(payments.AdminView(await payments.ReconcileAsync(payments.Require(orderId), force: true, ct))));
+        admin.MapPost("/orders/{orderId}/refund", async (string orderId, RefundOrderRequest? req, PaymentService payments, ILoggerFactory lf, CancellationToken ct) =>
+        {
+            var order = await payments.RequestRefundAsync(orderId, req?.Reason, ct);
+            lf.CreateLogger("Admin").LogWarning("Refund requested for order {OrderId}. Reason: {Reason}", orderId, req?.Reason);
+            return Results.Ok(payments.AdminView(order));
+        });
+        admin.MapGet("/payments/webhooks", (string? orderId, int? take, PaymentService payments) => Results.Ok(payments.WebhookLog(orderId, take ?? 200)));
         admin.MapGet("/ledger", (InMemoryStore store, int? take) => Results.Ok(store.Ledger.Reverse().Take(take ?? 200)));
         admin.MapPut("/feature-flags", (FeatureFlagRequest req, FeatureFlags flags, ILoggerFactory lf) =>
         {

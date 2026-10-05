@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace AfterRound1.Api.Game;
 
-public sealed record CreateRoomRequest(string? Name, string? Mode, int? MaxPlayers, int? Rounds, int? ScoreTarget, bool? Auction, bool? Ranked, bool? IsPublic);
+public sealed record CreateRoomRequest(string? Name, string? Mode, int? MaxPlayers, int? Rounds, int? ScoreTarget, bool? Auction, bool? Ranked, bool? IsPublic, string? Format = null, string? SlapDuel = null, bool? Powers = null);
 public sealed record RoomPlayerView(string PlayerId, string DisplayName, string AvatarId, bool IsBot, string? Difficulty, bool IsHost);
 public sealed record RoomView(string Id, string Code, string Name, string HostId, string Mode, int MaxPlayers, int? Rounds, int ScoreTarget, bool AuctionEnabled, bool Ranked, bool IsPublic, string Status, string? MatchId, IReadOnlyList<RoomPlayerView> Players, DateTimeOffset ExpiresAt, IReadOnlyList<string> RuleChips);
 
@@ -35,7 +35,19 @@ public sealed class RoomService
         var ranked = req.Ranked ?? false;
         var ruleset = mode == GameMode.OneVsOne
             ? Rulesets.OneVsOne(Math.Clamp(req.ScoreTarget ?? 5, 1, 10), ranked)
-            : Rulesets.Group(Math.Clamp(req.MaxPlayers ?? 6, 2, 8), Math.Clamp(req.Rounds ?? 5, 1, 10), ranked);
+            : string.Equals(req.Format, "rounds", StringComparison.OrdinalIgnoreCase)
+                ? Rulesets.Group(Math.Clamp(req.MaxPlayers ?? 6, 2, 8), Math.Clamp(req.Rounds ?? 5, 1, 10), ranked, GroupFormat.FixedRounds)
+                : Rulesets.Group(Math.Clamp(req.MaxPlayers ?? 6, 2, 8), Math.Clamp(req.Rounds ?? 40, 5, 60), ranked);
+        if (req.SlapDuel is { } slap && Enum.TryParse<SlapDuelMode>(slap, true, out var slapMode))
+        {
+            ruleset = ruleset with { SlapDuel = slapMode };
+        }
+
+        if (req.Powers == false || ranked)
+        {
+            ruleset = ruleset with { PowersEnabled = false };
+        }
+
         if (req.Auction == false || ranked)
         {
             ruleset = ruleset with { Reservation = ReservationPolicy.Disabled };
@@ -109,7 +121,7 @@ public sealed class RoomService
         }
     }
 
-    public Room AddBot(Player host, string code, BotDifficulty difficulty)
+    public Room AddBot(Player host, string code, BotDifficulty difficulty, string? characterId = null)
     {
         var room = RequireByCode(code);
         lock (room)
@@ -129,9 +141,17 @@ public sealed class RoomService
                 throw new ApiException("ROOM_FULL", "This room is full.");
             }
 
-            var bot = _players.CreateBot(room.Bots.Count);
+            // Each bot character sits at most once per table.
+            var seated = room.Bots.Keys.Select(id => _store.Players.TryGetValue(id, out var b) ? b.CharacterId : null).OfType<string>().ToHashSet();
+            var exclude = characterId is null ? seated : _store.Catalog.Keys.Where(k => k != characterId).Concat(seated).ToHashSet();
+            var bot = _players.CreateBot(room.Bots.Count, difficulty, exclude);
+            if (room.PlayerIds.Contains(bot.Id))
+            {
+                throw new ApiException("NO_MORE_BOTS", "Every computer character is already at this table. Add more in the admin dashboard.", 409);
+            }
+
             room.PlayerIds.Add(bot.Id);
-            room.Bots[bot.Id] = difficulty;
+            room.Bots[bot.Id] = bot.BotDifficulty ?? difficulty;
             return room;
         }
     }

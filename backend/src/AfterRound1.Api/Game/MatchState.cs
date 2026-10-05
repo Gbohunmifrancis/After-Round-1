@@ -10,6 +10,8 @@ public enum MatchPhase
     TargetSelection,
     FingerSelection,
     Reveal,
+    /// <summary>End of match: the winner slaps each loser, one duel at a time; everyone else watches.</summary>
+    SlapDuel,
     Completed,
     Abandoned,
 }
@@ -26,6 +28,46 @@ public sealed class MatchPlayer
     public DateTimeOffset LastSeenAt { get; set; }
     public bool Active { get; set; } = true;
     public int? LastFingerValue { get; set; }
+
+    /// <summary>Elimination: this player hit their number, left the table and now spectates.</summary>
+    public bool Escaped { get; set; }
+
+    /// <summary>Final position (1 = champion), set as players escape and when the match ends.</summary>
+    public int? Placement { get; set; }
+
+    public bool Abandoned { get; set; }
+    public string? CharacterId { get; set; }
+    public decimal HandPower { get; set; } = 1m;
+    public decimal HandGuard { get; set; } = 1m;
+
+    /// <summary>Remaining uses of each diabolical power this match (empty when powers are off).</summary>
+    public Dictionary<PowerKind, int> PowerUses { get; } = new();
+
+    public bool CanUse(PowerKind kind) => PowerUses.GetValueOrDefault(kind) > 0;
+}
+
+/// <summary>One end-of-match slap: the champion (slapper) against one loser (defender).</summary>
+public sealed class DuelRecord
+{
+    public required string DuelId { get; init; }
+    public required int Index { get; init; }
+    public required string SlapperId { get; init; }
+    public required string DefenderId { get; init; }
+    public long StartsAtMs { get; set; }
+    public double ZoneCenter { get; set; }
+    public IReadOnlyList<PowerKind> SlapperPowers { get; set; } = Array.Empty<PowerKind>();
+    public IReadOnlyList<PowerKind> DefenderPowers { get; set; } = Array.Empty<PowerKind>();
+    public long? SlapperPressMs { get; set; }
+    public long? DefenderPressMs { get; set; }
+    public long? BotSlapperAtMs { get; set; }
+    public long? BotDefenderAtMs { get; set; }
+    /// <summary>Pending, Live, Resolved.</summary>
+    public string Status { get; set; } = "Pending";
+    public DuelResult? Result { get; set; }
+    public DuelDebit? Debit { get; set; }
+    public bool Stakes { get; set; }
+    public long CoinsMoved { get; set; }
+    public DuelSpec? Spec { get; set; }
 }
 
 public sealed class BidRecord
@@ -87,6 +129,12 @@ public sealed class RoundState
     public DateTimeOffset? RevealedAt { get; set; }
     public List<PlayerRoundInput> Inputs { get; } = new();
 
+    /// <summary>Third Eye peeks: peeker → (target → finger).</summary>
+    public Dictionary<string, Dictionary<string, int>> Peeks { get; } = new();
+
+    /// <summary>Shapeshift changes applied this round: player → (from, to).</summary>
+    public Dictionary<string, (int From, int To)> Shapeshifts { get; } = new();
+
     public HashSet<int> TargetsInAuction() => Auctions.Values.Where(a => a.Status == "Open" && a.Bids.Count > 0).Select(a => a.Target).ToHashSet();
 }
 
@@ -122,7 +170,14 @@ public sealed class MatchState
     public List<(long Sequence, string Type, DateTimeOffset At, object Payload)> EventLog { get; } = new();
     public object Lock { get; } = new();
 
-    public bool IsActive => Phase is MatchPhase.TargetSelection or MatchPhase.FingerSelection or MatchPhase.Reveal or MatchPhase.Lobby;
+    public List<DuelRecord> Duels { get; } = new();
+    public int DuelIndex { get; set; } = -1;
+    public DuelRecord? CurrentDuel => DuelIndex >= 0 && DuelIndex < Duels.Count ? Duels[DuelIndex] : null;
+
+    /// <summary>Power uses announced to the table: (round, player, power, detail).</summary>
+    public List<(int Round, string PlayerId, PowerKind Power, string Detail)> PowerLog { get; } = new();
+
+    public bool IsActive => Phase is MatchPhase.TargetSelection or MatchPhase.FingerSelection or MatchPhase.Reveal or MatchPhase.Lobby or MatchPhase.SlapDuel;
     public string RoundId => $"{MatchId}:{RoundIndex}";
     public MatchPlayer? FindPlayer(string playerId) => Players.FirstOrDefault(p => p.PlayerId == playerId);
     public IEnumerable<MatchPlayer> ActivePlayers => Players.Where(p => p.Active);

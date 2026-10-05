@@ -10,15 +10,16 @@ public sealed record PlayerView(string Id, string DisplayName, string? Username,
 
 public sealed class PlayerService
 {
-    private static readonly string[] BotNames = { "Baba Byte", "Mama Pixel", "Uncle Logic", "Aunty Vector" };
     private readonly InMemoryStore _store;
+    private readonly AfterRound1.Api.Content.ContentService _content;
     private readonly EconomyService _economy;
     private readonly ISystemClock _clock;
     private readonly GameOptions _game;
 
-    public PlayerService(InMemoryStore store, EconomyService economy, ISystemClock clock, IOptions<GameOptions> game)
+    public PlayerService(InMemoryStore store, EconomyService economy, ISystemClock clock, IOptions<GameOptions> game, AfterRound1.Api.Content.ContentService content)
     {
         _store = store;
+        _content = content;
         _economy = economy;
         _clock = clock;
         _game = game.Value;
@@ -51,21 +52,12 @@ public sealed class PlayerService
         return player;
     }
 
-    public Player CreateBot(int index)
-    {
-        var bot = new Player
-        {
-            Id = Ids.New("bot"),
-            DisplayName = BotNames[index % BotNames.Length],
-            AvatarId = "avatar-bot",
-            IsBot = true,
-            CreatedAt = _clock.UtcNow,
-            LastSeenAt = _clock.UtcNow,
-            Tagline = "Always fair. Always a good game.",
-        };
-        _store.Players[bot.Id] = bot;
-        return bot;
-    }
+    /// <summary>
+    /// A computer opponent. Bots are characters from the catalogue (admins name them, give them art and powers);
+    /// each character has one persistent bot player, so bots keep their record and rank on the leaderboard.
+    /// </summary>
+    public Player CreateBot(int index, AfterRound1.Rules.Bots.BotDifficulty difficulty = AfterRound1.Rules.Bots.BotDifficulty.Sharp, ISet<string>? excludeCharacters = null) =>
+        _content.BotFor(difficulty, index, excludeCharacters);
 
     public Player Require(string id) => _store.Players.GetValueOrDefault(id) ?? throw ApiException.NotFound("Player");
 
@@ -77,7 +69,8 @@ public sealed class PlayerService
         }
     }
 
-    public bool IsOnline(Player p) => !p.IsBot && (_clock.UtcNow - p.LastSeenAt).TotalSeconds < 90;
+    /// <summary>Bots are always available; people are online while connected or seen in the last 90 seconds.</summary>
+    public bool IsOnline(Player p) => p.IsBot || (_clock.UtcNow - p.LastSeenAt).TotalSeconds < 90;
 
     public LevelProgress Progress(Player p) => Progression.For(_economy.GetBalance(p.Id).RoundPoints);
 
@@ -98,7 +91,7 @@ public sealed class PlayerService
         AvatarId = p.AvatarId,
         HandSkin = p.EquippedHandSkin,
         IsBot = p.IsBot,
-        Difficulty = difficulty,
+        Difficulty = difficulty ?? p.BotDifficulty,
         LastSeenAt = p.LastSeenAt,
     };
 }

@@ -98,7 +98,8 @@ public sealed class MatchmakingService
 
     public void Leave(string playerId) => _queue.TryRemove(playerId, out _);
 
-    public async Task<MatchState> StartComputerMatchAsync(Player player, BotDifficulty difficulty, int scoreTarget, bool auction)
+    /// <param name="botPlayerId">Play a specific bot (for example one picked from the players list); otherwise one is dealt by difficulty.</param>
+    public async Task<MatchState> StartComputerMatchAsync(Player player, BotDifficulty difficulty, int scoreTarget, bool auction, string? botPlayerId = null)
     {
         if (!_flags.BotsEnabled)
         {
@@ -112,7 +113,8 @@ public sealed class MatchmakingService
             ruleset = ruleset with { Reservation = ReservationPolicy.Disabled };
         }
 
-        var bot = _players.CreateBot(0);
+        var bot = botPlayerId is not null && _players.Require(botPlayerId) is { IsBot: true } chosen ? chosen : _players.CreateBot(0, difficulty);
+        difficulty = bot.BotDifficulty ?? difficulty;
         var match = _orchestrator.Create(new MatchSpec(ruleset, new[] { PlayerService.ToMatchPlayer(player), PlayerService.ToMatchPlayer(bot, difficulty) }, true, difficulty, null, null, null));
         await _orchestrator.StartAsync(match.MatchId);
         return match;
