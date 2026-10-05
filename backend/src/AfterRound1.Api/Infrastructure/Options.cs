@@ -3,19 +3,47 @@ namespace AfterRound1.Api.Infrastructure;
 public sealed class AuthOptions
 {
     public const string Section = "Auth";
-    public string Secret { get; set; } = "dev-only-change-me-after-round-1-secret-key-32chars!";
+    public const string DevSecret = "dev-only-change-me-after-round-1-secret-key-32chars!";
+
+    /// <summary>HS256 signing key (at least 32 characters). Also read from <c>AUTH_SECRET</c>. Production refuses to start with the dev value.</summary>
+    public string Secret { get; set; } = DevSecret;
     public string Issuer { get; set; } = "after-round-1";
     public string Audience { get; set; } = "after-round-1-players";
-    public int TokenDays { get; set; } = 30;
+
+    /// <summary>Lifetime of the access JWT.</summary>
+    public int AccessTokenMinutes { get; set; } = 30;
+
+    /// <summary>Lifetime of a refresh token (each refresh rotates it and starts a new lifetime).</summary>
+    public int RefreshTokenDays { get; set; } = 30;
+
+    /// <summary>Consecutive failed sign-ins that lock an account, and for how long.</summary>
+    public int MaxFailedLogins { get; set; } = 5;
+    public int LockoutMinutes { get; set; } = 15;
+
+    /// <summary>Sign-in / sign-up / refresh attempts per client IP per minute.</summary>
+    public int PermitPerMinute { get; set; } = 20;
 }
 
+/// <summary>
+/// Admins sign in like everyone else (email + password); the <c>admin</c> role is stored on the account and carried in the JWT.
+/// <c>ADMIN_EMAIL</c> + <c>ADMIN_PASSWORD</c> create (or promote) a bootstrap admin at startup; <c>ADMIN_EMAILS</c> (comma-separated)
+/// are promoted when they sign up (and at startup if they already have an account).
+/// </summary>
 public sealed class AdminOptions
 {
     public const string Section = "Admin";
-    public string ApiKey { get; set; } = "dev-admin-key";
 
-    /// <summary>Player usernames that may use the admin dashboard with their own sign-in (Admin__AdminUsernames__0=..., or comma-separated ADMIN_USERNAMES).</summary>
-    public List<string> AdminUsernames { get; set; } = new();
+    public string? Email { get; set; }
+    public string? Password { get; set; }
+
+    /// <summary>Username for the bootstrap admin when it is created (system names are allowed here and only here).</summary>
+    public string Username { get; set; } = "admin";
+
+    public List<string> Emails { get; set; } = new();
+
+    public bool IsAdminEmail(string normalizedEmail) =>
+        Emails.Any(e => string.Equals(e.Trim(), normalizedEmail, StringComparison.OrdinalIgnoreCase))
+        || (Email is { Length: > 0 } boot && string.Equals(boot.Trim(), normalizedEmail, StringComparison.OrdinalIgnoreCase));
 }
 
 public sealed class GameOptions

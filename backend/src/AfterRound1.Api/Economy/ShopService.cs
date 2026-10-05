@@ -1,5 +1,7 @@
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace AfterRound1.Api.Economy;
 
@@ -12,16 +14,16 @@ public sealed class ShopService
     private readonly InMemoryStore _store;
     private readonly EconomyService _economy;
     private readonly ISystemClock _clock;
+    private readonly Db _db;
+    private readonly PlayerRepository _players;
 
-    public ShopService(InMemoryStore store, EconomyService economy, ISystemClock clock)
+    public ShopService(InMemoryStore store, EconomyService economy, ISystemClock clock, Db db, PlayerRepository players)
     {
         _store = store;
         _economy = economy;
         _clock = clock;
-        foreach (var item in CatalogSeed.Items)
-        {
-            _store.Catalog.TryAdd(item.Id, item);
-        }
+        _db = db;
+        _players = players;
     }
 
     /// <summary>What the shop shows: enabled items, without sound uploads (those are admin overrides, not products).</summary>
@@ -43,8 +45,18 @@ public sealed class ShopService
             throw new ApiException("ALREADY_OWNED", "You already own this item.");
         }
 
-        _economy.Post(player.Id, Currency.GameCoins, -item.PriceGameCoins, "shop_purchase", "catalog_item", item.Id, idempotencyKey, player.Id);
-        _store.Inventory[InMemoryStore.InventoryKey(player.Id, item.Id)] = new InventoryItem(player.Id, item.Id, _clock.UtcNow, "shop");
+        // Debit and item in one transaction: never charged without the item, never the item without the charge.
+        _db.Tx(_ =>
+        {
+            _db.LockPlayer(player.Id);
+            if (Owns(player.Id, item))
+            {
+                throw new ApiException("ALREADY_OWNED", "You already own this item.");
+            }
+
+            _economy.Post(player.Id, Currency.GameCoins, -item.PriceGameCoins, "shop_purchase", "catalog_item", item.Id, idempotencyKey, player.Id);
+            AddToInventory(new InventoryItem(player.Id, item.Id, _clock.UtcNow, "shop"));
+        });
         return View(player, item);
     }
 
@@ -60,15 +72,22 @@ public sealed class ShopService
             throw new ApiException("NOT_OWNED", "Buy this item before equipping it.");
         }
 
-        switch (item.Category)
+        if (item.Category is not (CatalogCategory.HandSkin or CatalogCategory.Outfit or CatalogCategory.RoomTheme or CatalogCategory.ChantPack or CatalogCategory.Character))
         {
-            case CatalogCategory.HandSkin: player.EquippedHandSkin = item.Id; break;
-            case CatalogCategory.Outfit: player.EquippedOutfit = item.Id; break;
-            case CatalogCategory.RoomTheme: player.EquippedRoomTheme = item.Id; break;
-            case CatalogCategory.ChantPack: player.EquippedChantPack = item.Id; break;
-            case CatalogCategory.Character: player.EquippedCharacter = item.Id; break;
-            default: throw new ApiException("NOT_EQUIPPABLE", "This item cannot be equipped.");
+            throw new ApiException("NOT_EQUIPPABLE", "This item cannot be equipped.");
         }
+
+        _players.Update(player, p =>
+        {
+            switch (item.Category)
+            {
+                case CatalogCategory.HandSkin: p.EquippedHandSkin = item.Id; break;
+                case CatalogCategory.Outfit: p.EquippedOutfit = item.Id; break;
+                case CatalogCategory.RoomTheme: p.EquippedRoomTheme = item.Id; break;
+                case CatalogCategory.ChantPack: p.EquippedChantPack = item.Id; break;
+                case CatalogCategory.Character: p.EquippedCharacter = item.Id; break;
+            }
+        });
 
         return View(player, item);
     }
@@ -79,11 +98,32 @@ public sealed class ShopService
         {
             _economy.Post(playerId, Currency.GameCoins, item.GrantsGameCoins, "coin_purchase", "order_event", eventId, $"fulfil:{eventId}", "bachs-webhook");
         }
-        else
+        else if (!_store.Inventory.ContainsKey(InMemoryStore.InventoryKey(playerId, item.Id)))
         {
-            _store.Inventory.TryAdd(InMemoryStore.InventoryKey(playerId, item.Id), new InventoryItem(playerId, item.Id, _clock.UtcNow, "purchase"));
+            AddToInventory(new InventoryItem(playerId, item.Id, _clock.UtcNow, "purchase"));
         }
     }
+
+    /// <summary>Inserts an inventory row (joining the open transaction) and caches it.</summary>
+    public void AddToInventory(InventoryItem entry) => _db.Tx(ctx =>
+    {
+        ctx.Inventory.Add(entry);
+        ctx.SaveChanges();
+        var key = InMemoryStore.InventoryKey(entry.PlayerId, entry.ItemId);
+        _store.Inventory[key] = entry;
+        _db.OnRollback(() => _store.Inventory.TryRemove(key, out _));
+    });
+
+    /// <summary>Removes an inventory row (refunds and chargebacks) and drops it from the cache.</summary>
+    public void RemoveFromInventory(string playerId, string itemId) => _db.Tx(ctx =>
+    {
+        var key = InMemoryStore.InventoryKey(playerId, itemId);
+        ctx.Inventory.Where(i => i.PlayerId == playerId && i.ItemId == itemId).ExecuteDelete();
+        if (_store.Inventory.TryRemove(key, out var removed))
+        {
+            _db.OnRollback(() => _store.Inventory[key] = removed);
+        }
+    });
 
     private ShopItemView View(Player p, CatalogItem i)
     {

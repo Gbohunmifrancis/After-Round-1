@@ -5,7 +5,8 @@ namespace AfterRound1.Api.Auth;
 /// <summary>PBKDF2-HMAC-SHA256 with a per-password salt. Format: <c>v1$iterations$saltB64$hashB64</c>.</summary>
 public static class PasswordHasher
 {
-    private const int Iterations = 120_000;
+    /// <summary>Raise this to strengthen new hashes; existing ones are upgraded the next time their owner signs in (<see cref="NeedsRehash"/>).</summary>
+    public const int Iterations = 120_000;
     private const int SaltBytes = 16;
     private const int HashBytes = 32;
 
@@ -28,5 +29,13 @@ public static class PasswordHasher
         var expected = Convert.FromBase64String(parts[3]);
         var actual = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, expected.Length);
         return CryptographicOperations.FixedTimeEquals(actual, expected);
+    }
+
+    /// <summary>True when the stored hash uses older parameters than <see cref="Hash"/> would.</summary>
+    public static bool NeedsRehash(string stored)
+    {
+        var parts = stored.Split('$');
+        return parts.Length != 4 || parts[0] != "v1" || !int.TryParse(parts[1], out var iterations) || iterations < Iterations
+               || Convert.FromBase64String(parts[3]).Length != HashBytes;
     }
 }

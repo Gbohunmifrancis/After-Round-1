@@ -1,15 +1,14 @@
 using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
+using AfterRound1.Api.Auth;
 using AfterRound1.Api.Content;
 using AfterRound1.Api.Contracts;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Economy;
 using AfterRound1.Api.Game;
 using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Persistence;
 using AfterRound1.Api.Realtime;
 using AfterRound1.Rules.Bots;
-using Microsoft.Extensions.Options;
 
 namespace AfterRound1.Api.Endpoints;
 
@@ -21,6 +20,7 @@ public sealed record ReservedUsernameInput(string Name, string? Class, long? Pri
 public sealed record CoinAdjustRequest(long Amount, string Reason);
 public sealed record GameFlagsRequest(bool? PowersEnabled, bool? SlapDuelEnabled, string Reason);
 public sealed record EnableRequest(bool Enabled);
+public sealed record RoleRequest(string Role, string? Reason);
 
 /// <summary>
 /// Player directory and presence, invites, slap duel presses, diabolical powers, public content, premium usernames,
@@ -28,25 +28,38 @@ public sealed record EnableRequest(bool Enabled);
 /// </summary>
 public static class GameContentEndpoints
 {
-    /// <summary>Admin = a valid X-Admin-Key header, or a signed-in player whose username is in Admin:AdminUsernames.</summary>
+    /// <summary>
+    /// The admin behind a request: a valid access token whose role claim is <c>admin</c>, for an account that is still an admin (a
+    /// demotion takes effect immediately, not when the token expires). Returns <c>@username</c>, or null.
+    /// </summary>
     public static string? AdminActor(HttpContext http)
     {
-        var options = http.RequestServices.GetRequiredService<IOptions<AdminOptions>>().Value;
-        if (http.Request.Headers.TryGetValue("X-Admin-Key", out var key) && !string.IsNullOrEmpty(options.ApiKey)
-            && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key.ToString()), Encoding.UTF8.GetBytes(options.ApiKey)))
+        if (http.User.Identity?.IsAuthenticated != true || !http.User.IsInRole(Roles.Admin) || AuthClaims.PlayerId(http.User) is not { } id)
         {
-            return http.Request.Headers.TryGetValue("X-Admin-Name", out var name) && !string.IsNullOrWhiteSpace(name) ? $"key:{name.ToString()[..Math.Min(32, name.ToString().Length)]}" : "admin-key";
+            return null;
         }
 
-        var id = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
         var store = http.RequestServices.GetRequiredService<InMemoryStore>();
-        if (id is not null && store.Players.TryGetValue(id, out var p) && p.Username is { } u
-            && options.AdminUsernames.Any(a => string.Equals(a.Trim(), u, StringComparison.OrdinalIgnoreCase)))
+        return store.Players.TryGetValue(id, out var p) && p.IsAdmin ? $"@{p.Username ?? p.Id}" : null;
+    }
+
+    /// <summary>Endpoint filter for both admin route groups: 401 without a valid token, 403 for a token without the admin role.</summary>
+    public static async ValueTask<object?> AdminFilter(EndpointFilterInvocationContext ctx, EndpointFilterDelegate next)
+    {
+        var http = ctx.HttpContext;
+        if (http.User.Identity?.IsAuthenticated != true)
         {
-            return $"@{u}";
+            return Results.Json(new { code = "UNAUTHENTICATED", message = "Sign in with an admin account." }, statusCode: 401);
         }
 
-        return null;
+        var actor = AdminActor(http);
+        if (actor is null)
+        {
+            return Results.Json(new { code = "ADMIN_REQUIRED", message = "This account is not an admin." }, statusCode: 403);
+        }
+
+        http.Items["admin"] = actor;
+        return await next(ctx);
     }
 
     public static void MapGameContent(this WebApplication app)
@@ -113,50 +126,39 @@ public static class GameContentEndpoints
 
         // ---- Public content -----------------------------------------------------------------
         api.MapGet("/content/characters", (ContentService content) =>
-            Results.Ok(content.Items(CatalogCategory.Character).Select(ContentService.View)));
+            Results.Ok(content.Items(CatalogCategory.Character).Select(ContentService.View))).AllowAnonymous();
         api.MapGet("/content/hands", (ContentService content) =>
-            Results.Ok(content.Items(CatalogCategory.HandSkin).Select(ContentService.View)));
-        api.MapGet("/content/sounds", (ContentService content) => Results.Ok(content.SoundOverrides()));
-        api.MapGet("/content/powers", () => Results.Ok(ContentService.AllPowers()));
+            Results.Ok(content.Items(CatalogCategory.HandSkin).Select(ContentService.View))).AllowAnonymous();
+        api.MapGet("/content/sounds", (ContentService content) => Results.Ok(content.SoundOverrides())).AllowAnonymous();
+        api.MapGet("/content/powers", () => Results.Ok(ContentService.AllPowers())).AllowAnonymous();
 
         // ---- Usernames ----------------------------------------------------------------------
         api.MapGet("/usernames/check", (string? username, ClaimsPrincipal user, UsernameService usernames) =>
-            Results.Ok(usernames.Check(username, user.FindFirstValue(ClaimTypes.NameIdentifier))));
+            Results.Ok(usernames.Check(username, AuthClaims.PlayerId(user)))).AllowAnonymous();
         api.MapGet("/usernames/premium", (string? q, int? take, InMemoryStore store) =>
             Results.Ok(store.ReservedUsernames.Values
                 .Where(r => r.Class != UsernameClass.System && r.ForSale && r.OwnerPlayerId is null && (string.IsNullOrWhiteSpace(q) || r.Name.Contains(q.Trim(), StringComparison.OrdinalIgnoreCase)))
                 .OrderBy(r => r.Class).ThenBy(r => r.Name).Take(Math.Clamp(take ?? 60, 1, 200))
-                .Select(r => new { r.Name, Class = r.Class.ToString(), r.PriceGameCoins })));
+                .Select(r => new { r.Name, Class = r.Class.ToString(), r.PriceGameCoins }))).AllowAnonymous();
         api.MapPost("/usernames/premium", (PremiumUsernameRequest req, ClaimsPrincipal user, PlayerService players, UsernameService usernames) =>
             Results.Ok(usernames.BuyPremium(players.Require(user.PlayerId()), req.Username))).RequireAuthorization();
-        // Switch to a free username (registered players). Reserved and premium names answer with the same codes as /check.
+        // Switch to a free username. Reserved and premium names answer with the same codes as /check.
         api.MapPut("/me/username", (PremiumUsernameRequest req, ClaimsPrincipal user, PlayerService players, UsernameService usernames) =>
         {
             var p = players.Require(user.PlayerId());
-            if (p.IsGuest)
-            {
-                throw new ApiException("ACCOUNT_REQUIRED", "Create an account first.", 403);
-            }
-
             usernames.Claim(p, req.Username);
             return Results.Ok(usernames.Check(p.Username, p.Id));
         }).RequireAuthorization();
 
         // ---- Admin ----------------------------------------------------------------------------
-        var admin = api.MapGroup("/admin").AddEndpointFilter(async (ctx, next) =>
-        {
-            var actor = AdminActor(ctx.HttpContext);
-            if (actor is null)
-            {
-                return Results.Json(new { code = "ADMIN_REQUIRED", message = "Sign in with an admin account or provide a valid X-Admin-Key header." }, statusCode: 401);
-            }
-
-            ctx.HttpContext.Items["admin"] = actor;
-            return await next(ctx);
-        });
+        var admin = api.MapGroup("/admin").AddEndpointFilter(AdminFilter);
         static string Actor(HttpContext http) => http.Items["admin"] as string ?? "admin";
 
-        admin.MapGet("/whoami", (HttpContext http) => Results.Ok(new { actor = Actor(http) }));
+        admin.MapGet("/whoami", (HttpContext http, ClaimsPrincipal user, PlayerService players) =>
+        {
+            var p = players.Require(user.PlayerId());
+            return Results.Ok(new { actor = Actor(http), role = Roles.Admin, player = players.View(p), account = ApiEndpoints.Account(p) });
+        });
 
         admin.MapGet("/catalog", (string? category, ContentService content) =>
         {
@@ -191,15 +193,11 @@ public static class GameContentEndpoints
             content.Audit(Actor(http), "asset.upload", asset.Id, $"{asset.OriginalName} ({asset.ContentType}, {asset.Bytes} bytes)");
             return Results.Ok(new { asset.Id, asset.Url, asset.ContentType, asset.Kind, asset.Bytes, asset.OriginalName, asset.UploadedAt });
         }).DisableAntiforgery();
-        admin.MapGet("/assets", (string? kind, InMemoryStore store) =>
-            Results.Ok(store.Assets.Values.Where(a => kind is null || a.Kind == kind).OrderByDescending(a => a.UploadedAt)
-                .Select(a => new { a.Id, a.Url, a.ContentType, a.Kind, a.Bytes, a.OriginalName, a.UploadedAt, a.UploadedBy })));
+        admin.MapGet("/assets", (string? kind, AssetStorage storage) =>
+            Results.Ok(storage.List(kind).Select(a => new { a.Id, a.Url, a.ContentType, a.Kind, a.Bytes, a.OriginalName, a.UploadedAt, a.UploadedBy })));
         admin.MapDelete("/assets/{id}", (string id, HttpContext http, InMemoryStore store, AssetStorage storage, ContentService content) =>
         {
-            if (!store.Assets.TryGetValue(id, out var asset))
-            {
-                throw ApiException.NotFound("Asset");
-            }
+            var asset = storage.Find(id) ?? throw ApiException.NotFound("Asset");
 
             var inUse = store.Catalog.Values.Where(i => i.AssetUrl == asset.Url || i.Assets.Values.Contains(asset.Url)).Select(i => i.Id).ToList();
             if (inUse.Count > 0)
@@ -226,42 +224,60 @@ public static class GameContentEndpoints
                             && (@class is null || string.Equals(r.Class.ToString(), @class, StringComparison.OrdinalIgnoreCase)))
                 .OrderBy(r => r.Class).ThenBy(r => r.Name).Take(Math.Clamp(take ?? 300, 1, 2000))
                 .Select(r => new { r.Name, Class = r.Class.ToString(), r.PriceGameCoins, r.ForSale, r.OwnerPlayerId, r.SoldAt })));
-        admin.MapPost("/usernames", (ReservedUsernameInput input, HttpContext http, InMemoryStore store, ContentService content) =>
+        admin.MapPost("/usernames", (ReservedUsernameInput input, HttpContext http, UsernameService usernames, ContentService content) =>
         {
             var name = UsernamePolicy.Clean(input.Name);
             UsernamePolicy.ValidateFormat(name);
             var cls = Enum.TryParse<UsernameClass>(input.Class, true, out var parsed) ? parsed : UsernameClass.Game;
-            var key = UsernamePolicy.Normalize(name);
-            var existing = store.ReservedUsernames.GetValueOrDefault(key);
-            var price = input.PriceGameCoins ?? existing?.PriceGameCoins ?? (cls == UsernameClass.Celebrity ? UsernamePolicy.CelebrityPrice : UsernamePolicy.GamePrice);
-            var entry = new ReservedUsername(name, cls, cls == UsernameClass.System ? 0 : Math.Max(0, price), cls != UsernameClass.System && (input.ForSale ?? existing?.ForSale ?? true),
-                existing?.OwnerPlayerId, existing?.SoldAt);
-            store.ReservedUsernames[key] = entry;
-            content.Audit(Actor(http), existing is null ? "username.reserve" : "username.update", name, $"{cls} {entry.PriceGameCoins} forSale={entry.ForSale}");
+            var entry = usernames.Reserve(name, cls, input.PriceGameCoins, input.ForSale, out var created);
+            content.Audit(Actor(http), created ? "username.reserve" : "username.update", name, $"{cls} {entry.PriceGameCoins} forSale={entry.ForSale}");
             return Results.Ok(entry);
         });
-        admin.MapDelete("/usernames/{name}", (string name, HttpContext http, InMemoryStore store, ContentService content) =>
+        admin.MapDelete("/usernames/{name}", (string name, HttpContext http, UsernameService usernames, ContentService content) =>
         {
-            var key = UsernamePolicy.Normalize(name);
-            if (store.ReservedUsernames.TryGetValue(key, out var r) && r.OwnerPlayerId is not null)
-            {
-                throw new ApiException("USERNAME_OWNED", "Someone bought this name; it can't be released.", 409);
-            }
-
-            store.ReservedUsernames.TryRemove(key, out _);
+            usernames.Release(name);
             content.Audit(Actor(http), "username.release", name, null);
             return Results.NoContent();
         });
 
-        admin.MapGet("/players", (string? q, string? status, int? skip, int? take, PresenceService presence, EconomyService economy) =>
+        admin.MapGet("/players", (string? q, string? status, string? role, int? skip, int? take, PresenceService presence, EconomyService economy, InMemoryStore store) =>
         {
-            var dir = presence.Directory(q, status, skip ?? 0, take ?? 100, null);
+            var dir = presence.Directory(q, status, 0, 100_000, null);
+            var rows = dir.Players.Select(p => (view: p, record: store.Players.GetValueOrDefault(p.PlayerId)))
+                .Where(x => x.record is not null && (role is null || string.Equals(role, x.record.IsAdmin ? Roles.Admin : Roles.Player, StringComparison.OrdinalIgnoreCase) && !x.record.IsBot))
+                .ToList();
             return Results.Ok(new
             {
-                dir.Total,
+                Total = rows.Count,
                 dir.Online,
-                players = dir.Players.Select(p => new { player = p, balance = economy.GetBalance(p.PlayerId) }),
+                players = rows.Skip(Math.Max(0, skip ?? 0)).Take(Math.Clamp(take ?? 100, 1, 200)).Select(x => new
+                {
+                    player = x.view,
+                    balance = economy.GetBalance(x.view.PlayerId),
+                    role = x.record!.IsBot ? "bot" : x.record.IsAdmin ? Roles.Admin : Roles.Player,
+                    email = x.record.Email,
+                    createdAt = x.record.CreatedAt,
+                    lockedUntil = x.record.LockedUntil,
+                }),
             });
+        });
+
+        // Promote or demote a player (audited). An admin can't demote themself, so there is always at least one admin.
+        admin.MapPost("/players/{playerId}/role", (string playerId, RoleRequest req, HttpContext http, ClaimsPrincipal user, PlayerService players, AccountService accounts,
+            TokenService tokens, ContentService content) =>
+        {
+            var actor = players.Require(user.PlayerId());
+            var before = players.Require(playerId).Role;
+            var target = accounts.SetRole(actor, playerId, req.Role?.Trim().ToLowerInvariant());
+            if (before == Roles.Admin && target.Role != Roles.Admin)
+            {
+                // Sign the demoted account out everywhere so it picks up its new role at the next sign-in.
+                tokens.RevokeAllFor(target.Id, "role_changed");
+            }
+
+            content.Audit(Actor(http), target.IsAdmin ? "player.promote" : "player.demote", target.Id,
+                $"@{target.Username} {before} -> {target.Role}" + (string.IsNullOrWhiteSpace(req.Reason) ? "" : $" — {req.Reason}"));
+            return Results.Ok(new { player = players.View(target), role = target.Role });
         });
         admin.MapPost("/players/{playerId}/coins", (string playerId, CoinAdjustRequest req, HttpContext http, PlayerService players, EconomyService economy, ContentService content) =>
         {
@@ -287,15 +303,16 @@ public static class GameContentEndpoints
                 Players = m.Players.Select(p => new { p.PlayerId, p.DisplayName, p.IsBot, p.Active, p.Escaped }),
             })));
 
-        admin.MapPut("/game-flags", (GameFlagsRequest req, HttpContext http, FeatureFlags flags, ContentService content) =>
+        admin.MapPut("/game-flags", (GameFlagsRequest req, HttpContext http, FeatureFlags flags, SettingsRepository settings, ContentService content) =>
         {
             if (req.PowersEnabled is { } p) flags.PowersEnabled = p;
             if (req.SlapDuelEnabled is { } s) flags.SlapDuelEnabled = s;
+            settings.SaveFlags(flags);
             content.Audit(Actor(http), "flags.update", "game", $"{System.Text.Json.JsonSerializer.Serialize(flags.Snapshot())} — {req.Reason}");
             return Results.Ok(flags.Snapshot());
         });
         admin.MapGet("/flags", (FeatureFlags flags) => Results.Ok(flags.Snapshot()));
-        admin.MapGet("/audit", (int? take, InMemoryStore store) => Results.Ok(store.AdminAudit.Reverse().Take(Math.Clamp(take ?? 200, 1, 2000))));
+        admin.MapGet("/audit", (int? take, ContentService content) => Results.Ok(content.AuditLog(take ?? 200)));
     }
 
     private static IResult Outcome(ActionOutcome outcome) => outcome.Ok ? Results.Ok(outcome) : Results.Json(outcome, statusCode: 409);

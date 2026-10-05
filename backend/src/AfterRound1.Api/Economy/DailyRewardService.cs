@@ -1,5 +1,6 @@
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Persistence;
 
 namespace AfterRound1.Api.Economy;
 
@@ -14,12 +15,16 @@ public sealed class DailyRewardService
     private readonly InMemoryStore _store;
     private readonly EconomyService _economy;
     private readonly ISystemClock _clock;
+    private readonly Db _db;
+    private readonly PlayerRepository _players;
 
-    public DailyRewardService(InMemoryStore store, EconomyService economy, ISystemClock clock)
+    public DailyRewardService(InMemoryStore store, EconomyService economy, ISystemClock clock, Db db, PlayerRepository players)
     {
         _store = store;
         _economy = economy;
         _clock = clock;
+        _db = db;
+        _players = players;
     }
 
     private DateOnly Today => DateOnly.FromDateTime(_clock.UtcNow.UtcDateTime);
@@ -34,21 +39,26 @@ public sealed class DailyRewardService
 
     public DailyClaimResult Claim(Player p)
     {
-        long coins;
-        lock (_store.LockFor(p.Id))
+        var today = Today;
+        // Streak and coins in one transaction.
+        var coins = _db.Tx(_ =>
         {
-            var today = Today;
+            _db.LockPlayer(p.Id);
             if (p.LastDailyClaim == today)
             {
                 throw new ApiException("ALREADY_CLAIMED", "You already collected today's reward. Come back tomorrow!", 409);
             }
 
-            p.DailyStreak = p.LastDailyClaim == today.AddDays(-1) ? p.DailyStreak + 1 : 1;
-            p.LastDailyClaim = today;
-            coins = Track[(p.DailyStreak - 1) % Track.Length];
-        }
+            var granted = _players.Update(p, x =>
+            {
+                x.DailyStreak = x.LastDailyClaim == today.AddDays(-1) ? x.DailyStreak + 1 : 1;
+                x.LastDailyClaim = today;
+                return Track[(x.DailyStreak - 1) % Track.Length];
+            });
+            _economy.Post(p.Id, Currency.GameCoins, granted, "daily_reward", "daily", today.ToString("yyyy-MM-dd"), $"daily:{p.Id}:{today:yyyy-MM-dd}");
+            return granted;
+        });
 
-        _economy.Post(p.Id, Currency.GameCoins, coins, "daily_reward", "daily", Today.ToString("yyyy-MM-dd"), $"daily:{p.Id}:{Today:yyyy-MM-dd}");
         return new DailyClaimResult(coins, p.DailyStreak, Status(p), _economy.GetBalance(p.Id));
     }
 

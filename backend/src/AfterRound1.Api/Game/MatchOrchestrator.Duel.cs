@@ -354,10 +354,34 @@ public sealed partial class MatchOrchestrator
         var landed = result.Outcome is DuelOutcome.Hit or DuelOutcome.Glancing;
         _store.Players.TryGetValue(d.DefenderId, out var defRecord);
         _store.Players.TryGetValue(d.SlapperId, out var slapRecord);
+        try
+        {
+            // Records, purse top-up and the coin transfer commit together (both players locked in id order for the whole transaction).
+            _db.Tx(_ =>
+            {
+                _db.LockPlayers(d.DefenderId, d.SlapperId);
+                SettleDuel(s, d, result, landed, slapper, defender, defRecord, slapRecord);
+            });
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Settling duel {DuelId} in match {MatchId} failed; no coins moved", d.DuelId, s.MatchId);
+            d.CoinsMoved = 0;
+            if (d.Debit is { } failed)
+            {
+                d.Debit = failed with { Debit = 0, LimitedBy = "unavailable" };
+            }
+        }
+
+        Emit(s, events, EventTypes.SlapDuelResolved, BuildDuelView(s, d));
+    }
+
+    private void SettleDuel(MatchState s, DuelRecord d, DuelResult result, bool landed, MatchPlayer slapper, MatchPlayer defender, Player? defRecord, Player? slapRecord)
+    {
         if (landed)
         {
-            if (slapRecord is not null) slapRecord.SlapsLanded++;
-            if (defRecord is not null) defRecord.SlapsTaken++;
+            if (slapRecord is not null) _players.Update(slapRecord, r => r.SlapsLanded++);
+            if (defRecord is not null) _players.Update(defRecord, r => r.SlapsTaken++);
         }
 
         if (d.Stakes && landed && defRecord is not null)
@@ -365,8 +389,11 @@ public sealed partial class MatchOrchestrator
             var today = DateOnly.FromDateTime(_clock.UtcNow.UtcDateTime);
             if (defRecord.SlapLossDay != today)
             {
-                defRecord.SlapLossDay = today;
-                defRecord.SlapLostToday = 0;
+                _players.Update(defRecord, r =>
+                {
+                    r.SlapLossDay = today;
+                    r.SlapLostToday = 0;
+                });
             }
 
             if (defRecord.IsBot)
@@ -387,8 +414,11 @@ public sealed partial class MatchOrchestrator
                 // A person's winnings from bots are capped per day.
                 if (slapRecord.BotWinDay != today)
                 {
-                    slapRecord.BotWinDay = today;
-                    slapRecord.BotWonToday = 0;
+                    _players.Update(slapRecord, r =>
+                    {
+                        r.BotWinDay = today;
+                        r.BotWonToday = 0;
+                    });
                 }
 
                 var room = Math.Max(0, Duel.DailyBotWinCap - slapRecord.BotWonToday);
@@ -397,22 +427,34 @@ public sealed partial class MatchOrchestrator
                     d.Debit = d.Debit with { Debit = (int)room, LimitedBy = "dailyBotWinCap" };
                 }
             }
+
             if (d.Debit.Debit > 0)
             {
                 var amount = d.Debit.Debit;
-                _economy.Post(d.DefenderId, Currency.GameCoins, -amount, "slap_loss", "slap_duel", d.DuelId, $"{d.DuelId}:debit", "slap-duel");
-                _economy.Post(d.SlapperId, Currency.GameCoins, amount, "slap_win", "slap_duel", d.DuelId, $"{d.DuelId}:credit", "slap-duel");
-                d.CoinsMoved = amount;
-                defRecord.SlapLostToday += amount;
-                if (defRecord.IsBot && slapRecord is { IsBot: false })
+                _economy.Transfer(d.DefenderId, d.SlapperId, amount, "slap_loss", "slap_win", "slap_duel", d.DuelId, $"{d.DuelId}:debit", $"{d.DuelId}:credit", "slap-duel");
+                _players.Update(defRecord, r =>
                 {
-                    slapRecord.BotWonToday += amount;
+                    r.SlapLostToday += amount;
+                    r.SlapCoinsLost += amount;
+                });
+                if (slapRecord is not null)
+                {
+                    _players.Update(slapRecord, r =>
+                    {
+                        r.SlapCoinsWon += amount;
+                        if (defRecord.IsBot && !r.IsBot)
+                        {
+                            r.BotWonToday += amount;
+                        }
+                    });
                 }
 
-                defRecord.SlapCoinsLost += amount;
-                if (slapRecord is not null) slapRecord.SlapCoinsWon += amount;
-                AddRewardLine(s, d.SlapperId, $"Slapped {defender.DisplayName}", amount);
-                AddRewardLine(s, d.DefenderId, $"Slapped by {slapper.DisplayName}", -amount);
+                _db.AfterCommit(() =>
+                {
+                    d.CoinsMoved = amount;
+                    AddRewardLine(s, d.SlapperId, $"Slapped {defender.DisplayName}", amount);
+                    AddRewardLine(s, d.DefenderId, $"Slapped by {slapper.DisplayName}", -amount);
+                });
             }
         }
         else if (landed)
@@ -420,8 +462,6 @@ public sealed partial class MatchOrchestrator
             // Practice: show what it would have cost.
             d.Debit = SlapDuelEngine.ApplyCaps(result.RawCoins, result.CapMultiplier, 0, long.MaxValue / 2, Duel) with { Debit = 0 };
         }
-
-        Emit(s, events, EventTypes.SlapDuelResolved, BuildDuelView(s, d));
     }
 
     private static void AddRewardLine(MatchState s, string playerId, string label, long amount)

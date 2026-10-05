@@ -1,0 +1,155 @@
+using AfterRound1.Api.Auth;
+using AfterRound1.Api.Content;
+using AfterRound1.Api.Domain;
+using AfterRound1.Api.Economy;
+using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Leaderboards;
+using Microsoft.EntityFrameworkCore;
+
+namespace AfterRound1.Api.Persistence;
+
+public sealed class DatabaseOptions
+{
+    public const string Section = "Database";
+
+    /// <summary>Apply pending EF Core migrations at startup (set <c>Database__MigrateOnStartup=false</c> to run them out of band).</summary>
+    public bool MigrateOnStartup { get; set; } = true;
+}
+
+/// <summary>
+/// Runs once at startup, before the API serves anything: migrate, seed, load the caches from PostgreSQL, make sure every bot character
+/// has its player, release credit holds whose matches died with the previous process, bootstrap admins, and rebuild missing leaderboards.
+/// </summary>
+public sealed class DataBootstrapper
+{
+    private const string ReservedSeedMarker = "seed:reserved-usernames:v1";
+    private readonly IServiceProvider _services;
+    private readonly ILogger<DataBootstrapper> _log;
+
+    public DataBootstrapper(IServiceProvider services, ILogger<DataBootstrapper> log)
+    {
+        _services = services;
+        _log = log;
+    }
+
+    public void Run(bool migrate)
+    {
+        var db = _services.GetRequiredService<Db>();
+        var store = _services.GetRequiredService<InMemoryStore>();
+        var clock = _services.GetRequiredService<ISystemClock>();
+        var settings = _services.GetRequiredService<SettingsRepository>();
+
+        using (var ctx = db.CreateContext())
+        {
+            if (migrate)
+            {
+                var pending = ctx.Database.GetPendingMigrations().ToList();
+                ctx.Database.Migrate();
+                if (pending.Count > 0)
+                {
+                    _log.LogInformation("Applied {Count} migration(s): {Migrations}", pending.Count, string.Join(", ", pending));
+                }
+            }
+            else if (ctx.Database.GetPendingMigrations().Any())
+            {
+                _log.LogWarning("Database:MigrateOnStartup is off and there are pending migrations. Apply them (dotnet ef database update) before serving traffic.");
+            }
+        }
+
+        SeedCatalog(db, clock);
+        SeedReservedUsernames(db, settings);
+        settings.LoadFlags(_services.GetRequiredService<FeatureFlags>());
+        LoadCaches(db, store);
+
+        _services.GetRequiredService<ContentService>().EnsureBots();
+        ReleaseStaleHolds();
+        _services.GetRequiredService<AccountService>().BootstrapAdmins();
+
+        // Registers the player board's ledger source, then rebuilds any leaderboard set Redis is missing.
+        _services.GetRequiredService<LeaderboardService>();
+        _services.GetRequiredService<LeaderboardStore>().EnsureAllBuilt(new[] { LeaderboardStore.Players });
+        _log.LogInformation("Loaded {Players} players ({Bots} bots), {Catalog} catalog items, {Orders} orders from PostgreSQL",
+            store.Players.Count, store.Players.Values.Count(p => p.IsBot), store.Catalog.Count, store.Orders.Count);
+    }
+
+    /// <summary>Launch catalogue: inserts items that don't exist yet. Admin edits to existing items are never overwritten.</summary>
+    private static void SeedCatalog(Db db, ISystemClock clock)
+    {
+        var existing = db.Read(ctx => ctx.Catalog.AsNoTracking().Select(i => i.Id).ToHashSet());
+        var missing = CatalogSeed.Items.Where(i => !existing.Contains(i.Id)).Select(i => i with { UpdatedAt = clock.UtcNow }).ToList();
+        if (missing.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            db.Tx(ctx => ctx.Catalog.AddRange(missing));
+        }
+        catch (Exception ex) when (Db.IsUniqueViolation(ex))
+        {
+            // Another instance seeded at the same time.
+        }
+    }
+
+    /// <summary>The built-in reserved names, written once (admins can release or reprice them afterwards).</summary>
+    private static void SeedReservedUsernames(Db db, SettingsRepository settings)
+    {
+        if (settings.Get(ReservedSeedMarker) is not null)
+        {
+            return;
+        }
+
+        var existing = db.Read(ctx => ctx.ReservedUsernames.AsNoTracking().Select(r => r.Key).ToHashSet());
+        var rows = UsernamePolicy.SeedEntries().DistinctBy(e => e.Key).Where(e => !existing.Contains(e.Key)).Select(e => ReservedUsernameRow.From(e.Key, e.Entry)).ToList();
+        try
+        {
+            db.Tx(ctx => ctx.ReservedUsernames.AddRange(rows));
+        }
+        catch (Exception ex) when (Db.IsUniqueViolation(ex))
+        {
+        }
+
+        settings.Set(ReservedSeedMarker, DateTimeOffset.UtcNow.ToString("O"));
+    }
+
+    private static void LoadCaches(Db db, InMemoryStore store)
+    {
+        using var ctx = db.CreateContext();
+        foreach (var p in ctx.Players.AsNoTracking())
+        {
+            store.IndexPlayer(p);
+        }
+
+        foreach (var b in ctx.Balances.AsNoTracking())
+        {
+            store.Balances[b.PlayerId] = b.ToBalance();
+        }
+
+        foreach (var i in ctx.Catalog.AsNoTracking())
+        {
+            store.Catalog[i.Id] = i;
+        }
+
+        foreach (var i in ctx.Inventory.AsNoTracking())
+        {
+            store.Inventory[InMemoryStore.InventoryKey(i.PlayerId, i.ItemId)] = i;
+        }
+
+        foreach (var o in ctx.Orders.AsNoTracking())
+        {
+            store.Orders[o.Id] = o;
+            if (o.CheckoutId is { } c)
+            {
+                store.OrderIdByCheckoutId[c] = o.Id;
+            }
+        }
+
+        foreach (var r in ctx.ReservedUsernames.AsNoTracking())
+        {
+            store.ReservedUsernames[r.Key] = r.ToDomain();
+        }
+    }
+
+    private void ReleaseStaleHolds() => _services.GetRequiredService<StaleHoldSweeper>().Sweep();
+}

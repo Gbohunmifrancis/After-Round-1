@@ -2,8 +2,10 @@ using System.Text.RegularExpressions;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Economy;
 using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Persistence;
 using AfterRound1.Rules;
 using AfterRound1.Rules.Bots;
+using Microsoft.EntityFrameworkCore;
 
 namespace AfterRound1.Api.Content;
 
@@ -47,21 +49,46 @@ public sealed partial class ContentService
 {
     private readonly InMemoryStore _store;
     private readonly ISystemClock _clock;
+    private readonly Db _db;
+    private readonly PlayerRepository _players;
 
-    public ContentService(InMemoryStore store, ISystemClock clock)
+    public ContentService(InMemoryStore store, ISystemClock clock, Db db, PlayerRepository players)
     {
         _store = store;
         _clock = clock;
-        foreach (var item in CatalogSeed.Items)
-        {
-            _store.Catalog.TryAdd(item.Id, item with { UpdatedAt = clock.UtcNow });
-        }
+        _db = db;
+        _players = players;
+    }
 
-        // Every bot character is a player from the start, so it shows in the directory and on the leaderboard.
+    /// <summary>
+    /// Startup (after the catalog is loaded): every bot character is a player from the start, so it shows in the directory and on the
+    /// leaderboard. Bot players are stored with stable ids (<c>bot_{characterId}</c>) and survive restarts with their records.
+    /// </summary>
+    public void EnsureBots()
+    {
         foreach (var c in Items(CatalogCategory.Character).Where(c => c.BotDifficulty is not null))
         {
             EnsureBot(c, c.BotDifficulty!.Value);
         }
+    }
+
+    public static string BotIdFor(string characterId) => $"bot_{characterId}";
+
+    /// <summary>Writes a catalog item, then updates the cache.</summary>
+    private void Save(CatalogItem item, bool isNew)
+    {
+        _db.Tx(ctx =>
+        {
+            if (isNew)
+            {
+                ctx.Catalog.Add(item);
+            }
+            else
+            {
+                ctx.Catalog.Update(item);
+            }
+        });
+        _store.Catalog[item.Id] = item;
     }
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,63}$")]
@@ -224,11 +251,11 @@ public sealed partial class ContentService
             // One active upload per sound event.
             foreach (var other in _store.Catalog.Values.Where(i => i.Category == CatalogCategory.Sound && i.SoundEvent == item.SoundEvent && i.Id != id && i.Enabled))
             {
-                _store.Catalog[other.Id] = other with { Enabled = false, UpdatedAt = _clock.UtcNow };
+                Save(other with { Enabled = false, UpdatedAt = _clock.UtcNow }, isNew: false);
             }
         }
 
-        _store.Catalog[id] = item;
+        Save(item, existing is null);
         SyncBotsFor(item);
         if (item is { Category: CatalogCategory.Character, BotDifficulty: { } level, Enabled: true })
         {
@@ -247,7 +274,7 @@ public sealed partial class ContentService
         }
 
         var next = item with { Enabled = enabled, UpdatedAt = _clock.UtcNow };
-        _store.Catalog[id] = next;
+        Save(next, isNew: false);
         Audit(actor, enabled ? "catalog.enable" : "catalog.disable", id, null);
         return next;
     }
@@ -260,12 +287,16 @@ public sealed partial class ContentService
             return;
         }
 
-        bot.DisplayName = item.Name;
-        bot.AvatarId = item.AssetUrl ?? bot.AvatarId;
-        if (item.BotDifficulty is { } d)
+        _players.Update(bot, b =>
         {
-            bot.BotDifficulty = d;
-        }
+            b.DisplayName = item.Name;
+            b.AvatarId = item.AssetUrl ?? b.AvatarId;
+            b.Tagline = item.Description;
+            if (item.BotDifficulty is { } d)
+            {
+                b.BotDifficulty = d;
+            }
+        });
     }
 
     /// <summary>The bot player for a character (created once, so its record and rank persist).</summary>
@@ -285,27 +316,46 @@ public sealed partial class ContentService
 
     private Player EnsureBot(CatalogItem pick, BotDifficulty difficulty)
     {
-        var botId = _store.BotIdByCharacter.GetOrAdd(pick.Id, _ =>
+        if (_store.BotIdByCharacter.TryGetValue(pick.Id, out var known) && _store.Players.TryGetValue(known, out var cached))
         {
-            var hand = HandForBot(pick.BotDifficulty ?? difficulty, pick.Id);
+            return cached;
+        }
+
+        lock (_store.BotIdByCharacter)
+        {
+            if (_store.BotIdByCharacter.TryGetValue(pick.Id, out known) && _store.Players.TryGetValue(known, out cached))
+            {
+                return cached;
+            }
+
             var bot = new Player
             {
-                Id = Ids.New("bot"),
+                Id = BotIdFor(pick.Id),
                 DisplayName = pick.Name,
                 AvatarId = pick.AssetUrl ?? "avatar-bot",
                 IsBot = true,
                 CharacterId = pick.Id,
                 BotDifficulty = pick.BotDifficulty ?? difficulty,
-                EquippedHandSkin = hand,
+                EquippedHandSkin = HandForBot(pick.BotDifficulty ?? difficulty, pick.Id),
                 EquippedCharacter = pick.Id,
                 CreatedAt = _clock.UtcNow,
                 LastSeenAt = _clock.UtcNow,
                 Tagline = pick.Description,
             };
-            _store.Players[bot.Id] = bot;
-            return bot.Id;
-        });
-        return _store.Players[botId];
+            try
+            {
+                _players.Insert(bot);
+            }
+            catch (Exception ex) when (Db.IsUniqueViolation(ex))
+            {
+                // Another instance created it first: load theirs.
+                var stored = _db.Read(ctx => ctx.Players.AsNoTracking().First(p => p.Id == bot.Id));
+                _store.IndexPlayer(stored);
+                return stored;
+            }
+
+            return bot;
+        }
     }
 
     private string HandForBot(BotDifficulty difficulty, string seed)
@@ -338,7 +388,10 @@ public sealed partial class ContentService
         Items(CatalogCategory.Sound).Where(s => s.SoundEvent is not null && s.AssetUrl is not null).GroupBy(s => s.SoundEvent!).ToDictionary(g => g.Key, g => g.First().AssetUrl!);
 
     public void Audit(string actor, string action, string target, string? detail) =>
-        _store.AdminAudit.Enqueue(new AdminAuditEntry(_clock.UtcNow, actor, action, target, detail));
+        _db.Tx(ctx => ctx.AdminAudit.Add(new AdminAuditEntry(_clock.UtcNow, actor, action, target, detail is { Length: > 2000 } d ? d[..2000] : detail)));
+
+    public IReadOnlyList<AdminAuditEntry> AuditLog(int take) =>
+        _db.Read(ctx => ctx.AdminAudit.AsNoTracking().OrderByDescending(a => EF.Property<long>(a, "Id")).Take(Math.Clamp(take, 1, 2000)).ToList());
 
     private static void CheckLocalUrl(string url)
     {

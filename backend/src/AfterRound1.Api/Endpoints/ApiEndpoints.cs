@@ -6,13 +6,14 @@ using AfterRound1.Api.Economy;
 using AfterRound1.Api.Game;
 using AfterRound1.Api.Infrastructure;
 using AfterRound1.Api.Payments;
+using AfterRound1.Api.Persistence;
 using AfterRound1.Rules.Bots;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
 namespace AfterRound1.Api.Endpoints;
 
-public sealed record GuestRequest(string? DisplayName, string? AvatarId);
+public sealed record RefreshRequest(string? RefreshToken);
 public sealed record UpdateProfileRequest(string? DisplayName, string? AvatarId, string? City, string? Tagline);
 public sealed record QueueRequest(int? ScoreTarget, bool? Ranked);
 public sealed record ComputerMatchRequest(string? Difficulty, int? ScoreTarget, bool? Auction);
@@ -30,7 +31,24 @@ public sealed record FeatureFlagRequest(bool? AuctionEnabled, bool? BotsEnabled,
 
 public static class ApiEndpoints
 {
-    public static string PlayerId(this ClaimsPrincipal user) => user.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new ApiException("UNAUTHENTICATED", "Sign in first.", 401);
+    public static string PlayerId(this ClaimsPrincipal user) => AuthClaims.PlayerId(user) ?? throw new ApiException("UNAUTHENTICATED", "Sign in first.", 401);
+
+    /// <summary>Private account details (only ever sent to the account owner and admins).</summary>
+    public static object Account(Player p) => new { email = p.Email, role = p.IsAdmin ? Roles.Admin : Roles.Player, isAdmin = p.IsAdmin, createdAt = p.CreatedAt, lastLoginAt = p.LastLoginAt };
+
+    private static object Session(Player p, TokenPair t, PlayerService players, EconomyService economy) => new
+    {
+        tokenType = "Bearer",
+        accessToken = t.AccessToken,
+        accessTokenExpiresAt = t.AccessTokenExpiresAt,
+        refreshToken = t.RefreshToken,
+        refreshTokenExpiresAt = t.RefreshTokenExpiresAt,
+        player = players.View(p),
+        balance = economy.GetBalance(p.Id),
+        account = Account(p),
+    };
+
+    private static string? UserAgent(HttpContext http) => http.Request.Headers.UserAgent.ToString() is { Length: > 0 } ua ? ua : null;
 
     private static (string MatchId, int RoundIndex) ParseRoundId(string roundId)
     {
@@ -53,24 +71,31 @@ public static class ApiEndpoints
         var api = app.MapGroup("/api/v1");
 
         // ---- Auth & profile -------------------------------------------------
-        api.MapPost("/auth/guest", (GuestRequest? req, PlayerService players, TokenService tokens, EconomyService economy) =>
+        // Everyone (players and admins) signs up and signs in with email + password. Access tokens are short-lived JWTs; refresh tokens
+        // rotate on every use (see TokenService).
+        api.MapPost("/auth/register", (RegisterRequest req, HttpContext http, AccountService accounts, PlayerService players, TokenService tokens, EconomyService economy) =>
         {
-            var player = players.CreateGuest(req?.DisplayName, req?.AvatarId);
-            return Results.Ok(new { token = tokens.Issue(player), player = players.View(player), balance = economy.GetBalance(player.Id) });
-        }).AllowAnonymous();
-
-        api.MapPost("/auth/register", (RegisterRequest req, ClaimsPrincipal user, AccountService accounts, PlayerService players, TokenService tokens, EconomyService economy) =>
-        {
-            var currentId = user.Identity?.IsAuthenticated == true ? user.PlayerId() : null;
-            var player = accounts.Register(req, currentId);
-            return Results.Ok(new { token = tokens.Issue(player), player = players.View(player), balance = economy.GetBalance(player.Id) });
+            var player = accounts.Register(req);
+            return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
         }).AllowAnonymous().RequireRateLimiting("auth");
 
-        api.MapPost("/auth/login", (LoginRequest req, AccountService accounts, PlayerService players, TokenService tokens, EconomyService economy) =>
+        api.MapPost("/auth/login", (LoginRequest req, HttpContext http, AccountService accounts, PlayerService players, TokenService tokens, EconomyService economy) =>
         {
             var player = accounts.Login(req);
-            return Results.Ok(new { token = tokens.Issue(player), player = players.View(player), balance = economy.GetBalance(player.Id) });
+            return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
         }).AllowAnonymous().RequireRateLimiting("auth");
+
+        api.MapPost("/auth/refresh", (RefreshRequest req, HttpContext http, PlayerService players, TokenService tokens, EconomyService economy) =>
+        {
+            var (player, pair) = tokens.Refresh(req.RefreshToken, UserAgent(http));
+            return Results.Ok(Session(player, pair, players, economy));
+        }).AllowAnonymous().RequireRateLimiting("auth");
+
+        api.MapPost("/auth/logout", (RefreshRequest? req, ClaimsPrincipal user, TokenService tokens) =>
+        {
+            tokens.Logout(req?.RefreshToken, user.PlayerId());
+            return Results.NoContent();
+        }).RequireAuthorization();
 
         api.MapGet("/auth/username-available", (string? username, AccountService accounts) =>
             Results.Ok(new { username = AccountService.NormalizeUsername(username), available = accounts.IsAvailable(username) })).AllowAnonymous();
@@ -84,16 +109,19 @@ public static class ApiEndpoints
         {
             var p = players.Require(user.PlayerId());
             players.Touch(p.Id);
-            return Results.Ok(new { player = players.View(p), balance = economy.GetBalance(p.Id) });
+            return Results.Ok(new { player = players.View(p), balance = economy.GetBalance(p.Id), account = Account(p) });
         }).RequireAuthorization();
 
         api.MapPut("/me", (UpdateProfileRequest req, ClaimsPrincipal user, PlayerService players) =>
         {
             var p = players.Require(user.PlayerId());
-            if (!string.IsNullOrWhiteSpace(req.DisplayName)) p.DisplayName = req.DisplayName.Trim()[..Math.Min(24, req.DisplayName.Trim().Length)];
-            if (!string.IsNullOrWhiteSpace(req.AvatarId)) p.AvatarId = req.AvatarId;
-            if (req.City is not null) p.City = req.City;
-            if (req.Tagline is not null) p.Tagline = req.Tagline[..Math.Min(60, req.Tagline.Length)];
+            players.Update(p, x =>
+            {
+                if (!string.IsNullOrWhiteSpace(req.DisplayName)) x.DisplayName = req.DisplayName.Trim()[..Math.Min(24, req.DisplayName.Trim().Length)];
+                if (!string.IsNullOrWhiteSpace(req.AvatarId)) x.AvatarId = req.AvatarId.Trim()[..Math.Min(256, req.AvatarId.Trim().Length)];
+                if (req.City is not null) x.City = req.City[..Math.Min(48, req.City.Length)];
+                if (req.Tagline is not null) x.Tagline = req.Tagline[..Math.Min(60, req.Tagline.Length)];
+            });
             return Results.Ok(players.View(p));
         }).RequireAuthorization();
 
@@ -102,6 +130,14 @@ public static class ApiEndpoints
         api.MapGet("/players/{playerId}/balances", (string playerId, ClaimsPrincipal user, EconomyService economy) =>
             playerId != user.PlayerId() ? Results.Forbid() : Results.Ok(economy.GetBalance(playerId))).RequireAuthorization();
         api.MapGet("/me/ledger", (ClaimsPrincipal user, EconomyService economy) => Results.Ok(economy.GetLedger(user.PlayerId()))).RequireAuthorization();
+        // Durable match history (survives restarts).
+        api.MapGet("/me/matches", (int? take, ClaimsPrincipal user, MatchHistoryService history) => Results.Ok(history.ForPlayer(user.PlayerId(), take ?? 20))).RequireAuthorization();
+        api.MapGet("/players/{playerId}/matches", (string playerId, int? take, PlayerService players, MatchHistoryService history) =>
+        {
+            players.Require(playerId);
+            return Results.Ok(history.ForPlayer(playerId, take ?? 20));
+        }).RequireAuthorization();
+        api.MapGet("/matches/{matchId}/record", (string matchId, MatchHistoryService history) => history.Find(matchId) is { } r ? Results.Ok(r) : Results.NotFound()).RequireAuthorization();
 
         // ---- Rooms ----------------------------------------------------------
         api.MapGet("/rooms", (RoomService rooms) => Results.Ok(rooms.PublicRooms())).RequireAuthorization();
@@ -282,7 +318,7 @@ public static class ApiEndpoints
 
             var outcome = payments.ProcessWebhook(System.Text.Encoding.UTF8.GetString(raw));
             return Results.Ok(outcome);
-        }).AllowAnonymous();
+        }).AllowAnonymous().DisableAntiforgery();
 
         // Development helper: signs and delivers a webhook for an order so the full fulfilment path runs without Bachs.
         api.MapPost("/dev/bachs/simulate", async (SimulateWebhookRequest req, ClaimsPrincipal user, PaymentService payments, IOptions<BachsOptions> bachs, IHttpClientFactory http, HttpContext ctx) =>
@@ -321,16 +357,8 @@ public static class ApiEndpoints
         }).RequireAuthorization();
 
         // ---- Admin ----------------------------------------------------------
-        var admin = api.MapGroup("/admin").AddEndpointFilter(async (ctx, next) =>
-        {
-            // Same sign-in as the admin dashboard: the X-Admin-Key header, or a player account listed in Admin:AdminUsernames.
-            if (GameContentEndpoints.AdminActor(ctx.HttpContext) is null)
-            {
-                return Results.Json(new { code = "ADMIN_KEY_REQUIRED", message = "Provide a valid X-Admin-Key header or sign in with an admin account." }, statusCode: 401);
-            }
-
-            return await next(ctx);
-        });
+        // Admins sign in like everyone else; the group requires an access token with role=admin (GameContentEndpoints.AdminFilter).
+        var admin = api.MapGroup("/admin").AddEndpointFilter(GameContentEndpoints.AdminFilter);
         admin.MapGet("/analytics/overview", (AnalyticsService analytics) => Results.Ok(analytics.Overview()));
         admin.MapGet("/matches/{matchId}/replay", (string matchId, AnalyticsService analytics) => analytics.Replay(matchId) is { } r ? Results.Ok(r) : Results.NotFound());
         admin.MapGet("/auctions", (AnalyticsService analytics) => Results.Ok(analytics.Auctions()));
@@ -352,14 +380,15 @@ public static class ApiEndpoints
             return Results.Ok(payments.AdminView(order));
         });
         admin.MapGet("/payments/webhooks", (string? orderId, int? take, PaymentService payments) => Results.Ok(payments.WebhookLog(orderId, take ?? 200)));
-        admin.MapGet("/ledger", (InMemoryStore store, int? take) => Results.Ok(store.Ledger.Reverse().Take(take ?? 200)));
-        admin.MapPut("/feature-flags", (FeatureFlagRequest req, HttpContext http, FeatureFlags flags, AfterRound1.Api.Content.ContentService content, ILoggerFactory lf) =>
+        admin.MapGet("/ledger", (EconomyService economy, int? take) => Results.Ok(economy.RecentLedger(take ?? 200)));
+        admin.MapPut("/feature-flags", (FeatureFlagRequest req, HttpContext http, FeatureFlags flags, SettingsRepository settings, AfterRound1.Api.Content.ContentService content, ILoggerFactory lf) =>
         {
             if (string.IsNullOrWhiteSpace(req.Reason)) throw new ApiException("REASON_REQUIRED", "Flag changes need a reason for the audit log.");
             if (req.AuctionEnabled is { } a) flags.AuctionEnabled = a;
             if (req.BotsEnabled is { } b) flags.BotsEnabled = b;
             if (req.OneVsOneEnabled is { } o) flags.OneVsOneEnabled = o;
             if (req.PaymentsEnabled is { } p) flags.PaymentsEnabled = p;
+            settings.SaveFlags(flags);
             lf.CreateLogger("Admin").LogWarning("Feature flags changed: {@Flags}. Reason: {Reason}", flags.Snapshot(), req.Reason);
             content.Audit(GameContentEndpoints.AdminActor(http)!, "flags.update", "feature-flags",
                 $"auction={req.AuctionEnabled?.ToString() ?? "-"} bots={req.BotsEnabled?.ToString() ?? "-"} 1v1={req.OneVsOneEnabled?.ToString() ?? "-"} payments={req.PaymentsEnabled?.ToString() ?? "-"}; {req.Reason}");

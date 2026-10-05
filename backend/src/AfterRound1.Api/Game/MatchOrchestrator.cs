@@ -4,6 +4,7 @@ using AfterRound1.Api.Contracts;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Economy;
 using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Persistence;
 using AfterRound1.Api.Realtime;
 using AfterRound1.Rules;
 using AfterRound1.Rules.Bots;
@@ -29,6 +30,9 @@ public sealed partial class MatchOrchestrator
     private readonly AuctionOptions _auction;
     private readonly ILogger<MatchOrchestrator> _log;
     private readonly ContentService _content;
+    private readonly Db _db;
+    private readonly PlayerRepository _players;
+    private readonly MatchHistoryService _history;
 
     public MatchOrchestrator(
         InMemoryStore store,
@@ -41,9 +45,15 @@ public sealed partial class MatchOrchestrator
         IOptions<RewardOptions> rewards,
         IOptions<AuctionOptions> auction,
         ILogger<MatchOrchestrator> log,
-        ContentService content)
+        ContentService content,
+        Db db,
+        PlayerRepository players,
+        MatchHistoryService history)
     {
         _content = content;
+        _db = db;
+        _players = players;
+        _history = history;
         _store = store;
         _clock = clock;
         _publisher = publisher;
@@ -806,7 +816,9 @@ public sealed partial class MatchOrchestrator
         s.PhaseDeadline = null;
         s.EndedAt = _clock.UtcNow;
         ApplyMatchEndRewardsAndStats(s);
-        Emit(s, events, EventTypes.MatchCompleted, BuildResult(s));
+        var result = BuildResult(s);
+        _history.Record(s, result, s.Rounds.Where(r => r.Result is not null).Select(r => ToResultView(r.Result!)).ToList());
+        Emit(s, events, EventTypes.MatchCompleted, result);
         EmitState(s, events);
         CloseRoom(s);
         NotifyEnded(s);
@@ -828,7 +840,14 @@ public sealed partial class MatchOrchestrator
         quitter.Abandoned = true;
         if (_store.Players.TryGetValue(playerId, out var record))
         {
-            record.Abandonments++;
+            try
+            {
+                _players.Update(record, r => r.Abandonments++);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Could not record the abandonment of {PlayerId} in {MatchId}", playerId, s.MatchId);
+            }
         }
 
         // Release any open auction holds for the quitter so credits are never stranded.
@@ -879,7 +898,9 @@ public sealed partial class MatchOrchestrator
             s.PhaseDeadline = null;
             s.EndedAt = _clock.UtcNow;
             ApplyMatchEndRewardsAndStats(s);
-            Emit(s, events, EventTypes.MatchCompleted, BuildResult(s));
+            var result = BuildResult(s);
+            _history.Record(s, result, s.Rounds.Where(r => r.Result is not null).Select(r => ToResultView(r.Result!)).ToList());
+            Emit(s, events, EventTypes.MatchCompleted, result);
             EmitState(s, events);
             CloseRoom(s);
             NotifyEnded(s);
@@ -928,39 +949,61 @@ public sealed partial class MatchOrchestrator
                 continue;
             }
 
-            record.MatchesPlayed++;
-            var won = s.Score.Winners.Contains(p.PlayerId);
-            var drawn = s.Score.Outcome == MatchOutcome.Drawn;
-            var escapedSafely = !won && p.Escaped;
+            try
+            {
+                // One transaction per player: their record and their match rewards commit together.
+                _db.Tx(_ => ApplyEndOfMatch(s, p, record));
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Recording the result of {MatchId} for {PlayerId} failed; nothing was applied for them", s.MatchId, p.PlayerId);
+            }
+        }
+    }
+
+    private void ApplyEndOfMatch(MatchState s, MatchPlayer p, Player record)
+    {
+        var won = s.Score.Winners.Contains(p.PlayerId);
+        var drawn = s.Score.Outcome == MatchOutcome.Drawn;
+        var escapedSafely = !won && p.Escaped;
+        _players.Update(record, r =>
+        {
+            r.MatchesPlayed++;
             if (won)
             {
-                record.Wins++;
-                record.WinStreak++;
-                record.BestWinStreak = Math.Max(record.BestWinStreak, record.WinStreak);
-                var weight = RoomWeight(s, p.PlayerId);
-                var players = s.Players.Count;
-                var label = players > 2 ? $"Match win ({players}-player room)" : "Match win";
-                Reward(s, p.PlayerId, label, Currency.RoundPoints, (long)Math.Round(_rewards.MatchWinRoundPoints * weight), "reward_match_win", $"{s.MatchId}:win:rp:{p.PlayerId}");
-                if (!p.IsBot)
-                {
-                    Reward(s, p.PlayerId, label, Currency.GameCoins, (long)Math.Round(_rewards.MatchWinGameCoins * weight), "reward_match_win", $"{s.MatchId}:win:gc:{p.PlayerId}");
-                }
-
-                if (record.WinStreak > 0 && record.WinStreak % _rewards.StreakLength == 0)
-                {
-                    Reward(s, p.PlayerId, $"{record.WinStreak}-win streak", Currency.RoundPoints, _rewards.StreakBonusRoundPoints, "reward_streak", $"{s.MatchId}:streak:rp:{p.PlayerId}");
-                }
+                r.Wins++;
+                r.WinStreak++;
+                r.BestWinStreak = Math.Max(r.BestWinStreak, r.WinStreak);
             }
             else if (drawn || escapedSafely)
             {
                 // Escaping an elimination table is neither a win nor a loss.
-                record.Draws++;
+                r.Draws++;
             }
             else
             {
-                record.Losses++;
-                record.WinStreak = 0;
+                r.Losses++;
+                r.WinStreak = 0;
             }
+        });
+
+        if (!won)
+        {
+            return;
+        }
+
+        var weight = RoomWeight(s, p.PlayerId);
+        var players = s.Players.Count;
+        var label = players > 2 ? $"Match win ({players}-player room)" : "Match win";
+        Reward(s, p.PlayerId, label, Currency.RoundPoints, (long)Math.Round(_rewards.MatchWinRoundPoints * weight), "reward_match_win", $"{s.MatchId}:win:rp:{p.PlayerId}");
+        if (!p.IsBot)
+        {
+            Reward(s, p.PlayerId, label, Currency.GameCoins, (long)Math.Round(_rewards.MatchWinGameCoins * weight), "reward_match_win", $"{s.MatchId}:win:gc:{p.PlayerId}");
+        }
+
+        if (record.WinStreak > 0 && record.WinStreak % _rewards.StreakLength == 0)
+        {
+            Reward(s, p.PlayerId, $"{record.WinStreak}-win streak", Currency.RoundPoints, _rewards.StreakBonusRoundPoints, "reward_streak", $"{s.MatchId}:streak:rp:{p.PlayerId}");
         }
     }
 
@@ -1038,9 +1081,23 @@ public sealed partial class MatchOrchestrator
             return;
         }
 
-        _economy.Post(playerId, currency, amount, reason, "match", s.MatchId, idempotencyKey);
-        s.Rewards.TryAdd(playerId, new List<RewardLine>());
-        s.Rewards[playerId].Add(new RewardLine(label, currency.ToString(), amount));
+        try
+        {
+            _economy.Post(playerId, currency, amount, reason, "match", s.MatchId, idempotencyKey);
+        }
+        catch (Exception ex) when (!_db.InTransaction)
+        {
+            // A round reward that could not be written must not stall the match; it is simply not granted (nor shown).
+            _log.LogError(ex, "Reward {Key} could not be written", idempotencyKey);
+            return;
+        }
+
+        // Shown in the result only once it is durable.
+        _db.AfterCommit(() =>
+        {
+            s.Rewards.TryAdd(playerId, new List<RewardLine>());
+            s.Rewards[playerId].Add(new RewardLine(label, currency.ToString(), amount));
+        });
     }
 
     private ActionOutcome Accept(MatchState s, string playerId, string? clientActionId) => new(true, null, null, clientActionId, BuildPrivate(s, playerId));

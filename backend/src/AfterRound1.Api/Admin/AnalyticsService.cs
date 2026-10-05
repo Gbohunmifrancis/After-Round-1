@@ -1,7 +1,9 @@
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Game;
 using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Persistence;
 using AfterRound1.Rules;
+using Microsoft.EntityFrameworkCore;
 
 namespace AfterRound1.Api.Admin;
 
@@ -11,9 +13,13 @@ public sealed class AnalyticsService
     private readonly MatchOrchestrator _orchestrator;
     private readonly FeatureFlags _flags;
     private readonly ISystemClock _clock;
+    private readonly Db _db;
+    private readonly MatchHistoryService _history;
 
-    public AnalyticsService(InMemoryStore store, MatchOrchestrator orchestrator, FeatureFlags flags, ISystemClock clock)
+    public AnalyticsService(InMemoryStore store, MatchOrchestrator orchestrator, FeatureFlags flags, ISystemClock clock, Db db, MatchHistoryService history)
     {
+        _db = db;
+        _history = history;
         _store = store;
         _orchestrator = orchestrator;
         _flags = flags;
@@ -25,8 +31,16 @@ public sealed class AnalyticsService
         var now = _clock.UtcNow;
         var matches = _orchestrator.All().ToList();
         var completed = matches.Where(m => m.Phase is MatchPhase.Completed or MatchPhase.Abandoned).ToList();
-        var ledger = _store.Ledger.ToList();
-        long Sum(Currency c, LedgerDirection d, Func<LedgerEntry, bool>? f = null) => ledger.Where(e => e.Currency == c && e.Direction == d && (f is null || f(e))).Sum(e => e.Amount);
+        // Ledger totals are aggregated in PostgreSQL (the ledger is not held in memory).
+        var totals = _db.Read(ctx => ctx.Ledger.AsNoTracking().GroupBy(e => new { e.Currency, e.Direction, e.ReasonCode })
+            .Select(g => new { g.Key.Currency, g.Key.Direction, g.Key.ReasonCode, Amount = g.Sum(e => e.Amount), Count = g.Count() }).ToList());
+        var webhooks = _db.Read(ctx => new
+        {
+            processed = ctx.ProcessedWebhooks.Count(),
+            duplicates = ctx.ProcessedWebhooks.Count(w => w.Deliveries > 1),
+        });
+        var recorded = _history.Count();
+        long Sum(Currency c, LedgerDirection d, Func<string, bool>? f = null) => totals.Where(e => e.Currency == c && e.Direction == d && (f is null || f(e.ReasonCode))).Sum(e => e.Amount);
         var auctions = matches.SelectMany(m => m.Rounds.SelectMany(r => r.Auctions.Values)).ToList();
 
         return new
@@ -46,6 +60,7 @@ public sealed class AnalyticsService
                 completed = completed.Count(m => m.Phase == MatchPhase.Completed),
                 abandoned = completed.Count(m => m.Phase == MatchPhase.Abandoned),
                 completionRate = matches.Count == 0 ? 0 : Math.Round((double)completed.Count(m => m.Phase == MatchPhase.Completed) / matches.Count, 3),
+                recordedInHistory = recorded,
                 humanOnly = matches.Count(m => m.Players.All(p => !p.IsBot)),
                 withBots = matches.Count(m => m.Players.Any(p => p.IsBot)),
                 byMode = matches.GroupBy(m => m.Ruleset.Mode.ToString()).ToDictionary(g => g.Key, g => g.Count()),
@@ -58,13 +73,13 @@ public sealed class AnalyticsService
             economy = new
             {
                 roundPointsIssued = Sum(Currency.RoundPoints, LedgerDirection.Credit),
-                roundPointsBySource = ledger.Where(e => e.Currency == Currency.RoundPoints && e.Direction == LedgerDirection.Credit).GroupBy(e => e.ReasonCode).ToDictionary(g => g.Key, g => g.Sum(e => e.Amount)),
+                roundPointsBySource = totals.Where(e => e.Currency == Currency.RoundPoints && e.Direction == LedgerDirection.Credit).GroupBy(e => e.ReasonCode).ToDictionary(g => g.Key, g => g.Sum(e => e.Amount)),
                 gameCoinsIssued = Sum(Currency.GameCoins, LedgerDirection.Credit),
-                gameCoinsPurchased = Sum(Currency.GameCoins, LedgerDirection.Credit, e => e.ReasonCode == "coin_purchase"),
+                gameCoinsPurchased = Sum(Currency.GameCoins, LedgerDirection.Credit, r => r == "coin_purchase"),
                 gameCoinsSpent = Sum(Currency.GameCoins, LedgerDirection.Debit) + Sum(Currency.GameCoins, LedgerDirection.Capture),
                 gameCoinsOutstanding = _store.Balances.Values.Sum(b => b.GameCoinsAvailable + b.GameCoinsHeld),
                 gameCoinsHeld = _store.Balances.Values.Sum(b => b.GameCoinsHeld),
-                ledgerEntries = ledger.Count,
+                ledgerEntries = totals.Sum(e => e.Count),
             },
             auctions = new
             {
@@ -78,8 +93,8 @@ public sealed class AnalyticsService
             {
                 orders = _store.Orders.Count,
                 byStatus = _store.Orders.Values.GroupBy(o => o.Status.ToString()).ToDictionary(g => g.Key, g => g.Count()),
-                webhooksProcessed = _store.ProcessedWebhooks.Count,
-                duplicateWebhooks = _store.ProcessedWebhooks.Values.Count(w => w.Outcome.StartsWith("duplicate")),
+                webhooksProcessed = webhooks.processed,
+                duplicateWebhooks = webhooks.duplicates,
                 checkoutToSuccessRate = _store.Orders.Count == 0 ? 0 : Math.Round((double)_store.Orders.Values.Count(o => o.Status == OrderStatus.Fulfilled) / _store.Orders.Count, 3),
             },
             rooms = new
@@ -96,7 +111,8 @@ public sealed class AnalyticsService
         var m = _orchestrator.Find(matchId);
         if (m is null)
         {
-            return null;
+            // Not live in this process (finished before a restart, or on another instance): the durable record.
+            return _history.Find(matchId);
         }
 
         lock (m.Lock)

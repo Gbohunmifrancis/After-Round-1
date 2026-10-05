@@ -1,8 +1,11 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Text.Json;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Economy;
 using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace AfterRound1.Api.Payments;
@@ -25,9 +28,12 @@ public sealed record AdminOrderView(
 public sealed record WebhookOutcome(string EventId, string Type, string Outcome, string? OrderId);
 
 /// <summary>
-/// Orders are persisted before redirect; only a verified webhook fulfils (never the redirect, never GET checkout-session).
-/// Every event is deduplicated on its id, every ledger write carries an order-scoped idempotency key, and fulfilment is guarded by the
-/// order status under the player lock, so a replayed or reordered delivery can never grant twice.
+/// Orders are persisted (PostgreSQL) before redirect; only a verified webhook fulfils (never the redirect, never GET checkout-session).
+/// Every event is deduplicated on its id (primary key of <c>processed_webhooks</c>), every ledger write carries an order-scoped idempotency
+/// key (unique in the ledger; the grant is <c>fulfil:{orderId}</c>), and fulfilment is guarded by the order status under the player lock.
+/// One webhook is one database transaction: the processed-event row, the order update, the ledger entries and any inventory change commit
+/// together or not at all (and the cached order is restored on rollback), so a replayed, reordered or concurrent delivery, even on another
+/// API instance, can never grant twice.
 /// </summary>
 public sealed class PaymentService
 {
@@ -41,10 +47,13 @@ public sealed class PaymentService
     private readonly ISystemClock _clock;
     private readonly BachsOptions _options;
     private readonly ILogger<PaymentService> _log;
+    private readonly Db _db;
     private readonly object _webhookGate = new();
 
-    public PaymentService(InMemoryStore store, IBachsClient bachs, ShopService shop, EconomyService economy, FeatureFlags flags, ISystemClock clock, IOptions<BachsOptions> options, ILogger<PaymentService> log)
+    public PaymentService(InMemoryStore store, IBachsClient bachs, ShopService shop, EconomyService economy, FeatureFlags flags, ISystemClock clock, IOptions<BachsOptions> options,
+        ILogger<PaymentService> log, Db db)
     {
+        _db = db;
         _store = store;
         _bachs = bachs;
         _shop = shop;
@@ -72,9 +81,9 @@ public sealed class PaymentService
         }
 
         PaymentOrder order;
-        lock (_store.LockFor(player.Id))
+        using (_db.LockPlayer(player.Id))
         {
-            var existing = _store.Orders.Values.FirstOrDefault(o => o.PlayerId == player.Id && o.IdempotencyKey == idempotencyKey);
+            var existing = Find(o => o.PlayerId == player.Id && o.IdempotencyKey == idempotencyKey);
             if (existing is not null)
             {
                 return existing;
@@ -94,6 +103,8 @@ public sealed class PaymentService
             order.Metadata["order_id"] = order.Id;
             order.Metadata["player_id"] = player.Id;
             order.Metadata["product_id"] = product.Id;
+            // Persisted before the customer is sent anywhere.
+            _db.Tx(ctx => ctx.Orders.Add(order));
             _store.Orders[order.Id] = order;
         }
 
@@ -119,12 +130,12 @@ public sealed class PaymentService
         }
         catch (ApiException ex)
         {
-            lock (_store.LockFor(player.Id))
+            Mutate(order, o =>
             {
-                order.Status = OrderStatus.Failed;
-                order.FailureReason = "Could not start checkout. Please try again.";
-                order.UpdatedAt = _clock.UtcNow;
-            }
+                o.Status = OrderStatus.Failed;
+                o.FailureReason = "Could not start checkout. Please try again.";
+                o.UpdatedAt = _clock.UtcNow;
+            });
 
             _log.LogError("Checkout creation failed for order {OrderId}: {Code} {BachsCode} {Message}", order.Id, ex.Code, ex.BachsErrorCode(), ex.Message);
             throw;
@@ -135,32 +146,83 @@ public sealed class PaymentService
             throw new ApiException(BachsErrors.ProviderErrorCode, "Bachs did not return a checkout URL.", 502);
         }
 
-        lock (_store.LockFor(player.Id))
+        Mutate(order, o =>
         {
-            order.CheckoutId = session.CheckoutId;
-            order.CheckoutUrl = session.CheckoutUrl;
-            order.CheckoutStatus = session.Status ?? "open";
-            order.ExpiresAt = session.ExpiresAt;
-            if (order.Status == OrderStatus.Created)
+            o.CheckoutId = session.CheckoutId;
+            o.CheckoutUrl = session.CheckoutUrl;
+            o.CheckoutStatus = session.Status ?? "open";
+            o.ExpiresAt = session.ExpiresAt;
+            if (o.Status == OrderStatus.Created)
             {
-                order.Status = OrderStatus.CheckoutOpen;
+                o.Status = OrderStatus.CheckoutOpen;
             }
 
-            order.UpdatedAt = _clock.UtcNow;
-            _store.OrderIdByCheckoutId[session.CheckoutId] = order.Id;
-        }
+            o.UpdatedAt = _clock.UtcNow;
+        });
+        _store.OrderIdByCheckoutId[session.CheckoutId] = order.Id;
 
         _log.LogInformation("Checkout {CheckoutId} opened for order {OrderId} ({Amount} {Currency})", session.CheckoutId, order.Id, order.Amount, order.Currency);
         return order;
     }
 
-    public PaymentOrder Require(string orderId) => _store.Orders.GetValueOrDefault(orderId) ?? throw ApiException.NotFound("Order");
+    public PaymentOrder Require(string orderId) => Find(o => o.Id == orderId) ?? throw ApiException.NotFound("Order");
 
     public PaymentOrder RequireByCheckoutId(string checkoutId) =>
-        _store.OrderIdByCheckoutId.TryGetValue(checkoutId, out var id) && _store.Orders.TryGetValue(id, out var order) ? order : throw ApiException.NotFound("Order");
+        (_store.OrderIdByCheckoutId.TryGetValue(checkoutId, out var id) ? _store.Orders.GetValueOrDefault(id) : null)
+        ?? Find(o => o.CheckoutId == checkoutId) ?? throw ApiException.NotFound("Order");
 
     public IReadOnlyList<OrderView> ForPlayer(string playerId) =>
         _store.Orders.Values.Where(o => o.PlayerId == playerId).OrderByDescending(o => o.CreatedAt).Select(View).ToList();
+
+    /// <summary>
+    /// Finds an order in the cache, or else in the database (an order created by another API instance), caching what it finds.
+    /// </summary>
+    private PaymentOrder? Find(Expression<Func<PaymentOrder, bool>> predicate)
+    {
+        var compiled = predicate.Compile();
+        var cached = _store.Orders.Values.FirstOrDefault(compiled);
+        if (cached is not null)
+        {
+            return cached;
+        }
+
+        var stored = _db.Read(ctx => ctx.Orders.AsNoTracking().Where(predicate).OrderByDescending(o => o.CreatedAt).FirstOrDefault());
+        if (stored is null)
+        {
+            return null;
+        }
+
+        var order = _store.Orders.GetOrAdd(stored.Id, stored);
+        if (order.CheckoutId is { } checkout)
+        {
+            _store.OrderIdByCheckoutId[checkout] = order.Id;
+        }
+
+        return order;
+    }
+
+    /// <summary>
+    /// Changes a cached order and writes it, under the buyer's lock, inside the open transaction (or its own). If the transaction rolls back
+    /// the cached order is put back exactly as it was.
+    /// </summary>
+    private T Mutate<T>(PaymentOrder order, Func<PaymentOrder, T> change) => _db.Tx(ctx =>
+    {
+        _db.LockPlayer(order.PlayerId);
+        var before = EntityCopy.Snapshot(order);
+        _db.OnRollback(() => EntityCopy.CopyInto(before, order));
+        var result = change(order);
+        // Inner work (ledger, inventory) may have flushed and cleared the tracker; attach the order fresh for this write.
+        ctx.ChangeTracker.Clear();
+        ctx.Orders.Update(order);
+        ctx.SaveChanges();
+        return result;
+    });
+
+    private void Mutate(PaymentOrder order, Action<PaymentOrder> change) => Mutate(order, o =>
+    {
+        change(o);
+        return 0;
+    });
 
     public OrderView View(PaymentOrder o) => new(o.Id, o.ProductId, _store.Catalog.GetValueOrDefault(o.ProductId)?.Name ?? o.ProductId, o.Amount, o.Currency, o.Status.ToString(),
         o.CheckoutUrl, o.CheckoutId, o.CreatedAt, o.FulfilledAt, o.FailureReason, StateOf(o), o.RefundStatus);
@@ -180,9 +242,9 @@ public sealed class PaymentService
             .OrderByDescending(o => o.CreatedAt).Take(Math.Clamp(take, 1, 500)).Select(AdminView).ToList();
 
     public IReadOnlyList<ProcessedWebhook> WebhookLog(string? orderId, int take) =>
-        _store.ProcessedWebhooks.Values
-            .Where(w => orderId is null || w.OrderId == orderId)
-            .OrderByDescending(w => w.ProcessedAt).Take(Math.Clamp(take, 1, 1000)).ToList();
+        _db.Read(ctx => ctx.ProcessedWebhooks.AsNoTracking()
+            .Where(w => orderId == null || w.OrderId == orderId)
+            .OrderByDescending(w => w.ProcessedAt).Take(Math.Clamp(take, 1, 1000)).ToList());
 
     public static string StateOf(PaymentOrder o) => o.Status switch
     {
@@ -224,15 +286,11 @@ public sealed class PaymentService
         catch (ApiException ex)
         {
             _log.LogWarning("Reconcile of order {OrderId} (checkout {CheckoutId}) failed: {BachsCode} {Message}", order.Id, order.CheckoutId, ex.BachsErrorCode(), ex.Message);
-            lock (_store.LockFor(order.PlayerId))
-            {
-                order.LastReconciledAt = _clock.UtcNow;
-            }
-
+            Mutate(order, o => o.LastReconciledAt = _clock.UtcNow);
             return order;
         }
 
-        lock (_store.LockFor(order.PlayerId))
+        Mutate(order, order =>
         {
             order.LastReconciledAt = _clock.UtcNow;
             order.CheckoutStatus = details.Status ?? order.CheckoutStatus;
@@ -259,7 +317,7 @@ public sealed class PaymentService
                         break;
                 }
             }
-        }
+        });
 
         return order;
     }
@@ -299,8 +357,7 @@ public sealed class PaymentService
             await ReconcileAsync(order, force: true, ct);
         }
 
-        string reference;
-        lock (_store.LockFor(order.PlayerId))
+        var reference = Mutate(order, order =>
         {
             if (order.Status is not (OrderStatus.Fulfilled or OrderStatus.NeedsReview))
             {
@@ -318,13 +375,14 @@ public sealed class PaymentService
             }
 
             order.RefundAttempts++;
-            reference = order.RefundAttempts == 1 ? $"refund_{order.Id}" : $"refund_{order.Id}_{order.RefundAttempts}";
+            var reference = order.RefundAttempts == 1 ? $"refund_{order.Id}" : $"refund_{order.Id}_{order.RefundAttempts}";
             order.RefundReference = reference;
             order.RefundStatus = "requested";
             order.RefundReason = reason;
             order.RefundRequestedAt = _clock.UtcNow;
             order.UpdatedAt = _clock.UtcNow;
-        }
+            return reference;
+        });
 
         RefundResponse refund;
         try
@@ -339,17 +397,17 @@ public sealed class PaymentService
         }
         catch (ApiException ex)
         {
-            lock (_store.LockFor(order.PlayerId))
+            Mutate(order, o =>
             {
-                order.RefundStatus = "failed";
-                order.UpdatedAt = _clock.UtcNow;
-            }
+                o.RefundStatus = "failed";
+                o.UpdatedAt = _clock.UtcNow;
+            });
 
             _log.LogError("Refund for order {OrderId} was refused: {BachsCode} {Message}", order.Id, ex.BachsErrorCode(), ex.Message);
             throw;
         }
 
-        lock (_store.LockFor(order.PlayerId))
+        Mutate(order, order =>
         {
             order.RefundId = refund.RefundId;
             // The refund.* webhook is authoritative; a webhook that raced ahead of this response wins.
@@ -359,7 +417,7 @@ public sealed class PaymentService
             }
 
             order.UpdatedAt = _clock.UtcNow;
-        }
+        });
 
         _log.LogInformation("Refund {RefundId} ({Reference}) requested for order {OrderId}", refund.RefundId, reference, order.Id);
         return order;
@@ -395,39 +453,57 @@ public sealed class PaymentService
 
             lock (_webhookGate)
             {
-                if (_store.ProcessedWebhooks.TryGetValue(eventId, out var seen))
+                try
                 {
-                    _store.ProcessedWebhooks[eventId] = seen with { Deliveries = seen.Deliveries + 1 };
-                    _log.LogInformation("Duplicate delivery of webhook {EventId} ({Type}) ignored", eventId, type);
-                    return new WebhookOutcome(eventId, type, "duplicate:" + seen.Outcome, seen.OrderId);
+                    return _db.Tx(ctx => Process(ctx, eventId, type, createdAt, data));
                 }
-
-                var order = ResolveOrder(type, data);
-                string outcome;
-                if (order is not null)
+                catch (Exception ex) when (Db.IsUniqueViolation(ex, "pk_processed_webhooks"))
                 {
-                    lock (_store.LockFor(order.PlayerId))
-                    {
-                        outcome = Apply(order, type, data, eventId);
-                    }
+                    // The same event was processed concurrently (another API instance): it is a duplicate now.
+                    return _db.Tx(ctx => Process(ctx, eventId, type, createdAt, data));
                 }
-                else if (IsHandled(type))
-                {
-                    outcome = "order_not_found";
-                    _log.LogWarning("Webhook {EventId} ({Type}) did not match an order (reference {Reference}, checkout {CheckoutId}, charge {ChargeId})",
-                        eventId, type, Str(data, "reference"), Str(data, "checkout_id"), Str(data, "charge_id"));
-                }
-                else
-                {
-                    outcome = "ignored";
-                    _log.LogInformation("Webhook {EventId} of unhandled type {Type} acknowledged", eventId, type);
-                }
-
-                _store.ProcessedWebhooks[eventId] = new ProcessedWebhook(eventId, type, _clock.UtcNow, outcome, order?.Id, createdAt);
-                _log.LogInformation("Webhook {EventId} ({Type}) -> {Outcome} for order {OrderId}", eventId, type, outcome, order?.Id);
-                return new WebhookOutcome(eventId, type, outcome, order?.Id);
             }
         }
+    }
+
+    private WebhookOutcome Process(GameDbContext ctx, string eventId, string type, DateTimeOffset? createdAt, JsonElement data)
+    {
+        var seen = ctx.ProcessedWebhooks.FromSql($"SELECT * FROM processed_webhooks WHERE event_id = {eventId} FOR UPDATE").AsNoTracking().AsEnumerable().SingleOrDefault();
+        if (seen is not null)
+        {
+            ctx.ProcessedWebhooks.Update(seen with { Deliveries = seen.Deliveries + 1 });
+            _log.LogInformation("Duplicate delivery of webhook {EventId} ({Type}) ignored", eventId, type);
+            return new WebhookOutcome(eventId, type, "duplicate:" + seen.Outcome, seen.OrderId);
+        }
+
+        // Claim the event id first: a concurrent delivery of the same event waits on this row and then sees it as a duplicate.
+        ctx.ProcessedWebhooks.Add(new ProcessedWebhook(eventId, type, _clock.UtcNow, "processing", null, createdAt));
+        ctx.SaveChanges();
+        ctx.ChangeTracker.Clear();
+
+        var order = ResolveOrder(type, data);
+        string outcome;
+        if (order is not null)
+        {
+            outcome = Mutate(order, o => Apply(o, type, data, eventId));
+        }
+        else if (IsHandled(type))
+        {
+            outcome = "order_not_found";
+            _log.LogWarning("Webhook {EventId} ({Type}) did not match an order (reference {Reference}, checkout {CheckoutId}, charge {ChargeId})",
+                eventId, type, Str(data, "reference"), Str(data, "checkout_id"), Str(data, "charge_id"));
+        }
+        else
+        {
+            outcome = "ignored";
+            _log.LogInformation("Webhook {EventId} of unhandled type {Type} acknowledged", eventId, type);
+        }
+
+        ctx.ChangeTracker.Clear();
+        ctx.ProcessedWebhooks.Update(new ProcessedWebhook(eventId, type, _clock.UtcNow, outcome, order?.Id, createdAt));
+        ctx.SaveChanges();
+        _log.LogInformation("Webhook {EventId} ({Type}) -> {Outcome} for order {OrderId}", eventId, type, outcome, order?.Id);
+        return new WebhookOutcome(eventId, type, outcome, order?.Id);
     }
 
     private static bool IsHandled(string type) =>
@@ -446,31 +522,26 @@ public sealed class PaymentService
             var refundId = Str(data, "refund_id");
             var refundRef = Str(data, "reference");
             var charge = Str(data, "charge_id");
-            return _store.Orders.Values.FirstOrDefault(o => refundId is not null && o.RefundId == refundId)
-                   ?? _store.Orders.Values.FirstOrDefault(o => refundRef is not null && o.RefundReference == refundRef)
-                   ?? _store.Orders.Values.FirstOrDefault(o => charge is not null && o.ChargeId == charge);
+            return (refundId is null ? null : Find(o => o.RefundId == refundId))
+                   ?? (refundRef is null ? null : Find(o => o.RefundReference == refundRef))
+                   ?? (charge is null ? null : Find(o => o.ChargeId == charge));
         }
 
         if (type.StartsWith("dispute.", StringComparison.Ordinal))
         {
             var charge = Str(data, "charge_id");
-            return charge is null ? null : _store.Orders.Values.FirstOrDefault(o => o.ChargeId == charge);
+            return charge is null ? null : Find(o => o.ChargeId == charge);
         }
 
         // collection.* and checkout.*: our order id is the checkout reference.
         var reference = Str(data, "reference");
-        if (reference is not null && _store.Orders.TryGetValue(reference, out var byRef))
+        if (reference is not null && Find(o => o.Id == reference) is { } byRef)
         {
             return byRef;
         }
 
         var checkoutId = Str(data, "checkout_id");
-        if (checkoutId is not null && _store.OrderIdByCheckoutId.TryGetValue(checkoutId, out var id))
-        {
-            return _store.Orders.GetValueOrDefault(id);
-        }
-
-        return null;
+        return checkoutId is null ? null : Find(o => o.CheckoutId == checkoutId);
     }
 
     private string Apply(PaymentOrder order, string type, JsonElement data, string eventId)
@@ -668,7 +739,7 @@ public sealed class PaymentService
         var product = _store.Catalog.GetValueOrDefault(order.ProductId);
         if (product is not null && product.Category != CatalogCategory.CoinPack)
         {
-            _store.Inventory.TryRemove(InMemoryStore.InventoryKey(order.PlayerId, product.Id), out _);
+            _shop.RemoveFromInventory(order.PlayerId, product.Id);
         }
 
         order.CoinsReversed += order.CoinsFrozenAmount;

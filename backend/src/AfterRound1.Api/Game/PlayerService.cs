@@ -1,11 +1,11 @@
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Economy;
 using AfterRound1.Api.Infrastructure;
-using Microsoft.Extensions.Options;
+using AfterRound1.Api.Persistence;
 
 namespace AfterRound1.Api.Game;
 
-public sealed record PlayerView(string Id, string DisplayName, string? Username, bool IsGuest, string AvatarId, string? City, string Tagline, int Level, long Xp, long XpIntoLevel, long XpForNextLevel, int Wins, int Losses, int Draws, int WinStreak, int BestWinStreak, int MatchesPlayed, bool IsBot, bool Online,
+public sealed record PlayerView(string Id, string DisplayName, string? Username, string AvatarId, string? City, string Tagline, int Level, long Xp, long XpIntoLevel, long XpForNextLevel, int Wins, int Losses, int Draws, int WinStreak, int BestWinStreak, int MatchesPlayed, bool IsBot, bool Online,
     string EquippedHandSkin, string EquippedOutfit, string EquippedRoomTheme, string EquippedChantPack);
 
 public sealed class PlayerService
@@ -14,43 +14,19 @@ public sealed class PlayerService
     private readonly AfterRound1.Api.Content.ContentService _content;
     private readonly EconomyService _economy;
     private readonly ISystemClock _clock;
-    private readonly GameOptions _game;
+    private readonly PlayerRepository _repository;
 
-    public PlayerService(InMemoryStore store, EconomyService economy, ISystemClock clock, IOptions<GameOptions> game, AfterRound1.Api.Content.ContentService content)
+    public PlayerService(InMemoryStore store, EconomyService economy, ISystemClock clock, AfterRound1.Api.Content.ContentService content, PlayerRepository repository)
     {
         _store = store;
         _content = content;
         _economy = economy;
         _clock = clock;
-        _game = game.Value;
+        _repository = repository;
     }
 
-    public Player CreateGuest(string? displayName, string? avatarId)
-    {
-        var name = string.IsNullOrWhiteSpace(displayName) ? $"Player{Random.Shared.Next(100, 999)}" : displayName.Trim();
-        if (name.Length > 24)
-        {
-            name = name[..24];
-        }
-
-        var player = new Player
-        {
-            Id = Ids.New("plr"),
-            DisplayName = name,
-            AvatarId = string.IsNullOrWhiteSpace(avatarId) ? $"avatar-{Random.Shared.Next(1, 13)}" : avatarId,
-            CreatedAt = _clock.UtcNow,
-            LastSeenAt = _clock.UtcNow,
-            City = "Lagos",
-            Tagline = "Quick hands. Big brain.",
-        };
-        _store.Players[player.Id] = player;
-        if (_game.StarterGameCoins > 0)
-        {
-            _economy.Post(player.Id, Currency.GameCoins, _game.StarterGameCoins, "starter_grant", "player", player.Id, $"starter:{player.Id}");
-        }
-
-        return player;
-    }
+    /// <summary>Applies a change to a player and writes it (see PlayerRepository).</summary>
+    public void Update(Player player, Action<Player> change) => _repository.Update(player, change);
 
     /// <summary>
     /// A computer opponent. Bots are characters from the catalogue (admins name them, give them art and powers);
@@ -65,7 +41,7 @@ public sealed class PlayerService
     {
         if (_store.Players.TryGetValue(id, out var p))
         {
-            p.LastSeenAt = _clock.UtcNow;
+            _repository.Touch(p);
         }
     }
 
@@ -77,7 +53,7 @@ public sealed class PlayerService
     public PlayerView View(Player p)
     {
         var lp = Progress(p);
-        return new(p.Id, p.DisplayName, p.Username, p.IsGuest, p.AvatarId, p.City, p.Tagline, lp.Level, lp.Xp, lp.XpIntoLevel, lp.XpForNextLevel, p.Wins, p.Losses, p.Draws, p.WinStreak, p.BestWinStreak, p.MatchesPlayed, p.IsBot, IsOnline(p),
+        return new(p.Id, p.DisplayName, p.Username, p.AvatarId, p.City, p.Tagline, lp.Level, lp.Xp, lp.XpIntoLevel, lp.XpForNextLevel, p.Wins, p.Losses, p.Draws, p.WinStreak, p.BestWinStreak, p.MatchesPlayed, p.IsBot, IsOnline(p),
             p.EquippedHandSkin, p.EquippedOutfit, p.EquippedRoomTheme, p.EquippedChantPack);
     }
 

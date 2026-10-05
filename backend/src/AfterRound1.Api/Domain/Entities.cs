@@ -45,14 +45,41 @@ public sealed class Player
     public DateOnly? BotWinDay { get; set; }
     public long BotWonToday { get; set; }
 
-    /// <summary>Null for guests. Stored lower-case; unique across players.</summary>
+    /// <summary>Null only for bots. Stored lower-case; unique across players (and on its look-alike skeleton).</summary>
     public string? Username { get; set; }
+
+    /// <summary>Look-alike skeleton of <see cref="Username"/> (UsernamePolicy.Normalize); unique in the database.</summary>
+    public string? UsernameSkeleton { get; set; }
+
     public string? PasswordHash { get; set; }
+
+    /// <summary>Sign-in email as typed. Null only for bots.</summary>
     public string? Email { get; set; }
-    public bool IsGuest { get; set; } = true;
+
+    /// <summary>Trimmed, lower-case email; unique in the database (case-insensitive sign-in).</summary>
+    public string? EmailNormalized { get; set; }
+
+    /// <summary><see cref="Roles.Player"/> or <see cref="Roles.Admin"/>; carried in the access token.</summary>
+    public string Role { get; set; } = Roles.Player;
+
+    /// <summary>Failed sign-ins since the last success; five in a row locks the account for 15 minutes.</summary>
+    public int FailedLoginCount { get; set; }
+    public DateTimeOffset? LockedUntil { get; set; }
+    public DateTimeOffset? LastLoginAt { get; set; }
+
     public DateTimeOffset? TermsAcceptedAt { get; set; }
     public DateOnly? LastDailyClaim { get; set; }
     public int DailyStreak { get; set; }
+
+    public bool IsAdmin => Role == Roles.Admin && !IsBot;
+}
+
+public static class Roles
+{
+    public const string Player = "player";
+    public const string Admin = "admin";
+
+    public static bool IsValid(string? role) => role is Player or Admin;
 }
 
 public enum RoomStatus

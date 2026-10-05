@@ -1,6 +1,8 @@
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Economy;
 using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace AfterRound1.Api.Content;
 
@@ -9,19 +11,24 @@ public sealed record UsernameCheck(string Username, bool Available, string? Code
 /// <summary>
 /// One place that decides whether a username can be taken: format, uniqueness (also against look-alikes such as
 /// "j0hn" for "john"), and the reserved list. Premium names are sold for Game Coins to registered players.
+/// Uniqueness is enforced by the database too (unique indexes on the username and its skeleton), so two sign-ups racing for one name
+/// can never both win.
 /// </summary>
 public sealed class UsernameService
 {
     private readonly InMemoryStore _store;
     private readonly EconomyService _economy;
     private readonly ISystemClock _clock;
+    private readonly Db _db;
+    private readonly PlayerRepository _players;
 
-    public UsernameService(InMemoryStore store, EconomyService economy, ISystemClock clock)
+    public UsernameService(InMemoryStore store, EconomyService economy, ISystemClock clock, Db db, PlayerRepository players)
     {
         _store = store;
         _economy = economy;
         _clock = clock;
-        UsernamePolicy.Seed(store);
+        _db = db;
+        _players = players;
     }
 
     public UsernameCheck Check(string? raw, string? forPlayerId = null)
@@ -54,6 +61,11 @@ public sealed class UsernameService
                 reserved.Class.ToString(), reserved.PriceGameCoins);
         }
 
+        return CheckTaken(username, forPlayerId) ?? new UsernameCheck(username, true, null, "Available", reserved?.Class.ToString(), null);
+    }
+
+    private UsernameCheck? CheckTaken(string username, string? forPlayerId)
+    {
         if (_store.PlayerIdByUsername.TryGetValue(username, out var owner) && owner != forPlayerId)
         {
             return new UsernameCheck(username, false, "USERNAME_TAKEN", "That username is taken. Try another one.", null, null);
@@ -64,10 +76,41 @@ public sealed class UsernameService
             return new UsernameCheck(username, false, "USERNAME_TAKEN", "That username is too close to one that is taken.", null, null);
         }
 
-        return new UsernameCheck(username, true, null, "Available", reserved?.Class.ToString(), null);
+        return null;
     }
 
-    /// <summary>Claims a free username for a player (atomically). Throws with the same codes as <see cref="Check"/>.</summary>
+    /// <summary>Sets the username of a player that is about to be inserted (the insert writes and indexes it).</summary>
+    public void AssignNew(Player player, string raw, bool allowReserved = false)
+    {
+        var username = UsernamePolicy.Clean(raw.TrimStart('@'));
+        UsernamePolicy.ValidateFormat(username);
+        var check = allowReserved ? CheckTaken(username, player.Id) : Check(username, player.Id) is { Available: false } c ? c : null;
+        if (check is { Available: false })
+        {
+            throw new ApiException(check.Code ?? "USERNAME_UNAVAILABLE", check.Message, check.Code == "USERNAME_PREMIUM" ? 402 : 409);
+        }
+
+        player.Username = username;
+        player.UsernameSkeleton = UsernamePolicy.Normalize(username);
+    }
+
+    /// <summary>A username for the bootstrap admin: the preferred one if no player has it, else the first free numbered variant.</summary>
+    public string FreeAdminUsername(string preferred)
+    {
+        preferred = string.IsNullOrWhiteSpace(preferred) ? "admin" : UsernamePolicy.Clean(preferred);
+        for (var i = 0; i < 1000; i++)
+        {
+            var candidate = i == 0 ? preferred : $"{preferred}{i}";
+            if (candidate.Length <= 20 && CheckTaken(candidate, null) is null)
+            {
+                return candidate;
+            }
+        }
+
+        throw new InvalidOperationException("No free admin username.");
+    }
+
+    /// <summary>Claims a free username for an existing player. Throws with the same codes as <see cref="Check"/>.</summary>
     public void Claim(Player player, string raw)
     {
         var check = Check(raw, player.Id);
@@ -82,9 +125,9 @@ public sealed class UsernameService
     /// <summary>Buys a premium (reserved, for-sale) username with Game Coins and makes it the player's username.</summary>
     public UsernameCheck BuyPremium(Player player, string raw)
     {
-        if (player.IsGuest || player.IsBot)
+        if (player.IsBot)
         {
-            throw new ApiException("ACCOUNT_REQUIRED", "Create an account first, then you can buy a premium username.", 403);
+            throw new ApiException("ACCOUNT_REQUIRED", "Bots can't buy usernames.", 403);
         }
 
         var username = UsernamePolicy.Clean(raw.TrimStart('@'));
@@ -95,40 +138,129 @@ public sealed class UsernameService
             throw new ApiException("NOT_PREMIUM", "That name is not for sale.", 400);
         }
 
-        lock (_store.ReservedUsernames)
+        if (CheckTaken(username, player.Id) is { } taken)
         {
-            if (!_store.ReservedUsernames.TryGetValue(key, out reserved) || reserved.OwnerPlayerId is not null)
+            throw new ApiException(taken.Code!, taken.Message, 409);
+        }
+
+        _db.Tx(ctx =>
+        {
+            _db.LockPlayer(player.Id);
+            // The reserved row is the sale record: lock it so two buyers can't both get the name.
+            var row = ctx.ReservedUsernames.FromSqlInterpolated($"SELECT * FROM reserved_usernames WHERE key = {key} FOR UPDATE").AsEnumerable().SingleOrDefault();
+            if (row is null || row.OwnerPlayerId is not null || row.Class == UsernameClass.System || !row.ForSale)
             {
                 throw new ApiException("USERNAME_TAKEN", "Someone already owns that username.", 409);
             }
 
-            _economy.Post(player.Id, Currency.GameCoins, -reserved.PriceGameCoins, "premium_username", "username", key, $"premium-username:{key}", player.Id);
-            _store.ReservedUsernames[key] = reserved with { OwnerPlayerId = player.Id, SoldAt = _clock.UtcNow };
+            _economy.Post(player.Id, Currency.GameCoins, -row.PriceGameCoins, "premium_username", "username", key, $"premium-username:{key}", player.Id);
+            row.OwnerPlayerId = player.Id;
+            row.SoldAt = _clock.UtcNow;
+            ctx.ReservedUsernames.Update(row);
+            ctx.SaveChanges();
+            var before = _store.ReservedUsernames.GetValueOrDefault(key);
+            _store.ReservedUsernames[key] = row.ToDomain();
+            _db.OnRollback(() =>
+            {
+                if (before is not null)
+                {
+                    _store.ReservedUsernames[key] = before;
+                }
+            });
+            Assign(player, username);
+        });
+
+        return new UsernameCheck(username, true, null, $"@{username} is yours.", reserved.Class.ToString(), reserved.PriceGameCoins);
+    }
+
+    /// <summary>Admin: reserve a name or change its class, price or sale status.</summary>
+    public ReservedUsername Reserve(string name, UsernameClass cls, long? price, bool? forSale, out bool created)
+    {
+        var key = UsernamePolicy.Normalize(name);
+        var existing = _store.ReservedUsernames.GetValueOrDefault(key);
+        created = existing is null;
+        var p = price ?? existing?.PriceGameCoins ?? (cls == UsernameClass.Celebrity ? UsernamePolicy.CelebrityPrice : UsernamePolicy.GamePrice);
+        var entry = new ReservedUsername(name, cls, cls == UsernameClass.System ? 0 : Math.Max(0, p), cls != UsernameClass.System && (forSale ?? existing?.ForSale ?? true),
+            existing?.OwnerPlayerId, existing?.SoldAt);
+        _db.Tx(ctx =>
+        {
+            var row = ReservedUsernameRow.From(key, entry);
+            if (existing is null)
+            {
+                ctx.ReservedUsernames.Add(row);
+            }
+            else
+            {
+                ctx.ReservedUsernames.Update(row);
+            }
+        });
+        _store.ReservedUsernames[key] = entry;
+        return entry;
+    }
+
+    /// <summary>Admin: release a reserved name (not once someone bought it).</summary>
+    public void Release(string name)
+    {
+        var key = UsernamePolicy.Normalize(name);
+        if (_store.ReservedUsernames.TryGetValue(key, out var r) && r.OwnerPlayerId is not null)
+        {
+            throw new ApiException("USERNAME_OWNED", "Someone bought this name; it can't be released.", 409);
         }
 
-        Assign(player, username);
-        return new UsernameCheck(username, true, null, $"@{username} is yours.", reserved.Class.ToString(), reserved.PriceGameCoins);
+        _db.Tx(ctx => ctx.ReservedUsernames.Where(x => x.Key == key && x.OwnerPlayerId == null).ExecuteDelete());
+        _store.ReservedUsernames.TryRemove(key, out _);
     }
 
     private void Assign(Player player, string username)
     {
         var skeleton = UsernamePolicy.Normalize(username);
+        var old = player.Username;
+        var oldSkeleton = player.UsernameSkeleton;
+        try
+        {
+            _players.Update(player, p =>
+            {
+                p.Username = username;
+                p.UsernameSkeleton = skeleton;
+            });
+        }
+        catch (Exception ex) when (Db.IsUniqueViolation(ex) && !_db.InTransaction)
+        {
+            throw new ApiException("USERNAME_TAKEN", "That username is taken. Try another one.", 409);
+        }
+
         lock (_store.PlayerIdByUsername)
         {
-            if (_store.PlayerIdByUsername.TryGetValue(username, out var other) && other != player.Id)
+            if (old is not null && old != username)
             {
-                throw new ApiException("USERNAME_TAKEN", "That username is taken. Try another one.", 409);
+                _store.PlayerIdByUsername.TryRemove(new KeyValuePair<string, string>(old, player.Id));
             }
 
-            if (player.Username is { } old && old != username)
+            if (oldSkeleton is not null && oldSkeleton != skeleton)
             {
-                _store.PlayerIdByUsername.TryRemove(old, out _);
-                _store.PlayerIdByUsernameSkeleton.TryRemove(UsernamePolicy.Normalize(old), out _);
+                _store.PlayerIdByUsernameSkeleton.TryRemove(new KeyValuePair<string, string>(oldSkeleton, player.Id));
             }
 
             _store.PlayerIdByUsername[username] = player.Id;
             _store.PlayerIdByUsernameSkeleton[skeleton] = player.Id;
-            player.Username = username;
         }
+
+        _db.OnRollback(() =>
+        {
+            lock (_store.PlayerIdByUsername)
+            {
+                _store.PlayerIdByUsername.TryRemove(new KeyValuePair<string, string>(username, player.Id));
+                _store.PlayerIdByUsernameSkeleton.TryRemove(new KeyValuePair<string, string>(skeleton, player.Id));
+                if (old is not null)
+                {
+                    _store.PlayerIdByUsername[old] = player.Id;
+                }
+
+                if (oldSkeleton is not null)
+                {
+                    _store.PlayerIdByUsernameSkeleton[oldSkeleton] = player.Id;
+                }
+            }
+        });
     }
 }

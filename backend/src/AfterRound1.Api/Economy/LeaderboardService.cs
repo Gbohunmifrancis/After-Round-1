@@ -1,6 +1,8 @@
-using System.Globalization;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Leaderboards;
+using AfterRound1.Api.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace AfterRound1.Api.Economy;
 
@@ -9,52 +11,49 @@ public sealed record LeaderboardRow(int Rank, string PlayerId, string DisplayNam
 public sealed record LeaderboardView(string Scope, string Period, IReadOnlyList<LeaderboardRow> Rows, LeaderboardRow? Me);
 
 /// <summary>
-/// Leaderboards are built from Round Points ledger credits only (Game Coins never count toward rank). Everyone is ranked,
-/// bots included, and the board is pushed live after every match (see LeaderboardPublisher).
+/// The player leaderboards (weekly / season / all-time), ranked by Round Points earned (Game Coins never count). Everyone is ranked, bots
+/// included. Scores live in Redis sorted sets maintained by EconomyService as Round Points are credited (LeaderboardStore); names and
+/// stats are filled from the player cache. When a set is missing it is rebuilt from the Postgres ledger.
 /// </summary>
 public sealed class LeaderboardService
 {
     private readonly InMemoryStore _store;
-    private readonly ISystemClock _clock;
+    private readonly LeaderboardStore _boards;
 
-    public LeaderboardService(InMemoryStore store, ISystemClock clock)
+    public LeaderboardService(InMemoryStore store, LeaderboardStore boards)
     {
         _store = store;
-        _clock = clock;
+        _boards = boards;
+        // The player board's source of truth is the ledger itself: Round Point credits in the period.
+        _boards.RegisterSource(LeaderboardStore.Players, FromLedger);
     }
 
     public LeaderboardView Get(string scope, string? forPlayerId, int take = 50)
     {
-        var now = _clock.UtcNow;
-        var week = ISOWeek.GetWeekOfYear(now.UtcDateTime);
-        var year = ISOWeek.GetYear(now.UtcDateTime);
-        var weekStart = ISOWeek.ToDateTime(year, week, DayOfWeek.Monday);
+        var page = _boards.Read(LeaderboardStore.Players, scope, take, forPlayerId);
+        var rows = page.Top.Select(Row).OfType<LeaderboardRow>().ToList();
+        var me = page.Member is null ? null : Row(page.Member);
+        var period = page.Period.Scope == LeaderboardPeriods.AllTime ? "all-time" : page.Period.Label;
+        return new LeaderboardView(page.Period.Scope, period, rows, me);
+    }
 
-        IEnumerable<LedgerEntry> entries = _store.Ledger.Where(e => e.Currency == Currency.RoundPoints && e.Direction == LedgerDirection.Credit);
-        var period = scope switch
+    private LeaderboardRow? Row(LeaderboardEntry e) => _store.Players.TryGetValue(e.Member, out var p)
+        ? new LeaderboardRow(e.Rank, p.Id, p.DisplayName, p.AvatarId, e.Score, p.Wins, p.WinStreak, p.IsBot, p.Username, p.Losses, p.MatchesPlayed, p.SlapsLanded, p.SlapCoinsWon)
+        : null;
+
+    private static IReadOnlyList<(string Member, long Score)> FromLedger(GameDbContext ctx, LeaderboardPeriod period)
+    {
+        var q = ctx.Ledger.AsNoTracking().Where(e => e.Currency == Currency.RoundPoints && e.Direction == LedgerDirection.Credit);
+        if (period.Start is { } start)
         {
-            "weekly" => $"{year}-W{week:00}",
-            "season" => $"{now:yyyy}-S{(now.Month - 1) / 3 + 1}",
-            _ => "all-time",
-        };
-        entries = scope switch
+            q = q.Where(e => e.Timestamp >= start);
+        }
+
+        if (period.End is { } end)
         {
-            "weekly" => entries.Where(e => e.Timestamp.UtcDateTime >= weekStart),
-            "season" => entries.Where(e => e.Timestamp.Year == now.Year && (e.Timestamp.Month - 1) / 3 == (now.Month - 1) / 3),
-            _ => entries,
-        };
+            q = q.Where(e => e.Timestamp < end);
+        }
 
-        var totals = entries.GroupBy(e => e.PlayerId).Select(g => (PlayerId: g.Key, Points: g.Sum(e => e.Amount)))
-            .Where(x => _store.Players.ContainsKey(x.PlayerId))
-            .OrderByDescending(x => x.Points).ThenBy(x => x.PlayerId, StringComparer.Ordinal).ToList();
-
-        var rows = totals.Select((x, i) =>
-        {
-            var p = _store.Players[x.PlayerId];
-            return new LeaderboardRow(i + 1, p.Id, p.DisplayName, p.AvatarId, x.Points, p.Wins, p.WinStreak, p.IsBot, p.Username, p.Losses, p.MatchesPlayed, p.SlapsLanded, p.SlapCoinsWon);
-        }).ToList();
-
-        var me = forPlayerId is null ? null : rows.FirstOrDefault(r => r.PlayerId == forPlayerId);
-        return new LeaderboardView(scope, period, rows.Take(take).ToList(), me);
+        return q.GroupBy(e => e.PlayerId).Select(g => new { g.Key, Score = g.Sum(e => e.Amount) }).AsEnumerable().Select(x => (x.Key, x.Score)).ToList();
     }
 }

@@ -32,9 +32,12 @@ public sealed class PresenceService
     private readonly MatchOrchestrator _matches;
     private readonly EconomyService _economy;
     private readonly IGameEventPublisher _publisher;
+    private readonly AfterRound1.Api.Persistence.PlayerRepository _players;
 
-    public PresenceService(InMemoryStore store, ISystemClock clock, MatchOrchestrator matches, EconomyService economy, IGameEventPublisher publisher)
+    public PresenceService(InMemoryStore store, ISystemClock clock, MatchOrchestrator matches, EconomyService economy, IGameEventPublisher publisher,
+        AfterRound1.Api.Persistence.PlayerRepository players)
     {
+        _players = players;
         _store = store;
         _clock = clock;
         _matches = matches;
@@ -66,7 +69,7 @@ public sealed class PresenceService
     {
         if (_store.Players.TryGetValue(playerId, out var p))
         {
-            p.LastSeenAt = _clock.UtcNow;
+            _players.Touch(p);
         }
     }
 
@@ -101,7 +104,7 @@ public sealed class PresenceService
     /// <summary>Everyone (people and bots), online first, then by most recently seen. Filter by status or name.</summary>
     public PlayerDirectoryView Directory(string? query, string? status, int skip, int take, string? exceptId)
     {
-        var all = _store.Players.Values.Where(p => p.Id != exceptId && (!p.IsGuest || p.MatchesPlayed > 0 || _connections.ContainsKey(p.Id) || p.IsBot)).Select(View).ToList();
+        var all = _store.Players.Values.Where(p => p.Id != exceptId).Select(View).ToList();
         if (!string.IsNullOrWhiteSpace(query))
         {
             var q = query.Trim().TrimStart('@');
@@ -124,7 +127,11 @@ public sealed class PresenceService
     }
 }
 
-/// <summary>Pushes the leaderboard to everyone when it changes (after a match ends), at most every few seconds.</summary>
+/// <summary>
+/// Pushes the leaderboards (weekly, season, all-time: the full LeaderboardView, read from the Redis sorted sets) to everyone on the lobby
+/// hub as "LeaderboardUpdated" when they change (after a match ends), at most every couple of seconds. With the Redis backplane every
+/// API instance's clients receive it.
+/// </summary>
 public sealed class LeaderboardPublisher
 {
     private readonly LeaderboardService _leaderboards;

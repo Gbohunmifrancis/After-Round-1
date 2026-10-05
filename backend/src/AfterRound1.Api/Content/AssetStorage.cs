@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace AfterRound1.Api.Content;
@@ -18,17 +20,18 @@ public sealed class ContentOptions
 /// <summary>
 /// Stores admin uploads on disk under random names and serves them from /uploads. The file type is decided from the
 /// bytes (magic numbers), never from the name or the declared content type, and only images and audio are accepted
-/// (no SVG or HTML, which could carry script).
+/// (no SVG or HTML, which could carry script). The files live on disk (mount a volume at <see cref="ContentOptions.UploadsPath"/>); their
+/// records live in PostgreSQL (<c>uploaded_assets</c>).
 /// </summary>
 public sealed class AssetStorage
 {
-    private readonly InMemoryStore _store;
+    private readonly Db _db;
     private readonly ISystemClock _clock;
     private readonly ContentOptions _options;
 
-    public AssetStorage(InMemoryStore store, ISystemClock clock, IOptions<ContentOptions> options)
+    public AssetStorage(Db db, ISystemClock clock, IOptions<ContentOptions> options)
     {
-        _store = store;
+        _db = db;
         _clock = clock;
         _options = options.Value;
         Directory.CreateDirectory(Root);
@@ -70,23 +73,42 @@ public sealed class AssetStorage
         var type = Sniff(bytes) ?? throw new ApiException("UPLOAD_TYPE", "Upload a PNG, JPEG, WebP or GIF image, or an MP3, OGG, WAV, WebM or M4A sound.", 415);
         var id = Ids.New("ast");
         var fileName = $"{id}.{type.Ext}";
-        await File.WriteAllBytesAsync(Path.Combine(Root, fileName), bytes, ct);
+        var path = Path.Combine(Root, fileName);
+        await File.WriteAllBytesAsync(path, bytes, ct);
         var name = Path.GetFileName(originalName);
         var asset = new UploadedAsset(id, fileName, name.Length > 120 ? name[..120] : name, type.ContentType, bytes.Length, type.Kind,
             Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), uploadedBy, _clock.UtcNow);
-        _store.Assets[id] = asset;
+        try
+        {
+            _db.Tx(ctx => ctx.Assets.Add(asset));
+        }
+        catch
+        {
+            File.Delete(path);
+            throw;
+        }
+
         return asset;
     }
 
+    public UploadedAsset? Find(string id) => _db.Read(ctx => ctx.Assets.AsNoTracking().FirstOrDefault(a => a.Id == id));
+
+    public IReadOnlyList<UploadedAsset> List(string? kind) =>
+        _db.Read(ctx => ctx.Assets.AsNoTracking().Where(a => kind == null || a.Kind == kind).OrderByDescending(a => a.UploadedAt).ToList());
+
     public void Delete(string id)
     {
-        if (_store.Assets.TryRemove(id, out var asset))
+        var asset = Find(id);
+        if (asset is null)
         {
-            var path = Path.Combine(Root, asset.FileName);
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
+            return;
+        }
+
+        _db.Tx(ctx => ctx.Assets.Where(a => a.Id == id).ExecuteDelete());
+        var path = Path.Combine(Root, asset.FileName);
+        if (File.Exists(path))
+        {
+            File.Delete(path);
         }
     }
 }

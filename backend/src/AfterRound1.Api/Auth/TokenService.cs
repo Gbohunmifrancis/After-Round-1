@@ -1,42 +1,203 @@
-using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Persistence;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace AfterRound1.Api.Auth;
 
+/// <summary>Claim names carried in the access token (kept short and unmapped).</summary>
+public static class AuthClaims
+{
+    public const string Subject = "sub";
+    public const string Email = "email";
+    public const string Username = "username";
+    public const string Role = "role";
+    public const string Name = "name";
+
+    public static string? PlayerId(ClaimsPrincipal user) => user.FindFirstValue(Subject) ?? user.FindFirstValue(ClaimTypes.NameIdentifier);
+}
+
+/// <summary>SignalR user id = the token subject, so <c>Clients.User(playerId)</c> reaches every connection of that player.</summary>
+public sealed class SubjectUserIdProvider : IUserIdProvider
+{
+    public string? GetUserId(HubConnectionContext connection) => AuthClaims.PlayerId(connection.User);
+}
+
+public sealed record TokenPair(string AccessToken, DateTimeOffset AccessTokenExpiresAt, string RefreshToken, DateTimeOffset RefreshTokenExpiresAt);
+
+/// <summary>
+/// Short-lived HS256 access tokens plus rotating refresh tokens. Refresh tokens are 256-bit random values; only their SHA-256 is stored.
+/// Each refresh marks the presented token used and issues a new one in the same family. Presenting a used or revoked token again is
+/// treated as theft: the whole family is revoked, so whoever holds the newest token is signed out too.
+/// </summary>
 public sealed class TokenService
 {
     private readonly AuthOptions _options;
     private readonly ISystemClock _clock;
+    private readonly Db _db;
+    private readonly InMemoryStore _store;
+    private readonly ILogger<TokenService> _log;
 
-    public TokenService(IOptions<AuthOptions> options, ISystemClock clock)
+    public TokenService(IOptions<AuthOptions> options, ISystemClock clock, Db db, InMemoryStore store, ILogger<TokenService> log)
     {
         _options = options.Value;
         _clock = clock;
+        _db = db;
+        _store = store;
+        _log = log;
     }
 
-    public SymmetricSecurityKey Key => new(Encoding.UTF8.GetBytes(_options.Secret));
+    public static SymmetricSecurityKey SigningKey(string secret) => new(Encoding.UTF8.GetBytes(secret));
 
-    public string Issue(Player player)
+    public (string Token, DateTimeOffset ExpiresAt) IssueAccessToken(Player player)
     {
-        var claims = new[]
+        var now = _clock.UtcNow;
+        var expires = now.AddMinutes(Math.Clamp(_options.AccessTokenMinutes, 1, 24 * 60));
+        var claims = new Dictionary<string, object>
         {
-            new Claim(JwtRegisteredClaimNames.Sub, player.Id),
-            new Claim(ClaimTypes.NameIdentifier, player.Id),
-            new Claim(ClaimTypes.Name, player.DisplayName),
-            new Claim("guest", player.IsGuest ? "true" : "false"),
+            [AuthClaims.Subject] = player.Id,
+            [AuthClaims.Role] = player.IsAdmin ? Roles.Admin : Roles.Player,
+            [AuthClaims.Name] = player.DisplayName,
         };
-        var token = new JwtSecurityToken(
-            _options.Issuer,
-            _options.Audience,
-            claims,
-            notBefore: _clock.UtcNow.UtcDateTime.AddMinutes(-1),
-            expires: _clock.UtcNow.UtcDateTime.AddDays(_options.TokenDays),
-            signingCredentials: new SigningCredentials(Key, SecurityAlgorithms.HmacSha256));
-        return new JwtSecurityTokenHandler().WriteToken(token);
+        if (player.Email is { } email)
+        {
+            claims[AuthClaims.Email] = email;
+        }
+
+        if (player.Username is { } username)
+        {
+            claims[AuthClaims.Username] = username;
+        }
+
+        var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = _options.Issuer,
+            Audience = _options.Audience,
+            Claims = claims,
+            IssuedAt = now.UtcDateTime,
+            NotBefore = now.UtcDateTime.AddSeconds(-30),
+            Expires = expires.UtcDateTime,
+            SigningCredentials = new SigningCredentials(SigningKey(_options.Secret), SecurityAlgorithms.HmacSha256),
+        });
+        return (token, expires);
     }
+
+    /// <summary>Signs a player in: a new access token and the first refresh token of a new family.</summary>
+    public TokenPair IssuePair(Player player, string? userAgent) => _db.Tx(ctx =>
+    {
+        var (refresh, refreshExpires) = NewRefreshToken(ctx, player.Id, Ids.New("fam"), userAgent);
+        var (access, accessExpires) = IssueAccessToken(player);
+        return new TokenPair(access, accessExpires, refresh, refreshExpires);
+    });
+
+    /// <summary>Exchanges a refresh token for a new pair (rotation). Throws 401 for unknown, expired, revoked or reused tokens.</summary>
+    public (Player Player, TokenPair Tokens) Refresh(string? refreshToken, string? userAgent)
+    {
+        if (string.IsNullOrWhiteSpace(refreshToken))
+        {
+            throw Invalid();
+        }
+
+        var hash = Hash(refreshToken);
+        string? reusedFamily = null;
+        var result = _db.Tx(ctx =>
+        {
+            var row = ctx.RefreshTokens.FromSql($"SELECT * FROM refresh_tokens WHERE token_hash = {hash} FOR UPDATE").AsNoTracking().AsEnumerable().SingleOrDefault();
+            if (row is null)
+            {
+                return ((Player, TokenPair)?)null;
+            }
+
+            var now = _clock.UtcNow;
+            if (row.UsedAt is not null || row.RevokedAt is not null)
+            {
+                reusedFamily = row.FamilyId;
+                return null;
+            }
+
+            if (row.ExpiresAt <= now || !_store.Players.TryGetValue(row.PlayerId, out var player) || player.IsBot)
+            {
+                return null;
+            }
+
+            var (refresh, refreshExpires) = NewRefreshToken(ctx, player.Id, row.FamilyId, userAgent, out var newId);
+            row.UsedAt = now;
+            row.ReplacedById = newId;
+            ctx.RefreshTokens.Update(row);
+            var (access, accessExpires) = IssueAccessToken(player);
+            return (player, new TokenPair(access, accessExpires, refresh, refreshExpires));
+        });
+
+        if (reusedFamily is not null)
+        {
+            var revoked = RevokeFamily(reusedFamily, "reuse_detected");
+            _log.LogWarning("Refresh token reuse detected in family {FamilyId}; revoked {Count} tokens", reusedFamily, revoked);
+            throw new ApiException("REFRESH_TOKEN_REUSED", "This session was signed out for your safety. Please sign in again.", 401);
+        }
+
+        return result ?? throw Invalid();
+    }
+
+    /// <summary>Signs out the session the refresh token belongs to (its whole family). Ignores tokens of other players.</summary>
+    public void Logout(string? refreshToken, string playerId)
+    {
+        if (string.IsNullOrWhiteSpace(refreshToken))
+        {
+            return;
+        }
+
+        var hash = Hash(refreshToken);
+        var family = _db.Read(ctx => ctx.RefreshTokens.AsNoTracking().Where(t => t.TokenHash == hash && t.PlayerId == playerId).Select(t => t.FamilyId).FirstOrDefault());
+        if (family is not null)
+        {
+            RevokeFamily(family, "logout");
+        }
+    }
+
+    public int RevokeFamily(string familyId, string reason)
+    {
+        var now = _clock.UtcNow;
+        return _db.Tx(ctx => ctx.RefreshTokens.Where(t => t.FamilyId == familyId && t.RevokedAt == null)
+            .ExecuteUpdate(s => s.SetProperty(t => t.RevokedAt, now).SetProperty(t => t.RevokedReason, reason)));
+    }
+
+    public int RevokeAllFor(string playerId, string reason)
+    {
+        var now = _clock.UtcNow;
+        return _db.Tx(ctx => ctx.RefreshTokens.Where(t => t.PlayerId == playerId && t.RevokedAt == null)
+            .ExecuteUpdate(s => s.SetProperty(t => t.RevokedAt, now).SetProperty(t => t.RevokedReason, reason)));
+    }
+
+    public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+
+    private (string Token, DateTimeOffset ExpiresAt) NewRefreshToken(GameDbContext ctx, string playerId, string familyId, string? userAgent) =>
+        NewRefreshToken(ctx, playerId, familyId, userAgent, out _);
+
+    private (string Token, DateTimeOffset ExpiresAt) NewRefreshToken(GameDbContext ctx, string playerId, string familyId, string? userAgent, out string id)
+    {
+        var token = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
+        var now = _clock.UtcNow;
+        var expires = now.AddDays(Math.Clamp(_options.RefreshTokenDays, 1, 365));
+        id = Ids.New("rt");
+        ctx.RefreshTokens.Add(new RefreshToken
+        {
+            Id = id,
+            PlayerId = playerId,
+            FamilyId = familyId,
+            TokenHash = Hash(token),
+            CreatedAt = now,
+            ExpiresAt = expires,
+            UserAgent = userAgent is { Length: > 256 } ua ? ua[..256] : userAgent,
+        });
+        return (token, expires);
+    }
+
+    private static ApiException Invalid() => new("REFRESH_TOKEN_INVALID", "Your session has expired. Please sign in again.", 401);
 }

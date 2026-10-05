@@ -87,21 +87,22 @@ public static partial class UsernamePolicy
         return stripped != n && stripped.Length >= 3 && store.ReservedUsernames.TryGetValue(stripped, out var near) && near.Class != UsernameClass.Game ? near : null;
     }
 
-    public static void Seed(InMemoryStore store)
+    /// <summary>The built-in reserved list (written to the database once, on first start; admins manage it from then on).</summary>
+    public static IEnumerable<(string Key, ReservedUsername Entry)> SeedEntries()
     {
         foreach (var n in SystemNames)
         {
-            store.ReservedUsernames.TryAdd(Normalize(n), new ReservedUsername(n, UsernameClass.System, 0, false));
+            yield return (Normalize(n), new ReservedUsername(n, UsernameClass.System, 0, false));
         }
 
         foreach (var n in GameNames)
         {
-            store.ReservedUsernames.TryAdd(Normalize(n), new ReservedUsername(n, UsernameClass.Game, GamePrice, true));
+            yield return (Normalize(n), new ReservedUsername(n, UsernameClass.Game, GamePrice, true));
         }
 
         foreach (var n in CelebrityNames)
         {
-            store.ReservedUsernames.TryAdd(Normalize(n), new ReservedUsername(n, UsernameClass.Celebrity, CelebrityPrice, true));
+            yield return (Normalize(n), new ReservedUsername(n, UsernameClass.Celebrity, CelebrityPrice, true));
         }
     }
 
