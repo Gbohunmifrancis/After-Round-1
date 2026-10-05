@@ -1,0 +1,22 @@
+t=     5s users=  350 lobby=  350 inMatch=   65 rps=  153.6 errors=     0 cpu=- rss=258MB postgres=25%/139MB redis=2%/6MB
+t=    12s users=  703 lobby=  700 inMatch=  142 rps=  259.9 errors=     0 cpu=167% rss=303MB postgres=21%/140MB redis=2%/6MB
+t=    19s users= 1060 lobby= 1059 inMatch=  190 rps=  268.3 errors=     0 cpu=215% rss=381MB postgres=24%/140MB redis=2%/6MB
+t=    26s users= 1363 lobby= 1363 inMatch=  255 rps=  312.3 errors=     0 cpu=220% rss=510MB postgres=27%/189MB redis=4%/6MB
+t=    33s users= 1756 lobby= 1742 inMatch=  379 rps=  435.0 errors=     0 cpu=215% rss=605MB postgres=26%/296MB redis=2%/7MB
+t=    41s users= 1756 lobby= 1756 inMatch=  379 rps=  293.1 errors=     0 cpu=209% rss=680MB postgres=3%/296MB redis=0%/7MB
+t=    51s users= 1870 lobby= 1804 inMatch=  383 rps=   20.0 errors=   215 cpu=17% rss=714MB postgres=0%/296MB redis=1%/7MB
+t=    61s users= 1870 lobby= 1839 inMatch=  383 rps=  176.0 errors=   279 cpu=39% rss=771MB postgres=0%/297MB redis=0%/6MB
+t=    71s users= 1870 lobby= 1861 inMatch=  382 rps=   25.7 errors=   836 cpu=8% rss=780MB postgres=3%/297MB redis=1%/7MB
+t=    81s users= 1870 lobby= 1861 inMatch=  382 rps=   92.8 errors=  2070 cpu=3% rss=780MB postgres=31%/298MB redis=0%/6MB
+t=    91s users= 1870 lobby= 1861 inMatch=  382 rps=  266.0 errors=  4027 cpu=43% rss=810MB postgres=3%/275MB redis=0%/7MB
+Ramp done in 100s; steady state for 120s
+t=   101s users= 1870 lobby= 1861 inMatch=  382 rps=   94.3 errors=  4894 cpu=2% rss=811MB postgres=3%/275MB redis=0%/7MB
+t=   111s users= 1870 lobby= 1861 inMatch=  382 rps=   94.7 errors=  5904 cpu=2% rss=811MB postgres=0%/275MB redis=0%/7MB
+t=   121s users= 1870 lobby= 1861 inMatch=  382 rps=  291.8 errors=  8611 cpu=27% rss=820MB postgres=0%/276MB redis=1%/7MB
+t=   131s users= 1870 lobby= 1861 inMatch=  382 rps=   76.3 errors=  9378 cpu=26% rss=823MB postgres=0%/275MB redis=0%/7MB
+t=   141s users= 1870 lobby= 1861 inMatch=  382 rps=   60.9 errors=  9794 cpu=4% rss=823MB postgres=0%/275MB redis=0%/7MB
+t=   151s users= 1870 lobby= 1861 inMatch=  382 rps=   59.4 errors= 10364 cpu=7% rss=825MB postgres=6%/275MB redis=0%/7MB
+t=   161s users= 1870 lobby= 1861 inMatch=  382 rps=  175.1 errors= 10472 cpu=198% rss=869MB postgres=0%/292MB redis=1%/7MB
+t=   171s users= 1870 lobby= 1861 inMatch=  382 rps=  123.9 errors= 10535 cpu=140% rss=881MB postgres=0%/292MB redis=0%/7MB
+t=   181s users= 1870 lobby= 1861 inMatch=  382 rps=    9.1 errors= 10793 cpu=4% rss=851MB postgres=2%/292MB redis=1%/7MB
+t=   191s users= 1870 lobby= 1861 inMatch=  382 rps=  150.7 errors= 10920 cpu=152% rss=738MB postgres=0%/270MB redis=0%/7MB
