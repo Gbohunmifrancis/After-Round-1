@@ -8,6 +8,7 @@ import { Hand } from "@/components/Hand";
 import { LevelRing } from "@/components/Hud";
 import { Icon } from "@/components/Icon";
 import { SettingsSheet, Shell, TopBar } from "@/components/Shell";
+import { UsernameCard } from "@/components/Username";
 import { api, refreshBalance } from "@/lib/api";
 import { avatars, skinOf } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
@@ -87,6 +88,8 @@ export default function ProfilePage() {
           </div>
         ))}
       </div>
+
+      <UsernameCard />
 
       <section className="panel mt-4 p-4">
         <h2 className="eyebrow">Wallet</h2>

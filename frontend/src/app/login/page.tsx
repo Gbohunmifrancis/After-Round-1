@@ -4,11 +4,12 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { Shell, SoundToggles } from "@/components/Shell";
-import { ApiError, api, login, playAsGuest, register } from "@/lib/api";
+import { ApiError, login, playAsGuest, register } from "@/lib/api";
+import { useUsernameCheck, usernameHint } from "@/components/Username";
 import { avatars, characters } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
 import { usePrefs, useSession } from "@/lib/session";
@@ -49,25 +50,16 @@ function Login() {
   const [avatarId, setAvatarId] = useState("avatar-1");
   const [agree, setAgree] = useState(false);
   const [showPw, setShowPw] = useState(false);
-  const [availability, setAvailability] = useState<{ name: string; ok: boolean } | null>(null);
 
   const isGuestSession = !!session.token && !!session.player?.isGuest;
   const hasAccount = !!session.token && session.player && !session.player.isGuest;
 
-  // Live username check (debounced). The setState happens in the timer callback, not the effect body.
+  // Live username check (debounced): taken, reserved, or premium (bought with coins from Profile once registered).
   const cleanUser = username.trim().replace(/^@/, "").toLowerCase();
   const userValid = /^[a-z0-9_]{3,20}$/.test(cleanUser);
-  useEffect(() => {
-    if (mode !== "create" || !userValid) return;
-    const id = setTimeout(() => {
-      api
-        .usernameAvailable(cleanUser)
-        .then((r) => setAvailability({ name: cleanUser, ok: r.available }))
-        .catch(() => undefined);
-    }, 350);
-    return () => clearTimeout(id);
-  }, [cleanUser, userValid, mode]);
-  const available = availability && availability.name === cleanUser ? availability.ok : null;
+  const check = useUsernameCheck(username, mode === "create");
+  const available = check ? check.available : null;
+  const hint = usernameHint(username, check, { guest: true });
 
   function fail(e: unknown) {
     sfx("error");
@@ -188,10 +180,10 @@ function Login() {
                   <Field label="Your name">
                     <input className="field" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Tolu Adebayo" maxLength={24} autoComplete="name" />
                   </Field>
-                  <Field label="Username" hint={!username ? "Your player tag on leaderboards and challenges." : !userValid ? "3–20 letters, numbers or underscores." : available === false ? "That one's taken. Try another." : available ? "Nice! It's yours if you want it." : "Checking…"} hintTone={!username ? "muted" : !userValid || available === false ? "bad" : available ? "good" : "muted"}>
+                  <Field label="Username" hint={hint.text} hintTone={hint.tone}>
                     <div className="relative">
                       <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-black text-muted">@</span>
-                      <input className={`field !pl-9 ${username && (!userValid || available === false) ? "invalid" : ""}`} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="tolu_eko" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={21} />
+                      <input className={`field !pl-9 ${username && (!userValid || hint.tone === "bad") ? "invalid" : ""}`} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="tolu_eko" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={21} />
                       {available && userValid && <Icon name="check" size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-green-glow" />}
                     </div>
                   </Field>
@@ -275,12 +267,12 @@ function Login() {
   );
 }
 
-function Field({ label, hint, hintTone = "muted", children }: { label: string; hint?: string; hintTone?: "muted" | "good" | "bad"; children: React.ReactNode }) {
+function Field({ label, hint, hintTone = "muted", children }: { label: string; hint?: string; hintTone?: "muted" | "good" | "bad" | "gold"; children: React.ReactNode }) {
   return (
     <label className="block">
       <span className="mb-1.5 block text-sm font-extrabold text-cream/90">{label}</span>
       {children}
-      {hint && <span className={`mt-1 block text-xs font-semibold ${hintTone === "bad" ? "text-coral" : hintTone === "good" ? "text-green-glow" : "text-muted"}`}>{hint}</span>}
+      {hint && <span className={`mt-1 block text-xs font-semibold ${hintTone === "bad" ? "text-coral" : hintTone === "good" ? "text-green-glow" : hintTone === "gold" ? "text-yellow" : "text-muted"}`}>{hint}</span>}
     </label>
   );
 }
