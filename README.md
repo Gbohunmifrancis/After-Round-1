@@ -6,14 +6,18 @@ This repository is the first playable vertical slice described in the product do
 
 | Area | Status |
 | --- | --- |
-| Rules engine (feasibility, zero/fist, no-repeat, last-digit targets, scoring, auction resolution, replay hashes) | ✅ 33 unit tests |
+| Rules engine (feasibility, zero/fist, no-repeat, board 0–5×players, elimination, slap-duel engine, powers, auction resolution, replay hashes) | ✅ 57 unit tests |
 | Match orchestrator (server-timed phases, reconnect grace, abandonment, bots, rewards) | ✅ |
 | 1v1 challenge, quick match, computer fallback, group rooms with codes | ✅ |
 | Economy ledger: Round Points vs Game Coins, holds, refunds, idempotency | ✅ |
 | Number reservation auction with explainable pricing, ranked kill-switch | ✅ |
 | Shop, inventory, equip; weekly / season / all-time leaderboards | ✅ |
 | Bachs.io hosted checkout, signed + idempotent webhook fulfilment, refunds, disputes, reconciliation | ✅ (real client when `BACHS_API_KEY` is set; fake client otherwise) |
-| Admin analytics, match replay, auction audit, feature flags | ✅ |
+| Elimination group rooms, end-of-match Slap Duel (coins from loser to slapper), prize scaled by room weight | ✅ |
+| Diabolical characters and hands with powers (casual only, every use announced) | ✅ |
+| Bots as named characters; player directory with online status; invites; live leaderboard with bots | ✅ |
+| Unique usernames: system names blocked, game words and celebrity names premium | ✅ |
+| Admin dashboard at `/admin` (catalog, uploads, bots, usernames, players, flags, orders, audit), analytics, replay | ✅ |
 | Next.js screens: login/sign-up, home, play, challenge, room, match, shop, leaderboard, profile, checkout | ✅ |
 | Accounts: username + password (PBKDF2), guest play, guest-to-account upgrade that keeps progress, rate-limited auth | ✅ |
 | Gamification: XP levels from lifetime Round Points, level-up celebration, 7-day daily reward chest, confetti, 3D buttons | ✅ |
@@ -35,17 +39,19 @@ cd frontend && npm install && npm run dev
 
 Open http://localhost:3000 on a phone-sized viewport. Sign up, or jump in as a guest, and you start with 300 Game Coins. **Play Now → Play computer** gives a full match against *Baba Byte*; **Create Room** + add computer players gives a group table; **Challenge** lets two browsers play each other (share the link).
 
-Admin endpoints need the `X-Admin-Key` header (`dev-admin-key` by default): `GET /api/v1/admin/analytics/overview`, `/admin/matches/{id}/replay`, `/admin/auctions`, `/admin/rules`, `PUT /admin/feature-flags`.
+**Admin dashboard:** open http://localhost:3000/admin and sign in with the admin key (`dev-admin-key` by default, `ADMIN_API_KEY` in production) or with a player account whose username is listed in `ADMIN_USERNAMES` (comma-separated). From there admins add and edit hands, characters (a character with a difficulty is a bot), skins, rooms, chants, sounds and coin packs; upload images and audio (type checked from the bytes, no SVG); rename bots; manage reserved and premium usernames; grant coins; flip flags; refund orders; and read the audit log. Every admin route under `/api/v1/admin` accepts the same two credentials.
 
 ## How a round works (the rules we shipped)
 
 * Finger values are **0–5**; zero is a closed fist and is included in every feasibility calculation.
 * A player **cannot repeat their previous finger value** (per player, not global). If a ruleset ever leaves no legal value the engine allows the full set and records `no_repeat_exception`.
-* Targets are **1–10**. The raw total of all hands is transformed by **last digit, with 0 → 10** (so with two hands, raw 0, 10 and 20 all mean target 10). `TargetTransform.Raw` is also implemented for variants.
+* Targets run from **0 to 5 × the players at the table**: two players 0–10, five players 0–25. The board shrinks as players escape. (Last-digit mapping, 1–10, is still implemented for variants.)
 * The server computes the **feasible target set** from the active roster and each player's legal fingers (set-based reachability, no Cartesian enumeration) and publishes a versioned `RuleSnapshot`. Every target carries one of `reachable | selected | reserved | disabled_by_rule | temporarily_unavailable` with copy such as *Not possible with 2 players*.
 * Targets are **unique per round**. The server rejects infeasible, taken, reserved or stale submissions with stable codes (`TARGET_NOT_FEASIBLE`, `TARGET_ALREADY_SELECTED`, `FINGER_VALUE_REPEATED`, `STALE_ACTION`, …) even if a modified client sends them.
 * Phases per round: **target selection (20s, auction runs alongside) → finger selection (15s) → reveal (7s)**. Deadlines are server time; players who do not lock get a legal random choice and the round records `auto_selected`.
-* **1v1**: first to N round wins (3 / 5 / 10, default 5), optional win-by-two. **Group**: fixed rounds, everyone who hits scores, ties share. Disconnecting past the reconnect grace (30s) forfeits a 1v1 and removes you from a group table.
+* **1v1**: first to N round wins (3 / 5 / 10, default 5), optional win-by-two. **Group** (elimination, default): whoever hits the total escapes and spectates; play continues until one player is left. Fixed rounds are still available (`format: "rounds"`). Disconnecting past the reconnect grace (30s) forfeits a 1v1 and removes you from a group table.
+* **Slap Duel**: slaps only come from losing. At the end of a match the winner (in a group, the first to escape) slaps every loser, last place first, in a timing duel. In Stakes rooms between people the slapper takes the coins from the loser (capped per duel and per day, with a protected floor); Practice and bot duels move no coins. The win prize scales with the room: each human opponent counts 1, each bot ½.
+* **Powers** (casual rooms only, off in ranked, every use announced): Third Eye, Shapeshift, Iron Palm, Double Slap, Coin Leech, Slow Needle. They come with diabolical characters and hands. Details in [`docs/slap-duel/BUILD.md`](docs/slap-duel/BUILD.md) §0.
 * Every round result carries the ruleset id/version and a SHA-256 `resultHash`; admin replay shows inputs, auctions and events.
 
 ## Look, feel and sound
@@ -80,9 +86,13 @@ The return page reads `?checkout_id=` and shows "processing" until the webhook l
 * the sandbox smoke workflow;
 * the go-live checklist. Durable storage comes first.
 
-## Next feature: Slap Duel & Hand Armory
+## Slap Duel & Hand Armory
 
-The build document is [`docs/slap-duel/BUILD.md`](docs/slap-duel/BUILD.md). The winner slaps the loser's palms after each round, both race a timing gauge to hit or dodge, and heritage hands from all six geopolitical zones change the coin stakes. The 15 generated hands (fingers 0–5, slap, guard, card), FX sprites and `manifest.json` are in `frontend/public/assets/armory/`. Mockups are in `docs/slap-duel/mockups/`, and the generator is in `tools/armory/`. The feature is not wired into the game yet. Section 2 of the build document lists the decisions needed first.
+The build document is [`docs/slap-duel/BUILD.md`](docs/slap-duel/BUILD.md); §0 records the owner's decisions, which the code follows. The loser holds both hands out pressed together, back of the hand facing out; both players race a timing gauge to land or dodge the slap; heritage hands from all six geopolitical zones change the coin stakes. The 15 generated hands (fingers 0–5, guard poses, slap, card), FX sprites and `manifest.json` are in `frontend/public/assets/armory/`; the generator is in `tools/armory/`. **Legal:** Stakes duels move purchased currency between players on the outcome of a timing contest. Get Nigerian legal sign-off and an 18+ gate before enabling Stakes in production; until then set rooms to Practice or turn `SlapDuelEnabled` off.
+
+## Usernames
+
+Unique, 3–20 characters, case-insensitive, and checked on a look-alike skeleton (`j0hn_doe` = `johndoe`). System names can never be taken. Game words (5,000 coins) and Nigerian and international celebrity names (25,000 coins) are premium; registered players buy them from their profile. Admins add, reprice or take names off sale. Selling real people's names carries personality-rights and trademark risk; keep celebrity names off sale until legal review.
 
 ## Layout
 
@@ -90,7 +100,7 @@ The build document is [`docs/slap-duel/BUILD.md`](docs/slap-duel/BUILD.md). The 
 backend/
   src/AfterRound1.Rules      pure, deterministic rules engine + bot policy (no I/O)
   src/AfterRound1.Api        minimal API, SignalR hubs (Lobby/Match/Auction), orchestrator, economy, auction, payments, admin
-  tests/                     xunit: rules (33) and API integration (17, incl. a full bot match, webhook idempotency, accounts and daily rewards)
+  tests/                     xunit: rules (57) and API integration (85: bot and elimination matches, slap-duel coins, powers, usernames, admin, Bachs)
 frontend/                    Next.js 16 App Router, TypeScript strict, Tailwind v4, @microsoft/signalr, zustand
 docs/                        BRD, TRD, design system, wireframes, game modes & number economy, Bachs notes, concept screens
 ```
