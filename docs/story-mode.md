@@ -87,33 +87,37 @@ A **mind** is a set of parameters for a decision policy that works from the same
 |---|---|
 | `Epsilon` | chance of a uniformly random legal move |
 | `Habit` | weights on its own fingers (its "tell"), e.g. Kpàtá favours 0 and 5 |
-| `Model` | how it predicts the player's finger: `None` (ignores them), `Legal` (uniform over the player's legal fingers, so it knows the no-repeat rule), `Frequency` (learns the player's finger frequencies in this match and across the player's story history), `Markov` (conditions on the player's previous finger: "after a 2 they play 4"), `Mixture` (blend of the above, weighted by how well each has predicted so far) |
-| `Decision` | how it turns predictions into a move: `Random`, `Weighted` (softmax over expected value with temperature `Temperature`), `BestResponse` (argmax), `Mixed` (an equilibrium-style mixed strategy, e.g. regret matching over a few hundred simulated iterations, so it is hard to exploit) |
+| `Model` | how it predicts the player's finger: `None` (ignores them), `Legal` (uniform over the player's legal fingers, so it knows the no-repeat rule), `Frequency` (learns the player's finger frequencies in this match and across the player's story history), `Markov` (conditions on the player's previous finger: "after a 2 they play 4"), `Mixture` (blend of the above plus an "Aim" model, weighted by how well each has predicted so far) |
+| `Decision` | how it turns predictions into a move: `Random`, `Weighted` (softmax over expected value with temperature `Temperature`), `BestResponse` (argmax), `Mixed` (an equilibrium-style mixed strategy: regret matching over the finger game, given both targets and both legal sets, against a player who follows the prediction with weight `Trust` and plays adversarially otherwise; hard to exploit) |
 | `Deny` | weight λ on not handing the player their number: value of finger `f` = P(hit own target) − λ·P(player hits theirs) |
-| `TargetPolicy` | `Random`, `Likely` (most probable totals), `BestResponse` (target maximising its own hit chance given its finger options and the player model) |
-| `LockSpeed` | how quickly it locks its target; fast minds grab the best totals before the player (targets are unique per round) |
+| `AimRead` | for the non-mixture minds: how much it assumes you lay a finger that can make *your* number (blended into its prediction once targets are locked). The mixture minds learn this weight from your play |
+| `Trust` | `Mixed` only: how much it believes its prediction (restricted Nash response: it best-responds to the prediction with this weight and guards against an adversary otherwise). Rises when the player proves predictable, falls when the player does better against it than its model expected |
+| `TargetPolicy` | `Random`, `Likely` (most probable totals), `BestResponse` (target with the best value of the finger game that follows, given its finger options and the player model) |
+| `LockSpeed` | how quickly it locks its target; fast minds grab the best totals before the player (targets are unique per round). Slow 7–13 s, medium 3.5–7.5 s, fast 1.8–4 s, fastest 0.7–2 s |
 | `DuelAccuracy` | mean and spread of its slap-duel timing |
 
-The 16 minds (tune by simulation, §7):
+The 16 minds, tuned by simulation (results and how to rerun: docs/story-mode-balance.md; code: `backend/src/AfterRound1.Rules/Bots/MindProfile.cs`; API contract: docs/story-mode-minds.md). Habit weights multiply its finger probabilities (strong ×4, medium ×2.5, weak ×1.3–1.5). ε is the main difficulty knob: the mid-ladder minds read well but tremble often; the top gods barely tremble.
 
-| Mind | Epsilon | Habit | Model | Decision | Deny | Target | Lock | Duel acc. |
-|---|---|---|---|---|---|---|---|---|
-| M1 | 1.0 | – | None | Random | 0 | Random | slow | .40 |
-| M2 | .5 | strong (2, 3) | None | Weighted | 0 | Random | slow | .45 |
-| M3 | .3 | strong (0, 5) | Legal | Weighted | 0 | Likely | slow | .50 |
-| M4 | .25 | medium | Legal | Weighted | .2 | Likely | medium | .52 |
-| M5 | .2 | medium | Frequency | Weighted | .3 | Likely | medium | .55 |
-| M6 | .15 | weak | Frequency | Weighted (low T) | .4 | BestResponse | medium | .60 |
-| M7 | .15 | weak | Markov | Weighted | .4 | BestResponse | medium | .60 |
-| M8 | .12 | weak | Markov | Weighted (low T) | .5 | BestResponse | medium | .63 |
-| M9 | .1 | weak (ringed fingers) | Markov+Frequency | BestResponse | .5 | BestResponse | fast | .68 |
-| M10 | .1 | – | Mixture | Weighted (low T) | .6 | BestResponse | fast | .68 |
-| M11 | .08 | – | Mixture | Mixed | .6 | BestResponse | fast | .70 |
-| M12 | .05 | – | Mixture | Mixed | .7 | BestResponse | fastest | .75 |
-| M13 | .05 | – | Mixture | Mixed | .7 | BestResponse | fastest | .75 |
-| M14 | .04 | – | Mixture | Mixed | .8 | BestResponse | fastest | .78 |
-| M15 | .03 | – | Mixture, switches style each round | Mixed | .8 | BestResponse | fastest | .82 |
-| M16 | .03 | – | Mixture (group-aware) | Mixed | .8 | BestResponse | fastest | .82 |
+| Mind | Epsilon | Habit | Model | AimRead | Decision (T) | Deny | Target | Lock | Trust | Duel acc. (sd) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| M1 | 1.0 | – | None | 0 | Random | 0 | Random | slow | – | .40 (.20) |
+| M2 | .5 | strong (2, 3) | None | 0 | Weighted (.10) | 0 | Random | slow | – | .45 (.19) |
+| M3 | .3 | strong (0, 5) | Legal | 0 | Weighted (.08) | 0 | Likely | slow | – | .50 (.18) |
+| M4 | .25 | medium (1, 4) | Legal | 0 | Weighted (.07) | .2 | Likely | medium | – | .52 (.17) |
+| M5 | .2 | medium (3) | Frequency | .1 | Weighted (.06) | .3 | Likely | medium | – | .55 (.16) |
+| M6 | .5 | weak (2) | Frequency | .2 | Weighted (.04) | .4 | BestResponse | medium | – | .60 (.15) |
+| M7 | .4 | weak (4) | Markov | .3 | Weighted (.05) | .4 | BestResponse | medium | – | .60 (.15) |
+| M8 | .38 | weak (1) | Markov | .4 | Weighted (.03) | .5 | BestResponse | medium | – | .63 (.14) |
+| M9 | .33 | weak (4, 5: ringed fingers) | Markov (backs off to Frequency) | .5 | BestResponse | .5 | BestResponse | fast | – | .68 (.12) |
+| M10 | .25 | – | Mixture | learned | Weighted (.03) | .6 | BestResponse | fast | – | .68 (.12) |
+| M11 | .2 | – | Mixture | learned | Mixed | .6 | BestResponse | fast | .6 | .70 (.11) |
+| M12 | .12 | – | Mixture | learned | Mixed | .7 | BestResponse | fastest | .6 | .75 (.10) |
+| M13 | .08 | – | Mixture | learned | Mixed | .7 | BestResponse | fastest | .65 | .75 (.10) |
+| M14 | .05 | – | Mixture | learned | Mixed | .8 | BestResponse | fastest | .65 | .78 (.09) |
+| M15 | .03 | – | Mixture, switches style each round (exploit / balanced / guarded) | learned | Mixed | .8 | BestResponse | fastest | .7 | .82 (.08) |
+| M16 | .03 | – | Mixture (group-aware), switches style | learned | Mixed | .8 | BestResponse | fastest | .7 | .82 (.08) |
+
+The `Mixture` blends five predictors of the player's next finger, weighted by how well each has predicted them recently: Legal, Frequency, Markov, and two "Aim" models (the player lays a finger that can make their own number against a uniform opponent; a soft and a sharp version).
 
 Group play (finale): the expected-value calculation runs over every opponent's predicted finger distribution (convolution, as `TargetDistribution` already does).
 
