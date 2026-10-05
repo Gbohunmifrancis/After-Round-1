@@ -129,6 +129,12 @@ function YGrid({ t, y, w, format }: { t: number[]; y: (v: number) => number; w: 
 }
 
 /** Lines over days with a crosshair tooltip listing every series. */
+/** Shown over a chart whose values are all zero, so an empty range reads as "nothing happened", not as a broken chart. */
+function EmptyNote({ show }: { show: boolean }) {
+  if (!show) return null;
+  return <p className="pointer-events-none absolute inset-x-0 top-1/3 text-center text-xs font-black text-muted">Nothing in this range yet</p>;
+}
+
 export function LineChart({ days, series, height = 220, format = compact, extra }: XYProps) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -183,6 +189,7 @@ export function LineChart({ days, series, height = 220, format = compact, extra 
             />
           </svg>
         )}
+        <EmptyNote show={max === 0} />
         {hover !== null && w > 0 && (
           <Tooltip
             x={x(hover)}
@@ -255,6 +262,7 @@ export function ColumnChart({ days, series, height = 220, format = compact, extr
             })}
           </svg>
         )}
+        <EmptyNote show={totals.every((v) => v === 0)} />
         {hover !== null && w > 0 && (
           <Tooltip
             x={x(hover)}

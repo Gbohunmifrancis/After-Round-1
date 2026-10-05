@@ -34,10 +34,10 @@ export function Notices() {
 
   useEffect(() => {
     if (!playerId || checkedFor === playerId) return;
+    // Once per app load: no cancellation on cleanup (a dev-mode double effect would otherwise drop the only fetch).
     checkedFor = playerId;
-    let live = true;
     call<NoticeView[]>("/me/notices").then((list) => {
-      if (!live || !list?.length) return;
+      if (!list?.length) return;
       setNotices(list);
       if (list.some((n) => n.kind !== "take_back" && n.kind !== "coins_removed")) {
         setBurst(Date.now());
@@ -46,9 +46,6 @@ export function Notices() {
       // Coins and items changed while they were away.
       refreshBalance().catch(() => undefined);
     });
-    return () => {
-      live = false;
-    };
   }, [playerId]);
 
   if (!notices.length) return null;
