@@ -91,6 +91,10 @@ function VerifySheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   const [note, setNote] = useState<string | null>(null);
   const [done, setDone] = useState<number | null>(null);
   const wait = useCountdown(resendAt);
+  const close = () => {
+    setDone(null);
+    onClose();
+  };
 
   async function submit(e?: React.FormEvent) {
     e?.preventDefault();
@@ -101,7 +105,7 @@ function VerifySheet({ open, onClose }: { open: boolean; onClose: () => void }) 
       await verifyEmail(code);
       sfx("levelUp");
       setDone(Date.now());
-      setTimeout(onClose, 1600);
+      setTimeout(close, 1600);
     } catch (err) {
       sfx("error");
       setError(err instanceof ApiError ? err.message : "Couldn't check the code. Try again.");
@@ -126,7 +130,7 @@ function VerifySheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   }
 
   return (
-    <Modal open={open || done !== null} onClose={onClose} title={<h2 className="title-3d text-3xl">Verify your email</h2>}>
+    <Modal open={open || done !== null} onClose={close} title={<h2 className="title-3d text-3xl">Verify your email</h2>}>
       {done !== null ? (
         <div className="flex flex-col items-center py-4 text-center">
           <span className="flex h-16 w-16 items-center justify-center rounded-full bg-green text-ink shadow-[0_4px_0_#075c40]">

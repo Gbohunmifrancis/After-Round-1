@@ -257,8 +257,8 @@ public sealed partial class EmailRenderer
 
     private static string Kente()
     {
-        // The game's kente strip: gold, green, coral and navy blocks.
-        var colors = new[] { Gold, Green, Coral, Gold, Navy, Green, Gold, Coral, Green, Navy, Gold, Coral, Green, Gold, Navy, Coral };
+        // The game's kente strip: gold, green, coral and cream blocks.
+        var colors = new[] { Gold, Green, Coral, Cream, Gold, Green, Coral, Gold, Green, Cream, Coral, Gold, Green, Coral, Cream, Gold };
         var sb = new StringBuilder("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>");
         foreach (var c in colors)
         {

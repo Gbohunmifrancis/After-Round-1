@@ -332,9 +332,12 @@ public sealed class EmailOutbox
 
         var now = _clock.UtcNow;
         var redact = row.Sensitive;
+        // An admin may have put {code} in a subject: never keep it readable once the email is gone.
+        var subject = redact ? MaskCodes(row.Subject) : row.Subject;
         if (error is null)
         {
             _db.Tx(ctx => ctx.EmailOutbox.Where(r => r.Id == row.Id).ExecuteUpdate(s => s
+                .SetProperty(r => r.Subject, subject)
                 .SetProperty(r => r.Status, EmailStatus.Sent)
                 .SetProperty(r => r.SentAt, now)
                 .SetProperty(r => r.LockedUntil, (DateTimeOffset?)null)
@@ -350,6 +353,7 @@ public sealed class EmailOutbox
         var message = Truncate($"{error.GetType().Name}: {error.Message}", 1000);
         var next = now + RetryDelay(row.Attempts, Math.Max(1, _options.RetryBaseSeconds), Math.Max(1, _options.RetryMaxSeconds));
         _db.Tx(ctx => ctx.EmailOutbox.Where(r => r.Id == row.Id).ExecuteUpdate(s => s
+            .SetProperty(r => r.Subject, giveUp ? subject : row.Subject)
             .SetProperty(r => r.Status, giveUp ? EmailStatus.Failed : EmailStatus.Pending)
             .SetProperty(r => r.NextAttemptAt, giveUp ? row.NextAttemptAt : next)
             .SetProperty(r => r.LockedUntil, (DateTimeOffset?)null)
@@ -386,6 +390,8 @@ public sealed class EmailOutbox
         var before = _clock.UtcNow.AddDays(-Math.Max(1, _options.RetentionDays));
         return _db.Tx(ctx => ctx.EmailOutbox.Where(r => r.CreatedAt < before && r.Status != EmailStatus.Pending && r.Status != EmailStatus.Sending).ExecuteDelete());
     }
+
+    public static string MaskCodes(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\b\d{6}\b", "••••••");
 
     public static string MaskEmail(string email)
     {

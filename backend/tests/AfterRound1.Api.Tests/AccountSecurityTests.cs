@@ -158,7 +158,8 @@ public class AccountSecurityTests : IClassFixture<AccountSecurityFactory>
 
         // The code is never kept: only its hash, and the sent body is wiped.
         var rows = _f.Services.GetRequiredService<Db>().Read(ctx => ctx.EmailOutbox.AsNoTracking().Where(r => r.ToEmail == email).ToList());
-        Assert.All(rows, r => Assert.DoesNotContain(code, r.Html + r.Text));
+        Assert.All(rows, r => Assert.DoesNotContain(code, r.Subject + r.Html + r.Text));
+        Assert.Equal("Code •••••• inside", EmailOutbox.MaskCodes("Code 123456 inside"));
         Assert.Contains(rows, r => r.Status == EmailStatus.Sent && r.Html == EmailOutbox.Redacted);
         Assert.DoesNotContain(code, string.Join(",", _f.Services.GetRequiredService<Db>().Read(ctx => ctx.OneTimeCodes.AsNoTracking().Select(c => c.CodeHash).ToList())));
 
@@ -334,6 +335,12 @@ public class AccountSecurityTests : IClassFixture<AccountSecurityFactory>
             return Task.CompletedTask;
         };
         await hub.StartAsync();
+        // The server runs OnConnected just after the handshake answer: wait for the connection to be registered.
+        for (var i = 0; i < 100 && _f.Services.GetRequiredService<HubConnections>().Count(id) == 0; i++)
+        {
+            await Task.Delay(50);
+        }
+
         Assert.Equal(1, _f.Services.GetRequiredService<HubConnections>().Count(id));
 
         // Guard rails: a reason, an end, no bots, no admins, not yourself.
