@@ -1,0 +1,168 @@
+#!/bin/bash
+# After Round 1: first-boot bootstrap for the API instance (Amazon Linux 2023). Rendered by Terraform (infra/aws/ec2.tf).
+# It prepares the host only; the app itself arrives with the first deploy (deploy/ec2/deploy.sh, sent through SSM by GitHub
+# Actions). On a replacement instance it re-mounts the existing data volume and brings the last deployed stack back up.
+# Log: /var/log/after-round-1-bootstrap.log (also shipped to CloudWatch Logs).
+set -euo pipefail
+exec > >(tee -a /var/log/after-round-1-bootstrap.log) 2>&1
+echo "bootstrap start $(date -Is)"
+
+REGION="${region}"
+DATA_DEVICE="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${replace(data_volume_id, "-", "")}"
+COMPOSE_VERSION="${compose_version}"
+LOG_GROUP_PREFIX="${log_group_prefix}"
+
+# ---- Packages: Docker, CloudWatch agent, chrony (time), jq. The SSM agent and AWS CLI v2 ship with AL2023. ------------------
+dnf -y upgrade --security || echo "security upgrade failed (continuing)"
+dnf -y install docker amazon-cloudwatch-agent chrony jq xfsprogs
+systemctl enable --now amazon-ssm-agent chronyd
+
+mkdir -p /usr/local/lib/docker/cli-plugins
+cd /usr/local/lib/docker/cli-plugins
+curl -fsSLo docker-compose "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-x86_64"
+curl -fsSLo docker-compose.sha256 "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-x86_64.sha256"
+echo "$(cut -d' ' -f1 docker-compose.sha256)  docker-compose" | sha256sum -c -
+rm -f docker-compose.sha256
+chmod 0755 docker-compose
+cd /
+
+# ---- Data volume at /data (formatted only if blank: an existing volume keeps its data) -------------------------------------
+for _ in $(seq 1 120); do
+  [ -e "$DATA_DEVICE" ] && break
+  echo "waiting for the data volume ($DATA_DEVICE)"
+  sleep 5
+done
+[ -e "$DATA_DEVICE" ] || { echo "data volume never appeared"; exit 1; }
+if ! blkid "$DATA_DEVICE" > /dev/null 2>&1; then
+  echo "blank data volume: formatting"
+  mkfs.xfs -L ar1-data "$DATA_DEVICE"
+fi
+DATA_UUID="$(blkid -s UUID -o value "$DATA_DEVICE")"
+mkdir -p /data
+sed -i '\#[[:space:]]/data[[:space:]]#d' /etc/fstab
+echo "UUID=$DATA_UUID /data xfs defaults,noatime,nofail,x-systemd.device-timeout=120s 0 2" >> /etc/fstab
+systemctl daemon-reload
+mount /data || mountpoint -q /data
+xfs_growfs /data || true # picks up a volume that was enlarged
+
+mkdir -p /data/docker /data/after-round-1
+chmod 0700 /data/after-round-1
+ln -sfn /data/after-round-1 /opt/after-round-1
+
+# ---- Kernel and limits for 10k+ concurrent WebSocket connections --------------------------------------------------------
+cat > /etc/modules-load.d/after-round-1.conf <<'EOF'
+nf_conntrack
+EOF
+modprobe nf_conntrack
+
+cat > /etc/sysctl.d/90-after-round-1.conf <<'EOF'
+# File handles: every WebSocket is a socket on Caddy and on the API.
+fs.file-max = 2097152
+fs.nr_open = 2097152
+# Accept queues and packet backlog for connection bursts (match starts, reconnect storms after a deploy).
+net.core.somaxconn = 65535
+net.ipv4.tcp_max_syn_backlog = 65535
+net.core.netdev_max_backlog = 65536
+# Ephemeral ports and TIME_WAIT reuse for Caddy -> API and API -> Postgres/Redis connections.
+net.ipv4.ip_local_port_range = 1024 65535
+net.ipv4.tcp_tw_reuse = 1
+net.ipv4.tcp_fin_timeout = 15
+# Detect dead mobile clients sooner than the 2h default.
+net.ipv4.tcp_keepalive_time = 300
+net.ipv4.tcp_keepalive_intvl = 30
+net.ipv4.tcp_keepalive_probes = 5
+# Socket buffers.
+net.core.rmem_max = 16777216
+net.core.wmem_max = 16777216
+net.ipv4.tcp_rmem = 4096 87380 16777216
+net.ipv4.tcp_wmem = 4096 65536 16777216
+# Docker NATs the published ports: the connection-tracking table must hold every client connection.
+net.netfilter.nf_conntrack_max = 1048576
+net.netfilter.nf_conntrack_tcp_timeout_established = 86400
+# Redis: background saves need overcommit; keep the box off swap.
+vm.overcommit_memory = 1
+vm.swappiness = 1
+vm.max_map_count = 262144
+EOF
+sysctl --system
+
+cat > /etc/security/limits.d/90-after-round-1.conf <<'EOF'
+*    soft nofile 1048576
+*    hard nofile 1048576
+root soft nofile 1048576
+root hard nofile 1048576
+EOF
+
+# No swap (AL2023 ships without one; make sure).
+swapoff -a || true
+
+# Transparent huge pages off (Redis and PostgreSQL latency).
+cat > /etc/systemd/system/disable-thp.service <<'EOF'
+[Unit]
+Description=Disable transparent huge pages (Redis/PostgreSQL)
+Before=docker.service
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo never > /sys/kernel/mm/transparent_hugepage/enabled; echo never > /sys/kernel/mm/transparent_hugepage/defrag'
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# ---- Docker: data-root on the data volume, rotated logs, high fd limits ---------------------------------------------------
+mkdir -p /etc/docker /etc/systemd/system/docker.service.d
+cat > /etc/docker/daemon.json <<'EOF'
+{
+  "data-root": "/data/docker",
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "50m", "max-file": "5" },
+  "default-ulimits": { "nofile": { "Name": "nofile", "Soft": 1048576, "Hard": 1048576 } },
+  "live-restore": true,
+  "userland-proxy": false
+}
+EOF
+cat > /etc/systemd/system/docker.service.d/10-after-round-1.conf <<'EOF'
+[Unit]
+RequiresMountsFor=/data
+[Service]
+LimitNOFILE=1048576
+EOF
+systemctl daemon-reload
+systemctl enable --now disable-thp docker
+
+# ---- CloudWatch agent: memory/disk/TCP metrics and logs (containers, bootstrap, deploys, backups) -----------------------
+cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<EOF
+{
+  "agent": { "metrics_collection_interval": 60, "run_as_user": "root", "omit_hostname": true },
+  "metrics": {
+    "namespace": "CWAgent",
+    "append_dimensions": { "InstanceId": "\$${aws:InstanceId}" },
+    "aggregation_dimensions": [["InstanceId"], ["InstanceId", "path"]],
+    "metrics_collected": {
+      "mem": { "measurement": ["mem_used_percent", "mem_available"] },
+      "swap": { "measurement": ["swap_used_percent"] },
+      "disk": { "measurement": ["used_percent", "inodes_free"], "resources": ["/", "/data"], "drop_device": true },
+      "netstat": { "measurement": ["tcp_established", "tcp_time_wait"] }
+    }
+  },
+  "logs": {
+    "logs_collected": {
+      "files": {
+        "collect_list": [
+          { "file_path": "/data/docker/containers/*/*-json.log", "log_group_name": "$LOG_GROUP_PREFIX/containers", "log_stream_name": "{instance_id}" },
+          { "file_path": "/var/log/after-round-1-*.log", "log_group_name": "$LOG_GROUP_PREFIX/host", "log_stream_name": "{instance_id}" }
+        ]
+      }
+    }
+  }
+}
+EOF
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+
+# ---- Replacement instance: bring the last deployed stack back (the first deploy does this otherwise) ----------------------
+if [ -x /opt/after-round-1/stack/deploy/ec2/deploy.sh ]; then
+  echo "found a previous deployment on the data volume: restarting it"
+  AWS_REGION="$REGION" /opt/after-round-1/stack/deploy/ec2/deploy.sh --restart || echo "restart failed: run a deploy"
+fi
+
+echo "bootstrap done $(date -Is)"
