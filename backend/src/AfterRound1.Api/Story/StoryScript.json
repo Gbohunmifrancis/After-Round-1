@@ -93,7 +93,7 @@
   ],
   "levels": [
     {
-      "id": "L01", "chapter": "ch1", "index": 1, "opponent": "herald-dimeji", "mind": "M1", "scoreTarget": 3, "hints": "Full", "whispers": 0, "powers": [],
+      "id": "L01", "chapter": "ch1", "index": 1, "opponent": "herald-dimeji", "mind": "M1", "scoreTarget": 2, "hints": "Full", "whispers": 0, "powers": [],
       "tip": "Dimeji plays whatever his hands feel like. Watch the Oracle's Whisper: it shows the one finger he can't play.",
       "mindHint": "No plan at all. Pure drumming.",
       "intro": [
@@ -110,7 +110,7 @@
       "playerLoses": [{ "speaker": "herald-dimeji", "line": "See? No plan needed! Come again, champion, I'll drum slower." }]
     },
     {
-      "id": "L02", "chapter": "ch1", "index": 2, "opponent": "herald-iya-bisi", "mind": "M2", "scoreTarget": 3, "hints": "Full", "whispers": 0, "powers": [],
+      "id": "L02", "chapter": "ch1", "index": 2, "opponent": "herald-iya-bisi", "mind": "M2", "scoreTarget": 2, "hints": "Full", "whispers": 0, "powers": [],
       "tip": "Every trader has a favourite price. Iya Bisi has favourite fingers. Watch what she plays most.",
       "mindHint": "Loves two and three. Like her prices: never too high, never too low.",
       "intro": [
@@ -155,7 +155,7 @@
       "playerLoses": [{ "speaker": "herald-tamuno", "line": "Back to the bank, champion. The river is patient. So am I." }]
     },
     {
-      "id": "L05", "chapter": "ch2", "index": 2, "opponent": "herald-ebiere", "mind": "M5", "scoreTarget": 4, "hints": "Full", "whispers": 0, "powers": [],
+      "id": "L05", "chapter": "ch2", "index": 2, "opponent": "herald-ebiere", "mind": "M5", "scoreTarget": 3, "hints": "Full", "whispers": 0, "powers": [],
       "tip": "Ebiere remembers your favourite fingers. Don't have favourites.",
       "mindHint": "Learns your habits, round by round.",
       "intro": [
@@ -168,7 +168,7 @@
       "playerLoses": [{ "speaker": "herald-ebiere", "line": "You always come back to the same fingers. Swim somewhere new." }]
     },
     {
-      "id": "L06", "chapter": "ch2", "index": 3, "opponent": "god-irole", "mind": "M6", "scoreTarget": 4, "hints": "Partial", "whispers": 0, "powers": [{ "kind": "ThirdEye", "uses": 1 }],
+      "id": "L06", "chapter": "ch2", "index": 3, "opponent": "god-irole", "mind": "M6", "scoreTarget": 3, "hints": "Partial", "whispers": 0, "powers": [{ "kind": "ThirdEye", "uses": 1 }],
       "tip": "From here the Oracle only shows what she can't play. Do the counting yourself.",
       "mindHint": "Watches you, then gives your own habits back to you.",
       "intro": [
@@ -186,7 +186,7 @@
       "playerLoses": [{ "speaker": "god-irole", "line": "You are a habit, champion. Break yourself, then return." }]
     },
     {
-      "id": "L07", "chapter": "ch3", "index": 1, "opponent": "herald-garba", "mind": "M7", "scoreTarget": 4, "hints": "Partial", "whispers": 0, "powers": [],
+      "id": "L07", "chapter": "ch3", "index": 1, "opponent": "herald-garba", "mind": "M7", "scoreTarget": 3, "hints": "Partial", "whispers": 0, "powers": [],
       "tip": "Garba listens to your rhythm: what you play after what you just played.",
       "mindHint": "Hears patterns: 'after a two, this one plays four'.",
       "intro": [
@@ -199,7 +199,7 @@
       "playerLoses": [{ "speaker": "herald-garba", "line": "Up, down, up, down. Break the beat, champion." }]
     },
     {
-      "id": "L08", "chapter": "ch3", "index": 2, "opponent": "herald-hauwa", "mind": "M8", "scoreTarget": 4, "hints": "Partial", "whispers": 0, "powers": [{ "kind": "IronPalm", "uses": 1 }],
+      "id": "L08", "chapter": "ch3", "index": 2, "opponent": "herald-hauwa", "mind": "M8", "scoreTarget": 3, "hints": "Partial", "whispers": 0, "powers": [{ "kind": "IronPalm", "uses": 1 }],
       "tip": "Hauwa's Iron Palm turns one of your slaps aside. Win the count anyway.",
       "mindHint": "A sharper ear than Garba's, and a palm like an anvil.",
       "intro": [
@@ -212,7 +212,7 @@
       "playerLoses": [{ "speaker": "herald-hauwa", "line": "Back in the fire with you. Come out harder." }]
     },
     {
-      "id": "L09", "chapter": "ch3", "index": 3, "opponent": "god-sarkin-yatsu", "mind": "M9", "scoreTarget": 5, "hints": "Partial", "whispers": 0, "powers": [{ "kind": "SlowNeedle", "uses": 2 }, { "kind": "IronPalm", "uses": 1 }],
+      "id": "L09", "chapter": "ch3", "index": 3, "opponent": "god-sarkin-yatsu", "mind": "M9", "scoreTarget": 4, "hints": "Partial", "whispers": 0, "powers": [{ "kind": "SlowNeedle", "uses": 2 }, { "kind": "IronPalm", "uses": 1 }],
       "tip": "The King grabs the best numbers fast. Lock your number early when you know what you want.",
       "mindHint": "Reads rhythm and habit together, and claims the likeliest totals first.",
       "intro": [
@@ -230,7 +230,7 @@
       "playerLoses": [{ "speaker": "god-sarkin-yatsu", "line": "The ring fits you perfectly, champion! Come back when you want to take it off." }]
     },
     {
-      "id": "L10", "chapter": "ch4", "index": 1, "opponent": "herald-obinna", "mind": "M10", "scoreTarget": 5, "hints": "Partial", "whispers": 0, "powers": [],
+      "id": "L10", "chapter": "ch4", "index": 1, "opponent": "herald-obinna", "mind": "M10", "scoreTarget": 3, "hints": "Partial", "whispers": 0, "powers": [],
       "tip": "Obinna writes everything down: your habits, your rhythms, all of it. He uses whichever has been right lately.",
       "mindHint": "Keeps a ledger of every move. Trusts whichever page is right.",
       "intro": [
@@ -243,7 +243,7 @@
       "playerLoses": [{ "speaker": "herald-obinna", "line": "Recorded. Come back with a different story." }]
     },
     {
-      "id": "L11", "chapter": "ch4", "index": 2, "opponent": "herald-adaeze", "mind": "M11", "scoreTarget": 5, "hints": "Whisper", "whispers": 3, "powers": [{ "kind": "DoubleSlap", "uses": 1 }],
+      "id": "L11", "chapter": "ch4", "index": 2, "opponent": "herald-adaeze", "mind": "M11", "scoreTarget": 3, "hints": "Whisper", "whispers": 3, "powers": [{ "kind": "DoubleSlap", "uses": 1 }],
       "tip": "No more free hints: you have three whispers this match. Adaeze mixes her play so you can't read her. Count what she can't play, then decide.",
       "mindHint": "Balances every choice so no habit shows.",
       "intro": [
@@ -256,7 +256,7 @@
       "playerLoses": [{ "speaker": "herald-adaeze", "line": "You tried to read me. Read the rule next time." }]
     },
     {
-      "id": "L12", "chapter": "ch4", "index": 3, "opponent": "god-eleri-meta", "mind": "M12", "scoreTarget": 5, "hints": "Whisper", "whispers": 3, "powers": [{ "kind": "ThirdEye", "uses": 2 }],
+      "id": "L12", "chapter": "ch4", "index": 3, "opponent": "god-eleri-meta", "mind": "M12", "scoreTarget": 4, "hints": "Whisper", "whispers": 3, "powers": [{ "kind": "ThirdEye", "uses": 2 }],
       "tip": "She has no tells. The only thing you can always know is the finger she just played, and she can't play it again.",
       "mindHint": "No habits. No mercy. She claims the best numbers before you blink.",
       "intro": [
@@ -274,7 +274,7 @@
       "playerLoses": [{ "speaker": "narrator", "line": "The third eye closes. Come back when you can count without being seen." }]
     },
     {
-      "id": "L13", "chapter": "ch5", "index": 1, "opponent": "herald-twin-counters", "mind": "M13", "scoreTarget": 5, "hints": "Whisper", "whispers": 2, "powers": [{ "kind": "Shapeshift", "uses": 1 }],
+      "id": "L13", "chapter": "ch5", "index": 1, "opponent": "herald-twin-counters", "mind": "M13", "scoreTarget": 3, "hints": "Whisper", "whispers": 2, "powers": [{ "kind": "Shapeshift", "uses": 1 }],
       "tip": "Two voices, one hand. They finish each other's numbers.",
       "mindHint": "Two minds sharing one hand. They grab the best totals first.",
       "intro": [
@@ -288,7 +288,7 @@
       "playerLoses": [{ "speaker": "herald-twin-counters", "line": "Two against one. — Count faster." }]
     },
     {
-      "id": "L14", "chapter": "ch5", "index": 2, "opponent": "herald-ore", "mind": "M14", "scoreTarget": 5, "hints": "Whisper", "whispers": 2, "powers": [{ "kind": "CoinLeech", "uses": 1 }],
+      "id": "L14", "chapter": "ch5", "index": 2, "opponent": "herald-ore", "mind": "M14", "scoreTarget": 4, "hints": "Whisper", "whispers": 2, "powers": [{ "kind": "CoinLeech", "uses": 1 }],
       "tip": "Ọ̀rẹ́ was the last champion before you. She knows every trick you've learned.",
       "mindHint": "The champion of the last Count. She plays like you, only better.",
       "intro": [
@@ -305,7 +305,7 @@
       "playerLoses": [{ "speaker": "herald-ore", "line": "Again. I'll wait. I've waited a hundred harmattans." }]
     },
     {
-      "id": "L15", "chapter": "ch5", "index": 3, "opponent": "god-nna-onuogu", "mind": "M15", "scoreTarget": 5, "hints": "Whisper", "whispers": 1, "powers": [{ "kind": "ThirdEye", "uses": 1 }, { "kind": "Shapeshift", "uses": 1 }, { "kind": "IronPalm", "uses": 1 }],
+      "id": "L15", "chapter": "ch5", "index": 3, "opponent": "god-nna-onuogu", "mind": "M15", "scoreTarget": 4, "hints": "Whisper", "whispers": 1, "powers": [{ "kind": "ThirdEye", "uses": 1 }, { "kind": "Shapeshift", "uses": 1 }, { "kind": "IronPalm", "uses": 1 }],
       "tip": "One whisper. One rule that even he obeys. Make it count.",
       "mindHint": "Every style you've faced, changing round by round. He rarely makes mistakes.",
       "intro": [

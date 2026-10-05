@@ -29,21 +29,21 @@ Each chapter has two **heralds** (champions of clans that already fell, now boun
 
 | # | Level | Opponent | Mind (see §4) | Score to win | Hints | Powers (opponent) |
 |---|---|---|---|---|---|---|
-| 1 | Ch.1 The Market Gate | Herald **Dimeji the Drum Boy** | M1 | first to 3 | Full | – |
-| 2 | | Herald **Iya Bisi of the Stalls** | M2 | 3 | Full | – |
-| 3 | | God **Kpàtá, the Gecko of Small Lies** | M3 | 3 | Full | Shapeshift ×1 |
-| 4 | Ch.2 The Dusk Creek | Herald **Tamuno the Ferryman** | M4 | 3 | Full | – |
-| 5 | | Herald **Ebiere of the Nets** | M5 | 4 | Full | – |
-| 6 | | God **Ìrọ̀lẹ́, Lady of the Dusk Tide** | M6 | 4 | Partial | Third Eye ×1 |
-| 7 | Ch.3 The Forge Hills | Herald **Garba the Bellows** | M7 | 4 | Partial | – |
-| 8 | | Herald **Hauwa of the Anvil** | M8 | 4 | Partial | Iron Palm ×1 |
-| 9 | | God **Sarkin Yatsu, King of Fingers** | M9 | 5 | Partial | Slow Needle ×2, Iron Palm ×1 |
-| 10 | Ch.4 The Harmattan Court | Herald **Obinna the Scribe** | M10 | 5 | Partial | – |
-| 11 | | Herald **Adaeze of the Scales** | M11 | 5 | Whisper ×3 | Double Slap ×1 |
-| 12 | | God **Ẹlẹ́rìí Mẹ́ta, the Three-Eyed Witness** | M12 | 5 | Whisper ×3 | Third Eye ×2 |
-| 13 | Ch.5 The Hall of Numbers | Herald **The Twin Counters** | M13 | 5 | Whisper ×2 | Shapeshift ×1 |
-| 14 | | Herald **Ọ̀rẹ́, the Last Champion** | M14 | 5 | Whisper ×2 | Coin Leech ×1 |
-| 15 | | God **Nna Ọnụọgụ, Father of Numbers** | M15 | 5 | Whisper ×1 | Third Eye ×1, Shapeshift ×1, Iron Palm ×1 |
+| 1 | Ch.1 The Market Gate | Herald **Dimeji the Drum Boy** | M1 | first to 2 | Full | – |
+| 2 | | Herald **Iya Bisi of the Stalls** | M2 | first to 2 | Full | – |
+| 3 | | God **Kpàtá, the Gecko of Small Lies** | M3 | first to 3 | Full | Shapeshift ×1 |
+| 4 | Ch.2 The Dusk Creek | Herald **Tamuno the Ferryman** | M4 | first to 3 | Full | – |
+| 5 | | Herald **Ebiere of the Nets** | M5 | first to 3 | Full | – |
+| 6 | | God **Ìrọ̀lẹ́, Lady of the Dusk Tide** | M6 | first to 3 | Partial | Third Eye ×1 |
+| 7 | Ch.3 The Forge Hills | Herald **Garba the Bellows** | M7 | first to 3 | Partial | – |
+| 8 | | Herald **Hauwa of the Anvil** | M8 | first to 3 | Partial | Iron Palm ×1 |
+| 9 | | God **Sarkin Yatsu, King of Fingers** | M9 | first to 4 | Partial | Slow Needle ×2, Iron Palm ×1 |
+| 10 | Ch.4 The Harmattan Court | Herald **Obinna the Scribe** | M10 | first to 3 | Partial | – |
+| 11 | | Herald **Adaeze of the Scales** | M11 | first to 3 | Whisper ×3 | Double Slap ×1 |
+| 12 | | God **Ẹlẹ́rìí Mẹ́ta, the Three-Eyed Witness** | M12 | first to 4 | Whisper ×3 | Third Eye ×2 |
+| 13 | Ch.5 The Hall of Numbers | Herald **The Twin Counters** | M13 | first to 3 | Whisper ×2 | Shapeshift ×1 |
+| 14 | | Herald **Ọ̀rẹ́, the Last Champion** | M14 | first to 4 | Whisper ×2 | Coin Leech ×1 |
+| 15 | | God **Nna Ọnụọgụ, Father of Numbers** | M15 | first to 4 | Whisper ×1 | Third Eye ×1, Shapeshift ×1, Iron Palm ×1 |
 | 16 | Finale: The Council of the Count | Kpàtá, Ìrọ̀lẹ́, Sarkin Yatsu, Ẹlẹ́rìí Mẹ́ta (group elimination, board 0–25) | M16 for all | last one standing | None | each god's own powers |
 
 Level *n+1* unlocks when level *n* is won. Losing costs nothing but the duel (the god slaps you, and that is played for coins, see §6) and you can retry at once.
@@ -134,7 +134,8 @@ Every dialogue line is skippable; text is data (seeded in code, served by the AP
 
 ## 6. Rules, rewards and stakes
 
-- Story levels are 1v1 computer matches (finale: group elimination) using the standard rules: board 0–5×players, no repeated finger, unique targets.
+- Story levels are 1v1 computer matches (finale: group elimination) using the standard rules: board 0–5×players, no repeated finger, unique targets. Story phases are quicker (15 s target, 10 s finger) and scores to win are 2–4, so a level takes about 5–10 minutes. Admins can tune each level (mind, score to win, timers) without a code change.
+- **Finale win:** escaping the table at all wins (★); escaping first or second ★★; escaping first ★★★. The last player left loses and is slapped by the champion.
 - **Stars:** ★ win; ★★ win with the opponent on at most half the score to win; ★★★ win with the opponent on at most one round.
 - **First clear:** Game Coins `40 + 20 × chapter` (gods ×2), Round Points as for a computer match win. Replays pay normal computer-match rewards. Rewards go through the ledger with idempotency keys (`story:{player}:{level}:first`).
 - **Gods bow:** beating a god for the first time unlocks that god as a playable (diabolical) character in the player's inventory.
