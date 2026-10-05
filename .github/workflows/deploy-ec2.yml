@@ -1,0 +1,364 @@
+name: Deploy API (EC2)
+
+# Tests the backend, builds the API image into GitHub Container Registry, checks that it starts, then deploys the whole backend
+# stack (Caddy + API + PostgreSQL + Redis containers: docker-compose.yml + docker-compose.prod.yml) to the EC2 server over SSH,
+# and checks https://API_DOMAIN/health. The web app is not deployed here (Vercel builds frontend/).
+#
+# Set up once: docs/deploy-ec2.md (launch the instance with deploy/ec2/bootstrap.sh, then scripts/setup-github-ec2.sh). Until
+# the `production` environment has the EC2_HOST secret, the workflow tests and builds the image, then stops with a notice.
+#
+# Redeploy or roll back to an earlier commit: Actions -> Deploy API (EC2) -> Run workflow, with redeploy_sha set.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - backend/**
+      - deploy/**
+      - docker-compose.yml
+      - docker-compose.prod.yml
+      - .github/workflows/deploy-ec2.yml
+  workflow_dispatch:
+    inputs:
+      redeploy_sha:
+        description: Redeploy this earlier commit instead of building the current one (full SHA; skips tests and build)
+        type: string
+        default: ""
+      pull_all_images:
+        description: Also pull newer PostgreSQL / Redis / Caddy images (same major versions; restarts them)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-ec2-production
+  cancel-in-progress: false
+
+env:
+  RELEASE_SHA: ${{ inputs.redeploy_sha || github.sha }}
+  REDEPLOY: ${{ inputs.redeploy_sha != '' && inputs.redeploy_sha != null }}
+
+jobs:
+  test:
+    name: Backend tests
+    if: inputs.redeploy_sha == '' || inputs.redeploy_sha == null
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Same as ci.yml: integration tests against real PostgreSQL and Redis.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: afterround1
+          POSTGRES_PASSWORD: afterround1
+          POSTGRES_DB: afterround1
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U afterround1 -d afterround1"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      TEST_POSTGRES: Host=localhost;Port=5432;Username=afterround1;Password=afterround1
+      TEST_REDIS: localhost:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet restore backend/AfterRound1.slnx
+      - run: dotnet build backend/AfterRound1.slnx --no-restore --configuration Release
+      - run: dotnet tool restore
+        working-directory: backend
+      - run: dotnet ef migrations has-pending-model-changes --project src/AfterRound1.Api --configuration Release --no-build
+        working-directory: backend
+      - run: dotnet test backend/AfterRound1.slnx --no-build --configuration Release --logger "trx;LogFileName=results.trx"
+
+  image:
+    name: Build, push and verify the image
+    needs: test
+    if: ${{ !cancelled() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.ref.outputs.image }}
+    steps:
+      - name: Image name
+        id: ref
+        run: |
+          if ! [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::redeploy_sha must be a full 40-character commit SHA."; exit 1; fi
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "image=ghcr.io/${owner}/after-round-1-api:${RELEASE_SHA}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Is this commit's image already in GHCR?
+        id: exists
+        env:
+          IMAGE: ${{ steps.ref.outputs.image }}
+        run: |
+          if docker buildx imagetools inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "$IMAGE already exists: reusing it."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            if [ "$REDEPLOY" = "true" ]; then echo "::error::No image for $RELEASE_SHA in GHCR."; exit 1; fi
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.exists.outputs.exists != 'true'
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.exists.outputs.exists != 'true'
+
+      - name: Build and push the API image
+        if: steps.exists.outputs.exists != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          file: backend/Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ steps.ref.outputs.image }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Runtime settings only (never build arguments, never baked into a layer). A throwaway signing key stands in for
+      # AUTH_SECRET; the real settings are checked in the deploy job.
+      - name: Start the image against throwaway PostgreSQL and Redis and check /health
+        env:
+          IMAGE_REF: ${{ steps.ref.outputs.image }}
+        run: |
+          AUTH_SECRET="$(openssl rand -hex 32)"
+          export AUTH_SECRET
+          docker network create smoke
+          docker run -d --name pg --network smoke -e POSTGRES_USER=smoke -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=smoke postgres:17-alpine
+          docker run -d --name redis --network smoke redis:7-alpine
+          for _ in $(seq 1 30); do docker exec pg pg_isready -U smoke -d smoke > /dev/null 2>&1 && break; sleep 1; done
+          docker run -d --name api --network smoke -p 8080:8080 -e AUTH_SECRET \
+            -e DATABASE_URL=postgres://smoke:smoke@pg:5432/smoke -e REDIS_URL=redis://redis:6379 "$IMAGE_REF"
+          for _ in $(seq 1 90); do
+            if curl -fsS http://localhost:8080/health > health.json 2>/dev/null; then break; fi
+            if [ "$(docker inspect -f '{{.State.Running}}' api)" != "true" ]; then docker logs api; echo "::error::The API exited at startup."; exit 1; fi
+            sleep 1
+          done
+          cat health.json
+          if [ "$(jq -r .database health.json)" != "ok" ] || [ "$(jq -r .redis health.json)" != "ok" ]; then docker logs api; echo "::error::The API is not connected to PostgreSQL and Redis."; exit 1; fi
+          if docker logs api 2>&1 | grep -qF "$AUTH_SECRET"; then echo "::error::The signing key appeared in the logs."; exit 1; fi
+          docker rm -f api pg redis > /dev/null
+
+  deploy:
+    name: Deploy to the EC2 server
+    needs: image
+    if: ${{ !cancelled() && needs.image.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.API_DOMAIN && format('https://{0}/health', vars.API_DOMAIN) || '' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read # the server pulls the private image with this job's token
+    env:
+      IMAGE_REF: ${{ needs.image.outputs.image }}
+      API_DOMAIN: ${{ vars.API_DOMAIN }}
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+    steps:
+      - name: Check the server configuration
+        id: cfg
+        env:
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          if [ -z "$EC2_HOST" ]; then
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::EC2_HOST is not set in the production environment, so the image was built and verified but not deployed. See docs/deploy-ec2.md (scripts/setup-github-ec2.sh)."
+            echo "### Not deployed: no EC2_HOST secret yet (docs/deploy-ec2.md). Image: \`$IMAGE_REF\`" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -z "$EC2_USER" ] || [ -z "$EC2_SSH_KEY" ]; then echo "::error::EC2_USER and EC2_SSH_KEY must be set with EC2_HOST."; exit 1; fi
+          if [ -z "$API_DOMAIN" ]; then echo "::warning::API_DOMAIN is not set: Caddy serves plain http and the public health check is skipped."; fi
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      - name: Check the app settings and secrets
+        if: steps.cfg.outputs.ok == 'true'
+        env:
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          BACHS_API_KEY: ${{ secrets.BACHS_API_KEY }}
+          BACHS_WEBHOOK_SECRET: ${{ secrets.BACHS_WEBHOOK_SECRET }}
+          BACHS_WEBHOOK_SECRET_PREVIOUS: ${{ secrets.BACHS_WEBHOOK_SECRET_PREVIOUS }}
+          WEB_ORIGIN: ${{ vars.WEB_ORIGIN }}
+          WEB_ORIGIN_2: ${{ vars.WEB_ORIGIN_2 }}
+        run: |
+          fail=0
+          if [ -z "$AUTH_SECRET" ]; then echo "::error::AUTH_SECRET is not set: the API refuses to start outside Development without a signing key."; fail=1
+          elif [ ${#AUTH_SECRET} -lt 32 ]; then echo "::error::AUTH_SECRET must be at least 32 characters."; fail=1; fi
+          if [ -z "$POSTGRES_PASSWORD" ]; then echo "::error::POSTGRES_PASSWORD is not set (scripts/setup-github-ec2.sh generates one)."; fail=1
+          elif ! [[ "$POSTGRES_PASSWORD" =~ ^[A-Za-z0-9]+$ ]]; then echo "::error::POSTGRES_PASSWORD must be letters and digits only."; fail=1; fi
+          if [ -n "$BACHS_API_KEY" ] && [ -z "$BACHS_WEBHOOK_SECRET" ]; then echo "::error::BACHS_API_KEY is set but BACHS_WEBHOOK_SECRET is not. Copy the endpoint's signing secret from the Bachs developer portal."; fail=1; fi
+          if [ -z "$BACHS_API_KEY" ]; then echo "::warning::BACHS_API_KEY is not set: the API runs with the FAKE Bachs client (no real payments)."; fi
+          if [ -z "$ADMIN_EMAIL" ]; then echo "::warning::ADMIN_EMAIL is not set: no bootstrap admin is created."; fi
+          if [ -z "$WEB_ORIGIN" ]; then echo "::warning::WEB_ORIGIN is not set: CORS allows only http://localhost:3000, so the Vercel app cannot call the API."; fi
+          # The server's .env holds KEY='value' lines: a single quote or a newline cannot be represented.
+          for name in AUTH_SECRET POSTGRES_PASSWORD ADMIN_EMAIL ADMIN_PASSWORD ADMIN_EMAILS BACHS_API_KEY BACHS_WEBHOOK_SECRET BACHS_WEBHOOK_SECRET_PREVIOUS WEB_ORIGIN WEB_ORIGIN_2; do
+            value="${!name}"
+            if [[ "$value" == *"'"* || "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
+              echo "::error::$name contains a single quote or a newline; change it."; fail=1
+            fi
+          done
+          exit "$fail"
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.ok == 'true'
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+
+      - name: Set up SSH
+        if: steps.cfg.outputs.ok == 'true'
+        env:
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_SSH_PORT: ${{ secrets.EC2_SSH_PORT }}
+          EC2_HOST_KEY: ${{ secrets.EC2_HOST_KEY }}
+        run: |
+          port="${EC2_SSH_PORT:-22}"
+          if [ "$port" = "22" ]; then hostspec="$EC2_HOST"; else hostspec="[$EC2_HOST]:$port"; fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          if [ -n "$EC2_HOST_KEY" ]; then
+            # Pinned host key(s): lines from ssh-keyscan, or bare "<type> <key>" lines.
+            while IFS= read -r line; do
+              [ -n "$line" ] || continue
+              case "$line" in
+                ssh-*|ecdsa-*|sk-*) printf '%s %s\n' "$hostspec" "$line" ;;
+                *) printf '%s\n' "$line" ;;
+              esac
+            done <<< "$EC2_HOST_KEY" > ~/.ssh/known_hosts
+          else
+            echo "::warning::EC2_HOST_KEY is not set: trusting the host key ssh-keyscan returns now (open to a man-in-the-middle). Run scripts/setup-github-ec2.sh to pin it."
+            ssh-keyscan -p "$port" -H "$EC2_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          fi
+          chmod 600 ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host server
+            HostName $EC2_HOST
+            User $EC2_USER
+            Port $port
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ConnectTimeout 20
+            ServerAliveInterval 30
+          EOF
+          ssh server 'docker version --format "server: Docker {{.Server.Version}}" && test -d /opt/after-round-1' \
+            || { echo "::error::Cannot reach the server, or it is not bootstrapped (deploy/ec2/bootstrap.sh)."; exit 1; }
+
+      - name: Upload the release bundle
+        if: steps.cfg.outputs.ok == 'true'
+        run: |
+          # shellcheck disable=SC2029 # the commit SHA is expanded here on purpose
+          tar -czf - docker-compose.yml docker-compose.prod.yml deploy/Caddyfile deploy/ec2 \
+            | ssh server "set -e; d=/opt/after-round-1/releases; mkdir -p \$d; t=\$(mktemp -d \$d/.upload-XXXXXX); tar -xzf - -C \$t; touch \$t/.complete; rm -rf \$d/$RELEASE_SHA; mv \$t \$d/$RELEASE_SHA"
+          echo "Uploaded /opt/after-round-1/releases/$RELEASE_SHA"
+
+      # Settings travel through stdin into a 0600 file: never on a command line, never in the log. Empty values are skipped.
+      - name: Write the server settings
+        if: steps.cfg.outputs.ok == 'true'
+        env:
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          BACHS_API_KEY: ${{ secrets.BACHS_API_KEY }}
+          BACHS_WEBHOOK_SECRET: ${{ secrets.BACHS_WEBHOOK_SECRET }}
+          BACHS_WEBHOOK_SECRET_PREVIOUS: ${{ secrets.BACHS_WEBHOOK_SECRET_PREVIOUS }}
+          WEB_ORIGIN: ${{ vars.WEB_ORIGIN }}
+          WEB_ORIGIN_2: ${{ vars.WEB_ORIGIN_2 }}
+        run: |
+          {
+            for name in API_DOMAIN WEB_ORIGIN WEB_ORIGIN_2 AUTH_SECRET POSTGRES_PASSWORD ADMIN_EMAIL ADMIN_PASSWORD ADMIN_EMAILS BACHS_API_KEY BACHS_WEBHOOK_SECRET BACHS_WEBHOOK_SECRET_PREVIOUS; do
+              if [ -n "${!name}" ]; then printf "%s='%s'\n" "$name" "${!name}"; fi
+            done
+          } | ssh server 'umask 077 && cat > /opt/after-round-1/.env.incoming'
+          echo "Wrote the settings (values not shown)."
+
+      - name: Log the server in to GHCR
+        if: steps.cfg.outputs.ok == 'true'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          # shellcheck disable=SC2029 # the user name is expanded here on purpose; the token goes through stdin
+          printf '%s' "$GHCR_TOKEN" | ssh server "docker login ghcr.io -u '$GHCR_USER' --password-stdin" > /dev/null
+
+      - name: Deploy (deploy.sh on the server)
+        if: steps.cfg.outputs.ok == 'true'
+        env:
+          PULL_ALL: ${{ inputs.pull_all_images && '--pull-all' || '' }}
+        run: |
+          # shellcheck disable=SC2029 # arguments are expanded here on purpose (commit SHA and image name)
+          ssh server "bash /opt/after-round-1/releases/$RELEASE_SHA/deploy/ec2/deploy.sh --sha $RELEASE_SHA --image $IMAGE_REF $PULL_ALL" \
+            || { echo "::error::The deploy failed on the server (a failed health check rolls back to the previous release automatically; see the output above)."; exit 1; }
+
+      - name: Log the server out of GHCR
+        if: always() && steps.cfg.outputs.ok == 'true'
+        run: ssh server 'docker logout ghcr.io' > /dev/null 2>&1 || true
+
+      - name: Check the live API
+        if: steps.cfg.outputs.ok == 'true' && env.API_DOMAIN != ''
+        run: |
+          url="https://${API_DOMAIN}/health"
+          for _ in $(seq 1 30); do
+            if curl -fsS --max-time 10 "$url" > health.json 2>/dev/null \
+              && [ "$(jq -r .database health.json)" = "ok" ] && [ "$(jq -r .redis health.json)" = "ok" ]; then
+              cat health.json; echo
+              exit 0
+            fi
+            sleep 5
+          done
+          cat health.json 2>/dev/null || true
+          echo "::error::$url is not healthy (database and redis must be ok). If the server-side check passed, check DNS for $API_DOMAIN (an A record to the Elastic IP), ports 80/443, and 'ar1 logs caddy'."
+          exit 1
+
+      - name: Summary
+        if: always() && steps.cfg.outputs.ok == 'true'
+        env:
+          OUTCOME: ${{ job.status }}
+        run: |
+          {
+            echo "### Deploy ${OUTCOME}: \`${RELEASE_SHA:0:12}\`"
+            echo ""
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Image | \`${IMAGE_REF}\` |"
+            echo "| Redeploy of an earlier commit | ${REDEPLOY} |"
+            if [ -n "$API_DOMAIN" ]; then echo "| API | https://${API_DOMAIN} |"; fi
+            if [ -f health.json ]; then echo "| Health | \`$(jq -c '{status, database, redis, bachs}' health.json 2>/dev/null)\` |"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
