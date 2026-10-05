@@ -259,7 +259,13 @@ export default function LevelIntroPage({ params }: { params: Promise<{ id: strin
                 <Icon name="gift" size={15} className="mt-0.5 shrink-0" /> {u}
               </p>
             ))}
-            <p className="mt-2 text-[11px] font-semibold text-muted">★ win · ★★ hold them to half the score · ★★★ hold them to one round{finale ? " (finale: escape first for ★★★)" : ""}.</p>
+            <p className="mt-2 text-[11px] font-semibold text-muted">
+              {finale
+                ? "★ escape the table · ★★ escape second or better · ★★★ escape first."
+                : level.scoreTarget <= 3
+                  ? `★ win · ★★ hold them to ${Math.floor(level.scoreTarget / 2)} round${Math.floor(level.scoreTarget / 2) === 1 ? "" : "s"} · ★★★ a clean sheet (${level.scoreTarget}–0).`
+                  : "★ win · ★★ hold them to half the score · ★★★ hold them to one round."}
+            </p>
           </section>
 
           {startError && (

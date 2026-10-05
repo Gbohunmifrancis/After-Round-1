@@ -139,7 +139,7 @@ export function StoryResult({ match, me, story, script, onSettled }: Props) {
       <section className="panel mt-1 p-4 text-center">
         <Stars value={sr.stars} animateFrom={0} size={64} className="justify-center gap-1" delay={500} />
         <p className="mt-2 text-sm font-black text-cream">
-          {won ? (sr.stars === 3 ? "Flawless count. Three stars." : sr.stars === 2 ? "Strong count. Hold them to one round for three stars." : "You won. Hold them to half the score for two stars.") : "No stars this time. The rule is on your side: count what they can't play."}
+          {won ? starLine(sr.stars, finale, match.scoreTarget) : "No stars this time. The rule is on your side: count what they can't play."}
         </p>
         {won && (
           <p className="mt-1 text-[11px] font-black uppercase tracking-[0.16em] text-muted">
@@ -270,4 +270,13 @@ export function StoryResult({ match, me, story, script, onSettled }: Props) {
       {step === "credits" && story && <Credits story={story} onClose={() => setStep("done")} />}
     </div>
   );
+}
+
+/** What the stars meant, and what the next one needs (docs/story-api.md: at scores to win 2–3, ★★★ needs a clean sheet). */
+function starLine(stars: number, finale: boolean, scoreTarget: number): string {
+  if (finale) return stars === 3 ? "First out of the Council. Three stars." : stars === 2 ? "Second out. Escape first for three stars." : "You escaped. Escape earlier for more stars.";
+  const clean = scoreTarget <= 3;
+  if (stars === 3) return clean ? "A clean sheet. Three stars." : "Flawless count. Three stars.";
+  if (stars === 2) return clean ? "Strong count. Win without dropping a round for three stars." : "Strong count. Hold them to one round for three stars.";
+  return "You won. Hold them to half the score for two stars.";
 }

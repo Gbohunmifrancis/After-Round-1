@@ -74,9 +74,7 @@ export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIn
   const summary = firstForbidden
     ? `${nameOf(firstForbidden.playerId)} can't play ${firstForbidden.forbiddenFinger}${best && best.hitChance > 0 ? ` · lay ${best.myFinger}: ${pct(best.hitChance)}` : ""}`
     : hints === "Whisper" && !whisper
-      ? phase === "FingerSelection"
-        ? "Call the Oracle for this round"
-        : "Lock your number first"
+      ? `Call the Oracle for this round (${whispersLeft} left)`
       : roundIndex <= 1
         ? "Round 1: every finger is open"
         : "Listening…";
@@ -105,9 +103,11 @@ export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIn
             hints === "Whisper" ? (
               <div className="flex items-center gap-2 rounded-xl bg-black/25 p-2">
                 <p className="min-w-0 flex-1 text-[12px] font-semibold leading-snug text-cream/85">
-                  {phase === "FingerSelection" ? "No free hints at this table. Spend a whisper to see their legal fingers and your odds for this round." : "Lock your number; then, while laying fingers, you can call the Oracle."}
+                  {phase === "FingerSelection"
+                    ? "No free hints at this table. Spend a whisper to see their legal fingers and your odds for this round."
+                    : "No free hints at this table. A whisper spent now lasts the whole round: what they can't play now, your odds once you lay fingers."}
                 </p>
-                {phase === "FingerSelection" && onWhisper && (
+                {onWhisper && (
                   <button className="btn3d blue sm !min-h-9 shrink-0 !px-3 !text-sm" disabled={busy || whispersLeft <= 0} onClick={onWhisper} data-sfx="open">
                     <Icon name="eye" size={15} /> Whisper ({whispersLeft} left)
                   </button>
