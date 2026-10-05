@@ -107,6 +107,7 @@ public sealed class TokenService
 
         var hash = Hash(refreshToken);
         string? reusedFamily = null;
+        Player? suspended = null;
         var result = _db.Tx(ctx =>
         {
             var row = ctx.RefreshTokens.FromSql($"SELECT * FROM refresh_tokens WHERE token_hash = {hash} FOR UPDATE").AsNoTracking().AsEnumerable().SingleOrDefault();
@@ -116,6 +117,13 @@ public sealed class TokenService
             }
 
             var now = _clock.UtcNow;
+            if (_store.Players.TryGetValue(row.PlayerId, out var owner) && owner.IsSuspendedAt(now))
+            {
+                // Suspended: say so (with the end date) instead of a generic "session expired".
+                suspended = owner;
+                return null;
+            }
+
             if (row.UsedAt is not null)
             {
                 // Already exchanged once: someone is replaying it. Treat as theft.
@@ -141,6 +149,11 @@ public sealed class TokenService
             var (access, accessExpires) = IssueAccessToken(player);
             return (player, new TokenPair(access, accessExpires, refresh, refreshExpires));
         });
+
+        if (suspended is not null)
+        {
+            throw AfterRound1.Api.Moderation.ModerationService.Suspended(suspended);
+        }
 
         if (reusedFamily is not null)
         {

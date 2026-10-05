@@ -1,6 +1,7 @@
 "use client";
 
 import { API_URL, ApiError, authFetch, errorFrom, logout, parseJson } from "./http";
+import { deviceHeaders } from "./device";
 import { isGuestSession, useSession, type AccountInfo, type AuthResult } from "./session";
 import type {
   ActionOutcome,
@@ -51,7 +52,7 @@ export interface RegisterBody {
 
 /** Starts a guest session (no account): same token pair as sign-in, so it survives reloads on this device. */
 export async function playAsGuest(displayName?: string): Promise<AuthResult> {
-  const r = await request<AuthResult>("/auth/guest", { method: "POST", body: JSON.stringify({ displayName }) }, false);
+  const r = await request<AuthResult>("/auth/guest", { method: "POST", body: JSON.stringify({ displayName }), headers: await deviceHeaders() }, false);
   useSession.getState().setSession(r);
   return r;
 }
@@ -62,7 +63,7 @@ export async function playAsGuest(displayName?: string): Promise<AuthResult> {
  */
 export async function register(body: RegisterBody): Promise<AuthResult> {
   const fromGuest = isGuestSession(useSession.getState());
-  const r = await request<AuthResult>("/auth/register", { method: "POST", body: JSON.stringify(body) }, fromGuest);
+  const r = await request<AuthResult>("/auth/register", { method: "POST", body: JSON.stringify(body), headers: await deviceHeaders() }, fromGuest);
   useSession.getState().setSession(r);
   return r;
 }
@@ -74,7 +75,7 @@ export async function register(body: RegisterBody): Promise<AuthResult> {
 export async function login(email: string, password: string): Promise<AuthResult> {
   const before = useSession.getState();
   const guest = isGuestSession(before) ? { token: before.token, refreshToken: before.refreshToken } : null;
-  const r = await request<AuthResult>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }, false);
+  const r = await request<AuthResult>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }), headers: await deviceHeaders() }, false);
   useSession.getState().setSession(r);
   if (guest?.token && guest.refreshToken) {
     fetch(`${API_URL}/api/v1/auth/logout`, {

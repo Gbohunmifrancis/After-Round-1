@@ -41,7 +41,7 @@ public sealed record CatalogItemView(
     string Id, string Category, string Name, string Description, long PriceGameCoins, string? PriceMoney, string? MoneyCurrency, long GrantsGameCoins,
     string Theme, bool DefaultOwned, string? AssetUrl, IReadOnlyDictionary<string, string> Assets, string Tier, decimal Power, decimal Guard,
     IReadOnlyList<PowerView> Powers, bool Diabolical, string? BotDifficulty, string? SoundEvent, string? Region, bool Enabled, int SortOrder, DateTimeOffset UpdatedAt,
-    bool StoryOnly = false, int? NeedleMs = null, string? NeedleSpeed = null);
+    bool StoryOnly = false, int? NeedleMs = null, string? NeedleSpeed = null, string? Unlock = null);
 
 /// <summary>
 /// Everything an admin can manage at runtime: hands, characters (and the bots that play as them), sounds, other
@@ -111,7 +111,7 @@ public sealed partial class ContentService
         i.Powers.Select(p => new PowerView(p.Kind.ToString(), Rules.Powers.DisplayName(p.Kind), Rules.Powers.Description(p.Kind), p.UsesPerMatch)).ToList(),
         i.Diabolical, i.BotDifficulty?.ToString(), i.SoundEvent, i.Region, i.Enabled, i.SortOrder, i.UpdatedAt, i.StoryOnly,
         i.Category == CatalogCategory.HandSkin ? NeedleMs(i) : null,
-        i.Category == CatalogCategory.HandSkin ? HandNeedle.Label(NeedleMs(i)) : null);
+        i.Category == CatalogCategory.HandSkin ? HandNeedle.Label(NeedleMs(i)) : null, i.Unlock);
 
     public IReadOnlyList<CatalogItem> Items(CatalogCategory? category = null, bool includeDisabled = false) =>
         _store.Catalog.Values
@@ -255,6 +255,8 @@ public sealed partial class ContentService
             SoundEvent = category == CatalogCategory.Sound ? soundEvent : null,
             Region = input.Region ?? existing?.Region,
             StoryOnly = category == CatalogCategory.Character && (input.StoryOnly ?? existing?.StoryOnly ?? false),
+            // How a not-for-sale item is earned is set by the game (the seed), never by an edit.
+            Unlock = existing?.Unlock,
             Enabled = input.Enabled ?? existing?.Enabled ?? true,
             SortOrder = input.SortOrder ?? existing?.SortOrder ?? 0,
             UpdatedAt = _clock.UtcNow,

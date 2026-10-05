@@ -64,7 +64,7 @@ interface Score {
   rating: string;
 }
 
-const POWER_NAMES: Record<string, string> = { IronPalm: "Iron Palm", DoubleSlap: "Double Slap", CoinLeech: "Coin Leech", SlowNeedle: "Slow Needle" };
+const POWER_NAMES: Record<string, string> = { IronPalm: "Iron Palm", DoubleSlap: "Double Slap", CoinLeech: "Coin Leech", SlowNeedle: "Slow Needle", SteadyBreath: "Steady Breath" };
 
 /** Warm the duel art (hand content + anchors) before the first duel starts. */
 export function preloadDuelArt() {

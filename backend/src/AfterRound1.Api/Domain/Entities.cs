@@ -71,6 +71,23 @@ public sealed class Player
     public DateOnly? LastDailyClaim { get; set; }
     public int DailyStreak { get; set; }
 
+    /// <summary>When the account proved it owns <see cref="Email"/> (a code from the verification email). Null = not verified yet.</summary>
+    public DateTimeOffset? EmailVerifiedAt { get; set; }
+
+    /// <summary>Feature-update (marketing) emails. Players opt out from their profile or any update's unsubscribe link.</summary>
+    public bool EmailFeatureUpdates { get; set; } = true;
+
+    /// <summary>Suspension by an admin (Moderation/ModerationService): from when, until when (null = indefinitely), why and by whom.</summary>
+    public DateTimeOffset? SuspendedAt { get; set; }
+    public DateTimeOffset? SuspendedUntil { get; set; }
+    public string? SuspensionReason { get; set; }
+    public string? SuspendedBy { get; set; }
+
+    public bool EmailVerified => EmailVerifiedAt is not null;
+
+    /// <summary>Suspended right now (a suspension with an end date lifts by itself when it passes).</summary>
+    public bool IsSuspendedAt(DateTimeOffset now) => SuspendedAt is not null && (SuspendedUntil is null || SuspendedUntil > now);
+
     public bool IsAdmin => Role == Roles.Admin && !IsBot;
 
     /// <summary>A guest: plays without an account (no email, username or password) until they sign up. See Auth/GuestPolicy.cs.</summary>
@@ -264,6 +281,12 @@ public sealed record CatalogItem(
     /// gods join a player's inventory when the player beats them in Story Mode.
     /// </summary>
     public bool StoryOnly { get; init; }
+
+    /// <summary>
+    /// Never sold: earned by a feat instead (for example <c>daily-streak-7</c>, the 7-day daily-reward streak, see Economy/StreakRewards.cs).
+    /// The shop shows it locked with how to earn it until the player owns it.
+    /// </summary>
+    public string? Unlock { get; init; }
 
     public bool Enabled { get; init; } = true;
     public int SortOrder { get; init; }

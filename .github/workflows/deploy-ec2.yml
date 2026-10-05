@@ -212,6 +212,11 @@ jobs:
           BACHS_API_KEY: ${{ secrets.BACHS_API_KEY }}
           BACHS_WEBHOOK_SECRET: ${{ secrets.BACHS_WEBHOOK_SECRET }}
           BACHS_WEBHOOK_SECRET_PREVIOUS: ${{ secrets.BACHS_WEBHOOK_SECRET_PREVIOUS }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
           WEB_ORIGIN: ${{ vars.WEB_ORIGIN }}
           WEB_ORIGIN_2: ${{ vars.WEB_ORIGIN_2 }}
         run: |
@@ -224,8 +229,10 @@ jobs:
           if [ -z "$BACHS_API_KEY" ]; then echo "::warning::BACHS_API_KEY is not set: the API runs with the FAKE Bachs client (no real payments)."; fi
           if [ -z "$ADMIN_EMAIL" ]; then echo "::warning::ADMIN_EMAIL is not set: no bootstrap admin is created."; fi
           if [ -z "$WEB_ORIGIN" ]; then echo "::warning::WEB_ORIGIN is not set: CORS allows only http://localhost:3000, so the Vercel app cannot call the API."; fi
+          if [ -z "$SMTP_HOST" ]; then echo "::warning::SMTP_HOST is not set: no email is delivered (verification and reset codes, alerts, feature updates stay in the outbox). See docs/deploy-ec2.md#email."; fi
+          if [ -n "$SMTP_HOST" ] && [ -z "$EMAIL_FROM" ]; then echo "::warning::SMTP_HOST is set but EMAIL_FROM is not: mail goes out from no-reply@afterround1.local, which providers reject. Use an address on your verified domain."; fi
           # The server's .env holds KEY='value' lines: a single quote or a newline cannot be represented.
-          for name in AUTH_SECRET POSTGRES_PASSWORD ADMIN_EMAIL ADMIN_PASSWORD ADMIN_EMAILS BACHS_API_KEY BACHS_WEBHOOK_SECRET BACHS_WEBHOOK_SECRET_PREVIOUS WEB_ORIGIN WEB_ORIGIN_2; do
+          for name in AUTH_SECRET POSTGRES_PASSWORD ADMIN_EMAIL ADMIN_PASSWORD ADMIN_EMAILS BACHS_API_KEY BACHS_WEBHOOK_SECRET BACHS_WEBHOOK_SECRET_PREVIOUS SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASSWORD EMAIL_FROM WEB_ORIGIN WEB_ORIGIN_2; do
             value="${!name}"
             if [[ "$value" == *"'"* || "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
               echo "::error::$name contains a single quote or a newline; change it."; fail=1
@@ -299,11 +306,16 @@ jobs:
           BACHS_API_KEY: ${{ secrets.BACHS_API_KEY }}
           BACHS_WEBHOOK_SECRET: ${{ secrets.BACHS_WEBHOOK_SECRET }}
           BACHS_WEBHOOK_SECRET_PREVIOUS: ${{ secrets.BACHS_WEBHOOK_SECRET_PREVIOUS }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
           WEB_ORIGIN: ${{ vars.WEB_ORIGIN }}
           WEB_ORIGIN_2: ${{ vars.WEB_ORIGIN_2 }}
         run: |
           {
-            for name in API_DOMAIN WEB_ORIGIN WEB_ORIGIN_2 AUTH_SECRET POSTGRES_PASSWORD ADMIN_EMAIL ADMIN_PASSWORD ADMIN_EMAILS BACHS_API_KEY BACHS_WEBHOOK_SECRET BACHS_WEBHOOK_SECRET_PREVIOUS; do
+            for name in API_DOMAIN WEB_ORIGIN WEB_ORIGIN_2 AUTH_SECRET POSTGRES_PASSWORD ADMIN_EMAIL ADMIN_PASSWORD ADMIN_EMAILS BACHS_API_KEY BACHS_WEBHOOK_SECRET BACHS_WEBHOOK_SECRET_PREVIOUS SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASSWORD EMAIL_FROM; do
               if [ -n "${!name}" ]; then printf "%s='%s'\n" "$name" "${!name}"; fi
             done
           } | ssh server 'umask 077 && cat > /opt/after-round-1/.env.incoming'

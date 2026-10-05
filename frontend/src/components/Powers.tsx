@@ -11,6 +11,7 @@ export const POWER_LOOK: Record<string, { icon: string; short: string; tone: str
   DoubleSlap: { icon: "👋", short: "Double Slap", tone: "from-[#ff7a6b] to-[#8f2f26]" },
   CoinLeech: { icon: "🪙", short: "Coin Leech", tone: "from-[#ffd34d] to-[#8a5a06]" },
   SlowNeedle: { icon: "🐢", short: "Slow Needle", tone: "from-[#2ed38f] to-[#075c40]" },
+  SteadyBreath: { icon: "🫁", short: "Steady Breath", tone: "from-[#7fd8c0] to-[#1f6b4f]" },
 };
 
 export function powerLook(kind: string) {
@@ -24,16 +25,18 @@ export function PowerBadges({ powers, compact = false, label }: { powers: PowerS
     <div className="flex flex-wrap items-center gap-1.5" aria-label={label ?? "Diabolical powers"}>
       {powers.map((p) => {
         const look = powerLook(p.kind);
-        const out = p.usesLeft <= 0;
+        // Passive powers (Steady Breath) work in every duel and are never used up.
+        const passive = p.kind === "SteadyBreath";
+        const out = !passive && p.usesLeft <= 0;
         return (
           <span
             key={p.kind}
-            title={`${p.name}: ${p.description}${out ? " (used up)" : ` · ${p.usesLeft} left`}`}
+            title={`${p.name}: ${p.description}${passive ? " · always on" : out ? " (used up)" : ` · ${p.usesLeft} left`}`}
             className={`inline-flex items-center gap-1 rounded-full bg-gradient-to-b ${look.tone} px-2 py-0.5 text-[11px] font-black text-soft shadow-[0_2px_0_rgba(0,0,0,.4),0_0_0_1px_rgba(255,255,255,.18)] ${out ? "opacity-40 grayscale" : ""}`}
           >
             <span aria-hidden>{look.icon}</span>
             {!compact && <span>{look.short}</span>}
-            <span className="rounded-full bg-black/35 px-1 text-[10px] leading-4">{out ? "0" : `×${p.usesLeft}`}</span>
+            <span className="rounded-full bg-black/35 px-1 text-[10px] leading-4">{passive ? "∞" : out ? "0" : `×${p.usesLeft}`}</span>
           </span>
         );
       })}

@@ -21,6 +21,12 @@ public sealed record PresenceView(string PlayerId, string DisplayName, string? U
 
 public sealed record PlayerDirectoryView(IReadOnlyList<PresenceView> Players, int Total, int Online);
 
+/// <summary>One row of the admin Players tab: the cached player and their presence view.</summary>
+public sealed record AdminPresenceRow(Player Player, PresenceView View);
+
+/// <summary>A page of the admin Players tab. <paramref name="ByStatus"/>: people (no bots) per status. <paramref name="AsOf"/>: when the presence snapshot was taken.</summary>
+public sealed record AdminDirectoryView(IReadOnlyList<AdminPresenceRow> Rows, int Total, int Online, IReadOnlyDictionary<string, int> ByStatus, DateTimeOffset AsOf);
+
 /// <summary>Lobby topic "presence": the players whose status changed since the last batch (most recent first) and everyone online now.</summary>
 public sealed record PresenceBatch(IReadOnlyList<PresenceView> Players, int Online);
 
@@ -44,12 +50,14 @@ public sealed class PresenceService
     private readonly EconomyService _economy;
     private readonly AfterRound1.Api.Persistence.PlayerRepository _players;
     private readonly PresenceOptions _options;
+    private readonly AfterRound1.Api.Analytics.ActivityTracker? _activity;
     private readonly object _snapshotGate = new();
     private Snapshot? _snapshot;
 
     public PresenceService(InMemoryStore store, ISystemClock clock, MatchOrchestrator matches, EconomyService economy,
-        AfterRound1.Api.Persistence.PlayerRepository players, IOptions<PresenceOptions> options)
+        AfterRound1.Api.Persistence.PlayerRepository players, IOptions<PresenceOptions> options, AfterRound1.Api.Analytics.ActivityTracker? activity = null)
     {
+        _activity = activity;
         _players = players;
         _store = store;
         _clock = clock;
@@ -61,6 +69,9 @@ public sealed class PresenceService
     /// <summary>Players with at least one lobby connection.</summary>
     public int ConnectedPlayers => _connections.Count;
 
+    /// <summary>The players with at least one lobby connection right now (analytics samples them once a minute).</summary>
+    public IEnumerable<string> ConnectedIds => _connections.Keys;
+
     public void Connected(string playerId)
     {
         var n = _connections.AddOrUpdate(playerId, 1, (_, c) => c + 1);
@@ -68,6 +79,11 @@ public sealed class PresenceService
         if (n == 1)
         {
             Changed(playerId);
+            // Analytics: the first connection (any tab or device) opens, or continues, the player's session.
+            if (_activity is not null && _store.Players.TryGetValue(playerId, out var p))
+            {
+                _activity.SessionStarted(p);
+            }
         }
     }
 
@@ -78,6 +94,7 @@ public sealed class PresenceService
         {
             _connections.TryRemove(new KeyValuePair<string, int>(playerId, 0));
             Changed(playerId);
+            _activity?.SessionEnded(playerId);
         }
     }
 
@@ -146,6 +163,54 @@ public sealed class PresenceService
         var matching = all.ToList();
         var page = matching.Skip(Math.Max(0, skip)).Take(Math.Clamp(take, 1, 100)).Select(e => View(e.Player, e.Status, e.MatchId)).ToList();
         return new PlayerDirectoryView(page, matching.Count, matching.Count(e => e.Status != PresenceStatus.Offline));
+    }
+
+    /// <summary>
+    /// The admin Players tab: everyone in the shared snapshot (no extra pass over the players per request), filtered by status and role
+    /// and sorted by status or last seen. Each (status, role, sort) list is built once per snapshot and reused by every admin poll until
+    /// the snapshot is rebuilt (<c>Presence:DirectoryCacheMs</c>); only a name search walks the list.
+    /// </summary>
+    public AdminDirectoryView AdminDirectory(string? query, string? status, string? role, string? sort, int skip, int take)
+    {
+        var snap = Current();
+        var st = string.IsNullOrWhiteSpace(status) ? "all" : status.Trim().ToLowerInvariant();
+        var rl = string.IsNullOrWhiteSpace(role) ? "all" : role.Trim().ToLowerInvariant();
+        var so = string.IsNullOrWhiteSpace(sort) ? "status" : sort.Trim().ToLowerInvariant();
+        var list = snap.Views.GetOrAdd($"{st}|{rl}|{so}", _ =>
+        {
+            IEnumerable<Entry> e = snap.Entries;
+            e = rl switch
+            {
+                "all" => e,
+                "humans" => e.Where(x => !x.Player.IsBot),
+                "bot" or "bots" => e.Where(x => x.Player.IsBot),
+                _ => e.Where(x => !x.Player.IsBot && string.Equals(Roles.Of(x.Player), rl, StringComparison.Ordinal)),
+            };
+            e = st switch
+            {
+                "all" => e,
+                "online" => e.Where(x => x.Status != PresenceStatus.Offline),
+                _ => e.Where(x => string.Equals(x.Status.ToString(), st, StringComparison.OrdinalIgnoreCase)),
+            };
+            return (so switch
+            {
+                "lastseen" or "last_seen" => e.OrderByDescending(x => x.SeenAt),
+                "lastseenasc" or "last_seen_asc" => e.OrderBy(x => x.SeenAt),
+                "name" => e.OrderBy(x => x.Player.DisplayName, StringComparer.OrdinalIgnoreCase),
+                _ => e, // the snapshot's order: online first, people before bots, most recently seen first
+            }).ToList();
+        });
+        var counts = snap.Counts ??= snap.Entries.Where(x => !x.Player.IsBot).GroupBy(x => x.Status.ToString()).ToDictionary(g => g.Key, g => g.Count());
+        IReadOnlyList<Entry> matching = list;
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var q = query.Trim().TrimStart('@');
+            matching = list.Where(x => x.Player.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase) || (x.Player.Username?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+                || x.Player.Id.Equals(q, StringComparison.Ordinal) || (x.Player.Email?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
+        }
+
+        var page = matching.Skip(Math.Max(0, skip)).Take(Math.Clamp(take, 1, 200)).Select(x => new AdminPresenceRow(x.Player, View(x.Player, x.Status, x.MatchId))).ToList();
+        return new AdminDirectoryView(page, matching.Count, snap.Online, counts, DateTimeOffset.UtcNow - Stopwatch.GetElapsedTime(snap.BuiltAt));
     }
 
     /// <summary>Everyone the directory counts as online right now (people and bots, story bots excluded).</summary>
@@ -225,6 +290,12 @@ public sealed class PresenceService
                 continue;
             }
 
+            // Suspended players are hidden from the public directory while suspended (the admin view still lists them).
+            if (!includeStoryBots && p.IsSuspendedAt(_clock.UtcNow))
+            {
+                continue;
+            }
+
             var (status, matchId) = StatusOf(p);
             entries.Add(new Entry(p, status, matchId, p.LastSeenAt));
         }
@@ -245,7 +316,14 @@ public sealed class PresenceService
 
     private readonly record struct Entry(Player Player, PresenceStatus Status, string? MatchId, DateTimeOffset SeenAt);
 
-    private sealed record Snapshot(long BuiltAt, IReadOnlyList<Entry> Entries, int Online);
+    private sealed record Snapshot(long BuiltAt, IReadOnlyList<Entry> Entries, int Online)
+    {
+        /// <summary>Admin lists derived from this snapshot, keyed by (status, role, sort); built on first use.</summary>
+        public ConcurrentDictionary<string, List<Entry>> Views { get; } = new();
+
+        /// <summary>People per status (bots left out), for the admin filter chips.</summary>
+        public Dictionary<string, int>? Counts { get; set; }
+    }
 }
 
 /// <summary>

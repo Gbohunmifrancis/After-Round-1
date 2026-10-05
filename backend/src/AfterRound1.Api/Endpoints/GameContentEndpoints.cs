@@ -17,7 +17,7 @@ public sealed record PressRequest(string? DuelId, string? ClientActionId);
 public sealed record PowerRequest(string Power, string? TargetPlayerId, string? ClientActionId);
 public sealed record PremiumUsernameRequest(string Username);
 public sealed record ReservedUsernameInput(string Name, string? Class, long? PriceGameCoins, bool? ForSale);
-public sealed record CoinAdjustRequest(long Amount, string Reason);
+public sealed record CoinAdjustRequest(long Amount, string Reason, string? IdempotencyKey = null);
 public sealed record GameFlagsRequest(bool? PowersEnabled, bool? SlapDuelEnabled, string Reason);
 public sealed record EnableRequest(bool Enabled);
 public sealed record RoleRequest(string Role, string? Reason);
@@ -145,8 +145,8 @@ public static class GameContentEndpoints
                 .Where(r => r.Class != UsernameClass.System && r.ForSale && r.OwnerPlayerId is null && (string.IsNullOrWhiteSpace(q) || r.Name.Contains(q.Trim(), StringComparison.OrdinalIgnoreCase)))
                 .OrderBy(r => r.Class).ThenBy(r => r.Name).Take(Math.Clamp(take ?? 60, 1, 200))
                 .Select(r => new { r.Name, Class = r.Class.ToString(), r.PriceGameCoins }))).AllowAnonymous();
-        api.MapPost("/usernames/premium", (PremiumUsernameRequest req, ClaimsPrincipal user, PlayerService players, UsernameService usernames) =>
-            Results.Ok(usernames.BuyPremium(players.Require(user.PlayerId()).RequireAccount("buy a premium username"), req.Username))).RequireAuthorization();
+        api.MapPost("/usernames/premium", (PremiumUsernameRequest req, ClaimsPrincipal user, PlayerService players, UsernameService usernames, AccountSecurity security) =>
+            Results.Ok(usernames.BuyPremium(security.RequireVerified(players.Require(user.PlayerId()), "buy a premium username"), req.Username))).RequireAuthorization();
         // Switch to a free username. Reserved and premium names answer with the same codes as /check.
         api.MapPut("/me/username", (PremiumUsernameRequest req, ClaimsPrincipal user, PlayerService players, UsernameService usernames) =>
         {
@@ -245,25 +245,30 @@ public static class GameContentEndpoints
             return Results.NoContent();
         });
 
-        admin.MapGet("/players", (string? q, string? status, string? role, int? skip, int? take, PresenceService presence, EconomyService economy, InMemoryStore store) =>
+        // Players with their presence (Online / InMatch / Spectating / Offline) and last seen, from the shared in-memory presence snapshot:
+        // filter by status (all, online, Online, InMatch, Spectating, Offline) and role (admin, player, guest, bot, humans), sort by status
+        // (default), lastSeen, lastSeenAsc or name. The dashboard polls it every ~15 s; see PresenceService.AdminDirectory.
+        admin.MapGet("/players", (string? q, string? status, string? role, string? sort, int? skip, int? take, PresenceService presence, EconomyService economy) =>
         {
-            var dir = presence.Directory(q, status, 0, 100_000, null, includeStoryBots: true);
-            var rows = dir.Players.Select(p => (view: p, record: store.Players.GetValueOrDefault(p.PlayerId)))
-                .Where(x => x.record is not null && (role is null || string.Equals(role, Roles.Of(x.record), StringComparison.OrdinalIgnoreCase) && !x.record.IsBot))
-                .ToList();
+            var dir = presence.AdminDirectory(q, status, role, sort, skip ?? 0, take ?? 100);
             return Results.Ok(new
             {
-                Total = rows.Count,
+                dir.Total,
                 dir.Online,
-                players = rows.Skip(Math.Max(0, skip ?? 0)).Take(Math.Clamp(take ?? 100, 1, 200)).Select(x => new
+                byStatus = dir.ByStatus,
+                asOf = dir.AsOf,
+                players = dir.Rows.Select(x => new
                 {
-                    player = x.view,
-                    balance = economy.GetBalance(x.view.PlayerId),
-                    role = x.record!.IsBot ? "bot" : Roles.Of(x.record),
-                    email = x.record.Email,
-                    createdAt = x.record.CreatedAt,
+                    player = x.View,
+                    balance = economy.GetBalance(x.Player.Id),
+                    role = x.Player.IsBot ? "bot" : Roles.Of(x.Player),
+                    email = x.Player.Email,
+                    createdAt = x.Player.CreatedAt,
                     // Only while the lock is still in force.
-                    lockedUntil = x.record.LockedUntil > DateTimeOffset.UtcNow ? x.record.LockedUntil : null,
+                    lockedUntil = x.Player.LockedUntil > DateTimeOffset.UtcNow ? x.Player.LockedUntil : null,
+                    // Moderation: suspended right now (null end = indefinitely).
+                    suspended = x.Player.IsSuspendedAt(DateTimeOffset.UtcNow),
+                    suspendedUntil = x.Player.IsSuspendedAt(DateTimeOffset.UtcNow) ? x.Player.SuspendedUntil : null,
                 }),
             });
         });
@@ -285,16 +290,35 @@ public static class GameContentEndpoints
                 $"@{target.Username} {before} -> {target.Role}" + (string.IsNullOrWhiteSpace(req.Reason) ? "" : $" — {req.Reason}"));
             return Results.Ok(new { player = players.View(target), role = target.Role });
         });
-        admin.MapPost("/players/{playerId}/coins", (string playerId, CoinAdjustRequest req, HttpContext http, PlayerService players, EconomyService economy, ContentService content) =>
+        // Grant (+) or deduct (-) Game Coins through the ledger, audited, with a reason. Idempotent per IdempotencyKey (a retried request
+        // returns the first entry); the player gets an in-app notice. A deduction can't take a balance below zero.
+        admin.MapPost("/players/{playerId}/coins", (string playerId, CoinAdjustRequest req, HttpContext http, PlayerService players, EconomyService economy, ContentService content,
+            NoticeService notices, Db db) =>
         {
-            players.Require(playerId);
+            var target = players.Require(playerId);
             if (req.Amount == 0 || Math.Abs(req.Amount) > 1_000_000 || string.IsNullOrWhiteSpace(req.Reason))
             {
                 throw new ApiException("INVALID_ADJUSTMENT", "Give a non-zero amount up to 1,000,000 and a reason.");
             }
 
-            var entry = economy.Post(playerId, Currency.GameCoins, req.Amount, "admin_adjustment", "admin", Actor(http), $"admin:{Guid.NewGuid():N}", Actor(http));
-            content.Audit(Actor(http), "coins.adjust", playerId, $"{req.Amount:+#;-#} — {req.Reason}");
+            var key = $"admin:{(string.IsNullOrWhiteSpace(req.IdempotencyKey) ? Guid.NewGuid().ToString("N") : req.IdempotencyKey.Trim())}";
+            if (economy.FindByIdempotencyKey(key) is { } done)
+            {
+                return done.PlayerId == playerId ? Results.Ok(done) : throw new ApiException("IDEMPOTENCY_KEY_REUSED", "That idempotency key was used for a different request.", 409);
+            }
+
+            var entry = db.Tx(_ =>
+            {
+                var e = economy.Post(playerId, Currency.GameCoins, req.Amount, "admin_adjustment", "admin", Actor(http), key, Actor(http));
+                content.Audit(Actor(http), "coins.adjust", playerId, $"{req.Amount:+#;-#} — {req.Reason}");
+                if (!target.IsBot)
+                {
+                    notices.Add(playerId, req.Amount > 0 ? "coins_granted" : "coins_removed",
+                        req.Amount > 0 ? $"You received {req.Amount:N0} Game Coins!" : $"{-req.Amount:N0} Game Coins were removed from your wallet", null, null, req.Amount);
+                }
+
+                return e;
+            });
             return Results.Ok(entry);
         });
 

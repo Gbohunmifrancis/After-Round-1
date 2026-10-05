@@ -8,7 +8,8 @@ namespace AfterRound1.Api.Economy;
 
 public sealed record ShopItemView(string Id, string Category, string Name, string Description, long PriceGameCoins, string? PriceMoney, string? MoneyCurrency, long GrantsGameCoins, string Theme, bool Owned, bool Equipped,
     string? AssetUrl = null, IReadOnlyDictionary<string, string>? Assets = null, string Tier = "Common", decimal Power = 1m, decimal Guard = 1m,
-    IReadOnlyList<AfterRound1.Api.Content.PowerView>? Powers = null, bool Diabolical = false, string? Region = null, int? NeedleMs = null, string? NeedleSpeed = null);
+    IReadOnlyList<AfterRound1.Api.Content.PowerView>? Powers = null, bool Diabolical = false, string? Region = null, int? NeedleMs = null, string? NeedleSpeed = null,
+    string? Unlock = null, string? UnlockHint = null);
 
 public sealed class ShopService
 {
@@ -29,7 +30,8 @@ public sealed class ShopService
 
     /// <summary>
     /// What the shop shows: enabled items, without sound uploads (those are admin overrides, not products). Story characters are never
-    /// for sale; they only appear (as owned, to equip) once the player has unlocked them in Story Mode.
+    /// for sale; they only appear (as owned, to equip) once the player has unlocked them in Story Mode. Items earned by a feat
+    /// (<see cref="CatalogItem.Unlock"/>, e.g. the 7-day streak character) are shown locked with how to earn them until owned.
     /// </summary>
     public IReadOnlyList<ShopItemView> Catalog(Player player) =>
         _store.Catalog.Values.Where(i => i.Enabled && i.Category != CatalogCategory.Sound && (!i.StoryOnly || Owns(player.Id, i)))
@@ -49,6 +51,11 @@ public sealed class ShopService
         if (item.StoryOnly)
         {
             throw new ApiException("NOT_FOR_SALE", "Story characters can't be bought: beat them in Story Mode.", 409);
+        }
+
+        if (item.Unlock is not null)
+        {
+            throw new ApiException("NOT_FOR_SALE", $"{item.Name} can't be bought with coins. {UnlockHint(item.Unlock)}", 409);
         }
 
         if (Owns(player.Id, item))
@@ -141,6 +148,12 @@ public sealed class ShopService
         var equipped = i.Id == p.EquippedHandSkin || i.Id == p.EquippedOutfit || i.Id == p.EquippedRoomTheme || i.Id == p.EquippedChantPack || i.Id == p.EquippedCharacter;
         var v = AfterRound1.Api.Content.ContentService.View(i);
         return new ShopItemView(i.Id, i.Category.ToString(), i.Name, i.Description, i.PriceGameCoins, i.PriceMoney, i.MoneyCurrency, i.GrantsGameCoins, i.Theme, Owns(p.Id, i), equipped,
-            i.AssetUrl, i.Assets, i.Tier.ToString(), i.Power, i.Guard, v.Powers, i.Diabolical, i.Region, v.NeedleMs, v.NeedleSpeed);
+            i.AssetUrl, i.Assets, i.Tier.ToString(), i.Power, i.Guard, v.Powers, i.Diabolical, i.Region, v.NeedleMs, v.NeedleSpeed,
+            i.Unlock, i.Unlock is null ? null : UnlockHint(i.Unlock));
     }
+
+    /// <summary>How an item that can't be bought is earned, in the player's words.</summary>
+    public static string UnlockHint(string unlock) => unlock == StreakRewards.UnlockCode
+        ? $"Earn it with a {StreakRewards.Days}-day streak: collect the daily reward {StreakRewards.Days} days in a row."
+        : "Earn it in the game.";
 }

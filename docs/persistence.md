@@ -37,7 +37,7 @@ The model is `Persistence/GameDbContext.cs`; migrations are in `Persistence/Migr
 
 | Table | Key | What it holds | Notes |
 | --- | --- | --- | --- |
-| `players` | `id` | Accounts, guests and bot players: profile, email (+ `email_normalized`), password hash, `role` (`player`/`admin`/`guest`; guests have no email, username or password), lockout counters, username (+ look-alike `username_skeleton`), win/loss/streak, slap stats (incl. `slap_lost_today`, `bot_win_day`, `bot_won_today`), equipped items, `character_id` / `bot_difficulty` for bots, daily reward streak | Unique: `username`, `username_skeleton`, `email_normalized`, `character_id` (bots). Bots have stable ids `bot_{characterId}`. Index `(role, last_seen_at)` for the guest sweeper |
+| `players` | `id` | Accounts, guests and bot players: profile, email (+ `email_normalized`, `email_verified_at`, `email_feature_updates`), password hash, suspension (`suspended_at`/`_until`/`_reason`/`_by`), `role` (`player`/`admin`/`guest`; guests have no email, username or password), lockout counters, username (+ look-alike `username_skeleton`), win/loss/streak, slap stats (incl. `slap_lost_today`, `bot_win_day`, `bot_won_today`), equipped items, `character_id` / `bot_difficulty` for bots, daily reward streak | Unique: `username`, `username_skeleton`, `email_normalized`, `character_id` (bots). Bots have stable ids `bot_{characterId}`. Index `(role, last_seen_at)` for the guest sweeper |
 | `balances` | `player_id` | Round Points, Game Coins available and held | `CHECK` all ≥ 0. Only `EconomyService` writes it, in the same transaction as the ledger row |
 | `ledger_entries` | `id` | Immutable money journal (credit, debit, hold, release, capture) with before/after balances | **Unique `idempotency_key`**. `seq` identity for ordering. `CHECK amount > 0` |
 | `credit_holds` | `id` | Auction holds (`Active`/`Released`/`Captured`) | Active holds older than 10 min are released by `StaleHoldSweeper` (their match died with a restart) |
@@ -53,9 +53,21 @@ The model is `Persistence/GameDbContext.cs`; migrations are in `Persistence/Migr
 | `match_participants` | `(match_id, player_id)` | One row per seat: placement, won, Round Points / coins earned | Index `(player_id, ended_at)` for "my matches" |
 | `leaderboard_scores` | `(board, period, member)` | Durable score per leaderboard period (`weekly:2026-W41`, `season:2026-S4`, `all-time:all`) | Bumped in the same transaction as the event that earned it; Redis is the index over it |
 | `app_settings` | `key` | Admin feature flags, seed markers | |
+| `email_outbox` | `id` | Every email: recipient, template, rendered subject/HTML/text, headers (jsonb), status (`Pending`/`Sending`/`Sent`/`Failed`), attempts, next attempt, last error | **Unique `idempotency_key`**; index `(status, next_attempt_at)` for the worker. Bodies with a one-time code are wiped after sending. See [`accounts-email.md`](accounts-email.md) |
+| `email_templates` | `key` | Admin edits of the branded templates (blank = the default in code) | |
+| `email_campaigns` | `id` | Feature updates sent from the dashboard (content, audience, recipients); deliveries are outbox rows with its id | |
+| `one_time_codes` | `id` | Verification / reset codes: HMAC of the code, expiry, attempts, consumed / invalidated | Index `(player_id, purpose, created_at)` |
+| `auth_throttles` | `key` | Counters for sign-in backoff and code-resend cooldowns (emails hashed in the key) | |
+| `device_sightings` | `id` (identity) | Sign-ups, guests, upgrades and sign-ins: device id, fingerprint hash, IP, IP key and network, user agent | Indexes on device, IP key, network, fingerprint. Also read by analytics |
 | `story_players` | `player_id` | Story Mode: clan, prologue seen, clan saved, story completed, match count, `finger_history` (jsonb `OpponentHistory`, shared by every mind) | Index `clan_id` (clan board member counts) |
 | `story_level_progress` | `(player_id, level_id)` | Per player and level: attempts, wins, losses, best stars, best score / finale place, first clear (time, match) | Index `level_id` (admin stats) |
 | `story_level_overrides` | `level_id` | Admin tuning of a story level: mind, score to win, timers, hints, whispers, powers (jsonb), enabled; null = the script's value | Row removed when every override is cleared |
+| `player_activity_days` | `(player_id, day)` | One row per person per calendar day (Calendar:TimeZone) they used the app | Natural key = counted once per day. Batched writes. See [`analytics.md`](analytics.md) |
+| `analytics_players` | `player_id` | How each person arrived (guest or account) and when they signed up | Kept when the sweeper removes a guest |
+| `player_sessions` | `id` | Play sessions: first lobby connect to last disconnect, reconnects within 5 min coalesced | Index `started_at` |
+| `online_samples` | `at` | People online and in a match, one sample per minute | |
+| `item_grants` | `id` | Admin gifts / take-backs and the 7-day streak unlock | **Unique `idempotency_key`** |
+| `player_notices` | `id` | In-app notices shown the next time the player opens the app | Partial index on unseen |
 | `__ef_migrations_history` | | EF Core migration history | |
 
 ## Guests: the upgrade path and the retention sweeper

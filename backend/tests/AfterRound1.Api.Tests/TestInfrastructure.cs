@@ -105,6 +105,11 @@ public class AppFactory : WebApplicationFactory<Program>
                 ["Bachs:WebhookSecret"] = "test-secret",
                 ["Content:UploadsPath"] = Path.Combine(Path.GetTempPath(), "ar1-uploads-" + DatabaseName),
                 ["Logging:LogLevel:Default"] = "Warning",
+                // Accounts (AccountSecurityTests cover these): most tests buy things with fresh, unverified accounts and don't wait on
+                // the padded forgot/reset responses. Emails go to the log sink (no SMTP host).
+                ["Accounts:RequireVerifiedForPurchases"] = "false",
+                ["Accounts:MinResponseMs"] = "0",
+                ["Email:Smtp:Host"] = "",
             };
             foreach (var (k, v) in Settings())
             {

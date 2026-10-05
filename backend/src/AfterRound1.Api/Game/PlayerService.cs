@@ -68,7 +68,7 @@ public sealed class PlayerService
         var cached = _online;
         if (cached is null || System.Diagnostics.Stopwatch.GetElapsedTime(cached.At) > TimeSpan.FromSeconds(1))
         {
-            var recent = _store.Players.Values.Where(p => !p.IsBot && IsOnline(p)).OrderByDescending(p => p.LastSeenAt).Take(101).ToList();
+            var recent = _store.Players.Values.Where(p => !p.IsBot && IsOnline(p) && !p.IsSuspendedAt(_clock.UtcNow)).OrderByDescending(p => p.LastSeenAt).Take(101).ToList();
             _online = cached = new OnlineList(System.Diagnostics.Stopwatch.GetTimestamp(), recent);
         }
 

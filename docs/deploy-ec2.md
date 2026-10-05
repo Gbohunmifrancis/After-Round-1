@@ -124,6 +124,7 @@ reads the server's host key and shows its fingerprints (compare them with the bo
 | `ADMIN_EMAILS` | optional: comma-separated emails promoted to admin when they sign up |
 | `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET` | optional: Bachs.io key and the webhook signing secret (without a key, payments use the fake client) |
 | `BACHS_WEBHOOK_SECRET_PREVIOUS` | optional: only during a webhook secret rotation |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | optional but needed for real email: see [Email](#email) |
 
 Re-run it whenever you like: it keeps existing secrets unless you type a new value. Values must not contain a single quote or a
 newline. Optionally add **required reviewers** to the environment (Settings → Environments → production) so every deploy waits
@@ -162,6 +163,41 @@ redeploy the web app (the value is compiled into the browser bundle).
 
 In the Bachs developer portal set the webhook endpoint to **`https://<API_DOMAIN>/api/v1/webhooks/bachs`**, put its signing secret
 in `BACHS_WEBHOOK_SECRET` (re-run the setup script), and redeploy. Details: [`bachs-integration-notes.md`](bachs-integration-notes.md).
+
+## Email
+
+The API sends the welcome (with the email verification code), password-reset codes, "password changed", new-device alerts,
+suspension notices and the feature updates admins write in **Emails**, over plain SMTP, so any provider works. Every email goes
+through an outbox table first and is retried with backoff, so a provider outage delays mail instead of losing it; **Emails →
+Delivery log** shows each one. Without `SMTP_HOST` nothing is delivered (the deploy warns), and players can't verify their email
+or reset a password.
+
+**Pick a provider.** Either is fine for this volume:
+
+* **Amazon SES** (cheapest at scale, same AWS account): SES console → **Identities → Create identity → Domain** (e.g.
+  `afterround1.com`), add the DNS records it shows, then **SMTP settings → Create SMTP credentials**. Host
+  `email-smtp.<region>.amazonaws.com`, port `587`, user and password from the credentials. New accounts start in the **sandbox**
+  (only verified recipients, 1 email/s): request **production access** before launch, and keep `Email__MaxPerSecond` at or
+  below your sending rate.
+* **Resend** (quickest set-up): add the domain in the dashboard, add its DNS records, create an API key. Host `smtp.resend.com`,
+  port `587`, user `resend`, password = the API key.
+
+Then re-run `scripts/setup-github-ec2.sh` (it asks for `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`)
+and redeploy. `EMAIL_FROM` must use the verified domain, e.g. `After Round 1 <no-reply@afterround1.com>`. EC2 blocks outbound
+port 25, so use 587 (STARTTLS) or 465 (TLS).
+
+**DNS for deliverability** (on the sending domain; the provider shows the exact values):
+
+| Record | What it does | Example |
+| --- | --- | --- |
+| **SPF** (TXT on the domain or the provider's MAIL FROM subdomain) | which servers may send for the domain | `v=spf1 include:amazonses.com ~all` |
+| **DKIM** (3 CNAMEs for SES, 1 TXT for Resend) | signs every message so it can't be forged | `xxxx._domainkey.afterround1.com CNAME xxxx.dkim.amazonses.com` |
+| **DMARC** (TXT at `_dmarc`) | tells inboxes what to do with mail that fails SPF/DKIM, and where to report | `v=DMARC1; p=quarantine; rua=mailto:dmarc@afterround1.com` (start with `p=none` for a week) |
+
+Wait until the provider shows the domain as **verified**, then send a test from **Emails → Templates → Send test to me** and check
+it lands in the inbox (not spam) on Gmail and Outlook. Email images (logo, icons) load from `WEB_ORIGIN` (`/email/logo.png`), so
+that must be the public web app. Feature updates carry `List-Unsubscribe` + one-click `List-Unsubscribe-Post` headers pointing at
+`https://API_DOMAIN/api/v1/email/unsubscribe`, which Gmail and Yahoo require for bulk senders.
 
 ## 7. Turn on EBS snapshots (Data Lifecycle Manager, 2 minutes)
 

@@ -13,6 +13,10 @@ export interface AccountInfo {
   isGuest?: boolean;
   createdAt?: string;
   lastLoginAt?: string | null;
+  /** The email was proved with a code (needed to buy coins and premium names, and for feature-update emails). */
+  emailVerified?: boolean;
+  /** Feature-update emails (account emails are always sent). */
+  featureUpdates?: boolean;
 }
 
 /** POST /auth/guest | /auth/register | /auth/login | /auth/refresh. */

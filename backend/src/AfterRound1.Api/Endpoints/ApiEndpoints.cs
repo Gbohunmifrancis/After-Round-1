@@ -34,9 +34,19 @@ public static class ApiEndpoints
     public static string PlayerId(this ClaimsPrincipal user) => AuthClaims.PlayerId(user) ?? throw new ApiException("UNAUTHENTICATED", "Sign in first.", 401);
 
     /// <summary>Private account details (only ever sent to the account owner and admins).</summary>
-    public static object Account(Player p) => new { email = p.Email, role = Roles.Of(p), isAdmin = p.IsAdmin, isGuest = p.IsGuest, createdAt = p.CreatedAt, lastLoginAt = p.LastLoginAt };
+    public static object Account(Player p) => new
+    {
+        email = p.Email,
+        role = Roles.Of(p),
+        isAdmin = p.IsAdmin,
+        isGuest = p.IsGuest,
+        createdAt = p.CreatedAt,
+        lastLoginAt = p.LastLoginAt,
+        emailVerified = p.EmailVerified,
+        featureUpdates = p.EmailFeatureUpdates,
+    };
 
-    private static object Session(Player p, TokenPair t, PlayerService players, EconomyService economy) => new
+    internal static object Session(Player p, TokenPair t, PlayerService players, EconomyService economy) => new
     {
         tokenType = "Bearer",
         accessToken = t.AccessToken,
@@ -48,7 +58,7 @@ public static class ApiEndpoints
         account = Account(p),
     };
 
-    private static string? UserAgent(HttpContext http) => http.Request.Headers.UserAgent.ToString() is { Length: > 0 } ua ? ua : null;
+    internal static string? UserAgent(HttpContext http) => http.Request.Headers.UserAgent.ToString() is { Length: > 0 } ua ? ua : null;
 
     private static (string MatchId, int RoundIndex) ParseRoundId(string roundId)
     {
@@ -80,7 +90,7 @@ public static class ApiEndpoints
         // Access tokens are short-lived JWTs; refresh tokens rotate on every use (see TokenService).
         api.MapPost("/auth/guest", (GuestRequest? req, HttpContext http, AccountService accounts, PlayerService players, TokenService tokens, EconomyService economy) =>
         {
-            var player = accounts.CreateGuest(req);
+            var player = accounts.CreateGuest(req, ClientInfo.From(http));
             return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
         }).AllowAnonymous().RequireRateLimiting("auth");
 
@@ -96,7 +106,7 @@ public static class ApiEndpoints
 
             var currentId = user.Identity?.IsAuthenticated == true ? AuthClaims.PlayerId(user) : null;
             var wasGuest = currentId is not null && players.Find(currentId) is { IsGuest: true };
-            var player = accounts.Register(req, currentId);
+            var player = accounts.Register(req, currentId, ClientInfo.From(http));
             if (wasGuest && player.Id == currentId)
             {
                 tokens.RevokeAllFor(player.Id, "signed_up");
@@ -107,7 +117,7 @@ public static class ApiEndpoints
 
         api.MapPost("/auth/login", (LoginRequest req, HttpContext http, AccountService accounts, PlayerService players, TokenService tokens, EconomyService economy) =>
         {
-            var player = accounts.Login(req);
+            var player = accounts.Login(req, ClientInfo.From(http));
             return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
         }).AllowAnonymous().RequireRateLimiting("auth");
 
@@ -284,9 +294,9 @@ public static class ApiEndpoints
             Results.Ok(leaderboards.Get(scope ?? "weekly", user.PlayerId()))).RequireAuthorization();
 
         // ---- Payments -------------------------------------------------------
-        api.MapPost("/orders", async (OrderRequest req, ClaimsPrincipal user, PlayerService players, PaymentService payments, CancellationToken ct) =>
+        api.MapPost("/orders", async (OrderRequest req, ClaimsPrincipal user, PlayerService players, PaymentService payments, AccountSecurity security, CancellationToken ct) =>
         {
-            var order = await payments.CreateOrderAsync(players.Require(user.PlayerId()).RequireAccount("buy coins"), req.ProductId, req.IdempotencyKey ?? Guid.NewGuid().ToString("N"), ct);
+            var order = await payments.CreateOrderAsync(security.RequireVerified(players.Require(user.PlayerId()), "buy coins"), req.ProductId, req.IdempotencyKey ?? Guid.NewGuid().ToString("N"), ct);
             return Results.Ok(payments.View(order));
         }).RequireAuthorization();
         api.MapGet("/orders", (ClaimsPrincipal user, PaymentService payments) => Results.Ok(payments.ForPlayer(user.PlayerId()))).RequireAuthorization();

@@ -120,6 +120,8 @@ public sealed class GuestSweeper : BackgroundService
             ctx.Inventory.Where(i => i.PlayerId == id).ExecuteDelete();
             ctx.StoryProgress.Where(p => p.PlayerId == id).ExecuteDelete();
             ctx.StoryPlayers.Where(p => p.PlayerId == id).ExecuteDelete();
+            ctx.DeviceSightings.Where(s => s.PlayerId == id).ExecuteDelete();
+            ctx.OneTimeCodes.Where(c => c.PlayerId == id).ExecuteDelete();
             _boards.RemoveMember(LeaderboardStore.Players, id);
             ctx.Players.Where(p => p.Id == id).ExecuteDelete();
 

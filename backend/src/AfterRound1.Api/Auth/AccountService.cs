@@ -4,7 +4,9 @@ using AfterRound1.Api.Content;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Economy;
 using AfterRound1.Api.Infrastructure;
+using AfterRound1.Api.Email;
 using AfterRound1.Api.Leaderboards;
+using AfterRound1.Api.Moderation;
 using AfterRound1.Api.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -17,7 +19,9 @@ public sealed record GuestRequest(string? DisplayName, string? AvatarId);
 
 /// <summary>
 /// Email + password accounts for everyone, admins included. Emails are unique case-insensitively; usernames follow UsernameService;
-/// passwords are PBKDF2-hashed (rehashed on sign-in when the parameters change). Five failed sign-ins in a row lock the account for 15 minutes.
+/// passwords are PBKDF2-hashed (rehashed on sign-in when the parameters change). Wrong passwords slow sign-in down progressively
+/// (LoginBackoff); suspended accounts can't sign in (ModerationService). Sign-up sends the welcome email with a verification code
+/// (AccountSecurity) and is limited per device and network (AccountGuard).
 /// Guests (GuestPolicy) play without an account; signing up from a guest session turns that same player into an account.
 /// </summary>
 public sealed partial class AccountService
@@ -35,17 +39,24 @@ public sealed partial class AccountService
     private readonly EconomyService _economy;
     private readonly Db _db;
     private readonly LeaderboardStore _boards;
-    private readonly AuthOptions _auth;
     private readonly AdminOptions _admin;
     private readonly GameOptions _game;
     private readonly ILogger<AccountService> _log;
     private readonly AuthRateLimits _limits;
+    private readonly AccountSecurity _security;
+    private readonly AccountGuard _guard;
+    private readonly LoginBackoff _backoff;
+    private readonly EmailService _email;
 
     public AccountService(InMemoryStore store, PlayerRepository players, ISystemClock clock, UsernameService usernames, EconomyService economy, Db db,
         LeaderboardStore boards, IOptions<AuthOptions> auth, IOptions<AdminOptions> admin, IOptions<GameOptions> game, ILogger<AccountService> log,
-        AuthRateLimits limits)
+        AuthRateLimits limits, AccountSecurity security, AccountGuard guard, LoginBackoff backoff, EmailService email)
     {
         _limits = limits;
+        _security = security;
+        _guard = guard;
+        _backoff = backoff;
+        _email = email;
         _boards = boards;
         _store = store;
         _players = players;
@@ -53,7 +64,6 @@ public sealed partial class AccountService
         _usernames = usernames;
         _economy = economy;
         _db = db;
-        _auth = auth.Value;
         _admin = admin.Value;
         _game = game.Value;
         _log = log;
@@ -97,8 +107,10 @@ public sealed partial class AccountService
     /// <summary>
     /// A new guest: generated name ("Guest 4821") unless one is given, no email, username or password, and the normal starter coins.
     /// </summary>
-    public Player CreateGuest(GuestRequest? req)
+    public Player CreateGuest(GuestRequest? req, ClientInfo? client = null)
     {
+        client ??= ClientInfo.None;
+        _guard.EnsureCanCreate(client, guest: true);
         var displayName = string.IsNullOrWhiteSpace(req?.DisplayName) ? GuestPolicy.NewName() : req.DisplayName.Trim();
         if (displayName.Length > 24)
         {
@@ -126,6 +138,8 @@ public sealed partial class AccountService
             {
                 _economy.Post(player.Id, Currency.GameCoins, _game.StarterGameCoins, "starter_grant", "player", player.Id, $"starter:{player.Id}");
             }
+
+            _guard.Record(player.Id, client, AccountGuard.Guest);
         });
         return player;
     }
@@ -134,8 +148,9 @@ public sealed partial class AccountService
     /// Sign-up. When <paramref name="currentPlayerId"/> is a guest (the request carried a valid guest access token), that same player
     /// becomes the account: id, coins, ledger, inventory, story progress and stats all stay; the caller rotates the tokens.
     /// </summary>
-    public Player Register(RegisterRequest req, string? currentPlayerId = null)
+    public Player Register(RegisterRequest req, string? currentPlayerId = null, ClientInfo? client = null)
     {
+        client ??= ClientInfo.None;
         var guest = currentPlayerId is not null && _store.Players.TryGetValue(currentPlayerId, out var current) && current.IsGuest ? current : null;
         var email = NormalizeEmail(req.Email);
         ValidateEmail(email);
@@ -159,8 +174,11 @@ public sealed partial class AccountService
 
         if (guest is not null)
         {
-            return UpgradeGuest(guest, req, email, check.Username);
+            // Upgrading your own guest is not a new account: no device or network limit.
+            return UpgradeGuest(guest, req, email, check.Username, client);
         }
+
+        _guard.EnsureCanCreate(client);
 
         var displayName = string.IsNullOrWhiteSpace(req.DisplayName) ? username : req.DisplayName.Trim();
         if (displayName.Length > 24)
@@ -196,6 +214,9 @@ public sealed partial class AccountService
                 {
                     _economy.Post(player.Id, Currency.GameCoins, _game.StarterGameCoins, "starter_grant", "player", player.Id, $"starter:{player.Id}");
                 }
+
+                _guard.Record(player.Id, client, AccountGuard.Signup);
+                _security.SendWelcome(player);
             });
         }
         catch (Exception ex) when (Db.IsUniqueViolation(ex, "ix_players_email_normalized"))
@@ -215,7 +236,7 @@ public sealed partial class AccountService
         return player;
     }
 
-    private Player UpgradeGuest(Player guest, RegisterRequest req, string email, string username)
+    private Player UpgradeGuest(Player guest, RegisterRequest req, string email, string username, ClientInfo client)
     {
         var now = _clock.UtcNow;
         var role = _admin.IsAdminEmail(email) ? Roles.Admin : Roles.Player;
@@ -262,6 +283,8 @@ public sealed partial class AccountService
                 });
 
                 CreditBoardsForUpgrade(ctx, guest.Id);
+                _guard.Record(guest.Id, client, AccountGuard.Upgrade);
+                _security.SendWelcome(guest);
             });
         }
         catch (Exception ex) when (Db.IsUniqueViolation(ex, "ix_players_email_normalized"))
@@ -304,45 +327,43 @@ public sealed partial class AccountService
         }
     }
 
-    public Player Login(LoginRequest req)
+    public Player Login(LoginRequest req, ClientInfo? client = null)
     {
+        client ??= ClientInfo.None;
         var email = NormalizeEmail(req.Email);
         var password = req.Password ?? string.Empty;
-        // Per-account budget first (known or not, so the response doesn't reveal which emails exist).
+        // Per-account budget first (known or not, so the response doesn't reveal which emails exist), then the progressive delay.
         _limits.LoginAttempt(email);
+        _backoff.Check(email, client.IpKey);
         if (!_store.PlayerIdByEmail.TryGetValue(email, out var id) || !_store.Players.TryGetValue(id, out var player) || player.PasswordHash is null || player.IsBot)
         {
             PasswordHasher.Verify(password, DummyHash);
-            throw InvalidCredentials();
+            throw InvalidCredentials(_backoff.Failed(email, client.IpKey).RetryAfter);
         }
 
         var now = _clock.UtcNow;
-        if (player.LockedUntil is { } until && until > now)
-        {
-            throw Locked(until - now);
-        }
-
         if (!PasswordHasher.Verify(password, player.PasswordHash))
         {
-            var lockedNow = _players.Update(player, p =>
+            var (wait, failures) = _backoff.Failed(email, client.IpKey);
+            // Mirrored on the account for the admin Players view.
+            _players.Update(player, p =>
             {
-                p.FailedLoginCount++;
-                if (p.FailedLoginCount < Math.Max(1, _auth.MaxFailedLogins))
-                {
-                    return false;
-                }
-
-                p.FailedLoginCount = 0;
-                p.LockedUntil = now.AddMinutes(_auth.LockoutMinutes);
-                return true;
+                p.FailedLoginCount = failures;
+                p.LockedUntil = wait > 0 ? now.AddSeconds(wait) : null;
             });
-            if (lockedNow)
+            if (wait >= 60)
             {
-                _log.LogWarning("Account {PlayerId} locked for {Minutes} minutes after {Count} failed sign-ins", player.Id, _auth.LockoutMinutes, _auth.MaxFailedLogins);
-                throw Locked(TimeSpan.FromMinutes(_auth.LockoutMinutes));
+                _log.LogWarning("Sign-in to {PlayerId} slowed down: {Failures} failures, next try in {Seconds}s", player.Id, failures, wait);
             }
 
-            throw InvalidCredentials();
+            throw InvalidCredentials(wait);
+        }
+
+        _backoff.Succeeded(email, client.IpKey);
+        if (player.IsSuspendedAt(now))
+        {
+            // Only someone who knows the password learns the account is suspended.
+            throw ModerationService.Suspended(player);
         }
 
         _players.Update(player, p =>
@@ -356,6 +377,17 @@ public sealed partial class AccountService
                 p.PasswordHash = PasswordHasher.Hash(password);
             }
         });
+
+        if (_guard.RecordLogin(player, client))
+        {
+            _email.Send(player, EmailTemplates.NewDevice, new Dictionary<string, string>
+            {
+                ["device"] = client.Describe(),
+                ["ip"] = client.IpPrefix ?? client.Ip ?? "unknown",
+                ["when"] = EmailService.When(now),
+            }, $"newdevice:{player.Id}:{client.DeviceId}");
+        }
+
         return player;
     }
 
@@ -416,6 +448,12 @@ public sealed partial class AccountService
                 _log.LogWarning("Promoted bootstrap admin {Email}", bootEmail);
             }
 
+            if (!existing.EmailVerified)
+            {
+                // The bootstrap admin's address comes from the server's own configuration.
+                _players.Update(existing, x => x.EmailVerifiedAt = _clock.UtcNow);
+            }
+
             return;
         }
 
@@ -444,6 +482,7 @@ public sealed partial class AccountService
             EmailNormalized = bootEmail,
             PasswordHash = PasswordHasher.Hash(_admin.Password),
             TermsAcceptedAt = now,
+            EmailVerifiedAt = now,
             Role = Roles.Admin,
             Tagline = "Keeps the table fair.",
         };
@@ -455,12 +494,13 @@ public sealed partial class AccountService
         _log.LogWarning("Created bootstrap admin {Email} (@{Username})", bootEmail, username);
     }
 
-    private static ApiException InvalidCredentials() => new("INVALID_CREDENTIALS", "Email or password is not correct.", 401);
+    private static ApiException InvalidCredentials(int retryAfterSeconds = 0)
+    {
+        var ex = new ApiException("INVALID_CREDENTIALS", "Email or password is not correct.", 401);
+        return retryAfterSeconds > 0 ? ex.With("retryAfterSeconds", retryAfterSeconds) : ex;
+    }
 
     private static ApiException EmailTaken() => new("EMAIL_TAKEN", "An account with that email already exists. Try signing in.", 409);
-
-    private static ApiException Locked(TimeSpan left) =>
-        new("ACCOUNT_LOCKED", $"Too many wrong passwords. Try again in {Math.Max(1, (int)Math.Ceiling(left.TotalMinutes))} minute(s).", 423);
 
     /// <summary>The most common passwords of 8+ characters (shorter ones are already refused). Compared case-insensitively.</summary>
     private static readonly HashSet<string> CommonPasswords = new(StringComparer.OrdinalIgnoreCase)

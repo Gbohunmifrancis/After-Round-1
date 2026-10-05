@@ -34,7 +34,14 @@ export default function PrivacyPage() {
               <b>Purchases:</b> what you bought, when, and the payment status reported by our payment provider.
             </li>
             <li>
-              <b>Security:</b> sign-in sessions and failed sign-in attempts, so we can keep your account safe.
+              <b>Security:</b> sign-in sessions and failed sign-in attempts, so we can keep your account safe. One-time email codes are stored only in scrambled
+              (hashed) form and expire after 15 minutes.
+            </li>
+            <li>
+              <b>Device and network:</b> when you sign up, play as a guest or sign in, we record a random device id this app creates in your browser (kept in local
+              storage and a first-party cookie), a short fingerprint hash (browser type, platform, screen size, time zone and language, scrambled on your device, no
+              canvas or hardware probing), your IP address and its network, and your browser&apos;s user agent. We use them only to stop one person making many
+              accounts, to spot abuse, and to warn you when your account signs in from a new device. We keep them for up to a year.
             </li>
           </ul>
         </Section>
@@ -52,6 +59,20 @@ export default function PrivacyPage() {
           <p>
             Your display name, username, avatar, level, record, clan, online status and leaderboard position. Your email address is never shown to anyone.
           </p>
+        </Section>
+
+        <Section title="Emails we send">
+          <ul className="list-disc space-y-1 pl-5">
+            <li>
+              <b>Account emails (always sent):</b> your welcome and email-verification code, password-reset codes, &quot;password changed&quot; and new-device sign-in alerts,
+              and notices if your account is suspended or reinstated.
+            </li>
+            <li>
+              <b>Feature updates (your choice):</b> news about new games, story chapters and events, only once your email is verified. Every update has an
+              unsubscribe link (one click, no sign-in), and you can turn them off or on from your profile.
+            </li>
+          </ul>
+          <p>Emails are delivered through our email provider, which processes your address only to deliver them.</p>
         </Section>
 
         <Section title="Payments">
@@ -77,7 +98,7 @@ export default function PrivacyPage() {
 
         <Section title="Keeping it safe">
           <p>
-            Your data is stored on secured servers, sign-in sessions expire and rotate, and accounts lock for a while after repeated wrong passwords. Admin access is limited to the people who run
+            Your data is stored on secured servers, sign-in sessions expire and rotate, and repeated wrong passwords make you wait longer and longer before the next try. Admin access is limited to the people who run
             the game.
           </p>
         </Section>
@@ -85,6 +106,7 @@ export default function PrivacyPage() {
         <Section title="Your choices">
           <ul className="list-disc space-y-1 pl-5">
             <li>Change your display name, avatar and username from your profile.</li>
+            <li>Turn feature-update emails off or on from your profile, or with the unsubscribe link in any update.</li>
             <li>Sign out of every device by signing out and signing back in.</li>
             <li>Ask us for a copy of your data, or to delete your account, through the game&apos;s support channel.</li>
           </ul>

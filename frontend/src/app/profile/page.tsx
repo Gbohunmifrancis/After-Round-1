@@ -5,17 +5,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { GUEST_DISCLAIMER, GuestCard } from "@/components/Guest";
+import { EmailPrefs } from "@/components/EmailPrefs";
 import { Hand } from "@/components/Hand";
 import { LevelRing } from "@/components/Hud";
 import { Icon } from "@/components/Icon";
 import { Modal } from "@/components/Modal";
+import { StreakRewardCard } from "@/components/StreakReward";
 import { SettingsSheet, Shell, TopBar } from "@/components/Shell";
 import { UsernameCard } from "@/components/Username";
 import { api, logout, refreshBalance } from "@/lib/api";
 import { avatars, skinOf } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
 import { useIsGuest, useSession } from "@/lib/session";
-import type { LedgerEntry, MatchHistoryItem } from "@/lib/types";
+import type { DailyRewardStatus, LedgerEntry, MatchHistoryItem } from "@/lib/types";
 
 export default function ProfilePage() {
   const { player, balance, setPlayer, account } = useSession();
@@ -23,6 +25,7 @@ export default function ProfilePage() {
   const [draft, setDraft] = useState<{ forId: string; value: string } | null>(null);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [history, setHistory] = useState<MatchHistoryItem[] | null>(null);
+  const [daily, setDaily] = useState<DailyRewardStatus | null>(null);
   const [saved, setSaved] = useState(false);
   const [settings, setSettings] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -35,6 +38,7 @@ export default function ProfilePage() {
     refreshBalance().catch(() => undefined);
     api.ledger().then(setLedger).catch(() => undefined);
     api.matchHistory(10).then(setHistory).catch(() => setHistory([]));
+    api.daily().then(setDaily).catch(() => undefined);
   }, [playerId]);
 
   async function save(avatarId?: string) {
@@ -121,6 +125,16 @@ export default function ProfilePage() {
         </div>
       </section>
 
+      {daily?.reward && (
+        <section className="panel mt-4 p-4" aria-label="Daily streak">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="eyebrow">Daily streak · {daily.streak} {daily.streak === 1 ? "day" : "days"}</h2>
+            <span className="text-[11px] font-bold text-muted">{daily.canClaim ? "Today's chest is waiting" : "Collected today"}</span>
+          </div>
+          <StreakRewardCard reward={daily.reward} />
+        </section>
+      )}
+
       <section className="panel mt-4 p-4">
         <div className="flex items-center justify-between">
           <h2 className="eyebrow">Your look</h2>
@@ -196,6 +210,8 @@ export default function ProfilePage() {
           {ledger.length === 0 && <li className="py-2 text-muted">No activity yet.</li>}
         </ul>
       </section>
+
+      <EmailPrefs />
 
       <button
         className="btn3d coral mt-5 w-full"

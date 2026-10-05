@@ -37,7 +37,9 @@ public sealed class LeaderboardService
         var guest = forPlayerId is not null && _store.Players.TryGetValue(forPlayerId, out var asker) && asker.IsGuest ? asker : null;
         var page = _boards.Read(LeaderboardStore.Players, scope, take, guest is null ? forPlayerId : null);
         // Guests never get onto a board; the filter only matters for a guest that signed up and was deleted mid-flight.
-        var rows = page.Top.Select(Row).OfType<LeaderboardRow>().Where(r => !r.IsGuest).ToList();
+        var now = _clock.UtcNow;
+        // Suspended players are hidden from the boards while suspended (their scores stay; they reappear when reinstated).
+        var rows = page.Top.Select(Row).OfType<LeaderboardRow>().Where(r => !r.IsGuest && !(_store.Players.TryGetValue(r.PlayerId, out var p) && p.IsSuspendedAt(now))).ToList();
         var me = guest is not null ? GuestRow(guest, page.Period) : page.Member is null ? null : Row(page.Member);
         var period = page.Period.Scope == LeaderboardPeriods.AllTime ? "all-time" : page.Period.Label;
         return new LeaderboardView(page.Period.Scope, period, rows, me);

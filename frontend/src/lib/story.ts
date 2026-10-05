@@ -290,6 +290,7 @@ export const POWER_INFO: Record<string, { name: string; description: string }> =
   DoubleSlap: { name: "Double Slap", description: "Their landed slaps hit one and a half times harder." },
   CoinLeech: { name: "Coin Leech", description: "Their landed slaps take one and a half times the coins." },
   SlowNeedle: { name: "Slow Needle", description: "Their gauge needle moves slower in slap duels." },
+  SteadyBreath: { name: "Steady Breath", description: "Always on: their gauge needle moves a little slower (10%)." },
 };
 
 const REWARD_HANDS: Record<string, string> = {

@@ -118,6 +118,8 @@ builder.Services.AddSingleton<AccountService>();
 builder.Services.AddSingleton<GuestSweeper>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<GuestSweeper>());
 builder.Services.AddSingleton<DailyRewardService>();
+// Analytics, gifts and take-backs, in-app notices, the calendar day and the 7-day streak reward (Analytics/AdminOpsSetup.cs).
+AfterRound1.Api.Analytics.AdminOpsSetup.AddAdminOps(builder.Services, config);
 builder.Services.AddSingleton<EconomyService>();
 builder.Services.AddSingleton<PricingService>();
 builder.Services.AddSingleton<ShopService>();
@@ -145,6 +147,9 @@ builder.Services.AddHttpClient("self");
 // Payments: Bachs__* env vars, plus the plain BACHS_API_KEY / BACHS_WEBHOOK_SECRET / BACHS_WEBHOOK_SECRET_PREVIOUS names used as GitHub
 // secrets. Fake client when no API key is configured, real client otherwise.
 builder.AddBachs();
+
+// Account security, branded email (SMTP_* / EMAIL_FROM, outbox + worker) and moderation (suspensions, multi-account limits).
+AfterRound1.Api.Moderation.AccountsSetup.AddAccounts(builder);
 
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
@@ -239,8 +244,8 @@ if (compress)
 }
 
 // Brute-force protection for sign-in, sign-up, guest creation and refresh: per client address (IPv6 by /64), fixed window, generous
-// for carrier-grade NAT (Auth:PermitPerMinute, default 120). Sign-in is also limited per account (AuthRateLimits) and accounts lock
-// after repeated failures.
+// for carrier-grade NAT (Auth:PermitPerMinute, default 120). Sign-in is also limited per account (AuthRateLimits) and slowed down
+// progressively after wrong passwords (LoginBackoff).
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -271,6 +276,7 @@ var app = builder.Build();
 
 // Migrate, seed and load the caches from PostgreSQL before anything is served.
 app.Services.GetRequiredService<DataBootstrapper>().Run(app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value.MigrateOnStartup);
+AfterRound1.Api.Analytics.AdminOpsSetup.StartAdminOps(app.Services);
 
 // Live leaderboard and presence refresh whenever a match ends.
 {
@@ -311,7 +317,21 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
 
     ctx.Response.StatusCode = status;
     ctx.Response.ContentType = "application/problem+json";
-        await ctx.Response.WriteAsync(JsonSerializer.Serialize(new { type = "about:blank", title = code, status, detail = message, code }));
+    var problem = new Dictionary<string, object?> { ["type"] = "about:blank", ["title"] = code, ["status"] = status, ["detail"] = message, ["code"] = code };
+    if (ex is ApiException { Extensions.Count: > 0 } withExtras)
+    {
+        foreach (var (name, value) in withExtras.Extensions)
+        {
+            problem[name] = value;
+        }
+
+        if (withExtras.Extensions.TryGetValue("retryAfterSeconds", out var retry) && retry is int seconds)
+        {
+            ctx.Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+    }
+
+        await ctx.Response.WriteAsync(JsonSerializer.Serialize(problem, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
     },
 });
 
@@ -385,6 +405,8 @@ app.MapHub<AuctionHub>("/hubs/auction");
 app.MapApi();
 app.MapGameContent();
 app.MapStory();
+app.MapAccounts();
+app.MapAdminOps();
 
 app.Run();
 

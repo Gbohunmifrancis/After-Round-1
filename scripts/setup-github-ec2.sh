@@ -21,8 +21,9 @@
 #      - POSTGRES_PASSWORD: generated (40 random letters/digits) only if not set yet. NEVER rotated by this script: PostgreSQL
 #        keeps the password it was created with, so changing it after the first deploy breaks the database login;
 #      - ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_EMAILS (optional), BACHS_API_KEY, BACHS_WEBHOOK_SECRET,
-#        BACHS_WEBHOOK_SECRET_PREVIOUS (optional): prompted with hidden input; Enter keeps the current value (or leaves it
-#        unset). They can also be passed as environment variables of the same name.
+#        BACHS_WEBHOOK_SECRET_PREVIOUS (optional), SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM (optional, email):
+#        prompted with hidden input; Enter keeps the current value (or leaves it unset). They can also be passed as environment
+#        variables of the same name.
 # Secret values are never printed. Re-running it is safe: existing secrets are kept unless you give a new value.
 # --dry-run reads everything and shows what would be set, without changing GitHub.
 set -Eeuo pipefail
@@ -311,6 +312,13 @@ ask_secret ADMIN_EMAILS "comma-separated emails promoted to admin at sign-up" 0
 ask_secret BACHS_API_KEY "Bachs.io API key, sk_sandbox_... or sk_live_...; empty = fake payments" 0
 ask_secret BACHS_WEBHOOK_SECRET "Bachs webhook signing secret; required with an API key" 0
 ask_secret BACHS_WEBHOOK_SECRET_PREVIOUS "previous webhook secret, only during a rotation" 0
+say ""
+say "Email (docs/deploy-ec2.md#email): any SMTP provider, e.g. Amazon SES (email-smtp.<region>.amazonaws.com) or Resend (smtp.resend.com)."
+ask_secret SMTP_HOST "SMTP server; empty = no email is sent" 0
+ask_secret SMTP_PORT "SMTP port, usually 587 (STARTTLS) or 465 (TLS); empty = 587" 0
+ask_secret SMTP_USER "SMTP user name (SES: the SMTP credential's user; Resend: resend)" 0
+ask_secret SMTP_PASSWORD "SMTP password or API key" 0
+ask_secret EMAIL_FROM "sender, e.g. After Round 1 <no-reply@yourdomain.com>, on a verified domain" 0
 
 say ""
 if [ "$DRY_RUN" = "1" ]; then

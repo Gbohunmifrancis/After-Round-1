@@ -1,12 +1,15 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element */
 import { useEffect, useState } from "react";
 import { Modal } from "./Modal";
 import { Confetti } from "./Confetti";
+import { StreakRewardCard } from "./StreakReward";
 import { api } from "@/lib/api";
+import { contentUrl } from "@/lib/game-api";
 import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
-import type { DailyRewardStatus } from "@/lib/types";
+import type { DailyClaimResult, DailyRewardStatus } from "@/lib/types";
 
 /** Daily check-in: banner on Home + modal with the 7-day streak track. */
 export function DailyChest() {
@@ -17,6 +20,8 @@ export function DailyChest() {
   const [claimed, setClaimed] = useState<number | null>(null);
   const [burst, setBurst] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [unlocked, setUnlocked] = useState<NonNullable<DailyClaimResult["unlocked"]> | null>(null);
+  const [equipped, setEquipped] = useState(false);
 
   useEffect(() => {
     if (!player) return;
@@ -32,6 +37,14 @@ export function DailyChest() {
       setClaimed(r.coins);
       setBurst(Date.now());
       sfx("chest");
+      if (r.unlocked) {
+        // Day 7: the streak character joins the player's crew.
+        setUnlocked(r.unlocked);
+        setTimeout(() => {
+          setBurst(Date.now() + 1);
+          sfx("levelUp");
+        }, 900);
+      }
     } catch (e) {
       sfx("error");
       setError(e instanceof Error ? e.message : "Could not claim.");
@@ -54,6 +67,11 @@ export function DailyChest() {
         <span className="flex-1">
           <span className="heading block text-lg text-yellow">{status.canClaim ? "Daily reward ready!" : `Day ${status.streak} streak`}</span>
           <span className="block text-xs font-bold text-cream/80">{status.canClaim ? `Open your chest for ${today.coins} Game Coins` : "Come back tomorrow to keep the fire burning 🔥"}</span>
+          {status.reward && !status.reward.unlocked && (
+            <span className="mt-0.5 block text-[11px] font-black text-green-glow">
+              Day {Math.min(status.reward.progress, status.reward.goal)} of {status.reward.goal} to unlock {status.reward.name}
+            </span>
+          )}
         </span>
         <span className={`btn3d sm ${status.canClaim ? "yellow" : "dark"}`}>{status.canClaim ? "Open" : "View"}</span>
       </button>
@@ -63,6 +81,7 @@ export function DailyChest() {
         onClose={() => {
           setOpen(false);
           setClaimed(null);
+          setUnlocked(null);
         }}
         tone="wood"
         title={
@@ -73,6 +92,11 @@ export function DailyChest() {
         }
       >
         <p className="mb-3 text-sm font-bold text-cream/85">Play every day to grow your streak. Miss a day and it starts again.</p>
+        {status.reward && !unlocked && (
+          <div className="mb-3">
+            <StreakRewardCard reward={status.reward} />
+          </div>
+        )}
         <ol className="grid grid-cols-4 gap-2">
           {status.track.map((d) => (
             <li
@@ -92,6 +116,29 @@ export function DailyChest() {
             <p className="heading text-cream">Game Coins collected! Streak: {status.streak} 🔥</p>
           </div>
         ) : null}
+        {unlocked && (
+          <div className="anim-bounce-in mt-4 overflow-hidden rounded-3xl bg-gradient-to-b from-[#1f6b4f] to-[#0b2a20] p-3 text-center shadow-[0_0_0_3px_#f6c744,0_0_30px_rgba(246,199,68,.55)]">
+            <p className="eyebrow !text-cream/80">7 days in a row!</p>
+            {unlocked.assetUrl && <img src={contentUrl(unlocked.assetUrl) ?? undefined} alt={unlocked.name} className="anim-float mx-auto -mb-2 h-40 w-40 object-contain" />}
+            <p className="title-3d gold text-3xl leading-tight">{unlocked.name} unlocked</p>
+            <p className="mt-1 text-xs font-bold text-cream/85">{unlocked.description}</p>
+            <button
+              className="btn3d sm mt-3 w-full"
+              disabled={equipped}
+              onClick={async () => {
+                try {
+                  await api.equip(unlocked.id);
+                  setEquipped(true);
+                  sfx("levelUp");
+                } catch {
+                  sfx("error");
+                }
+              }}
+            >
+              {equipped ? "Equipped" : `Play as ${unlocked.name}`}
+            </button>
+          </div>
+        )}
         {error && <p className="mt-3 text-sm font-bold text-coral">{error}</p>}
         <button className="btn3d yellow mt-4 w-full" disabled={!status.canClaim} data-sfx="none" onClick={claim}>
           {status.canClaim ? `Collect ${today.coins} coins` : "Collected today"}

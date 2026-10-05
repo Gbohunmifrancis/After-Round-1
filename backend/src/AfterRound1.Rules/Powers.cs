@@ -26,6 +26,12 @@ public enum PowerKind
 
     /// <summary>Slap duel: your own gauge needle sweeps 35% slower, so it is easier to stop in the green.</summary>
     SlowNeedle,
+
+    /// <summary>
+    /// Slap duel, passive: your own gauge needle sweeps 10% slower in every duel (never used up). A mild perk (the 7-day streak character);
+    /// it does not stack with <see cref="SlowNeedle"/>, which wins when both are present.
+    /// </summary>
+    SteadyBreath,
 }
 
 public static class Powers
@@ -39,6 +45,7 @@ public static class Powers
         PowerKind.DoubleSlap => 2,
         PowerKind.CoinLeech => 1,
         PowerKind.SlowNeedle => 3,
+        PowerKind.SteadyBreath => 1,
         _ => 0,
     };
 
@@ -50,6 +57,7 @@ public static class Powers
         PowerKind.DoubleSlap => "Double Slap",
         PowerKind.CoinLeech => "Coin Leech",
         PowerKind.SlowNeedle => "Slow Needle",
+        PowerKind.SteadyBreath => "Steady Breath",
         _ => "None",
     };
 
@@ -61,8 +69,12 @@ public static class Powers
         PowerKind.DoubleSlap => "Your landed slaps hit one and a half times harder.",
         PowerKind.CoinLeech => "Your landed slaps take one and a half times the coins.",
         PowerKind.SlowNeedle => "Your gauge needle moves slower in slap duels.",
+        PowerKind.SteadyBreath => "Always on: your gauge needle moves a little slower (10%) in every slap duel.",
         _ => "",
     };
+
+    /// <summary>Passive powers work in every duel and are never used up (their uses count stays put; every use is still announced).</summary>
+    public static bool IsPassive(PowerKind kind) => kind == PowerKind.SteadyBreath;
 
     /// <summary>
     /// Shapeshift: the finger value the holder would switch to so their own target hits, or null when no ±1 change works.

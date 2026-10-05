@@ -13,8 +13,8 @@ namespace AfterRound1.Api.Game;
 public sealed partial class MatchOrchestrator
 {
     private static readonly DuelConfig Duel = new();
-    private static readonly PowerKind[] SlapperDuelPowers = { PowerKind.DoubleSlap, PowerKind.CoinLeech, PowerKind.SlowNeedle };
-    private static readonly PowerKind[] DefenderDuelPowers = { PowerKind.IronPalm, PowerKind.SlowNeedle };
+    private static readonly PowerKind[] SlapperDuelPowers = { PowerKind.DoubleSlap, PowerKind.CoinLeech, PowerKind.SlowNeedle, PowerKind.SteadyBreath };
+    private static readonly PowerKind[] DefenderDuelPowers = { PowerKind.IronPalm, PowerKind.SlowNeedle, PowerKind.SteadyBreath };
 
     private long NowMs => _clock.UtcNow.ToUnixTimeMilliseconds();
 
@@ -85,7 +85,12 @@ public sealed partial class MatchOrchestrator
 
     private void UsePower(MatchState s, List<GameEvent> events, MatchPlayer p, PowerKind kind, string detail, string? targetPlayerId = null)
     {
-        p.PowerUses[kind] = Math.Max(0, p.PowerUses.GetValueOrDefault(kind) - 1);
+        // Passive powers (Steady Breath) work in every duel: announced each time, never used up.
+        if (!Powers.IsPassive(kind))
+        {
+            p.PowerUses[kind] = Math.Max(0, p.PowerUses.GetValueOrDefault(kind) - 1);
+        }
+
         s.PowerLog.Add((s.RoundIndex, p.PlayerId, kind, detail));
         Emit(s, events, EventTypes.PowerUsed, new
         {
@@ -346,6 +351,7 @@ public sealed partial class MatchOrchestrator
                 PowerKind.DoubleSlap => "slapped twice as hard",
                 PowerKind.CoinLeech => "leeched extra coins",
                 PowerKind.SlowNeedle => "slowed their needle",
+                PowerKind.SteadyBreath => "kept a steady breath (needle 10% slower)",
                 _ => "used a power",
             };
             UsePower(s, events, p, power, detail);

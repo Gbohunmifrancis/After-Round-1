@@ -38,6 +38,20 @@ public sealed class GameDbContext : DbContext
     public DbSet<StoryPlayer> StoryPlayers => Set<StoryPlayer>();
     public DbSet<StoryLevelProgress> StoryProgress => Set<StoryLevelProgress>();
     public DbSet<StoryLevelOverride> StoryOverrides => Set<StoryLevelOverride>();
+    public DbSet<PlayerActivityDay> ActivityDays => Set<PlayerActivityDay>();
+    public DbSet<AnalyticsPlayer> AnalyticsPlayers => Set<AnalyticsPlayer>();
+    public DbSet<PlayerSession> Sessions => Set<PlayerSession>();
+    public DbSet<OnlineSample> OnlineSamples => Set<OnlineSample>();
+    public DbSet<ItemGrant> ItemGrants => Set<ItemGrant>();
+    public DbSet<PlayerNotice> Notices => Set<PlayerNotice>();
+
+    // Account security, email and moderation (Persistence/AccountRows.cs).
+    public DbSet<EmailOutboxRow> EmailOutbox => Set<EmailOutboxRow>();
+    public DbSet<EmailTemplateRow> EmailTemplates => Set<EmailTemplateRow>();
+    public DbSet<EmailCampaign> EmailCampaigns => Set<EmailCampaign>();
+    public DbSet<OneTimeCode> OneTimeCodes => Set<OneTimeCode>();
+    public DbSet<AuthThrottle> AuthThrottles => Set<AuthThrottle>();
+    public DbSet<DeviceSighting> DeviceSightings => Set<DeviceSighting>();
 
     /// <summary>Provider settings shared by the app and the design-time factory (dotnet ef).</summary>
     public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder o, string connectionString) => o
@@ -87,6 +101,9 @@ public sealed class GameDbContext : DbContext
             b.Property(p => p.EquippedCharacter).HasMaxLength(64);
             b.Ignore(p => p.IsAdmin);
             b.Ignore(p => p.IsGuest);
+            b.Ignore(p => p.EmailVerified);
+            b.Property(p => p.SuspensionReason).HasMaxLength(500);
+            b.Property(p => p.SuspendedBy).HasMaxLength(120);
             // The guest sweeper looks for inactive guests.
             b.HasIndex(p => new { p.Role, p.LastSeenAt });
             b.HasIndex(p => p.Username).IsUnique();
@@ -123,6 +140,8 @@ public sealed class GameDbContext : DbContext
             b.HasIndex(e => e.IdempotencyKey).IsUnique();
             b.HasIndex(e => new { e.PlayerId, e.Timestamp });
             b.HasIndex(e => new { e.Currency, e.Direction, e.Timestamp });
+            // Analytics: coin flows per day over a date range (every direction at once).
+            b.HasIndex(e => e.Timestamp);
         });
 
         m.Entity<CreditHold>(b =>
@@ -148,6 +167,7 @@ public sealed class GameDbContext : DbContext
             b.Property(i => i.AssetUrl).HasMaxLength(512);
             b.Property(i => i.SoundEvent).HasMaxLength(48);
             b.Property(i => i.Region).HasMaxLength(96);
+            b.Property(i => i.Unlock).HasMaxLength(32);
             b.Property(i => i.Power).HasPrecision(4, 2);
             b.Property(i => i.Guard).HasPrecision(4, 2);
             b.Property(i => i.Assets).HasColumnType("jsonb").HasConversion(JsonConverter<IReadOnlyDictionary<string, string>, Dictionary<string, string>>(), JsonComparer<IReadOnlyDictionary<string, string>>());
@@ -214,6 +234,9 @@ public sealed class GameDbContext : DbContext
             b.HasIndex(o => o.RefundId);
             b.HasIndex(o => o.RefundReference);
             b.HasIndex(o => new { o.Status, o.CreatedAt });
+            // Analytics: revenue and refunds per day.
+            b.HasIndex(o => o.FulfilledAt);
+            b.HasIndex(o => o.RefundedAt);
         });
 
         m.Entity<ProcessedWebhook>(b =>
@@ -272,6 +295,8 @@ public sealed class GameDbContext : DbContext
             b.Property(p => p.PlayerId).HasMaxLength(64);
             b.Property(p => p.DisplayName).HasMaxLength(48);
             b.HasIndex(p => new { p.PlayerId, p.EndedAt });
+            // Analytics: top players and per-day counts over a date range.
+            b.HasIndex(p => p.EndedAt);
             b.HasOne<MatchRecord>().WithMany().HasForeignKey(p => p.MatchId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -330,6 +355,84 @@ public sealed class GameDbContext : DbContext
                 new ValueComparer<List<StoryPowerSetting>?>((a, b) => JsonSerializer.Serialize(a, Json) == JsonSerializer.Serialize(b, Json),
                     v => JsonSerializer.Serialize(v, Json).GetHashCode(StringComparison.Ordinal), v => v == null ? null : v.ToList()));
             b.Ignore(x => x.IsEmpty);
+        });
+
+        MapAnalytics(m);
+
+        AccountModel.Configure(m);
+    }
+
+    /// <summary>jsonb conversion (and comparer) for a mutable value type, for mappings outside this file.</summary>
+    public static (ValueConverter<T, string> Converter, ValueComparer<T> Comparer) JsonValueParts<T>() where T : new() =>
+        (new(v => JsonSerializer.Serialize(v, Json), v => JsonSerializer.Deserialize<T>(v, Json) ?? new T()),
+         new((a, b) => JsonSerializer.Serialize(a, Json) == JsonSerializer.Serialize(b, Json), v => JsonSerializer.Serialize(v, Json).GetHashCode(StringComparison.Ordinal), v => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(v, Json), Json)!));
+
+    /// <summary>Analytics and admin-operations tables (Persistence/AnalyticsRows.cs, docs/analytics.md).</summary>
+    private static void MapAnalytics(ModelBuilder m)
+    {
+        m.Entity<PlayerActivityDay>(b =>
+        {
+            b.ToTable("player_activity_days");
+            // The natural key: one row per player per calendar day.
+            b.HasKey(x => new { x.PlayerId, x.Day });
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.HasIndex(x => new { x.Day, x.PlayerId });
+        });
+
+        m.Entity<AnalyticsPlayer>(b =>
+        {
+            b.ToTable("analytics_players");
+            b.HasKey(x => x.PlayerId);
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.HasIndex(x => x.CreatedAt);
+            b.HasIndex(x => x.SignedUpAt);
+        });
+
+        m.Entity<PlayerSession>(b =>
+        {
+            b.ToTable("player_sessions");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).HasMaxLength(64);
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.HasIndex(x => x.StartedAt);
+            b.HasIndex(x => new { x.PlayerId, x.StartedAt });
+            b.HasIndex(x => x.EndedAt).HasFilter("ended_at IS NULL");
+        });
+
+        m.Entity<OnlineSample>(b =>
+        {
+            b.ToTable("online_samples");
+            b.HasKey(x => x.At);
+        });
+
+        m.Entity<ItemGrant>(b =>
+        {
+            b.ToTable("item_grants");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).UseIdentityAlwaysColumn();
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.ItemId).HasMaxLength(64);
+            b.Property(x => x.Action).HasMaxLength(16);
+            b.Property(x => x.Source).HasMaxLength(16);
+            b.Property(x => x.Reason).HasMaxLength(300);
+            b.Property(x => x.Actor).HasMaxLength(120);
+            b.Property(x => x.IdempotencyKey).HasMaxLength(200);
+            b.HasIndex(x => x.IdempotencyKey).IsUnique();
+            b.HasIndex(x => new { x.PlayerId, x.At });
+        });
+
+        m.Entity<PlayerNotice>(b =>
+        {
+            b.ToTable("player_notices");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).HasMaxLength(64);
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.Kind).HasMaxLength(32);
+            b.Property(x => x.Title).HasMaxLength(160);
+            b.Property(x => x.Body).HasMaxLength(500);
+            b.Property(x => x.ItemId).HasMaxLength(64);
+            // "What hasn't this player seen yet": the unseen ones only.
+            b.HasIndex(x => new { x.PlayerId, x.CreatedAt }).HasFilter("seen_at IS NULL");
         });
     }
 
