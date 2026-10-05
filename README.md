@@ -49,33 +49,25 @@ Open http://localhost:3000 on a phone-sized viewport and **create an account** (
 
 ## Deploy
 
-The web app is on **Vercel** (it builds `frontend/` from the `main` branch). The backend runs anywhere Docker runs (a VPS such as DigitalOcean, Hetzner, Linode or AWS Lightsail) as one compose stack:
+The web app is on **Vercel** (it builds `frontend/` from the `main` branch). The backend runs on **one AWS EC2 server** as one compose stack (scaled up, not out: live matches and rooms live in the API process; a `c7i.2xlarge` holds ~10k concurrent players with ~2× headroom, see [`docs/scaling.md`](docs/scaling.md)):
 
 ```
 internet ──► Caddy (:80/:443, automatic HTTPS for API_DOMAIN) ──► API ──► PostgreSQL + Redis
                                                                          (internal network only: no published ports, data in volumes)
 ```
 
-PostgreSQL and Redis are containers inside the stack, spun up with it: there is no external database to rent and no connection string to manage. They are reachable only by the API, and their data lives in named Docker volumes (`pgdata`, `redisdata`) that survive restarts, redeploys and image upgrades. Back them up (for example `docker compose exec postgres pg_dump -U afterround1 afterround1 > backup.sql` on a schedule).
+PostgreSQL and Redis are containers inside the stack, spun up with it: there is no external database to rent and no connection string to manage. They are reachable only by the API, and their data lives on a separate EBS volume (Docker's data-root at `/data`) that survives restarts, redeploys, image upgrades and instance replacement. Backups: a nightly `pg_dump` (plus one before every deploy) kept 14 days on the server, optionally copied to S3, and daily EBS snapshots.
 
-**One-time server setup:** install Docker with the compose plugin, open ports 80 and 443, point a DNS record (for example `api.afterround1.com`) at the server, and create an SSH user that can run `docker`.
+**Step by step: [`docs/deploy-ec2.md`](docs/deploy-ec2.md).** In short:
 
-**Deploying:** every push to `main` that touches the backend runs [`.github/workflows/deploy-api.yml`](.github/workflows/deploy-api.yml): it builds the API image, pushes it to GitHub Container Registry, checks it starts, then over SSH copies `docker-compose.yml` + `deploy/Caddyfile` to the server, writes the server's `.env` from your GitHub secrets, and runs `docker compose up -d`, then checks `https://API_DOMAIN/health`. Without `DEPLOY_HOST` it stops after building the image. By hand on the server: put `docker-compose.yml`, `deploy/Caddyfile` and a `.env` in a folder and run `docker compose up -d` (add `--build` to build from a checkout).
+1. Launch the instance in the AWS console (Ubuntu 24.04, `c7i.2xlarge`, a separate 100 GB data volume, ports 22/80/443) with [`deploy/ec2/bootstrap.sh`](deploy/ec2/bootstrap.sh) as user data: it mounts the data volume, installs Docker, tunes the kernel for 10k+ connections, hardens SSH and creates the `deploy` user. Attach an Elastic IP and point an A record for your API domain (e.g. `api.afterround1.com`) at it.
+2. `scripts/setup-github-ec2.sh --host <elastic-ip>` creates the `production` GitHub Environment and sets its variables (`API_DOMAIN`, `WEB_ORIGIN`, `WEB_ORIGIN_2`) and secrets (`EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`, `EC2_HOST_KEY`; generates `AUTH_SECRET` and `POSTGRES_PASSWORD`; prompts for `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_EMAILS`, `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`, `BACHS_WEBHOOK_SECRET_PREVIOUS`).
+3. Every push to `main` that touches the backend runs [`.github/workflows/deploy-ec2.yml`](.github/workflows/deploy-ec2.yml): tests, builds the API image into GitHub Container Registry, checks it starts, then over SSH uploads the release and its settings and runs [`deploy/ec2/deploy.sh`](deploy/ec2/deploy.sh) (pre-deploy backup, `docker compose up -d` with [`docker-compose.prod.yml`](docker-compose.prod.yml), health check, automatic rollback), then checks `https://API_DOMAIN/health`. Redeploy an earlier commit from the workflow's Run button.
+4. Turn on daily EBS snapshots of the data volume (Data Lifecycle Manager, a few clicks in the console).
 
-**GitHub secrets** (Settings → Secrets and variables → Actions, in the `production` environment):
+**Vercel:** set `NEXT_PUBLIC_API_URL=https://<API_DOMAIN>` in the project's environment variables (it is compiled into the browser bundle, so redeploy after changing it). `WEB_ORIGIN` must be the web app's exact origin (CORS and the payment return pages).
 
-| Secret | Required | What |
-| --- | --- | --- |
-| `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` | to deploy | Server address, SSH user and its private key (optional `DEPLOY_PORT`) |
-| `AUTH_SECRET` | yes | Signing key for login tokens, 32+ random characters (`openssl rand -base64 48`) |
-| `POSTGRES_PASSWORD` | yes | Password of the stack's database. Set it before the first deploy and never change it afterwards (PostgreSQL keeps the password it was created with) |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first deploy | Bootstrap admin account (created if missing; an existing account is promoted and keeps its password) |
-| `ADMIN_EMAILS` | optional | Comma-separated emails promoted to admin when they sign up |
-| `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`, `BACHS_WEBHOOK_SECRET_PREVIOUS` | for payments | Bachs.io (fake client when no key); see [the Bachs notes](docs/bachs-integration-notes.md) |
-
-**GitHub variables:** `API_DOMAIN` (e.g. `api.afterround1.com`), `WEB_ORIGIN` (your Vercel URL, e.g. `https://after-round-1.vercel.app`; allowed by CORS and used for the payment return pages), optional `WEB_ORIGIN_2` (a custom domain), optional `DEPLOY_PATH` (default `/opt/after-round-1`).
-
-**Vercel:** set `NEXT_PUBLIC_API_URL=https://<API_DOMAIN>` in the project's environment variables (it is compiled into the browser bundle, so redeploy after changing it).
+**Any other Docker host** (a VPS, Lightsail): the same bootstrap and workflow work on any Ubuntu 24.04 server with a second disk; or by hand, put `docker-compose.yml`, `deploy/Caddyfile` and a `.env` (from [`.env.example`](.env.example)) in a folder and run `docker compose up -d` (add `--build` to build from a checkout).
 
 Running the API somewhere else (Fly, Render, Kubernetes)? The image takes `DATABASE_URL`/`ConnectionStrings__Postgres`, `REDIS_URL`/`ConnectionStrings__Redis`, `AUTH_SECRET`, the admin and Bachs variables above, `Cors__Origins__0` and `Bachs__SuccessUrl`/`Bachs__CancelUrl`; mount a volume at `/app/data/uploads`; migrations run at startup unless `Database__MigrateOnStartup=false`. See [`.env.example`](.env.example).
 
@@ -119,7 +111,7 @@ The return page reads `?checkout_id=` and shows "processing" until the webhook l
 **Modes.** With no API key (local dev) a fake client sends you to `/checkout/sandbox`, which signs and delivers the webhook itself, so the whole path runs without credentials. Set `BACHS_API_KEY` (and `BACHS_WEBHOOK_SECRET`) as GitHub or host secrets and the real client is used automatically. The key prefix picks sandbox or production, and a live key with the dev webhook secret refuses to start.
 
 **Setup.** See [`docs/bachs-integration-notes.md`](docs/bachs-integration-notes.md) for:
-* the secrets to set and how they reach the container (`backend/Dockerfile`, `.github/workflows/deploy-api.yml`);
+* the secrets to set and how they reach the container (`backend/Dockerfile`, `.github/workflows/deploy-ec2.yml`);
 * the webhook URL to register (`/api/v1/webhooks/bachs`), the events and key scopes;
 * the sandbox smoke workflow;
 * the go-live checklist. Durable storage comes first.
@@ -160,7 +152,7 @@ docs/                        BRD, TRD, design system, wireframes, game modes & n
 docker-compose.yml           postgres + redis (dev default); api + web behind the "app" profile
 ```
 
-Real-time contract: hubs at `/hubs/lobby`, `/hubs/match`, `/hubs/auction` (access JWT via `access_token`; the client's `accessTokenFactory` always hands over a fresh one). Every event is a `GameEvent { type, sequence, serverTime, matchId, roundIndex, rulesetId, rulesetVersion, payload }`; clients drop stale sequences, and the REST mirror (`/api/v1/rounds/{matchId}:{round}/target|finger|lock`, `/api/v1/auctions/{id}/bids`) keeps polling clients fully functional.
+Real-time contract: hubs at `/hubs/lobby`, `/hubs/match`, `/hubs/auction` (access JWT via `access_token`; the client's `accessTokenFactory` always hands over a fresh one). Lobby broadcasts go to topics a page joins while it is open (`Watch`/`Unwatch`: `presence`, `leaderboard:{scope}`, `clanboard`), never to everyone; capacity and tuning for ~10k concurrent players on one server are in [`docs/scaling.md`](docs/scaling.md). Every event is a `GameEvent { type, sequence, serverTime, matchId, roundIndex, rulesetId, rulesetVersion, payload }`; clients drop stale sequences, and the REST mirror (`/api/v1/rounds/{matchId}:{round}/target|finger|lock`, `/api/v1/auctions/{id}/bids`) keeps polling clients fully functional.
 
 ## What is deliberately not in this slice
 

@@ -1,0 +1,205 @@
+# Production override for the EC2 server (docs/deploy-ec2.md). Always used together with docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env up -d --no-build
+#
+# deploy/ec2/deploy.sh does exactly that on the server (`ar1 <compose args>` there is a shortcut for it). It adds: the API
+# image from GHCR (API_IMAGE, set per release), restart policies, high file-descriptor limits for 10k+ WebSockets, memory
+# limits and reservations, rotated JSON logs, a PostgreSQL configuration and a Redis memory policy sized for the instance, an
+# API health check, and clean shutdowns. Backups are a host timer (deploy/ec2/backup.sh), not a container.
+#
+# Sizing defaults below are for c7i.2xlarge (8 vCPU / 16 GiB): PostgreSQL 6g + Redis 3g + API 5g + Caddy 1g limits, the rest
+# for the OS page cache. Every value is an environment variable: override it in /opt/after-round-1/.env.local on the server
+# and run `ar1 up -d` (docs/deploy-ec2.md has the table for bigger instances).
+#
+# Pool, thread and Postgres values below are sized for c7i.2xlarge from the load test (docs/scaling.md).
+# Keep PG_MAX_CONNECTIONS >= DB_POOL_MAX + 20 (backups, migrations, admin sessions).
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+    # Adds the compose service name to every line ("attrs"), for log shippers that read the JSON files.
+    labels: "com.docker.compose.service"
+
+services:
+  postgres:
+    restart: always
+    # Let PostgreSQL finish a checkpoint and shut down cleanly (the Docker default of 10s forces crash recovery).
+    stop_grace_period: 2m
+    shm_size: ${PG_SHM_SIZE:-1g}
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required in production}
+    command:
+      - postgres
+      # Memory (16 GiB host shared with the API and Redis)
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-2GB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-6GB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-8MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-256MB}
+      # Connections: the API's Npgsql pool (DB_POOL_MAX) plus headroom
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-200}
+      - -c
+      - idle_in_transaction_session_timeout=${PG_IDLE_IN_TX_TIMEOUT:-5min}
+      - -c
+      - tcp_keepalives_idle=60
+      # WAL and checkpoints: fewer, smoother checkpoints for a write-heavy ledger
+      - -c
+      - wal_buffers=16MB
+      - -c
+      - wal_compression=on
+      - -c
+      - min_wal_size=${PG_MIN_WAL_SIZE:-1GB}
+      - -c
+      - max_wal_size=${PG_MAX_WAL_SIZE:-2GB}
+      - -c
+      - checkpoint_timeout=${PG_CHECKPOINT_TIMEOUT:-15min}
+      - -c
+      - checkpoint_completion_target=0.9
+      # gp3 SSD
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+      # Parallelism (8 vCPU shared with the API)
+      - -c
+      - max_worker_processes=8
+      - -c
+      - max_parallel_workers=4
+      - -c
+      - max_parallel_workers_per_gather=2
+      - -c
+      - max_parallel_maintenance_workers=2
+      # Short OLTP queries: JIT compilation costs more than it saves
+      - -c
+      - jit=off
+      # Observability
+      - -c
+      - log_min_duration_statement=${PG_LOG_MIN_DURATION:-500ms}
+      - -c
+      - log_checkpoints=on
+      - -c
+      - log_lock_waits=on
+      - -c
+      - log_temp_files=65536
+      - -c
+      - track_io_timing=on
+    ulimits:
+      nofile:
+        soft: ${DB_NOFILE_LIMIT:-65536}
+        hard: ${DB_NOFILE_LIMIT:-65536}
+    deploy:
+      resources:
+        limits:
+          memory: ${PG_MEM_LIMIT:-6g}
+        reservations:
+          memory: ${PG_MEM_RESERVATION:-4g}
+    logging: *logging
+
+  redis:
+    restart: always
+    stop_grace_period: 30s
+    # Leaderboards and the SignalR backplane. volatile-lru only ever evicts keys that have a TTL (caches); leaderboard keys have
+    # none, so they are never evicted (when only those remain, writes fail loudly instead, like noeviction).
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - ${REDIS_MAXMEMORY:-1536mb}
+      - --maxmemory-policy
+      - ${REDIS_MAXMEMORY_POLICY:-volatile-lru}
+      - --tcp-backlog
+      - "4096"
+      - --maxclients
+      - "20000"
+    ulimits:
+      nofile:
+        soft: ${DB_NOFILE_LIMIT:-65536}
+        hard: ${DB_NOFILE_LIMIT:-65536}
+    deploy:
+      resources:
+        limits:
+          # maxmemory plus room for AOF rewrites (fork, copy-on-write) and client buffers.
+          memory: ${REDIS_MEM_LIMIT:-3g}
+        reservations:
+          memory: ${REDIS_MEM_RESERVATION:-1g}
+    logging: *logging
+
+  api:
+    image: ${API_IMAGE:?API_IMAGE is required (deploy/ec2/deploy.sh sets it to the release image in GHCR)}
+    restart: always
+    stop_grace_period: 30s
+    # Every setting in the server's .env (written by the deploy) and .env.local (yours, optional) also reaches the API as an
+    # environment variable, so any app setting can be set without editing this file, e.g. Auth__AccessTokenMinutes=60 or
+    # Presence__BroadcastIntervalMs=2000 in .env.local. The values below take precedence. (The stack directory is
+    # /opt/after-round-1/stack, so ../.env is /opt/after-round-1/.env.)
+    env_file:
+      - path: ../.env
+        required: false
+      - path: ../.env.local
+        required: false
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET is required in production}
+      # Key=value form (wins over DATABASE_URL) so the Npgsql pool can be sized. POSTGRES_PASSWORD must be alphanumeric (the
+      # setup script, scripts/setup-github-ec2.sh, generates one that is).
+      ConnectionStrings__Postgres: >-
+        Host=postgres;Port=5432;Database=${POSTGRES_DB:-afterround1};Username=${POSTGRES_USER:-afterround1};Password=${POSTGRES_PASSWORD};Maximum Pool Size=${DB_POOL_MAX:-100};Timeout=15;Command Timeout=${DB_COMMAND_TIMEOUT:-30};Connection Idle Lifetime=300;Keepalive=30
+      # Thread-pool floor. Synchronous database calls stall the whole API if this is too low (docs/scaling.md): never below
+      # 256; use 32 x vCPUs on bigger instances (512 on 16 vCPUs).
+      Threading__MinThreads: ${API_MIN_THREADS:-256}
+      Logging__LogLevel__Default: ${API_LOG_LEVEL:-Information}
+    ulimits:
+      nofile:
+        soft: ${NOFILE_LIMIT:-1048576}
+        hard: ${NOFILE_LIMIT:-1048576}
+    healthcheck:
+      # The aspnet image has bash but no curl/wget.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080 &&
+          printf 'GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          head -n1 <&3 | grep -q ' 200 '
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      # Migrations, seeding and cache warm-up run before the API listens.
+      start_period: 3m
+    deploy:
+      resources:
+        limits:
+          memory: ${API_MEM_LIMIT:-5g}
+        reservations:
+          memory: ${API_MEM_RESERVATION:-2g}
+    logging: *logging
+
+  caddy:
+    restart: always
+    stop_grace_period: 30s
+    ulimits:
+      nofile:
+        soft: ${NOFILE_LIMIT:-1048576}
+        hard: ${NOFILE_LIMIT:-1048576}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    deploy:
+      resources:
+        limits:
+          memory: ${CADDY_MEM_LIMIT:-1g}
+        reservations:
+          memory: 256m
+    logging: *logging

@@ -11,6 +11,12 @@ import { h } from "./ui-dom.js";
 import { RATING_COLORS, coinChip, papBurst, pahBurst, ratingStamp, whiffBurst } from "./ui-fx.js";
 import { icon } from "./ui-icons.js";
 
+/** Needle speed label from a sweep time (mirrors Rules.HandNeedle.Label on the server). */
+function needleLabel(ms) {
+  if (!ms) return "";
+  return ms < 420 ? "Insane" : ms < 560 ? "Fast" : ms < 720 ? "Quick" : ms < 950 ? "Steady" : "Calm";
+}
+
 // Resting hand boxes around the projected hand centres, in units of the slapper↔defender spacing (from the preview).
 const HAND_BOX = {
   defender: { l: 0.54, r: 0.87, t: 0.33, b: 0.34 },
@@ -252,7 +258,8 @@ export class UI {
       const t = this.tags[role];
       t.who.textContent = `${p.isYou ? "You" : p.name} · ${role === "slapper" ? "Slapper" : "Defender"}`;
       t.name.textContent = p.hand.name;
-      t.stat.textContent = role === "slapper" ? `Power ${Number(p.power).toFixed(2)}×` : `Guard ${Number(p.guard).toFixed(2)}×`;
+      const speed = needleLabel(p.needleMs);
+      t.stat.textContent = `${role === "slapper" ? `Power ${Number(p.power).toFixed(2)}×` : `Guard ${Number(p.guard).toFixed(2)}×`}${speed ? ` · ${speed} needle` : ""}`;
       t.el.style.setProperty("--tier", TIER_COLORS[p.hand.tier] || TIER_COLORS.Common);
       t.el.classList.toggle("is-you", !!p.isYou);
       const pw = (p.powers || []).map((k) => POWER_NAMES[k] || k);

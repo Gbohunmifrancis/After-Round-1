@@ -385,6 +385,15 @@ export interface ShopItemView {
   theme: string;
   owned: boolean;
   equipped: boolean;
+  tier?: string;
+  power?: number;
+  guard?: number;
+  diabolical?: boolean;
+  /** Catalog art (hands: their armory card), e.g. /assets/armory/benin-bronze/card.webp or an admin upload. */
+  assetUrl?: string | null;
+  /** Hands only: slap-duel needle sweep time and its label (Insane, Fast, Quick, Steady, Calm). */
+  needleMs?: number | null;
+  needleSpeed?: string | null;
 }
 
 export interface LeaderboardRow {

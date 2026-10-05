@@ -498,7 +498,7 @@ public class StoryTests : IClassFixture<StoryFactory>
         Assert.True(board.Rows.Zip(board.Rows.Skip(1)).All(p => p.First.Score >= p.Second.Score));
         Assert.Equal(before + 3, Mine((await c.GetFromJsonAsync<ClanBoardView>("/api/v1/story/clans/board?period=all-time", StoryPlay.Json))!).Score);
 
-        // After any story match ends, the lobby gets the weekly board.
+        // After any story match ends, the clan board's watchers get the weekly board.
         var token = c.DefaultRequestHeaders.Authorization!.Parameter!;
         var connection = new HubConnectionBuilder()
             .WithUrl(new Uri(_factory.Server.BaseAddress, "/hubs/lobby"), o =>
@@ -516,6 +516,8 @@ public class StoryTests : IClassFixture<StoryFactory>
             }
         });
         await connection.StartAsync();
+        // The Clan Board panel watches the "clanboard" topic while it is open.
+        await connection.InvokeAsync("Watch", "clanboard");
         var match = await StoryPlay.Start(c, "L02");
         await c.PostAsync($"/api/v1/matches/{match.Match.MatchId}/leave", null);
         var payload = await pushed.Task.WaitAsync(TimeSpan.FromSeconds(15));

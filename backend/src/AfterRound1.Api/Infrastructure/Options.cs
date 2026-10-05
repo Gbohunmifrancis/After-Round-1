@@ -20,8 +20,15 @@ public sealed class AuthOptions
     public int MaxFailedLogins { get; set; } = 5;
     public int LockoutMinutes { get; set; } = 15;
 
-    /// <summary>Sign-in / sign-up / refresh / guest attempts per client IP per minute.</summary>
-    public int PermitPerMinute { get; set; } = 20;
+    /// <summary>
+    /// Sign-in / sign-up / refresh / guest attempts per client address per minute. Generous on purpose: Nigerian mobile carriers put many
+    /// players behind one carrier-grade NAT address. IPv6 clients are grouped by their /64 (one household or phone). Brute force against a
+    /// single account is stopped by <see cref="LoginPermitPerMinutePerAccount"/> and the lockout instead.
+    /// </summary>
+    public int PermitPerMinute { get; set; } = 120;
+
+    /// <summary>Sign-in attempts per account (email) per minute, from any address, on top of the lockout after <see cref="MaxFailedLogins"/>.</summary>
+    public int LoginPermitPerMinutePerAccount { get; set; } = 10;
 
     /// <summary>Guests not seen for this many days are deleted with everything they earned (GuestSweeper). They keep it all by signing up.</summary>
     public int GuestRetentionDays { get; set; } = 30;
@@ -68,6 +75,63 @@ public sealed class GameOptions
     public int DuelGapMs { get; set; } = 700;
     /// <summary>Set for deterministic test runs; null uses a random seed per match.</summary>
     public int? FixedSeed { get; set; }
+
+    /// <summary>
+    /// A finished match stays in memory this long (result screen, rematch, late refreshes), then it is dropped; its durable record
+    /// (<c>/matches/{id}/record</c>, admin replay) stays in PostgreSQL.
+    /// </summary>
+    public int FinishedMatchRetentionMinutes { get; set; } = 10;
+
+    /// <summary>Matches the ticker advances at once (deadlines, bot turns, rewards). 0 = one per CPU core.</summary>
+    public int TickParallelism { get; set; }
+}
+
+/// <summary>Who's around: the player directory and the live presence feed (lobby hub topic "presence").</summary>
+public sealed class PresenceOptions
+{
+    public const string Section = "Presence";
+
+    /// <summary>Presence changes are coalesced and pushed to watchers at most this often, as one "PresenceBatch".</summary>
+    public int BroadcastIntervalMs { get; set; } = 1000;
+
+    /// <summary>At most this many changed players per batch (the most recent changes); the online count is always exact.</summary>
+    public int MaxBatchRows { get; set; } = 20;
+
+    /// <summary>The directory is computed from a snapshot of every player rebuilt at most this often (0 = on every request).</summary>
+    public int DirectoryCacheMs { get; set; } = 2000;
+}
+
+/// <summary>Live leaderboard pushes (lobby hub topics "leaderboard:{scope}" and "clanboard").</summary>
+public sealed class LeaderboardOptions
+{
+    public const string Section = "Leaderboard";
+
+    /// <summary>After matches end, the boards being watched are pushed at most this often, and only when they changed.</summary>
+    public int PushIntervalMs { get; set; } = 2000;
+}
+
+/// <summary>SignalR settings for many long-lived connections (section "SignalR").</summary>
+public sealed class RealtimeOptions
+{
+    public const string Section = "SignalR";
+
+    /// <summary>
+    /// Fan hub messages out through Redis so clients connected to other API instances get them. Off by default: the game runs on one
+    /// instance (live matches, rooms and presence are in-process), where the backplane only adds a Redis round trip to every message.
+    /// </summary>
+    public bool RedisBackplane { get; set; }
+
+    /// <summary>Server pings idle connections this often (the browser client expects one within 30 s).</summary>
+    public int KeepAliveSeconds { get; set; } = 15;
+
+    /// <summary>A connection that has sent nothing (not even a ping) for this long is closed (the browser client pings every 15 s).</summary>
+    public int ClientTimeoutSeconds { get; set; } = 30;
+
+    /// <summary>Largest message a client may send (game actions are tiny).</summary>
+    public int MaximumReceiveMessageSizeKb { get; set; } = 32;
+
+    /// <summary>Hub calls a single connection may have in flight at once.</summary>
+    public int MaximumParallelInvocationsPerClient { get; set; } = 1;
 }
 
 public sealed class RewardOptions

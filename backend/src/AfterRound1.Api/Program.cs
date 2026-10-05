@@ -26,11 +26,13 @@ using StackExchange.Redis;
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
-// Money and account writes are synchronous database calls made under per-player locks (see Persistence/Db.cs). Start with enough
-// thread-pool threads that a burst of blocked requests cannot starve socket completions (Threading:MinThreads, default 64).
+// Money and account writes are synchronous database calls made under per-player locks (see Persistence/Db.cs). On Linux even a
+// synchronous socket read is completed through the thread pool, so if every pool thread is blocked on PostgreSQL, nothing can complete
+// their reads and the process stalls until command timeouts (measured: a 1,000-player burst froze for ~30 s with the old minimum of 64).
+// Start with enough threads that the pool never has to "grow into" a burst: Threading:MinThreads, default max(256, 32 x cores).
 {
     ThreadPool.GetMinThreads(out var workers, out var io);
-    var min = Math.Max(workers, config.GetValue("Threading:MinThreads", 64));
+    var min = Math.Max(workers, config.GetValue("Threading:MinThreads", Math.Max(256, 32 * Environment.ProcessorCount)));
     ThreadPool.SetMinThreads(min, Math.Max(io, min));
 }
 
@@ -63,11 +65,13 @@ builder.Services.AddPooledDbContextFactory<GameDbContext>((sp, o) =>
 {
     var postgres = ConnectionSettings.Postgres(sp.GetRequiredService<IConfiguration>())
         ?? throw new InvalidOperationException("No database configured. Set ConnectionStrings__Postgres or DATABASE_URL (see .env.example); `docker compose up -d postgres redis` starts one for development.");
-    GameDbContext.Configure(o, postgres);
+    // Database:MaxPoolSize (default 90) unless the connection string sets Maximum Pool Size itself.
+    GameDbContext.Configure(o, ConnectionSettings.WithPoolDefaults(postgres, sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.MaxPoolSize));
 });
 builder.Services.Configure<DatabaseOptions>(config.GetSection(DatabaseOptions.Section));
 builder.Services.AddSingleton<Db>();
 builder.Services.AddSingleton<PlayerRepository>();
+builder.Services.AddHostedService<LastSeenFlusher>();
 builder.Services.AddSingleton<SettingsRepository>();
 builder.Services.AddSingleton<DataBootstrapper>();
 
@@ -93,6 +97,13 @@ builder.Services.Configure<GameOptions>(builder.Configuration.GetSection(GameOpt
 builder.Services.Configure<RewardOptions>(builder.Configuration.GetSection(RewardOptions.Section));
 builder.Services.Configure<AuctionOptions>(builder.Configuration.GetSection(AuctionOptions.Section));
 builder.Services.Configure<StoryOptions>(builder.Configuration.GetSection(StoryOptions.Section));
+builder.Services.Configure<PresenceOptions>(builder.Configuration.GetSection(PresenceOptions.Section));
+builder.Services.Configure<LeaderboardOptions>(builder.Configuration.GetSection(LeaderboardOptions.Section));
+builder.Services.Configure<RealtimeOptions>(builder.Configuration.GetSection(RealtimeOptions.Section));
+var realtime = config.GetSection(RealtimeOptions.Section).Get<RealtimeOptions>() ?? new RealtimeOptions();
+var backplane = realtime.RedisBackplane && ConnectionSettings.Redis(config) is not null;
+builder.Services.AddSingleton<RuntimeStats>();
+builder.Services.AddSingleton(new LiveTopics(sharedAcrossInstances: backplane));
 
 builder.Services.AddSingleton<ISystemClock, SystemClock>();
 builder.Services.AddSingleton<MatchHistoryService>();
@@ -101,6 +112,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<StaleHoldSweeper>(
 builder.Services.AddSingleton<InMemoryStore>();
 builder.Services.AddSingleton<FeatureFlags>();
 builder.Services.AddSingleton<TokenService>();
+builder.Services.AddSingleton<AuthRateLimits>();
 builder.Services.AddSingleton<AccountService>();
 // Deletes guests inactive for Auth:GuestRetentionDays (default 30) unless they signed up.
 builder.Services.AddSingleton<GuestSweeper>();
@@ -116,6 +128,8 @@ builder.Services.AddSingleton<AfterRound1.Api.Content.ContentService>();
 builder.Services.AddSingleton<AfterRound1.Api.Content.UsernameService>();
 builder.Services.AddSingleton<AfterRound1.Api.Content.AssetStorage>();
 builder.Services.AddSingleton<PresenceService>();
+builder.Services.AddSingleton<PresenceBroadcaster>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<PresenceBroadcaster>());
 builder.Services.AddSingleton<LeaderboardPublisher>();
 builder.Services.AddSingleton<MatchOrchestrator>();
 builder.Services.AddSingleton<RoomService>();
@@ -137,14 +151,16 @@ builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
     o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
 });
+// Many long-lived connections: keep-alive and timeouts (SignalR:*), small client messages, one hub call in flight per connection.
 var signalR = builder.Services.AddSignalR().AddJsonProtocol(o =>
 {
     o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     o.PayloadSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
 });
-if (ConnectionSettings.Redis(config) is not null)
+if (backplane)
 {
-    // Backplane: hub messages (match events, presence, live leaderboard) reach clients connected to any API instance.
+    // Backplane (SignalR:RedisBackplane=true, several API instances): hub messages reach clients connected to any instance. Off on a
+    // single instance, where it would only add a Redis round trip to every match event.
     signalR.AddStackExchangeRedis();
     builder.Services.AddOptions<Microsoft.AspNetCore.SignalR.StackExchangeRedis.RedisOptions>().Configure<RedisConnection>((o, rc) =>
     {
@@ -152,6 +168,16 @@ if (ConnectionSettings.Redis(config) is not null)
         o.Configuration.ChannelPrefix = RedisChannel.Literal(rc.KeyPrefix + "signalr");
     });
 }
+
+builder.Services.AddOptions<HubOptions>().Configure<IOptions<RealtimeOptions>>((o, r) =>
+{
+    var keepAlive = Math.Max(5, r.Value.KeepAliveSeconds);
+    o.KeepAliveInterval = TimeSpan.FromSeconds(keepAlive);
+    o.ClientTimeoutInterval = TimeSpan.FromSeconds(Math.Max(2 * keepAlive, r.Value.ClientTimeoutSeconds));
+    o.MaximumReceiveMessageSize = Math.Max(1, r.Value.MaximumReceiveMessageSizeKb) * 1024L;
+    o.MaximumParallelInvocationsPerClient = Math.Max(1, r.Value.MaximumParallelInvocationsPerClient);
+    o.EnableDetailedErrors = false;
+});
 
 builder.Services.AddSingleton<IUserIdProvider, SubjectUserIdProvider>();
 
@@ -200,13 +226,26 @@ builder.Services.AddAuthorizationBuilder()
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? new[] { "http://localhost:3000" };
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddOpenApi();
+// JSON compression in the app is off by default: Caddy compresses responses at the edge (deploy/Caddyfile `encode`). Turn it on with
+// Http:ResponseCompression=true when the API is exposed without such a proxy.
+var compress = config.GetValue("Http:ResponseCompression", false);
+if (compress)
+{
+    builder.Services.AddResponseCompression(o =>
+    {
+        o.EnableForHttps = true;
+        o.MimeTypes = new[] { "application/json", "application/problem+json" };
+    });
+}
 
-// Brute-force protection for sign-in, sign-up, guest creation and refresh: per client IP, fixed window (accounts also lock after repeated failures).
+// Brute-force protection for sign-in, sign-up, guest creation and refresh: per client address (IPv6 by /64), fixed window, generous
+// for carrier-grade NAT (Auth:PermitPerMinute, default 120). Sign-in is also limited per account (AuthRateLimits) and accounts lock
+// after repeated failures.
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        AuthRateLimits.ClientKey(ctx.Connection.RemoteIpAddress),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, ctx.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value.PermitPerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     o.OnRejected = async (ctx, ct) =>
     {
@@ -246,7 +285,7 @@ app.Services.GetRequiredService<DataBootstrapper>().Run(app.Services.GetRequired
         _ = leaderboard.MatchEndedAsync();
         foreach (var id in ids)
         {
-            _ = presence.BroadcastAsync(id);
+            presence.Changed(id);
         }
     };
 }
@@ -276,6 +315,11 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
     },
 });
 
+if (compress)
+{
+    app.UseResponseCompression();
+}
+
 app.UseCors();
 // Admin uploads (images and audio only, type checked on upload). nosniff so a file is never treated as anything else.
 {
@@ -297,21 +341,43 @@ app.UseAuthorization();
 app.UseRateLimiter();
 app.MapOpenApi().AllowAnonymous();
 app.MapGet("/", () => Results.Ok(new { name = "After Round 1 API", version = "0.2.0", docs = "/openapi/v1.json", health = "/health" })).AllowAnonymous();
-app.MapGet("/health", (FeatureFlags flags, IOptions<BachsOptions> bachsOptions, Db db, RedisConnection redisConnection) =>
+// Health stays cheap under load: the database and Redis checks are cached for a few seconds, so a load balancer (or a load test) polling
+// it never adds a query per call. With Health:Stats=true, /health?stats=true adds process and load figures (CPU, memory, connections,
+// live matches, ticker cost); off by default because it reveals load.
+var healthCache = new HealthCache();
+app.MapGet("/health", (bool? stats, FeatureFlags flags, IOptions<BachsOptions> bachsOptions, Db db, RedisConnection redisConnection, IConfiguration cfg,
+    RuntimeStats runtime, MatchOrchestrator orchestrator, PresenceService presence, LiveTopics topics) =>
 {
-    var database = "ok";
-    try
+    var (database, cache) = healthCache.Get(() =>
     {
-        db.Read(ctx => ctx.Database.ExecuteSqlRaw("SELECT 1"));
-    }
-    catch (Exception)
+        var database = "ok";
+        try
+        {
+            db.Read(ctx => ctx.Database.ExecuteSqlRaw("SELECT 1"));
+        }
+        catch (Exception)
+        {
+            database = "unavailable";
+        }
+
+        var cache = !redisConnection.Enabled ? "not_configured" : redisConnection.Multiplexer!.IsConnected ? "ok" : "unavailable";
+        return (database, cache);
+    });
+    var body = new Dictionary<string, object?>
     {
-        database = "unavailable";
+        ["status"] = database == "ok" ? "ok" : "degraded",
+        ["time"] = DateTimeOffset.UtcNow,
+        ["database"] = database,
+        ["redis"] = cache,
+        ["flags"] = flags.Snapshot(),
+        ["bachs"] = bachsOptions.Value.Mode,
+    };
+    if (stats == true && cfg.GetValue("Health:Stats", false))
+    {
+        body["stats"] = runtime.Snapshot(orchestrator.ActiveCount, presence.ConnectedPlayers, topics.Snapshot());
     }
 
-    var cache = !redisConnection.Enabled ? "not_configured" : redisConnection.Multiplexer!.IsConnected ? "ok" : "unavailable";
-    return Results.Json(new { status = database == "ok" ? "ok" : "degraded", time = DateTimeOffset.UtcNow, database, redis = cache, flags = flags.Snapshot(), bachs = bachsOptions.Value.Mode },
-        statusCode: database == "ok" ? 200 : 503);
+    return Results.Json(body, statusCode: database == "ok" ? 200 : 503);
 }).AllowAnonymous();
 app.MapHub<LobbyHub>("/hubs/lobby");
 app.MapHub<MatchHub>("/hubs/match");
@@ -323,3 +389,26 @@ app.MapStory();
 app.Run();
 
 public partial class Program;
+
+/// <summary>The /health dependency checks, reused for a few seconds.</summary>
+internal sealed class HealthCache
+{
+    private readonly object _gate = new();
+    private (string Database, string Redis) _value;
+    private long _at;
+
+    public (string Database, string Redis) Get(Func<(string Database, string Redis)> check)
+    {
+        lock (_gate)
+        {
+            if (_at != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(_at) < TimeSpan.FromSeconds(_value.Database == "ok" ? 5 : 1))
+            {
+                return _value;
+            }
+
+            _value = check();
+            _at = System.Diagnostics.Stopwatch.GetTimestamp();
+            return _value;
+        }
+    }
+}

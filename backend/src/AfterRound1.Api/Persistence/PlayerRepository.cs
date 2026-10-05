@@ -17,6 +17,7 @@ public sealed class PlayerRepository
     private readonly ISystemClock _clock;
     private readonly ILogger<PlayerRepository> _log;
     private readonly ConcurrentDictionary<string, DateTimeOffset> _seenFlushed = new();
+    private readonly ConcurrentDictionary<string, byte> _seenPending = new();
 
     public PlayerRepository(Db db, InMemoryStore store, ISystemClock clock, ILogger<PlayerRepository> log)
     {
@@ -64,6 +65,7 @@ public sealed class PlayerRepository
     {
         Unindex(player);
         _seenFlushed.TryRemove(player.Id, out _);
+        _seenPending.TryRemove(player.Id, out _);
     }
 
     public T Update<T>(Player player, Func<Player, T> change)
@@ -74,8 +76,9 @@ public sealed class PlayerRepository
     }
 
     /// <summary>
-    /// Marks a player as seen. The cached timestamp updates every time; the database is written at most once a minute per player, off the
-    /// request path, so presence pings never wait on the database.
+    /// Marks a player as seen. The cached timestamp updates every time; the database is written at most once a minute per player, in
+    /// batches (<see cref="FlushLastSeen"/>, every few seconds: one statement for everyone seen meanwhile), so presence pings never wait
+    /// on the database and 10k players do not mean 10k single-row updates.
     /// </summary>
     public void Touch(Player player)
     {
@@ -87,19 +90,43 @@ public sealed class PlayerRepository
         }
 
         _seenFlushed[player.Id] = now;
-        var id = player.Id;
-        _ = Task.Run(() =>
+        _seenPending[player.Id] = 0;
+    }
+
+    /// <summary>Writes the pending last-seen times (the cached value at flush time) in one statement per 1,000 players.</summary>
+    public int FlushLastSeen()
+    {
+        if (_seenPending.IsEmpty)
+        {
+            return 0;
+        }
+
+        var batch = new List<(string Id, DateTime Seen)>();
+        foreach (var id in _seenPending.Keys)
+        {
+            if (_seenPending.TryRemove(id, out _) && _store.Players.TryGetValue(id, out var p))
+            {
+                batch.Add((id, p.LastSeenAt.UtcDateTime));
+            }
+        }
+
+        foreach (var chunk in batch.Chunk(1000))
         {
             try
             {
                 using var ctx = _db.CreateContext();
-                ctx.Players.Where(p => p.Id == id && p.LastSeenAt < now).ExecuteUpdate(s => s.SetProperty(p => p.LastSeenAt, now));
+                var ids = chunk.Select(x => x.Id).ToArray();
+                var seen = chunk.Select(x => x.Seen).ToArray();
+                ctx.Database.ExecuteSql(
+                    $"UPDATE players AS p SET last_seen_at = v.seen FROM unnest({ids}, {seen}) AS v(id, seen) WHERE p.id = v.id AND p.last_seen_at < v.seen");
             }
             catch (Exception ex)
             {
-                _log.LogDebug(ex, "Could not record last-seen for {PlayerId}", id);
+                _log.LogWarning(ex, "Could not record last-seen for {Count} players", chunk.Length);
             }
-        });
+        }
+
+        return batch.Count;
     }
 
     private void Unindex(Player p)
@@ -124,6 +151,36 @@ public sealed class PlayerRepository
         if (p.EmailNormalized is { } e)
         {
             _store.PlayerIdByEmail.TryRemove(new KeyValuePair<string, string>(e, p.Id));
+        }
+    }
+}
+
+/// <summary>Writes batched last-seen times every few seconds, and once more at shutdown.</summary>
+public sealed class LastSeenFlusher(PlayerRepository players, ILogger<LastSeenFlusher> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                await Task.Run(players.FlushLastSeen, CancellationToken.None);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            try
+            {
+                players.FlushLastSeen();
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning(ex, "Final last-seen flush failed");
+            }
         }
     }
 }

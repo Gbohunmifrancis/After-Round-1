@@ -667,6 +667,98 @@ a {
   mask-image: linear-gradient(90deg, transparent 0, #000 30%);
 }
 
+/* ---------- Loading screen (components/Splash.tsx) ---------- */
+.splash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  transition: opacity 420ms ease, visibility 420ms ease;
+  /* Failsafe: hide on its own if scripts never take over. */
+  animation: splash-failsafe 1ms linear 9s forwards;
+}
+.splash-overlay.splash-leave { opacity: 0; visibility: hidden; pointer-events: none; }
+@keyframes splash-failsafe { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+
+/* Ready (lift) · Set (hold high) · Drop! (slam) on a 1.8 s beat. */
+@keyframes splash-hand {
+  0%, 8% { transform: translateY(0) rotate(0) scale(1); }
+  30% { transform: translateY(-26px) rotate(-7deg) scale(1.02); }
+  58% { transform: translateY(-34px) rotate(-4deg) scale(1.04); }
+  68% { transform: translateY(6px) rotate(0) scale(1.08, 0.9); }
+  76% { transform: translateY(-3px) scale(0.98, 1.03); }
+  84%, 100% { transform: translateY(0) rotate(0) scale(1); }
+}
+.splash-hand {
+  object-fit: contain;
+  transform-origin: 50% 90%;
+  filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.5));
+  animation: splash-hand 1.8s cubic-bezier(0.3, 0.7, 0.3, 1) infinite;
+}
+@keyframes splash-dust {
+  0%, 64% { opacity: 0; transform: translateX(-50%) scaleX(0.4); }
+  70% { opacity: 0.85; transform: translateX(-50%) scaleX(1); }
+  100% { opacity: 0; transform: translateX(-50%) scaleX(1.5); }
+}
+.splash-dust {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  width: 78%;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(244, 235, 208, 0.55), rgba(244, 235, 208, 0));
+  animation: splash-dust 1.8s ease-out infinite;
+}
+@keyframes splash-total {
+  0%, 66% { opacity: 0; transform: translate(-50%, 10px) scale(0.4); }
+  74% { opacity: 1; transform: translate(-50%, -6px) scale(1.25); }
+  82%, 92% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -4px) scale(1); }
+}
+.splash-total {
+  position: absolute;
+  top: -1.6rem;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  height: 2.6rem;
+  min-width: 2.6rem;
+  padding: 0 0.6rem;
+  border-radius: 999px;
+  font-size: 1.6rem;
+  color: var(--color-ink-deep);
+  background: linear-gradient(180deg, #ffe08a, var(--color-yellow) 55%, var(--color-yellow-deep));
+  box-shadow: 0 4px 0 #9c7514, 0 10px 18px rgba(246, 199, 68, 0.45);
+  animation: splash-total 1.8s ease-out infinite;
+}
+.splash-words { position: relative; height: 2.2rem; width: 10rem; }
+.splash-words span {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation: 1.8s linear infinite;
+}
+.splash-words span:nth-child(1) { color: var(--color-cream); animation-name: splash-word-1; }
+.splash-words span:nth-child(2) { color: var(--color-green-glow); animation-name: splash-word-2; }
+.splash-words span:nth-child(3) { color: var(--color-coral); animation-name: splash-word-3; }
+@keyframes splash-word-1 { 0%, 2% { opacity: 0; } 6%, 30% { opacity: 1; } 34%, 100% { opacity: 0; } }
+@keyframes splash-word-2 { 0%, 34% { opacity: 0; } 38%, 60% { opacity: 1; } 64%, 100% { opacity: 0; } }
+@keyframes splash-word-3 { 0%, 64% { opacity: 0; transform: scale(0.7); } 68% { opacity: 1; transform: scale(1.2); } 74%, 94% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
+@keyframes splash-bar {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(260%); }
+}
+.splash-bar {
+  width: 40%;
+  background: linear-gradient(90deg, var(--color-green-glow), var(--color-yellow), var(--color-coral));
+  box-shadow: 0 0 12px rgba(246, 199, 68, 0.7);
+  animation: splash-bar 1.3s ease-in-out infinite;
+}
+
 .reduced-motion *,
 .reduced-motion *::before,
 .reduced-motion *::after {

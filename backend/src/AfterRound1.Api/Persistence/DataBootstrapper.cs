@@ -17,6 +17,13 @@ public sealed class DatabaseOptions
 
     /// <summary>Apply pending EF Core migrations at startup (set <c>Database__MigrateOnStartup=false</c> to run them out of band).</summary>
     public bool MigrateOnStartup { get; set; } = true;
+
+    /// <summary>
+    /// Npgsql connection pool size, used when the connection string does not set <c>Maximum Pool Size</c> itself. Keep it below
+    /// PostgreSQL's <c>max_connections</c> (100 by default) minus what admin tools and migrations need. Database calls are synchronous
+    /// (they run under player locks), so this is also the most threads that can be waiting on PostgreSQL at once.
+    /// </summary>
+    public int MaxPoolSize { get; set; } = 90;
 }
 
 /// <summary>

@@ -268,31 +268,148 @@ export function useMatch(matchId: string | null): MatchController {
   return controller;
 }
 
+/** Lobby hub "presence" topic: the players whose status changed since the last batch (most recent first) and everyone online now. */
+export interface PresenceBatch {
+  players: PresenceView[];
+  online: number;
+}
+
 export type LobbyEventPayloads = {
-  PresenceChanged: PresenceView;
+  PresenceBatch: PresenceBatch;
   LeaderboardUpdated: LeaderboardView;
   RoomInvite: { from: string; fromName: string; roomCode: string; roomName: string };
 };
 
-/** Lobby hub: challenge notifications, matchmaking, presence ("PresenceChanged") and the live leaderboard ("LeaderboardUpdated"). */
-export function useLobbyEvents(onEvent: (type: string, payload: unknown) => void) {
+/**
+ * Live topics a page can watch on the lobby hub. Broadcasts go only to the connections watching their topic (never to everyone), so a
+ * page joins its topic while it is mounted: the players page and the home "who's around" panel watch "presence", the leaderboard page
+ * watches its current scope, the story Clan Board watches "clanboard".
+ */
+export type LobbyTopic = "presence" | "clanboard" | `leaderboard:${"weekly" | "season" | "all-time"}`;
+
+type LobbyListener = (type: string, payload: unknown) => void;
+
+/**
+ * One lobby hub connection per signed-in session, shared by every page (challenge and match notifications reach whichever page is
+ * open). Topics are reference-counted across the mounted pages and re-joined after a reconnect; the connection closes when the player
+ * changes or signs out.
+ */
+class LobbyConnection {
+  private conn: HubConnection | null = null;
+  private owner: string | null = null;
+  private readonly listeners = new Set<LobbyListener>();
+  private readonly topics = new Map<string, number>();
+  private heartbeat: ReturnType<typeof setInterval> | null = null;
+
+  /** Ensures the connection for this player exists (a new player replaces the old connection). */
+  open(owner: string) {
+    if (this.conn && this.owner === owner) return;
+    this.close();
+    this.owner = owner;
+    const conn = buildConnection("lobby");
+    this.conn = conn;
+    conn.on("LobbyEvent", (e: { type: string; payload: unknown }) => {
+      for (const fn of this.listeners) {
+        try {
+          fn(e.type, e.payload);
+        } catch {
+          /* a listener must never break the socket */
+        }
+      }
+    });
+    conn.onreconnected(() => this.rejoin());
+    // Gave up reconnecting (server restart, long offline): start again on the next page that needs the lobby.
+    conn.onclose(() => {
+      if (this.conn === conn) this.drop();
+    });
+    conn
+      .start()
+      .then(() => this.rejoin())
+      .catch(() => {
+        if (this.conn === conn) this.drop();
+      });
+    this.heartbeat = setInterval(() => {
+      if (conn.state === HubConnectionState.Connected) conn.invoke("Heartbeat").catch(() => undefined);
+    }, 30000);
+  }
+
+  close() {
+    const conn = this.conn;
+    this.drop();
+    this.topics.clear();
+    if (conn) void conn.stop();
+  }
+
+  private drop() {
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    this.heartbeat = null;
+    this.conn = null;
+    this.owner = null;
+  }
+
+  addListener(fn: LobbyListener) {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  }
+
+  watch(topic: string) {
+    const n = this.topics.get(topic) ?? 0;
+    this.topics.set(topic, n + 1);
+    if (n === 0) this.send("Watch", topic);
+    return () => {
+      const left = (this.topics.get(topic) ?? 1) - 1;
+      if (left > 0) {
+        this.topics.set(topic, left);
+        return;
+      }
+      this.topics.delete(topic);
+      this.send("Unwatch", topic);
+    };
+  }
+
+  private send(method: "Watch" | "Unwatch", topic: string) {
+    const conn = this.conn;
+    // Not connected yet: start() (or the next reconnect) joins every watched topic.
+    if (conn?.state === HubConnectionState.Connected) conn.invoke(method, topic).catch(() => undefined);
+  }
+
+  private async rejoin() {
+    const conn = this.conn;
+    if (conn?.state !== HubConnectionState.Connected) return;
+    await Promise.all([...this.topics.keys()].map((t) => conn.invoke("Watch", t).catch(() => undefined)));
+  }
+}
+
+const lobby = new LobbyConnection();
+if (typeof window !== "undefined") {
+  // Signing out (or switching accounts) closes the shared connection.
+  useSession.subscribe((s, prev) => {
+    if (!s.refreshToken || (prev.player?.id && s.player?.id && prev.player.id !== s.player.id)) lobby.close();
+  });
+}
+
+/**
+ * Lobby hub events for the mounted page: challenge notifications, matchmaking and room invites (to this player), plus the pushes of the
+ * live topics the page watches ("PresenceBatch", "LeaderboardUpdated", "ClanBoardUpdated"). All pages share one connection.
+ */
+export function useLobbyEvents(onEvent: LobbyListener, topics: readonly LobbyTopic[] = []) {
   // Reconnect when the signed-in player changes, not every time the access token is refreshed.
   const playerId = useSession((s) => (s.refreshToken ? (s.player?.id ?? "me") : null));
   const handler = useRef(onEvent);
   useEffect(() => {
     handler.current = onEvent;
   });
+  const topicKey = topics.join("|");
   useEffect(() => {
     if (!playerId) return;
-    const conn = buildConnection("lobby");
-    conn.on("LobbyEvent", (e: { type: string; payload: unknown }) => handler.current(e.type, e.payload));
-    conn.start().catch(() => undefined);
-    const hb = setInterval(() => {
-      if (conn.state === HubConnectionState.Connected) conn.invoke("Heartbeat").catch(() => undefined);
-    }, 30000);
+    lobby.open(playerId);
+    const removeListener = lobby.addListener((type, payload) => handler.current(type, payload));
+    const unwatch = topicKey ? topicKey.split("|").map((t) => lobby.watch(t)) : [];
     return () => {
-      clearInterval(hb);
-      void conn.stop();
+      removeListener();
+      unwatch.forEach((u) => u());
     };
-  }, [playerId]);
+  }, [playerId, topicKey]);
 }

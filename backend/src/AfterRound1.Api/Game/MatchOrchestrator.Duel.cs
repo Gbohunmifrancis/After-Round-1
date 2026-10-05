@@ -220,19 +220,19 @@ public sealed partial class MatchOrchestrator
         d.SlapperPowers = SlapperDuelPowers.Where(slapper.CanUse).ToList();
         d.DefenderPowers = DefenderDuelPowers.Where(defender.CanUse).ToList();
         d.Spec = new DuelSpec(d.DuelId,
-            new DuelSide(slapper.PlayerId, slapper.HandPower, slapper.HandGuard, d.SlapperPowers),
-            new DuelSide(defender.PlayerId, defender.HandPower, defender.HandGuard, d.DefenderPowers),
+            new DuelSide(slapper.PlayerId, slapper.HandPower, slapper.HandGuard, d.SlapperPowers, slapper.HandNeedleMs),
+            new DuelSide(defender.PlayerId, defender.HandPower, defender.HandGuard, d.DefenderPowers, defender.HandNeedleMs),
             d.StartsAtMs, d.ZoneCenter, Duel);
         if (slapper.IsBot)
         {
             var acc = MindFor(s, slapper) is { } mind ? MindBrain.DuelAccuracy(mind, s.Rng) : BotBrain.DuelAccuracy(slapper.Difficulty ?? BotDifficulty.Sharp, s.Rng);
-            d.BotSlapperAtMs = SlapDuelEngine.PressTimeForAccuracy(d.Spec, d.Spec.Slapper, acc, d.StartsAtMs + BotBrain.DuelReactionMs(s.Rng), s.Rng);
+            d.BotSlapperAtMs = SlapDuelEngine.BotPressTime(d.Spec, d.Spec.Slapper, acc, d.StartsAtMs + BotBrain.DuelReactionMs(s.Rng), s.Rng);
         }
 
         if (defender.IsBot)
         {
             var acc = MindFor(s, defender) is { } mind ? MindBrain.DuelAccuracy(mind, s.Rng) : BotBrain.DuelAccuracy(defender.Difficulty ?? BotDifficulty.Sharp, s.Rng);
-            d.BotDefenderAtMs = SlapDuelEngine.PressTimeForAccuracy(d.Spec, d.Spec.Defender, acc, d.StartsAtMs + BotBrain.DuelReactionMs(s.Rng), s.Rng);
+            d.BotDefenderAtMs = SlapDuelEngine.BotPressTime(d.Spec, d.Spec.Defender, acc, d.StartsAtMs + BotBrain.DuelReactionMs(s.Rng), s.Rng);
         }
 
         d.Status = "Live";

@@ -5,7 +5,7 @@ import { Icon } from "@/components/Icon";
 import { PlayerRow, mergePresence, useChallenge } from "@/components/Players";
 import { Shell, TopBar } from "@/components/Shell";
 import { gameApi, type DirectoryStatus } from "@/lib/game-api";
-import { useLobbyEvents } from "@/lib/realtime";
+import { useLobbyEvents, type LobbyTopic, type PresenceBatch } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
 import type { PresenceView } from "@/lib/types";
 
@@ -15,6 +15,8 @@ const FILTERS: { id: DirectoryStatus; label: string }[] = [
   { id: "all", label: "Everyone" },
 ];
 const PAGE = 30;
+/** The list follows presence live while this page is open. */
+const LOBBY_TOPICS: LobbyTopic[] = ["presence"];
 
 /** Everyone who plays (people and the bot characters), with live presence. Challenge anyone; watch live matches. */
 export default function PlayersPage() {
@@ -44,22 +46,32 @@ export default function PlayersPage() {
     };
   }, [me, filter, query, key]);
 
-  useLobbyEvents((type, payload) => {
-    if (type !== "PresenceChanged") return;
-    const p = payload as PresenceView;
-    if (p.playerId === me?.id) return;
-    setList((cur) => {
-      if (!cur) return cur;
-      const matches = !query || p.displayName.toLowerCase().includes(query.toLowerCase()) || (p.username ?? "").toLowerCase().includes(query.toLowerCase().replace(/^@/, ""));
-      const fits = filter === "all" || (filter === "online" ? p.status !== "Offline" : p.status === filter);
-      const had = cur.players.some((x) => x.playerId === p.playerId);
-      if (!matches || (!fits && !had)) return cur;
-      const players = fits ? mergePresence(cur.players, p) : cur.players.filter((x) => x.playerId !== p.playerId);
-      const wasOnline = cur.players.find((x) => x.playerId === p.playerId)?.status;
-      const online = cur.online + (p.status !== "Offline" && (!wasOnline || wasOnline === "Offline") ? 1 : 0) - (p.status === "Offline" && wasOnline && wasOnline !== "Offline" ? 1 : 0);
-      return { ...cur, players, online: Math.max(0, online) };
-    });
-  });
+  useLobbyEvents(
+    (type, payload) => {
+      if (type !== "PresenceBatch") return;
+      const batch = payload as PresenceBatch;
+      setList((cur) => {
+        if (!cur) return cur;
+        let next = cur;
+        // Oldest change first, so the most recent ends up on top (as single updates used to).
+        for (const p of [...batch.players].reverse()) {
+          if (p.playerId === me?.id) continue;
+          const matches = !query || p.displayName.toLowerCase().includes(query.toLowerCase()) || (p.username ?? "").toLowerCase().includes(query.toLowerCase().replace(/^@/, ""));
+          const fits = filter === "all" || (filter === "online" ? p.status !== "Offline" : p.status === filter);
+          const had = next.players.some((x) => x.playerId === p.playerId);
+          if (!matches || (!fits && !had)) continue;
+          const players = fits ? mergePresence(next.players, p) : next.players.filter((x) => x.playerId !== p.playerId);
+          const wasOnline = next.players.find((x) => x.playerId === p.playerId)?.status;
+          const online = next.online + (p.status !== "Offline" && (!wasOnline || wasOnline === "Offline") ? 1 : 0) - (p.status === "Offline" && wasOnline && wasOnline !== "Offline" ? 1 : 0);
+          next = { ...next, players, online: Math.max(0, online) };
+        }
+        // Unfiltered, the server's count is exact (it includes this player; the directory leaves them out).
+        if (!query && filter !== "InMatch") next = { ...next, online: Math.max(0, batch.online - 1) };
+        return next;
+      });
+    },
+    LOBBY_TOPICS,
+  );
 
   async function more() {
     if (!list) return;

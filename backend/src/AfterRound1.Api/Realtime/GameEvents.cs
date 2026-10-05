@@ -41,13 +41,16 @@ public interface IGameEventPublisher
     Task PublishMatchAsync(string matchId, GameEvent evt);
     Task PublishToPlayerAsync(string playerId, string type, object payload);
 
-    /// <summary>Everyone connected to the lobby hub (presence, live leaderboard).</summary>
-    Task PublishToAllAsync(string type, object payload);
+    /// <summary>
+    /// Lobby-hub connections watching a live topic (<see cref="LiveTopics"/>: presence, a leaderboard scope, the clan board). There is
+    /// deliberately no "everyone" broadcast: at 10k connections one would cost 10k writes per change.
+    /// </summary>
+    Task PublishToTopicAsync(string topic, string type, object payload);
 }
 
 public sealed class NullGameEventPublisher : IGameEventPublisher
 {
     public Task PublishMatchAsync(string matchId, GameEvent evt) => Task.CompletedTask;
     public Task PublishToPlayerAsync(string playerId, string type, object payload) => Task.CompletedTask;
-    public Task PublishToAllAsync(string type, object payload) => Task.CompletedTask;
+    public Task PublishToTopicAsync(string topic, string type, object payload) => Task.CompletedTask;
 }

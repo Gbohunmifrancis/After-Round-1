@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
 import { Icon } from "@/components/Icon";
 import { Shell, TopBar } from "@/components/Shell";
 import { gameApi } from "@/lib/game-api";
-import { useLobbyEvents } from "@/lib/realtime";
+import { useLobbyEvents, type LobbyTopic } from "@/lib/realtime";
 import { useIsGuest, useSession } from "@/lib/session";
 import type { LeaderboardRow, LeaderboardView } from "@/lib/types";
 
-/** Scopes as the server names them (LeaderboardUpdated pushes "weekly", "season" and "all-time"). */
+/** Scopes as the server names them (the "leaderboard:{scope}" topics push "weekly", "season" and "all-time"). */
 const SCOPES = [
   ["weekly", "This week"],
   ["season", "Season"],
@@ -34,7 +34,8 @@ export default function LeaderboardPage() {
       .catch(() => undefined);
   }, [scope, player]);
 
-  // Live: the server pushes every board after each match (bots included). Pushed boards carry no "me" row.
+  // Live: while a tab is open the server pushes that board when it changes after matches (bots included). Pushed boards carry no "me" row.
+  const topics = useMemo<LobbyTopic[]>(() => [`leaderboard:${scope as "weekly" | "season" | "all-time"}`], [scope]);
   useLobbyEvents((type, payload) => {
     if (type !== "LeaderboardUpdated") return;
     const b = payload as LeaderboardView;
@@ -44,7 +45,7 @@ export default function LeaderboardPage() {
       return { ...all, [b.scope]: { ...b, me } };
     });
     if (b.scope === scope) setPulse((n) => n + 1);
-  });
+  }, topics);
 
   const top = board?.rows.slice(0, 3) ?? [];
   const rest = board?.rows.slice(3) ?? [];

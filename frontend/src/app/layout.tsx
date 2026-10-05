@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { BootSplash } from "@/components/Splash";
+import { CookieConsent } from "@/components/CookieConsent";
 
 const luckiest = localFont({ src: "./fonts/luckiest-guy.woff2", variable: "--font-luckiest", display: "swap" });
 const lilita = localFont({ src: "./fonts/lilita-one.woff2", variable: "--font-lilita", display: "swap" });
@@ -11,7 +13,8 @@ export const metadata: Metadata = {
   title: "After Round 1",
   description: "Same games. Bigger vibes. A Nigerian-inspired finger-count game you play with your people.",
   applicationName: "After Round 1",
-  icons: { icon: "/assets/hands/hand-5.webp" },
+  // favicon.ico, icon.png and apple-icon.png in this folder are picked up automatically (built by tools/brand/icons.py).
+  appleWebApp: { capable: true, title: "After Round 1", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {
@@ -24,7 +27,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${luckiest.variable} ${lilita.variable} ${nunito.variable} ${marker.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <BootSplash />
+        {children}
+        <CookieConsent />
+      </body>
     </html>
   );
 }
