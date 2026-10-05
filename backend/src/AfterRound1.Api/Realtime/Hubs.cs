@@ -35,6 +35,9 @@ public sealed class SignalRGameEventPublisher : IGameEventPublisher
 
     public Task PublishToPlayerAsync(string playerId, string type, object payload) =>
         _lobby.Clients.User(playerId).SendAsync("LobbyEvent", new { type, payload, serverTime = DateTimeOffset.UtcNow });
+
+    public Task PublishToAllAsync(string type, object payload) =>
+        _lobby.Clients.All.SendAsync("LobbyEvent", new { type, payload, serverTime = DateTimeOffset.UtcNow });
 }
 
 /// <summary>Matchmaking, room membership, presence, and challenge notifications.</summary>
@@ -42,18 +45,27 @@ public sealed class SignalRGameEventPublisher : IGameEventPublisher
 public sealed class LobbyHub : Hub
 {
     private readonly PlayerService _players;
+    private readonly PresenceService _presence;
 
-    public LobbyHub(PlayerService players)
+    public LobbyHub(PlayerService players, PresenceService presence)
     {
         _players = players;
+        _presence = presence;
     }
 
     private string PlayerId => Context.UserIdentifier ?? throw new HubException("Unauthenticated");
 
-    public override Task OnConnectedAsync()
+    public override async Task OnConnectedAsync()
     {
         _players.Touch(PlayerId);
-        return base.OnConnectedAsync();
+        await _presence.ConnectedAsync(PlayerId);
+        await base.OnConnectedAsync();
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        await _presence.DisconnectedAsync(PlayerId);
+        await base.OnDisconnectedAsync(exception);
     }
 
     public Task Heartbeat()
@@ -110,6 +122,14 @@ public sealed class MatchHub : Hub
     }
 
     public Task LeaveMatch(string matchId) => _orchestrator.LeaveAsync(matchId, PlayerId);
+
+    /// <summary>Slap duel: press once while the gauge is live. Timed by the server on arrival.</summary>
+    public Task<ActionOutcome> PressGauge(string matchId, string? duelId, string? clientActionId) =>
+        _orchestrator.PressGaugeAsync(matchId, PlayerId, duelId, clientActionId);
+
+    /// <summary>Use a manual diabolical power (Third Eye) on a target player.</summary>
+    public Task<ActionOutcome> UsePower(string matchId, string power, string? targetPlayerId, string? clientActionId) =>
+        _orchestrator.UsePowerAsync(matchId, PlayerId, power, targetPlayerId, clientActionId);
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {

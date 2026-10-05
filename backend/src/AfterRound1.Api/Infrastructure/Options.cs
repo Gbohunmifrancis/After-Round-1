@@ -13,6 +13,9 @@ public sealed class AdminOptions
 {
     public const string Section = "Admin";
     public string ApiKey { get; set; } = "dev-admin-key";
+
+    /// <summary>Player usernames that may use the admin dashboard with their own sign-in (Admin__AdminUsernames__0=..., or comma-separated ADMIN_USERNAMES).</summary>
+    public List<string> AdminUsernames { get; set; } = new();
 }
 
 public sealed class GameOptions

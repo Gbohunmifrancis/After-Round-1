@@ -40,10 +40,14 @@ public interface IGameEventPublisher
 {
     Task PublishMatchAsync(string matchId, GameEvent evt);
     Task PublishToPlayerAsync(string playerId, string type, object payload);
+
+    /// <summary>Everyone connected to the lobby hub (presence, live leaderboard).</summary>
+    Task PublishToAllAsync(string type, object payload);
 }
 
 public sealed class NullGameEventPublisher : IGameEventPublisher
 {
     public Task PublishMatchAsync(string matchId, GameEvent evt) => Task.CompletedTask;
     public Task PublishToPlayerAsync(string playerId, string type, object payload) => Task.CompletedTask;
+    public Task PublishToAllAsync(string type, object payload) => Task.CompletedTask;
 }

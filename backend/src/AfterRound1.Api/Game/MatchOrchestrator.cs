@@ -797,6 +797,9 @@ public sealed partial class MatchOrchestrator
         EmitState(s, events);
     }
 
+    /// <summary>Called (outside the match lock, on the thread pool) with the player ids when a match ends: live leaderboard and presence.</summary>
+    public Action<IReadOnlyList<string>>? MatchEnded { get; set; }
+
     private void Complete(MatchState s, List<GameEvent> events)
     {
         s.Phase = MatchPhase.Completed;
@@ -806,6 +809,16 @@ public sealed partial class MatchOrchestrator
         Emit(s, events, EventTypes.MatchCompleted, BuildResult(s));
         EmitState(s, events);
         CloseRoom(s);
+        NotifyEnded(s);
+    }
+
+    private void NotifyEnded(MatchState s)
+    {
+        if (MatchEnded is { } handler)
+        {
+            var ids = s.Players.Select(p => p.PlayerId).ToList();
+            _ = Task.Run(() => handler(ids));
+        }
     }
 
     private void Abandon(MatchState s, List<GameEvent> events, string playerId)
@@ -869,6 +882,7 @@ public sealed partial class MatchOrchestrator
             Emit(s, events, EventTypes.MatchCompleted, BuildResult(s));
             EmitState(s, events);
             CloseRoom(s);
+            NotifyEnded(s);
             return;
         }
 

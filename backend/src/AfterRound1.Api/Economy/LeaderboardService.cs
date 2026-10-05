@@ -4,10 +4,14 @@ using AfterRound1.Api.Infrastructure;
 
 namespace AfterRound1.Api.Economy;
 
-public sealed record LeaderboardRow(int Rank, string PlayerId, string DisplayName, string AvatarId, long RoundPoints, int Wins, int WinStreak);
+public sealed record LeaderboardRow(int Rank, string PlayerId, string DisplayName, string AvatarId, long RoundPoints, int Wins, int WinStreak,
+    bool IsBot = false, string? Username = null, int Losses = 0, int MatchesPlayed = 0, long SlapsLanded = 0, long SlapCoinsWon = 0);
 public sealed record LeaderboardView(string Scope, string Period, IReadOnlyList<LeaderboardRow> Rows, LeaderboardRow? Me);
 
-/// <summary>Leaderboards are built from Round Points ledger credits only. Game Coins never count toward rank.</summary>
+/// <summary>
+/// Leaderboards are built from Round Points ledger credits only (Game Coins never count toward rank). Everyone is ranked,
+/// bots included, and the board is pushed live after every match (see LeaderboardPublisher).
+/// </summary>
 public sealed class LeaderboardService
 {
     private readonly InMemoryStore _store;
@@ -41,13 +45,13 @@ public sealed class LeaderboardService
         };
 
         var totals = entries.GroupBy(e => e.PlayerId).Select(g => (PlayerId: g.Key, Points: g.Sum(e => e.Amount)))
-            .Where(x => _store.Players.TryGetValue(x.PlayerId, out var p) && !p.IsBot)
+            .Where(x => _store.Players.ContainsKey(x.PlayerId))
             .OrderByDescending(x => x.Points).ThenBy(x => x.PlayerId, StringComparer.Ordinal).ToList();
 
         var rows = totals.Select((x, i) =>
         {
             var p = _store.Players[x.PlayerId];
-            return new LeaderboardRow(i + 1, p.Id, p.DisplayName, p.AvatarId, x.Points, p.Wins, p.WinStreak);
+            return new LeaderboardRow(i + 1, p.Id, p.DisplayName, p.AvatarId, x.Points, p.Wins, p.WinStreak, p.IsBot, p.Username, p.Losses, p.MatchesPlayed, p.SlapsLanded, p.SlapCoinsWon);
         }).ToList();
 
         var me = forPlayerId is null ? null : rows.FirstOrDefault(r => r.PlayerId == forPlayerId);

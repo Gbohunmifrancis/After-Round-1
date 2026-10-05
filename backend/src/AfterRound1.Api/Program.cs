@@ -38,6 +38,21 @@ builder.Services.Configure<AfterRound1.Api.Content.ContentOptions>(builder.Confi
 builder.Services.AddSingleton<AfterRound1.Api.Content.ContentService>();
 builder.Services.AddSingleton<AfterRound1.Api.Content.UsernameService>();
 builder.Services.AddSingleton<AfterRound1.Api.Content.AssetStorage>();
+builder.Services.AddSingleton<PresenceService>();
+builder.Services.AddSingleton<LeaderboardPublisher>();
+// Admin dashboard sign-in: comma-separated ADMIN_USERNAMES and plain ADMIN_API_KEY (GitHub secret names) also work.
+builder.Services.PostConfigure<AdminOptions>(o =>
+{
+    if (Environment.GetEnvironmentVariable("ADMIN_USERNAMES") is { Length: > 0 } names)
+    {
+        o.AdminUsernames.AddRange(names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    if (Environment.GetEnvironmentVariable("ADMIN_API_KEY") is { Length: > 0 } key)
+    {
+        o.ApiKey = key;
+    }
+});
 builder.Services.AddSingleton<MatchOrchestrator>();
 builder.Services.AddSingleton<RoomService>();
 builder.Services.AddSingleton<MatchmakingService>();
@@ -112,6 +127,21 @@ builder.Services.AddRateLimiter(o =>
 });
 
 var app = builder.Build();
+
+// Live leaderboard and presence refresh whenever a match ends.
+{
+    var orchestrator = app.Services.GetRequiredService<MatchOrchestrator>();
+    var leaderboard = app.Services.GetRequiredService<LeaderboardPublisher>();
+    var presence = app.Services.GetRequiredService<PresenceService>();
+    orchestrator.MatchEnded = ids =>
+    {
+        _ = leaderboard.MatchEndedAsync();
+        foreach (var id in ids)
+        {
+            _ = presence.BroadcastAsync(id);
+        }
+    };
+}
 app.ValidateBachs();
 
 app.UseExceptionHandler(new ExceptionHandlerOptions
@@ -139,6 +169,21 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
 });
 
 app.UseCors();
+// Admin uploads (images and audio only, type checked on upload). nosniff so a file is never treated as anything else.
+{
+    var storage = app.Services.GetRequiredService<AfterRound1.Api.Content.AssetStorage>();
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(storage.Root),
+        RequestPath = "/uploads",
+        OnPrepareResponse = ctx =>
+        {
+            ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            ctx.Context.Response.Headers["Cache-Control"] = "public, max-age=31536000, immutable";
+            ctx.Context.Response.Headers["Access-Control-Allow-Origin"] = "*";
+        },
+    });
+}
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
@@ -149,6 +194,7 @@ app.MapHub<LobbyHub>("/hubs/lobby");
 app.MapHub<MatchHub>("/hubs/match");
 app.MapHub<AuctionHub>("/hubs/auction");
 app.MapApi();
+app.MapGameContent();
 
 app.Run();
 
