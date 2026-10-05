@@ -413,6 +413,13 @@ public class AccountSecurityTests : IClassFixture<AccountSecurityFactory>
         Assert.Equal(2, cluster.GetProperty("accounts").GetInt32());
         Assert.True(cluster.GetProperty("allowlisted").GetBoolean());
 
+        // A guest abandoned on a device (signed out, never upgraded) doesn't stop that device making a real account,
+        // but a second guest the same day does.
+        var shared = Device();
+        (await Client(ip: "10.74.0.1", device: shared).PostAsJsonAsync("/api/v1/auth/guest", new { })).EnsureSuccessStatusCode();
+        Assert.Equal("DEVICE_ACCOUNT_LIMIT", await TestAuth.CodeOf(await Client(ip: "10.74.0.1", device: shared).PostAsJsonAsync("/api/v1/auth/guest", new { })));
+        await SignUp(Client(ip: "10.74.0.1", device: shared), "AfterGuest");
+
         // A guest upgrading itself on its own device is not a new account.
         var guestDevice = Device();
         var guest = await Body(await Client(ip: "10.71.0.1", device: guestDevice).PostAsJsonAsync("/api/v1/auth/guest", new { }));

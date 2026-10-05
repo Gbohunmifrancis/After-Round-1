@@ -121,8 +121,12 @@ public sealed class AccountGuard
     public static bool AddressAllowed(AccountGuardPolicy policy, ClientInfo c) =>
         policy.AllowedIps.Any(e => e.Value == c.Ip?.ToLowerInvariant() || e.Value == c.IpKey?.ToLowerInvariant() || e.Value == c.IpPrefix?.ToLowerInvariant());
 
-    /// <summary>Throws 409 with a friendly message when this device or network has made too many accounts.</summary>
-    public void EnsureCanCreate(ClientInfo c)
+    /// <summary>
+    /// Throws 409 with a friendly message when this device or network has made too many accounts. On a device, only real
+    /// accounts count against a new account (a guest someone abandoned there must not lock the device out until it is swept);
+    /// a new guest counts real accounts plus guests made there in the last 24 hours, so guests can't be spammed either.
+    /// </summary>
+    public void EnsureCanCreate(ClientInfo c, bool guest = false)
     {
         var policy = Policy();
         if (!policy.Enabled)
@@ -137,7 +141,9 @@ public sealed class AccountGuard
         {
             var live = ctx.DeviceSightings.AsNoTracking().Where(s => Created.Contains(s.Kind) && ctx.Players.Any(p => p.Id == s.PlayerId));
             if (!deviceOk && c.DeviceId is { } device && policy.MaxAccountsPerDevice > 0
-                && live.Where(s => s.DeviceId == device).Select(s => s.PlayerId).Distinct().Count() >= policy.MaxAccountsPerDevice)
+                && live.Where(s => s.DeviceId == device
+                        && (ctx.Players.Any(p => p.Id == s.PlayerId && p.Role != Roles.Guest) || (guest && s.At >= since)))
+                    .Select(s => s.PlayerId).Distinct().Count() >= policy.MaxAccountsPerDevice)
             {
                 throw new ApiException("DEVICE_ACCOUNT_LIMIT", "This device already has an account. Sign in instead (or reset your password if you forgot it).", 409);
             }

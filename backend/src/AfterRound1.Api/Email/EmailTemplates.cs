@@ -143,7 +143,7 @@ public static class EmailTemplates
             "{body}",
             "{buttonLabel}", "buttonUrl", false,
             new[] { "name", "title", "body", "buttonLabel", "buttonUrl" },
-            Sample(("title", "Story Mode chapter 2 is here"), ("body", "The gods are back, and they brought friends.\n\n- **5 new levels** to climb\n- A new herald: *Oya of the Storm*\n- Clan board rewards every Sunday"), ("buttonLabel", "Play chapter 2"), ("buttonUrl", "https://afterround1.com/story"))),
+            Sample(("title", "Story Mode chapter 2 is here"), ("body", "The gods are back, and they brought friends.\n\n- **5 new levels** to climb\n- A new herald: *Ìjì, Keeper of the Storm*\n- Clan board rewards every Sunday"), ("buttonLabel", "Play chapter 2"), ("buttonUrl", "https://afterround1.com/story"))),
     };
 
     private static readonly Dictionary<string, Template> ByKey = All.ToDictionary(t => t.Key);

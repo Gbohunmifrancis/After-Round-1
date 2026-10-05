@@ -110,7 +110,7 @@ public sealed partial class AccountService
     public Player CreateGuest(GuestRequest? req, ClientInfo? client = null)
     {
         client ??= ClientInfo.None;
-        _guard.EnsureCanCreate(client);
+        _guard.EnsureCanCreate(client, guest: true);
         var displayName = string.IsNullOrWhiteSpace(req?.DisplayName) ? GuestPolicy.NewName() : req.DisplayName.Trim();
         if (displayName.Length > 24)
         {
