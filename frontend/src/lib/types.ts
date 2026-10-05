@@ -31,7 +31,7 @@ export interface RuleSnapshot {
   auctionEnabled: boolean;
 }
 
-export type PowerKind = "Shapeshift" | "ThirdEye" | "IronPalm" | "DoubleSlap" | "CoinLeech" | "SlowNeedle";
+export type PowerKind = "Shapeshift" | "ThirdEye" | "IronPalm" | "DoubleSlap" | "CoinLeech" | "SlowNeedle" | "SteadyBreath";
 
 export interface PowerStateView {
   kind: PowerKind | string;
@@ -375,7 +375,7 @@ export interface ChallengeView {
 
 export interface ShopItemView {
   id: string;
-  category: "HandSkin" | "Outfit" | "RoomTheme" | "ChantPack" | "CoinPack";
+  category: "HandSkin" | "Outfit" | "RoomTheme" | "ChantPack" | "CoinPack" | "Character";
   name: string;
   description: string;
   priceGameCoins: number;
@@ -394,6 +394,11 @@ export interface ShopItemView {
   /** Hands only: slap-duel needle sweep time and its label (Insane, Fast, Quick, Steady, Calm). */
   needleMs?: number | null;
   needleSpeed?: string | null;
+  /** Characters with powers: what they do. */
+  powers?: { kind: string; name: string; description: string; usesPerMatch: number }[] | null;
+  /** Never sold: earned by a feat (e.g. "daily-streak-7"); unlockHint says how. */
+  unlock?: string | null;
+  unlockHint?: string | null;
 }
 
 export interface LeaderboardRow {
@@ -458,6 +463,22 @@ export interface DailyRewardStatus {
   todayIndex: number;
   track: DailyRewardDay[];
   nextResetAt: string;
+  /** The character a 7-day streak unlocks, and how far along the player is. */
+  reward?: StreakRewardView | null;
+  /** The calendar the days are counted in (Africa/Lagos). */
+  timeZone?: string | null;
+}
+
+export interface StreakRewardView {
+  itemId: string;
+  name: string;
+  description: string;
+  assetUrl?: string | null;
+  powerName?: string | null;
+  powerDescription?: string | null;
+  goal: number;
+  progress: number;
+  unlocked: boolean;
 }
 
 export interface DailyClaimResult {
@@ -465,6 +486,22 @@ export interface DailyClaimResult {
   streak: number;
   status: DailyRewardStatus;
   balance: Balance;
+  /** Set when this claim completed the 7-day streak and unlocked the streak character. */
+  unlocked?: { id: string; name: string; description: string; assetUrl?: string | null } | null;
+}
+
+/** An in-app notice: a gift, a take-back, coins granted or removed, the streak unlock. */
+export interface NoticeView {
+  id: string;
+  kind: "gift" | "take_back" | "coins_granted" | "coins_removed" | "streak_unlock" | string;
+  title: string;
+  body?: string | null;
+  itemId?: string | null;
+  itemName?: string | null;
+  itemCategory?: string | null;
+  itemArt?: string | null;
+  coins?: number | null;
+  createdAt: string;
 }
 
 export type { AuthResult, AccountInfo } from "./session";

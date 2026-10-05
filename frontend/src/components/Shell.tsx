@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Confetti } from "./Confetti";
 import { GuestChip, SignUpPrompt } from "./Guest";
 import { Hud } from "./Hud";
+import { Notices } from "./Notices";
 import { Icon, type IconName } from "./Icon";
 import { Modal } from "./Modal";
 import { refreshBalance } from "@/lib/api";
@@ -245,6 +246,8 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
       )}
       <SettingsSheet open={settings} onClose={() => setSettings(false)} />
       {!blocked && <LevelUpWatcher defer={deferCelebrations} />}
+      {/* Gifts, take-backs and the streak unlock: shown once when the app opens (not over a live match). */}
+      {!blocked && !isPublic && !deferCelebrations && <Notices />}
       {!blocked && <SignUpPrompt />}
     </div>
   );

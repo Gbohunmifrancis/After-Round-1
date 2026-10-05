@@ -44,6 +44,7 @@ export function useAdmin() {
 
 const NAV: { href: string; label: string; icon: AnyIcon }[] = [
   { href: "/admin", label: "Overview", icon: { icon: "home" } },
+  { href: "/admin/analytics", label: "Analytics", icon: { glyph: "chart" } },
   { href: "/admin/catalog", label: "Catalog", icon: { icon: "bag" } },
   { href: "/admin/uploads", label: "Uploads", icon: { glyph: "upload" } },
   { href: "/admin/bots", label: "Bots", icon: { icon: "robot" } },

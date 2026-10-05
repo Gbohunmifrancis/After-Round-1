@@ -20,6 +20,7 @@ import type { ShopItemView } from "@/lib/types";
 const tabs: { key: ShopItemView["category"]; label: string; icon: IconName | "coin"; title: string; tagline: string }[] = [
   { key: "Outfit", label: "Wardrobe", icon: "user", title: "Outfits", tagline: "Show your style. Rep your roots." },
   { key: "HandSkin", label: "Hand Skins", icon: "sparkle", title: "Hand Skins", tagline: "Different hands. Same energy." },
+  { key: "Character", label: "Characters", icon: "users", title: "Characters", tagline: "Play as someone with a story. Some can't be bought, only earned." },
   { key: "RoomTheme", label: "Room Themes", icon: "home", title: "Room Themes", tagline: "Set the table your way." },
   { key: "ChantPack", label: "Chant Packs", icon: "music", title: "Chant Packs", tagline: "Original beats, no borrowed music." },
   { key: "CoinPack", label: "Coins", icon: "coin", title: "Game Coins", tagline: "Top up through secure hosted checkout." },
@@ -177,7 +178,12 @@ function Shop() {
                         <Icon name="check" size={10} /> Equipped
                       </span>
                     )}
-                    {!item.owned && item.category !== "CoinPack" && <span className="absolute right-2 top-2 rounded-full bg-ink-deep/80 px-1.5 py-0.5 text-[10px] font-black text-yellow">NEW</span>}
+                    {!item.owned && item.unlock && (
+                      <span className="absolute inset-0 flex items-end justify-center bg-gradient-to-t from-ink-deep/90 via-ink-deep/30 to-transparent pb-2" aria-label="Locked">
+                        <span className="rounded-full bg-ink-deep/90 px-2 py-0.5 text-[10px] font-black text-yellow">🔒 Earn it</span>
+                      </span>
+                    )}
+                    {!item.owned && !item.unlock && item.category !== "CoinPack" && <span className="absolute right-2 top-2 rounded-full bg-ink-deep/80 px-1.5 py-0.5 text-[10px] font-black text-yellow">NEW</span>}
                   </div>
                   <div className="p-2.5">
                     <div className="heading truncate text-[1.05rem] leading-tight">{item.name}</div>
@@ -192,12 +198,23 @@ function Shop() {
                         )}
                       </div>
                     )}
+                    {item.category === "Character" && item.powers && item.powers.length > 0 && (
+                      <div className="mb-2 flex flex-wrap gap-1">
+                        {item.powers.map((pw) => (
+                          <span key={pw.kind} title={pw.description} className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-black text-cream/85">
+                            {pw.name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     {item.equipped ? (
                       <span className="btn3d sm dark w-full !cursor-default opacity-80">In use</span>
                     ) : item.owned ? (
                       <button className="btn3d sm blue w-full" data-sfx="none" disabled={busy === item.id} onClick={() => equip(item)}>
                         Equip
                       </button>
+                    ) : item.unlock ? (
+                      <p className="rounded-xl bg-ink-soft px-2 py-1.5 text-center text-[10px] font-black leading-tight text-yellow">{item.unlockHint ?? "Earn it in the game"}</p>
                     ) : item.category === "CoinPack" ? (
                       <button className="btn3d sm yellow w-full" data-sfx="none" disabled={busy === item.id} onClick={() => buy(item)}>
                         {item.moneyCurrency === "NGN" ? "₦" : item.moneyCurrency} {Number(item.priceMoney).toLocaleString()}
