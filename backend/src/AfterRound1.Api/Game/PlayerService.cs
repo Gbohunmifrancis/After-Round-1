@@ -6,7 +6,7 @@ using AfterRound1.Api.Persistence;
 namespace AfterRound1.Api.Game;
 
 public sealed record PlayerView(string Id, string DisplayName, string? Username, string AvatarId, string? City, string Tagline, int Level, long Xp, long XpIntoLevel, long XpForNextLevel, int Wins, int Losses, int Draws, int WinStreak, int BestWinStreak, int MatchesPlayed, bool IsBot, bool Online,
-    string EquippedHandSkin, string EquippedOutfit, string EquippedRoomTheme, string EquippedChantPack);
+    string EquippedHandSkin, string EquippedOutfit, string EquippedRoomTheme, string EquippedChantPack, bool IsGuest = false);
 
 public sealed class PlayerService
 {
@@ -35,6 +35,8 @@ public sealed class PlayerService
     public Player CreateBot(int index, AfterRound1.Rules.Bots.BotDifficulty difficulty = AfterRound1.Rules.Bots.BotDifficulty.Sharp, ISet<string>? excludeCharacters = null) =>
         _content.BotFor(difficulty, index, excludeCharacters);
 
+    public Player? Find(string id) => _store.Players.GetValueOrDefault(id);
+
     public Player Require(string id) => _store.Players.GetValueOrDefault(id) ?? throw ApiException.NotFound("Player");
 
     public void Touch(string id)
@@ -54,7 +56,7 @@ public sealed class PlayerService
     {
         var lp = Progress(p);
         return new(p.Id, p.DisplayName, p.Username, p.AvatarId, p.City, p.Tagline, lp.Level, lp.Xp, lp.XpIntoLevel, lp.XpForNextLevel, p.Wins, p.Losses, p.Draws, p.WinStreak, p.BestWinStreak, p.MatchesPlayed, p.IsBot, IsOnline(p),
-            p.EquippedHandSkin, p.EquippedOutfit, p.EquippedRoomTheme, p.EquippedChantPack);
+            p.EquippedHandSkin, p.EquippedOutfit, p.EquippedRoomTheme, p.EquippedChantPack, p.IsGuest);
     }
 
     public IReadOnlyList<PlayerView> Online(string? exceptId, int take = 30) =>

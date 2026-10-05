@@ -1,3 +1,4 @@
+using AfterRound1.Api.Auth;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Economy;
 using AfterRound1.Api.Infrastructure;
@@ -113,6 +114,7 @@ public sealed class UsernameService
     /// <summary>Claims a free username for an existing player. Throws with the same codes as <see cref="Check"/>.</summary>
     public void Claim(Player player, string raw)
     {
+        player.RequireAccount("pick a username");
         var check = Check(raw, player.Id);
         if (!check.Available)
         {
@@ -129,6 +131,8 @@ public sealed class UsernameService
         {
             throw new ApiException("ACCOUNT_REQUIRED", "Bots can't buy usernames.", 403);
         }
+
+        player.RequireAccount("buy a premium username");
 
         var username = UsernamePolicy.Clean(raw.TrimStart('@'));
         UsernamePolicy.ValidateFormat(username);

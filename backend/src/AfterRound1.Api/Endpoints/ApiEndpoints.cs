@@ -34,7 +34,7 @@ public static class ApiEndpoints
     public static string PlayerId(this ClaimsPrincipal user) => AuthClaims.PlayerId(user) ?? throw new ApiException("UNAUTHENTICATED", "Sign in first.", 401);
 
     /// <summary>Private account details (only ever sent to the account owner and admins).</summary>
-    public static object Account(Player p) => new { email = p.Email, role = p.IsAdmin ? Roles.Admin : Roles.Player, isAdmin = p.IsAdmin, createdAt = p.CreatedAt, lastLoginAt = p.LastLoginAt };
+    public static object Account(Player p) => new { email = p.Email, role = Roles.Of(p), isAdmin = p.IsAdmin, isGuest = p.IsGuest, createdAt = p.CreatedAt, lastLoginAt = p.LastLoginAt };
 
     private static object Session(Player p, TokenPair t, PlayerService players, EconomyService economy) => new
     {
@@ -64,18 +64,44 @@ public static class ApiEndpoints
     private static BotDifficulty ParseDifficulty(string? value) => Enum.TryParse<BotDifficulty>(value, true, out var d) ? d : BotDifficulty.Sharp;
 
     private static IResult ActionResult(Contracts.ActionOutcome outcome) =>
-        outcome.Ok ? Results.Ok(outcome) : Results.Json(outcome, statusCode: outcome.Code == Rules.RuleErrorCodes.InsufficientCredits ? 402 : 409);
+        outcome.Ok ? Results.Ok(outcome) : Results.Json(outcome, statusCode: outcome.Code switch
+        {
+            Rules.RuleErrorCodes.InsufficientCredits => 402,
+            GuestPolicy.AccountRequiredCode => 403,
+            _ => 409,
+        });
 
     public static void MapApi(this WebApplication app)
     {
         var api = app.MapGroup("/api/v1");
 
         // ---- Auth & profile -------------------------------------------------
-        // Everyone (players and admins) signs up and signs in with email + password. Access tokens are short-lived JWTs; refresh tokens
-        // rotate on every use (see TokenService).
-        api.MapPost("/auth/register", (RegisterRequest req, HttpContext http, AccountService accounts, PlayerService players, TokenService tokens, EconomyService economy) =>
+        // Players and admins sign up and sign in with email + password; guests play without an account until they sign up (GuestPolicy).
+        // Access tokens are short-lived JWTs; refresh tokens rotate on every use (see TokenService).
+        api.MapPost("/auth/guest", (GuestRequest? req, HttpContext http, AccountService accounts, PlayerService players, TokenService tokens, EconomyService economy) =>
         {
-            var player = accounts.Register(req);
+            var player = accounts.CreateGuest(req);
+            return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
+        }).AllowAnonymous().RequireRateLimiting("auth");
+
+        // Sent with a guest's access token, sign-up upgrades that guest in place (same player id, coins, ledger, inventory, story) and
+        // signs the guest session out; the response is the new account session.
+        api.MapPost("/auth/register", (RegisterRequest req, HttpContext http, ClaimsPrincipal user, AccountService accounts, PlayerService players, TokenService tokens, EconomyService economy) =>
+        {
+            if (user.Identity?.IsAuthenticated != true && http.Request.Headers.Authorization.Count > 0)
+            {
+                // An expired guest token: refresh and retry, so the guest's progress isn't left behind on a fresh account.
+                return Results.Json(new { code = "UNAUTHENTICATED", detail = "Your session expired. Refresh it and try again." }, statusCode: 401);
+            }
+
+            var currentId = user.Identity?.IsAuthenticated == true ? AuthClaims.PlayerId(user) : null;
+            var wasGuest = currentId is not null && players.Find(currentId) is { IsGuest: true };
+            var player = accounts.Register(req, currentId);
+            if (wasGuest && player.Id == currentId)
+            {
+                tokens.RevokeAllFor(player.Id, "signed_up");
+            }
+
             return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
         }).AllowAnonymous().RequireRateLimiting("auth");
 
@@ -88,6 +114,8 @@ public static class ApiEndpoints
         api.MapPost("/auth/refresh", (RefreshRequest req, HttpContext http, PlayerService players, TokenService tokens, EconomyService economy) =>
         {
             var (player, pair) = tokens.Refresh(req.RefreshToken, UserAgent(http));
+            // Coming back counts as activity (the guest sweeper removes guests nobody has used for a while).
+            players.Touch(player.Id);
             return Results.Ok(Session(player, pair, players, economy));
         }).AllowAnonymous().RequireRateLimiting("auth");
 
@@ -246,7 +274,7 @@ public static class ApiEndpoints
         api.MapGet("/shop/catalog", (ClaimsPrincipal user, PlayerService players, ShopService shop) => Results.Ok(shop.Catalog(players.Require(user.PlayerId())))).RequireAuthorization();
         api.MapPost("/shop/purchase", (PurchaseRequest req, ClaimsPrincipal user, PlayerService players, ShopService shop, EconomyService economy) =>
         {
-            var p = players.Require(user.PlayerId());
+            var p = players.Require(user.PlayerId()).RequireAccount("buy from the shop");
             var item = shop.Purchase(p, req.ItemId, req.IdempotencyKey ?? $"shop:{p.Id}:{req.ItemId}");
             return Results.Ok(new { item, balance = economy.GetBalance(p.Id) });
         }).RequireAuthorization();
@@ -258,7 +286,7 @@ public static class ApiEndpoints
         // ---- Payments -------------------------------------------------------
         api.MapPost("/orders", async (OrderRequest req, ClaimsPrincipal user, PlayerService players, PaymentService payments, CancellationToken ct) =>
         {
-            var order = await payments.CreateOrderAsync(players.Require(user.PlayerId()), req.ProductId, req.IdempotencyKey ?? Guid.NewGuid().ToString("N"), ct);
+            var order = await payments.CreateOrderAsync(players.Require(user.PlayerId()).RequireAccount("buy coins"), req.ProductId, req.IdempotencyKey ?? Guid.NewGuid().ToString("N"), ct);
             return Results.Ok(payments.View(order));
         }).RequireAuthorization();
         api.MapGet("/orders", (ClaimsPrincipal user, PaymentService payments) => Results.Ok(payments.ForPlayer(user.PlayerId()))).RequireAuthorization();

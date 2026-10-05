@@ -45,7 +45,7 @@ public sealed class Player
     public DateOnly? BotWinDay { get; set; }
     public long BotWonToday { get; set; }
 
-    /// <summary>Null only for bots. Stored lower-case; unique across players (and on its look-alike skeleton).</summary>
+    /// <summary>Null for bots and guests. Stored lower-case; unique across players (and on its look-alike skeleton).</summary>
     public string? Username { get; set; }
 
     /// <summary>Look-alike skeleton of <see cref="Username"/> (UsernamePolicy.Normalize); unique in the database.</summary>
@@ -53,13 +53,13 @@ public sealed class Player
 
     public string? PasswordHash { get; set; }
 
-    /// <summary>Sign-in email as typed. Null only for bots.</summary>
+    /// <summary>Sign-in email as typed. Null for bots and guests.</summary>
     public string? Email { get; set; }
 
     /// <summary>Trimmed, lower-case email; unique in the database (case-insensitive sign-in).</summary>
     public string? EmailNormalized { get; set; }
 
-    /// <summary><see cref="Roles.Player"/> or <see cref="Roles.Admin"/>; carried in the access token.</summary>
+    /// <summary><see cref="Roles.Player"/>, <see cref="Roles.Admin"/> or <see cref="Roles.Guest"/>; carried in the access token.</summary>
     public string Role { get; set; } = Roles.Player;
 
     /// <summary>Failed sign-ins since the last success; five in a row locks the account for 15 minutes.</summary>
@@ -72,6 +72,9 @@ public sealed class Player
     public int DailyStreak { get; set; }
 
     public bool IsAdmin => Role == Roles.Admin && !IsBot;
+
+    /// <summary>A guest: plays without an account (no email, username or password) until they sign up. See Auth/GuestPolicy.cs.</summary>
+    public bool IsGuest => Role == Roles.Guest && !IsBot;
 }
 
 public static class Roles
@@ -79,7 +82,14 @@ public static class Roles
     public const string Player = "player";
     public const string Admin = "admin";
 
+    /// <summary>Plays on one device without an account; removed after <c>Auth:GuestRetentionDays</c> of inactivity unless they sign up.</summary>
+    public const string Guest = "guest";
+
+    /// <summary>Roles an admin can assign (guests become players by signing up, never by a role change).</summary>
     public static bool IsValid(string? role) => role is Player or Admin;
+
+    /// <summary>The role carried in the access token and shown to the account owner.</summary>
+    public static string Of(Player p) => p.IsAdmin ? Admin : p.IsGuest ? Guest : Player;
 }
 
 public enum RoomStatus

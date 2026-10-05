@@ -782,6 +782,9 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_players_username_skeleton");
 
+                    b.HasIndex("Role", "LastSeenAt")
+                        .HasDatabaseName("ix_players_role_last_seen_at");
+
                     b.ToTable("players", (string)null);
                 });
 

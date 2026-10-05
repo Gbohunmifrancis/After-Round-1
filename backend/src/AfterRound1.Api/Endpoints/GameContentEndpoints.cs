@@ -53,6 +53,11 @@ public static class GameContentEndpoints
         }
 
         var actor = AdminActor(http);
+        if (actor is null && http.User.IsInRole(Roles.Guest))
+        {
+            return Results.Json(new { code = GuestPolicy.AccountRequiredCode, message = "Sign up and sign in with an admin account to open the dashboard." }, statusCode: 403);
+        }
+
         if (actor is null)
         {
             return Results.Json(new { code = "ADMIN_REQUIRED", message = "This account is not an admin." }, statusCode: 403);
@@ -141,11 +146,11 @@ public static class GameContentEndpoints
                 .OrderBy(r => r.Class).ThenBy(r => r.Name).Take(Math.Clamp(take ?? 60, 1, 200))
                 .Select(r => new { r.Name, Class = r.Class.ToString(), r.PriceGameCoins }))).AllowAnonymous();
         api.MapPost("/usernames/premium", (PremiumUsernameRequest req, ClaimsPrincipal user, PlayerService players, UsernameService usernames) =>
-            Results.Ok(usernames.BuyPremium(players.Require(user.PlayerId()), req.Username))).RequireAuthorization();
+            Results.Ok(usernames.BuyPremium(players.Require(user.PlayerId()).RequireAccount("buy a premium username"), req.Username))).RequireAuthorization();
         // Switch to a free username. Reserved and premium names answer with the same codes as /check.
         api.MapPut("/me/username", (PremiumUsernameRequest req, ClaimsPrincipal user, PlayerService players, UsernameService usernames) =>
         {
-            var p = players.Require(user.PlayerId());
+            var p = players.Require(user.PlayerId()).RequireAccount("pick a username");
             usernames.Claim(p, req.Username);
             return Results.Ok(usernames.Check(p.Username, p.Id));
         }).RequireAuthorization();
@@ -244,7 +249,7 @@ public static class GameContentEndpoints
         {
             var dir = presence.Directory(q, status, 0, 100_000, null, includeStoryBots: true);
             var rows = dir.Players.Select(p => (view: p, record: store.Players.GetValueOrDefault(p.PlayerId)))
-                .Where(x => x.record is not null && (role is null || string.Equals(role, x.record.IsAdmin ? Roles.Admin : Roles.Player, StringComparison.OrdinalIgnoreCase) && !x.record.IsBot))
+                .Where(x => x.record is not null && (role is null || string.Equals(role, Roles.Of(x.record), StringComparison.OrdinalIgnoreCase) && !x.record.IsBot))
                 .ToList();
             return Results.Ok(new
             {
@@ -254,7 +259,7 @@ public static class GameContentEndpoints
                 {
                     player = x.view,
                     balance = economy.GetBalance(x.view.PlayerId),
-                    role = x.record!.IsBot ? "bot" : x.record.IsAdmin ? Roles.Admin : Roles.Player,
+                    role = x.record!.IsBot ? "bot" : Roles.Of(x.record),
                     email = x.record.Email,
                     createdAt = x.record.CreatedAt,
                     // Only while the lock is still in force.

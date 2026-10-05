@@ -220,6 +220,59 @@ public sealed class LeaderboardStore
         return ReadFromDatabase(board, period, take, member);
     }
 
+    /// <summary>How many members of a board's current period score more than <paramref name="score"/> (where an unlisted score would rank).</summary>
+    public long CountAbove(string board, string scope, long score)
+    {
+        var period = LeaderboardPeriods.For(LeaderboardPeriods.Normalize(scope), _clock.UtcNow);
+        var redis = _redis.Database;
+        if (redis is not null)
+        {
+            try
+            {
+                EnsureBuilt(board, period, redis);
+                return redis.SortedSetLength(KeyFor(board, period), score, double.PositiveInfinity, Exclude.Start);
+            }
+            catch (Exception ex) when (ex is RedisException or TimeoutException)
+            {
+                _stale[board] = true;
+                WarnRedis(ex);
+            }
+        }
+
+        return _db.Read(ctx => ctx.LeaderboardScores.AsNoTracking().LongCount(s => s.Board == board && s.Period == period.Id && s.Score > score));
+    }
+
+    /// <summary>Removes a member from every stored period of a board (PostgreSQL rows and the Redis sets still alive).</summary>
+    public void RemoveMember(string board, string member)
+    {
+        var periods = _db.Tx(ctx =>
+        {
+            var ids = ctx.LeaderboardScores.AsNoTracking().Where(s => s.Board == board && s.Member == member).Select(s => s.Period).ToList();
+            ctx.LeaderboardScores.Where(s => s.Board == board && s.Member == member).ExecuteDelete();
+            return ids;
+        });
+        _db.AfterCommit(() =>
+        {
+            var redis = _redis.Database;
+            if (redis is null)
+            {
+                return;
+            }
+
+            try
+            {
+                foreach (var id in periods.Concat(LeaderboardPeriods.All(_clock.UtcNow).Select(p => p.Id)).Distinct())
+                {
+                    redis.SortedSetRemove(_redis.Key($"lb:{board}:{id}"), member, CommandFlags.FireAndForget);
+                }
+            }
+            catch (Exception ex)
+            {
+                WarnRedis(ex);
+            }
+        });
+    }
+
     /// <summary>Rebuilds every current period of every known board whose Redis set is missing (startup).</summary>
     public void EnsureAllBuilt(IEnumerable<string> boards)
     {

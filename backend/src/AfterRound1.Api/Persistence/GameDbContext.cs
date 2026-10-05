@@ -86,6 +86,9 @@ public sealed class GameDbContext : DbContext
             b.Property(p => p.CharacterId).HasMaxLength(64);
             b.Property(p => p.EquippedCharacter).HasMaxLength(64);
             b.Ignore(p => p.IsAdmin);
+            b.Ignore(p => p.IsGuest);
+            // The guest sweeper looks for inactive guests.
+            b.HasIndex(p => new { p.Role, p.LastSeenAt });
             b.HasIndex(p => p.Username).IsUnique();
             b.HasIndex(p => p.UsernameSkeleton).IsUnique();
             b.HasIndex(p => p.EmailNormalized).IsUnique();

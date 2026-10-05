@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using AfterRound1.Api.Auth;
 using AfterRound1.Api.Content;
 using AfterRound1.Api.Contracts;
 using AfterRound1.Api.Domain;
@@ -307,6 +308,12 @@ public sealed partial class MatchOrchestrator
             if (!s.AuctionEnabled || !_flags.AuctionEnabled)
             {
                 return Reject(s, events, playerId, ValidationResult.Fail(RuleErrorCodes.AuctionDisabled, "Auction disabled in this match."), clientActionId);
+            }
+
+            // Bids spend Game Coins: guests sign up first (GuestPolicy).
+            if (_store.Players.TryGetValue(playerId, out var bidder) && bidder.IsGuest)
+            {
+                return Reject(s, events, playerId, ValidationResult.Fail(GuestPolicy.AccountRequiredCode, GuestPolicy.AccountRequired("bid in the auction").Message), clientActionId);
             }
 
             var round = s.Round!;

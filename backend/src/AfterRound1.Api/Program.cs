@@ -102,6 +102,9 @@ builder.Services.AddSingleton<InMemoryStore>();
 builder.Services.AddSingleton<FeatureFlags>();
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<AccountService>();
+// Deletes guests inactive for Auth:GuestRetentionDays (default 30) unless they signed up.
+builder.Services.AddSingleton<GuestSweeper>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<GuestSweeper>());
 builder.Services.AddSingleton<DailyRewardService>();
 builder.Services.AddSingleton<EconomyService>();
 builder.Services.AddSingleton<PricingService>();
@@ -189,7 +192,7 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
     };
 });
 // Every endpoint and hub needs a valid access token unless it is explicitly marked AllowAnonymous
-// (health, register, login, refresh, webhooks, public content and username checks).
+// (health, guest, register, login, refresh, webhooks, public content and username checks).
 builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
     .AddPolicy("admin", p => p.RequireAuthenticatedUser().RequireRole(Roles.Admin));
@@ -198,7 +201,7 @@ var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddOpenApi();
 
-// Brute-force protection for sign-in, sign-up and refresh: per client IP, fixed window (accounts also lock after repeated failures).
+// Brute-force protection for sign-in, sign-up, guest creation and refresh: per client IP, fixed window (accounts also lock after repeated failures).
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
