@@ -15,12 +15,21 @@ export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:508
 export class ApiError extends Error {
   code: string;
   status: number;
-  constructor(code: string, message: string, status: number) {
+  /** Sign-in backoff and code cooldowns: how long to wait before trying again. */
+  retryAfterSeconds?: number;
+  /** Any other fields of the problem body (attemptsLeft, suspendedUntil, …). */
+  extra: Record<string, unknown>;
+  constructor(code: string, message: string, status: number, extra: Record<string, unknown> = {}) {
     super(message);
     this.code = code;
     this.status = status;
+    this.extra = extra;
+    if (typeof extra.retryAfterSeconds === "number") this.retryAfterSeconds = extra.retryAfterSeconds;
   }
 }
+
+/** Set when a refresh finds the account suspended; the login page shows it once. */
+export const SUSPENDED_NOTICE_KEY = "ar1-suspended";
 
 /** Refresh this long before the access token expires. */
 const REFRESH_EARLY_MS = 90_000;
@@ -57,6 +66,18 @@ async function callRefresh(rejected?: string | null): Promise<boolean> {
     return !!useSession.getState().token;
   }
   if (!res.ok) {
+    if (res.status === 403) {
+      // Suspended: sign out here and tell the player why (with the end date) on the login page.
+      const body = parseJson(await res.text().catch(() => "")) as { code?: string; detail?: string } | null;
+      if (body?.code === "ACCOUNT_SUSPENDED") {
+        try {
+          sessionStorage.setItem(SUSPENDED_NOTICE_KEY, body.detail ?? "Your account is suspended.");
+        } catch {
+          /* storage blocked */
+        }
+        useSession.getState().clear();
+      }
+    }
     if (res.status === 401 || res.status === 400) useSession.getState().clear();
     return false;
   }
@@ -104,8 +125,11 @@ export async function authFetch(url: string, init: RequestInit = {}): Promise<Re
 
 /** Problem-details body → ApiError. */
 export function errorFrom(status: number, body: unknown, fallback = "Something went wrong."): ApiError {
-  const b = (body ?? {}) as { code?: string; title?: string; detail?: string; message?: string };
-  return new ApiError(b.code ?? b.title ?? `HTTP_${status}`, b.detail ?? b.message ?? fallback, status);
+  const b = (body ?? {}) as { code?: string; title?: string; detail?: string; message?: string } & Record<string, unknown>;
+  const err = new ApiError(b.code ?? b.title ?? `HTTP_${status}`, b.detail ?? b.message ?? fallback, status, b);
+  // "Verify your email to …": the verify-email sheet (components/VerifyEmail.tsx) opens wherever the action was tried.
+  if (err.code === "EMAIL_NOT_VERIFIED" && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("ar1:verify-email"));
+  return err;
 }
 
 export function parseJson(text: string): unknown {

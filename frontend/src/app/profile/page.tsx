@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { GUEST_DISCLAIMER, GuestCard } from "@/components/Guest";
+import { EmailPrefs } from "@/components/EmailPrefs";
 import { Hand } from "@/components/Hand";
 import { LevelRing } from "@/components/Hud";
 import { Icon } from "@/components/Icon";
@@ -209,6 +210,8 @@ export default function ProfilePage() {
           {ledger.length === 0 && <li className="py-2 text-muted">No activity yet.</li>}
         </ul>
       </section>
+
+      <EmailPrefs />
 
       <button
         className="btn3d coral mt-5 w-full"

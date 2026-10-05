@@ -4,13 +4,16 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useCountdown } from "@/components/AccountBits";
 import { GUEST_CARRY_OVER, GUEST_DISCLAIMER } from "@/components/Guest";
 import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { Modal } from "@/components/Modal";
 import { Shell, SoundToggles } from "@/components/Shell";
 import { ApiError, login, logout, playAsGuest, register } from "@/lib/api";
+import { mmss } from "@/lib/account-api";
+import { SUSPENDED_NOTICE_KEY } from "@/lib/http";
 import { useUsernameCheck, usernameHint } from "@/components/Username";
 import { avatars, characters } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
@@ -44,6 +47,23 @@ function Login() {
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
+  // Sign-in backoff: the server says how long to wait after repeated wrong passwords.
+  const [waitUntil, setWaitUntil] = useState<number | null>(null);
+  const wait = useCountdown(waitUntil);
+  // A session that was signed out because the account is suspended (set by the token refresh).
+  const [suspendedNotice, setSuspendedNotice] = useState<string | null>(null);
+  useEffect(() => {
+    let notice: string | null = null;
+    try {
+      notice = sessionStorage.getItem(SUSPENDED_NOTICE_KEY);
+      sessionStorage.removeItem(SUSPENDED_NOTICE_KEY);
+    } catch {
+      /* storage blocked */
+    }
+    if (!notice) return;
+    const id = setTimeout(() => setSuspendedNotice(notice), 0);
+    return () => clearTimeout(id);
+  }, []);
 
   // form
   const [displayName, setDisplayName] = useState("");
@@ -73,6 +93,7 @@ function Login() {
   function fail(e: unknown) {
     sfx("error");
     const err = e instanceof ApiError ? { code: e.code, message: e.message } : { code: "ERROR", message: "Something went wrong. Try again." };
+    if (e instanceof ApiError && e.retryAfterSeconds) setWaitUntil(Date.now() + e.retryAfterSeconds * 1000);
     setError(err);
     cardRef.current?.classList.remove("anim-shake");
     void cardRef.current?.offsetWidth;
@@ -171,6 +192,11 @@ function Login() {
             </div>
           ) : (
             <>
+              {suspendedNotice && (
+                <p role="alert" className="mb-4 flex items-start gap-2 rounded-2xl bg-coral/15 p-3 text-sm font-bold text-coral shadow-[0_0_0_2px_rgba(240,93,78,.6)]">
+                  <Icon name="lock" size={16} className="mt-0.5 shrink-0" /> <span>{suspendedNotice}</span>
+                </p>
+              )}
               {guest && (
                 <div className="mb-4 rounded-2xl bg-ink-deep/70 p-3 text-sm shadow-[0_0_0_2px_#f6c744]">
                   <p className="flex items-center gap-2 font-black">
@@ -248,6 +274,11 @@ function Login() {
                     </span>
                   </label>
                   {error && <ErrorLine message={error.message} />}
+                  {error && (error.code === "DEVICE_ACCOUNT_LIMIT" || error.code === "NETWORK_ACCOUNT_LIMIT" || error.code === "EMAIL_TAKEN") && (
+                    <button type="button" className="btn3d dark w-full" onClick={() => switchMode("login")}>
+                      <Icon name="user" size={20} /> Log in instead
+                    </button>
+                  )}
                   <button className="btn3d xl w-full" disabled={busy || !emailValid || !userValid || password.length < MIN_PASSWORD || available === false} data-sfx="none">
                     {busy ? "Setting your seat…" : guest ? "Sign up · keep my coins" : "Sign up · it's free"}
                   </button>
@@ -260,14 +291,19 @@ function Login() {
                   <Field label="Password">
                     <PasswordInput value={password} onChange={setPassword} show={showPw} onToggle={() => setShowPw((v) => !v)} autoComplete="current-password" />
                   </Field>
+                  <div className="-mt-1 flex justify-end">
+                    <Link href={`/reset-password${cleanEmail ? `?email=${encodeURIComponent(cleanEmail)}` : ""}`} className="text-xs font-black text-green-glow underline">
+                      Forgot password?
+                    </Link>
+                  </div>
                   {guest && (
                     <p role="note" className="flex items-start gap-2 rounded-xl bg-coral/15 px-3 py-2 text-xs font-bold text-coral">
                       <Icon name="x" size={14} className="mt-0.5 shrink-0" /> Logging in to another account leaves this guest behind: its coins and progress will be lost. To keep them, create an account instead.
                     </p>
                   )}
-                  {error && <ErrorLine message={error.message} />}
-                  <button className="btn3d xl w-full" disabled={busy || !cleanEmail || !password} data-sfx="none">
-                    {busy ? "Opening the door…" : "Log in"}
+                  {error && <ErrorLine message={wait > 0 && (error.code === "LOGIN_BACKOFF" || error.code === "INVALID_CREDENTIALS") ? `${error.code === "LOGIN_BACKOFF" ? "Too many wrong passwords." : error.message} Try again in ${mmss(wait)}, or reset your password.` : error.message} />}
+                  <button className="btn3d xl w-full" disabled={busy || !cleanEmail || !password || wait > 0} data-sfx="none">
+                    {busy ? "Opening the door…" : wait > 0 ? `Try again in ${mmss(wait)}` : "Log in"}
                   </button>
                 </form>
               )}

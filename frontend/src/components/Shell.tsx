@@ -7,6 +7,7 @@ import { Confetti } from "./Confetti";
 import { GuestChip, SignUpPrompt } from "./Guest";
 import { Hud } from "./Hud";
 import { Notices } from "./Notices";
+import { VerifyEmail } from "./VerifyEmail";
 import { Icon, type IconName } from "./Icon";
 import { Modal } from "./Modal";
 import { refreshBalance } from "@/lib/api";
@@ -25,7 +26,7 @@ const tabs: { href: string; label: string; icon: IconName }[] = [
   { href: "/profile", label: "Profile", icon: "user" },
 ];
 
-const PUBLIC_ROUTES = ["/login", "/terms", "/privacy"];
+const PUBLIC_ROUTES = ["/login", "/terms", "/privacy", "/reset-password", "/unsubscribe"];
 
 /** Rehydrates persisted stores once per page load, then reports readiness. */
 function useHydrated() {
@@ -216,6 +217,8 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
           <>
             {hud && <Hud onSettings={() => setSettings(true)} />}
             {hud && <GuestChip />}
+            {/* Unverified accounts: a banner on the main tabs; the code sheet opens anywhere a purchase needs a verified email. */}
+            {!isPublic && <VerifyEmail banner={nav} />}
             {children}
           </>
         )}
