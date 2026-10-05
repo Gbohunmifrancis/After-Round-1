@@ -18,6 +18,7 @@ function SandboxCheckout() {
   const params = useSearchParams();
   const router = useRouter();
   const orderId = params.get("reference") ?? "";
+  const checkoutId = params.get("checkout_id");
   const amount = params.get("amount");
   const currency = params.get("currency");
   const [busy, setBusy] = useState(false);
@@ -27,7 +28,9 @@ function SandboxCheckout() {
     setBusy(true);
     try {
       await api.simulateWebhook(orderId, type);
-      router.replace(type === "collection.succeeded" ? `/checkout/return?order_id=${orderId}` : `/checkout/cancel?order_id=${orderId}`);
+      // Mirror Bachs: the success URL gets ?checkout_id= appended; the cancel URL carries our order id.
+      const success = checkoutId ? `/checkout/return?checkout_id=${encodeURIComponent(checkoutId)}` : `/checkout/return?order_id=${encodeURIComponent(orderId)}`;
+      router.replace(type === "collection.succeeded" ? success : `/checkout/cancel?order_id=${encodeURIComponent(orderId)}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Simulation failed.");
       setBusy(false);

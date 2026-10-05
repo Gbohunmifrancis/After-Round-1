@@ -102,7 +102,7 @@ public class BachsClientTests
         Assert.Equal("ord_1", root.GetProperty("reference").GetString());
         Assert.Equal("ply_1", root.GetProperty("metadata").GetProperty("player_id").GetString());
         Assert.Equal(60, root.GetProperty("expires_in_minutes").GetInt32());
-        Assert.Equal(["NGN_CARD", "NGN_BANK_TRANSFER"], root.GetProperty("payment_method_types").EnumerateArray().Select(e => e.GetString()).ToArray());
+        Assert.Equal(["NGN_CARD", "NGN_BANK_TRANSFER"], root.GetProperty("payment_method_types").EnumerateArray().Select(e => e.GetString()!).ToArray());
         // Exactly one pricing source, and no customer when we have no email.
         Assert.False(root.TryGetProperty("product_cart", out _));
         Assert.False(root.TryGetProperty("customer", out _));
@@ -299,7 +299,7 @@ public class BachsOptionsTests
     public void Payment_method_types_parse_from_comma_list()
     {
         Assert.Null(new BachsOptions().PaymentMethodTypeList());
-        Assert.Equal(["NGN_CARD", "NGN_BANK_TRANSFER"], new BachsOptions { PaymentMethodTypes = " ngn_card, NGN_BANK_TRANSFER ,," }.PaymentMethodTypeList());
+        Assert.Equal(["NGN_CARD", "NGN_BANK_TRANSFER"], new BachsOptions { PaymentMethodTypes = " ngn_card, NGN_BANK_TRANSFER ,," }.PaymentMethodTypeList()!);
     }
 
     [Fact]

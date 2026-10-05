@@ -1,0 +1,123 @@
+name: Deploy API image
+
+# Example deployment: builds backend/Dockerfile, pushes it to GitHub Container Registry (ghcr.io), then starts the pushed image on the
+# runner with the secrets passed as runtime environment variables and checks /health, exactly the way a real host must run it.
+# It does not assume any host beyond GHCR: point your host (Fly, Render, ECS, Kubernetes, a VM...) at the pushed image and give it the
+# same environment variables. See docs/bachs-integration-notes.md ("GitHub secrets and runtime configuration").
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: GitHub Environment whose secrets and variables to use
+        type: choice
+        options: [production, staging]
+        default: production
+      tag:
+        description: Extra image tag (the commit SHA tag is always pushed)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-api-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: Build, push and verify
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 30
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}-api
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check runtime secrets
+        env:
+          BACHS_API_KEY: ${{ secrets.BACHS_API_KEY }}
+          BACHS_WEBHOOK_SECRET: ${{ secrets.BACHS_WEBHOOK_SECRET }}
+          ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+        run: |
+          if [ -z "$BACHS_API_KEY" ]; then
+            echo "::warning::BACHS_API_KEY is not set: the API will run with the FAKE Bachs client (no real payments)."
+          elif [ -z "$BACHS_WEBHOOK_SECRET" ]; then
+            echo "::error::BACHS_API_KEY is set but BACHS_WEBHOOK_SECRET is not. Copy the endpoint's signing secret from the Bachs developer portal."
+            exit 1
+          fi
+          if [ -z "$ADMIN_API_KEY" ]; then echo "::warning::ADMIN_API_KEY is not set: the admin API keeps its development key."; fi
+          if [ -z "$AUTH_SECRET" ]; then echo "::warning::AUTH_SECRET is not set: player tokens are signed with the development secret."; fi
+          if [ -n "$AUTH_SECRET" ] && [ ${#AUTH_SECRET} -lt 32 ]; then echo "::error::AUTH_SECRET must be at least 32 characters."; exit 1; fi
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=sha,format=long
+            type=raw,value=${{ inputs.environment }}
+            type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
+
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          file: backend/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Secrets reach the container only as runtime environment variables (never build args, never baked into a layer).
+      # `-e NAME` without a value copies NAME from this step's environment, so secret values never appear on the command line.
+      - name: Start the pushed image with runtime secrets and check /health
+        env:
+          IMAGE_REF: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          BACHS_API_KEY: ${{ secrets.BACHS_API_KEY }}
+          BACHS_WEBHOOK_SECRET: ${{ secrets.BACHS_WEBHOOK_SECRET }}
+          BACHS_WEBHOOK_SECRET_PREVIOUS: ${{ secrets.BACHS_WEBHOOK_SECRET_PREVIOUS }}
+          Admin__ApiKey: ${{ secrets.ADMIN_API_KEY }}
+          Auth__Secret: ${{ secrets.AUTH_SECRET }}
+          Bachs__SuccessUrl: ${{ vars.BACHS_SUCCESS_URL }}
+          Bachs__CancelUrl: ${{ vars.BACHS_CANCEL_URL }}
+          Bachs__PaymentMethodTypes: ${{ vars.BACHS_PAYMENT_METHOD_TYPES }}
+        run: |
+          args=()
+          # Only pass variables that are set: an empty value would override the app's defaults with "".
+          for name in BACHS_API_KEY BACHS_WEBHOOK_SECRET BACHS_WEBHOOK_SECRET_PREVIOUS Admin__ApiKey Auth__Secret Bachs__SuccessUrl Bachs__CancelUrl Bachs__PaymentMethodTypes; do
+            if [ -n "${!name}" ]; then args+=(-e "$name"); fi
+          done
+          docker run -d --name api -p 8080:8080 "${args[@]}" "$IMAGE_REF"
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/health > health.json 2>/dev/null; then break; fi
+            if [ "$(docker inspect -f '{{.State.Running}}' api)" != "true" ]; then docker logs api; echo "::error::The API exited at startup (see the configuration errors above)."; exit 1; fi
+            sleep 1
+          done
+          cat health.json
+          mode=$(jq -r .bachs health.json)
+          echo "Bachs mode: $mode"
+          if [ -n "$BACHS_API_KEY" ] && docker logs api 2>&1 | grep -qF "$BACHS_API_KEY"; then echo "::error::The API key appeared in the logs."; exit 1; fi
+          docker rm -f api > /dev/null
+          {
+            echo "### Pushed ${IMAGE_REF}"
+            echo "Bachs mode at startup: **${mode}**"
+            echo
+            echo "Run it on your host with these environment variables set from your secret store:"
+            echo '`BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`, optional `BACHS_WEBHOOK_SECRET_PREVIOUS`, `Admin__ApiKey`, `Auth__Secret`, `Bachs__SuccessUrl`, `Bachs__CancelUrl`, `Cors__Origins__0`.'
+            echo
+            echo "Register the webhook at \`https://<api-host>/api/v1/webhooks/bachs\`."
+          } >> "$GITHUB_STEP_SUMMARY"

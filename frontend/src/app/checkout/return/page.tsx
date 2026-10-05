@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Shell, TopBar } from "@/components/Shell";
-import { api, refreshBalance } from "@/lib/api";
-import type { OrderView } from "@/lib/types";
+import { api, refreshBalance, type PaymentOrderState, type PaymentOrderView } from "@/lib/api";
+
+const MAX_POLLS = 40;
 
 export default function CheckoutReturnPage() {
   return (
@@ -15,45 +16,120 @@ export default function CheckoutReturnPage() {
   );
 }
 
+function stateOf(o: PaymentOrderView | null): PaymentOrderState {
+  if (!o) return "processing";
+  if (o.state) return o.state;
+  switch (o.status) {
+    case "Fulfilled":
+      return "fulfilled";
+    case "Failed":
+      return "failed";
+    case "Expired":
+      return "expired";
+    case "Cancelled":
+      return "cancelled";
+    case "NeedsReview":
+      return "review";
+    case "Refunded":
+      return "refunded";
+    case "Disputed":
+      return "disputed";
+    default:
+      return "processing";
+  }
+}
+
 function CheckoutReturn() {
   const params = useSearchParams();
+  // Bachs appends ?checkout_id= to the success URL; order_id is kept for older links and the local sandbox.
+  const checkoutId = params.get("checkout_id");
   const orderId = params.get("order_id");
-  const [order, setOrder] = useState<OrderView | null>(null);
-  const [tries, setTries] = useState(0);
+  const [order, setOrder] = useState<PaymentOrderView | null>(null);
+  const [polls, setPolls] = useState(0);
+  const [lookupFailed, setLookupFailed] = useState(false);
 
-  // The redirect is not proof of payment: poll the order until the verified webhook has fulfilled it.
+  // The redirect is not proof of payment: poll until the verified webhook has decided the order.
   useEffect(() => {
-    if (!orderId) return;
+    if (!checkoutId && !orderId) return;
     let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
+      let next: PaymentOrderView | null = null;
       try {
-        const o = await api.order(orderId);
-        if (!active) return;
-        setOrder(o);
-        if (o.status === "Fulfilled") await refreshBalance();
-        else if (tries < 20 && !["Failed", "Cancelled", "Expired"].includes(o.status)) setTimeout(() => setTries((t) => t + 1), 1500);
+        next = checkoutId ? await api.orderByCheckout(checkoutId) : await api.order(orderId!, true);
       } catch {
-        /* retry */
+        if (active && polls >= 5) setLookupFailed(true);
       }
+
+      if (!active) return;
+      if (next) {
+        setOrder(next);
+        setLookupFailed(false);
+        if (stateOf(next) === "fulfilled") {
+          await refreshBalance();
+          return;
+        }
+
+        if (stateOf(next) !== "processing") return;
+      }
+
+      if (polls < MAX_POLLS) timer = setTimeout(() => setPolls((p) => p + 1), Math.min(1500 + polls * 250, 5000));
     };
     tick();
     return () => {
       active = false;
+      if (timer) clearTimeout(timer);
     };
-  }, [orderId, tries]);
+  }, [checkoutId, orderId, polls]);
 
-  const done = order?.status === "Fulfilled";
+  const state = stateOf(order);
+  const gaveUp = state === "processing" && polls >= MAX_POLLS;
+  const missing = !checkoutId && !orderId;
+
+  const icon = { fulfilled: "🎉", failed: "😬", expired: "⌛", cancelled: "🙂", review: "🔎", refunded: "↩️", disputed: "⚠️", processing: "⏳" }[state];
+  const title = missing
+    ? "Nothing to confirm"
+    : {
+        fulfilled: "Coins don land!",
+        failed: "Payment failed",
+        expired: "Checkout expired",
+        cancelled: "Payment cancelled",
+        review: "We're checking your payment",
+        refunded: "Payment refunded",
+        disputed: "Payment under dispute",
+        processing: "Confirming your payment…",
+      }[state];
+  const body = missing
+    ? "This page is opened by the payment provider after checkout. Head back to the shop to buy coins."
+    : lookupFailed && !order
+      ? "We couldn't find this payment yet. If you were charged, your coins will arrive as soon as the payment provider confirms it."
+      : {
+          fulfilled: `${order?.productName ?? "Your purchase"} has been added to your wallet.`,
+          failed: order?.failureReason ?? "Your bank did not approve it. Nothing was added.",
+          expired: "The checkout timed out before payment. Nothing was charged. You can start a new purchase from the shop.",
+          cancelled: "The payment was cancelled. Nothing was charged.",
+          review: "The amount we received did not match this order, so our team will review it. You won't lose money: we'll credit the coins or refund you.",
+          refunded: "This purchase was refunded.",
+          disputed: "This payment is being disputed with your bank. The coins are on hold until it is resolved.",
+          processing: gaveUp
+            ? "Still waiting for the payment provider. You can leave this page: coins are credited automatically once the payment is confirmed."
+            : "We only credit coins after your payment provider confirms it. This usually takes a few seconds.",
+        }[state];
+
   return (
     <Shell>
       <TopBar title="Payment" />
-      <section className="card p-5 text-center">
+      <section className="card p-5 text-center" aria-live="polite">
         <div className="text-5xl" aria-hidden>
-          {done ? "🎉" : order?.status === "Failed" ? "😬" : "⏳"}
+          {missing ? "🛒" : icon}
         </div>
-        <h2 className="title-3d mt-2 text-2xl">{done ? "Coins don land!" : order?.status === "Failed" ? "Payment failed" : "Confirming your payment…"}</h2>
-        <p className="text-sm text-muted">
-          {done ? `${order?.productName} has been added to your wallet.` : order?.status === "Failed" ? order.failureReason ?? "Your bank did not approve it." : "We only credit coins after your payment provider confirms it. This usually takes a few seconds."}
-        </p>
+        <h2 className="title-3d mt-2 text-2xl">{title}</h2>
+        <p className="text-sm text-muted">{body}</p>
+        {order && (
+          <p className="mt-2 font-mono text-xs text-muted">
+            {order.currency} {order.amount} · {order.id}
+          </p>
+        )}
         <Link href="/shop" className="btn3d mt-4 w-full">
           Back to shop
         </Link>

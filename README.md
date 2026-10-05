@@ -12,7 +12,7 @@ This repository is the first playable vertical slice described in the product do
 | Economy ledger: Round Points vs Game Coins, holds, refunds, idempotency | ✅ |
 | Number reservation auction with explainable pricing, ranked kill-switch | ✅ |
 | Shop, inventory, equip; weekly / season / all-time leaderboards | ✅ |
-| Bachs.io hosted checkout + signed, idempotent webhook fulfilment | ✅ (sandbox shapes; fake client for dev) |
+| Bachs.io hosted checkout, signed + idempotent webhook fulfilment, refunds, disputes, reconciliation | ✅ (real client when `BACHS_API_KEY` is set; fake client otherwise) |
 | Admin analytics, match replay, auction audit, feature flags | ✅ |
 | Next.js screens: login/sign-up, home, play, challenge, room, match, shop, leaderboard, profile, checkout | ✅ |
 | Accounts: username + password (PBKDF2), guest play, guest-to-account upgrade that keeps progress, rate-limited auth | ✅ |
@@ -64,7 +64,21 @@ Admin endpoints need the `X-Admin-Key` header (`dev-admin-key` by default): `GET
 
 ## Payments (Bachs.io)
 
-`PaymentService` persists an order, creates a hosted checkout session (`POST /v1/checkout-sessions` with a `pricing` block, per the public docs), and only fulfils on a verified webhook: `X-Bachs-Signature-V2: t=…,v1=…` → HMAC-SHA256 of `"{timestamp}.{raw_body}"` with a replay window, deduplicated on the event `id`, with amount and currency checked against the order. In development `Bachs:UseFake=true` swaps in a local checkout page (`/checkout/sandbox`) that signs and delivers the webhook to the API, so the full path runs without credentials. See [`docs/bachs-integration-notes.md`](docs/bachs-integration-notes.md) for what still has to be confirmed with Bachs before production.
+`PaymentService` persists an order, then creates a Bachs hosted checkout (`POST /v1/checkout-sessions` with a `pricing` block, `reference` = order id, `Idempotency-Key: order_{id}`, retried with jitter on 5xx and timeouts). It fulfils **only** on a verified webhook:
+
+* **Verification:** `X-Bachs-Signature-V2` with any matching `v1`, so the current and previous secrets both work during a rotation. The legacy header pair is a fallback. Raw-body HMAC-SHA256, ±300 s tolerance.
+* **Fulfilment:** deduplicated on the event `id`, with the amount and currency checked against the order. Underpayments and mismatches go to review, never to fulfilment.
+* **Refunds and disputes:** `refund.paid` and lost disputes reverse the coins without ever making a balance negative. Open disputes freeze them.
+
+The return page reads `?checkout_id=` and shows "processing" until the webhook lands. Admins can list orders, read the webhook log and issue refunds under `/api/v1/admin`.
+
+**Modes.** With no API key (local dev) a fake client sends you to `/checkout/sandbox`, which signs and delivers the webhook itself, so the whole path runs without credentials. Set `BACHS_API_KEY` (and `BACHS_WEBHOOK_SECRET`) as GitHub or host secrets and the real client is used automatically. The key prefix picks sandbox or production, and a live key with the dev webhook secret refuses to start.
+
+**Setup.** See [`docs/bachs-integration-notes.md`](docs/bachs-integration-notes.md) for:
+* the secrets to set and how they reach the container (`backend/Dockerfile`, `.github/workflows/deploy-api.yml`);
+* the webhook URL to register (`/api/v1/webhooks/bachs`), the events and key scopes;
+* the sandbox smoke workflow;
+* the go-live checklist. Durable storage comes first.
 
 ## Next feature: Slap Duel & Hand Armory
 
@@ -87,4 +101,4 @@ Real-time contract: hubs at `/hubs/lobby`, `/hubs/match`, `/hubs/auction` (JWT v
 
 * **Durable storage.** State is in-memory behind one `InMemoryStore` so PostgreSQL (ledger, orders, matches) and Redis (SignalR backplane, presence, locks) can replace it without touching services. Restarting the API clears everything.
 * **Password reset by email** (the email is collected but no mailer is wired), friends lists and the friends leaderboard, moderation tooling, camera gesture mode, 3D hand assets (a rigged 3D hand model (the table uses the clay renders as camera-facing sprites), and a commissioned chant recording (music is synthesized).
-* **Live Bachs calls.** The HTTP client is wired, but request/response field names, webhook event names beyond `collection.succeeded`, refunds and disputes must be validated against the signed agreement and sandbox.
+* **A verified live Bachs purchase.** The real client follows the public docs and OpenAPI spec and is unit-tested against a stub, but no real sandbox checkout has been run from CI yet. The smoke workflow does that once a sandbox key is configured. Open questions are listed in the Bachs notes.

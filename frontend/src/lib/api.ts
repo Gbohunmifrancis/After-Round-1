@@ -18,6 +18,10 @@ import type {
   ShopItemView,
 } from "./types";
 
+/** Server-computed order state: "processing" until a verified Bachs webhook decides the order. */
+export type PaymentOrderState = "processing" | "fulfilled" | "failed" | "expired" | "cancelled" | "review" | "refunded" | "disputed";
+export type PaymentOrderView = OrderView & { state?: PaymentOrderState; refundStatus?: string | null };
+
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5080").replace(/\/$/, "");
 
 export class ApiError extends Error {
@@ -150,7 +154,10 @@ export const api = {
   leaderboard: (scope: string) => request<LeaderboardView>(`/leaderboards?scope=${scope}`),
 
   createOrder: (productId: string) => request<OrderView>("/orders", { method: "POST", body: JSON.stringify({ productId, idempotencyKey: `${productId}:${Date.now()}` }) }),
-  order: (id: string) => request<OrderView>(`/orders/${id}`),
+  /** With refresh, the server re-reads the Bachs checkout session (throttled) but still only fulfils on the verified webhook. */
+  order: (id: string, refresh = false) => request<PaymentOrderView>(`/orders/${encodeURIComponent(id)}${refresh ? "?refresh=true" : ""}`),
+  /** Return page: Bachs appends ?checkout_id= to the success URL. */
+  orderByCheckout: (checkoutId: string) => request<PaymentOrderView>(`/orders/by-checkout/${encodeURIComponent(checkoutId)}`),
   orders: () => request<OrderView[]>("/orders"),
   simulateWebhook: (orderId: string, type = "collection.succeeded") => request<unknown>("/dev/bachs/simulate", { method: "POST", body: JSON.stringify({ orderId, type }) }),
 };

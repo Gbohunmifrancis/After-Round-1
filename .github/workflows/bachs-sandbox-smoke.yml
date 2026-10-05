@@ -1,0 +1,75 @@
+name: Bachs sandbox smoke
+
+# Creates a real checkout session against https://sandbox-api.bachs.io and asserts a checkout_url comes back.
+# Needs the repository secret BACHS_SANDBOX_API_KEY (or BACHS_API_KEY holding an sk_sandbox_ key). Without one it skips cleanly.
+# It never runs against production: a sk_live_ key is detected and the run is skipped.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    paths:
+      - "backend/src/AfterRound1.Api/Payments/**"
+      - "backend/src/AfterRound1.Api/Infrastructure/Options.cs"
+      - "backend/tests/AfterRound1.Api.Tests/Bachs*.cs"
+      - ".github/workflows/bachs-sandbox-smoke.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bachs-sandbox-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check for a sandbox key
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          KEY: ${{ secrets.BACHS_SANDBOX_API_KEY || secrets.BACHS_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Bachs sandbox smoke skipped"
+              echo "No \`BACHS_SANDBOX_API_KEY\` or \`BACHS_API_KEY\` repository secret is set, so no sandbox checkout was created."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Bachs sandbox smoke skipped: no BACHS_SANDBOX_API_KEY / BACHS_API_KEY secret."
+          elif [[ "$KEY" != sk_sandbox_* ]]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "### Bachs sandbox smoke skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "The configured key is not an \`sk_sandbox_\` key. Add a \`BACHS_SANDBOX_API_KEY\` secret to run the smoke test; it never runs against production." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Bachs sandbox smoke skipped: the key is not a sandbox key (set BACHS_SANDBOX_API_KEY)."
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  smoke:
+    name: Create a sandbox checkout
+    needs: check
+    if: needs.check.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Run the BachsSandbox test category
+        env:
+          BACHS_SANDBOX_SMOKE: "1"
+          BACHS_API_KEY: ${{ secrets.BACHS_SANDBOX_API_KEY || secrets.BACHS_API_KEY }}
+        run: |
+          set -o pipefail
+          dotnet test backend/tests/AfterRound1.Api.Tests/AfterRound1.Api.Tests.csproj \
+            --configuration Release \
+            --filter "Category=BachsSandbox" \
+            --logger "console;verbosity=detailed" | tee smoke.log
+          # Guard against a silently skipped test: the test prints the checkout id it created.
+          grep -q "checkout_id=" smoke.log
+          echo "### Bachs sandbox smoke passed" >> "$GITHUB_STEP_SUMMARY"
+          grep -o "checkout_id=[^ ]* status=[^ ]*" smoke.log | head -1 >> "$GITHUB_STEP_SUMMARY"

@@ -71,7 +71,13 @@ public sealed class BachsOptions
     public string? BaseUrl { get; set; }
 
     /// <summary>Secret key (<c>sk_sandbox_...</c> or <c>sk_live_...</c>). Also read from the plain <c>BACHS_API_KEY</c> env var. Never logged.</summary>
-    public string ApiKey { get; set; } = "";
+    public string ApiKey
+    {
+        get => _apiKey;
+        set => _apiKey = value?.Trim() ?? "";
+    }
+
+    private string _apiKey = "";
 
     /// <summary>Current webhook signing secret. Also read from <c>BACHS_WEBHOOK_SECRET</c>.</summary>
     public string WebhookSecret { get; set; } = DevWebhookSecret;
