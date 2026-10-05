@@ -205,17 +205,16 @@ parameters (as above) to match. Keep `PG_MAX_CONNECTIONS ≥ DB_POOL_MAX + 20`.
 
 | Parameter | c7i.2xlarge (16 GiB, default) | c7i.4xlarge (32 GiB) | c7i.8xlarge (64 GiB) |
 | --- | --- | --- | --- |
-| `PG_SHARED_BUFFERS` | 3GB | 7GB | 15GB |
-| `PG_EFFECTIVE_CACHE_SIZE` | 8GB | 18GB | 40GB |
+| `PG_SHARED_BUFFERS` | 2GB | 7GB | 15GB |
+| `PG_EFFECTIVE_CACHE_SIZE` | 6GB | 18GB | 40GB |
 | `PG_MEM_LIMIT` / `PG_MEM_RESERVATION` | 6g / 4g | 12g / 8g | 24g / 18g |
-| `PG_WORK_MEM` | 16MB | 32MB | 32MB |
+| `PG_WORK_MEM` | 8MB | 32MB | 32MB |
 | `REDIS_MAXMEMORY` / `REDIS_MEM_LIMIT` | 1536mb / 3g | 3gb / 5g | 6gb / 9g |
 | `API_MEM_LIMIT` / `API_MEM_RESERVATION` | 5g / 2g | 10g / 4g | 20g / 8g |
 | `DB_POOL_MAX` / `PG_MAX_CONNECTIONS` | 100 / 200 | 150 / 250 | 200 / 300 |
-| `API_MIN_THREADS` | 128 | 256 | 512 |
+| `API_MIN_THREADS` | 256 | 512 | 1024 |
 
-`DB_POOL_MAX`, `DB_POOL_MIN` and `API_MIN_THREADS` are placeholders until the capacity load test reports final values (the app
-reads `Threading:MinThreads`, default 64). Other knobs: `PG_MAX_WAL_SIZE`, `PG_CHECKPOINT_TIMEOUT`, `PG_LOG_MIN_DURATION`,
+These defaults come from the load test (`docs/scaling.md`): one c7i.2xlarge held 5,000 players at about 1 core in testing and is sized for 10,000 with about 2x headroom. Never set `API_MIN_THREADS` below 256: database calls are synchronous, and a small thread pool freezes the API for ~30 s under bursts. Other knobs: `PG_MAX_WAL_SIZE`, `PG_CHECKPOINT_TIMEOUT`, `PG_LOG_MIN_DURATION`,
 `REDIS_MAXMEMORY_POLICY` (`volatile-lru` by default: only keys with a TTL are ever evicted, so leaderboards never are),
 `API_LOG_LEVEL`, `CADDY_MEM_LIMIT`.
 

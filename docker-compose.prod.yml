@@ -12,7 +12,7 @@
 # for the OS page cache. Every value is an environment variable: override it in SSM Parameter Store
 # (/after-round-1/<env>/env/<NAME>) and redeploy; docs/deploy-aws.md has the table for other instance sizes.
 #
-# API pool and thread values (DB_POOL_MAX, API_MIN_THREADS) are placeholders until the capacity load test reports final ones.
+# Pool, thread and Postgres values below are sized for c7i.2xlarge from the load test (docs/scaling.md).
 # Keep PG_MAX_CONNECTIONS >= DB_POOL_MAX + 20 (backups, migrations, admin sessions).
 
 x-logging: &logging
@@ -35,13 +35,13 @@ services:
       - postgres
       # Memory (16 GiB host shared with the API and Redis)
       - -c
-      - shared_buffers=${PG_SHARED_BUFFERS:-3GB}
+      - shared_buffers=${PG_SHARED_BUFFERS:-2GB}
       - -c
-      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-8GB}
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-6GB}
       - -c
-      - work_mem=${PG_WORK_MEM:-16MB}
+      - work_mem=${PG_WORK_MEM:-8MB}
       - -c
-      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-512MB}
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-256MB}
       # Connections: the API's Npgsql pool (DB_POOL_MAX) plus headroom
       - -c
       - max_connections=${PG_MAX_CONNECTIONS:-200}
@@ -57,7 +57,7 @@ services:
       - -c
       - min_wal_size=${PG_MIN_WAL_SIZE:-1GB}
       - -c
-      - max_wal_size=${PG_MAX_WAL_SIZE:-4GB}
+      - max_wal_size=${PG_MAX_WAL_SIZE:-2GB}
       - -c
       - checkpoint_timeout=${PG_CHECKPOINT_TIMEOUT:-15min}
       - -c
@@ -147,9 +147,10 @@ services:
       # Key=value form (wins over DATABASE_URL) so the Npgsql pool can be sized. POSTGRES_PASSWORD must be alphanumeric (the
       # setup script generates one that is).
       ConnectionStrings__Postgres: >-
-        Host=postgres;Port=5432;Database=${POSTGRES_DB:-afterround1};Username=${POSTGRES_USER:-afterround1};Password=${POSTGRES_PASSWORD};Maximum Pool Size=${DB_POOL_MAX:-100};Minimum Pool Size=${DB_POOL_MIN:-10};Timeout=15;Command Timeout=${DB_COMMAND_TIMEOUT:-30};Connection Idle Lifetime=300;Keepalive=30
-      # Placeholders until the load test reports final values (Program.cs: Threading:MinThreads, default 64).
-      Threading__MinThreads: ${API_MIN_THREADS:-128}
+        Host=postgres;Port=5432;Database=${POSTGRES_DB:-afterround1};Username=${POSTGRES_USER:-afterround1};Password=${POSTGRES_PASSWORD};Maximum Pool Size=${DB_POOL_MAX:-100};Timeout=15;Command Timeout=${DB_COMMAND_TIMEOUT:-30};Connection Idle Lifetime=300;Keepalive=30
+      # Thread-pool floor. Synchronous database calls stall the whole API if this is too low (docs/scaling.md): never below
+      # 256; use 32 x vCPUs on bigger instances (512 on 16 vCPUs).
+      Threading__MinThreads: ${API_MIN_THREADS:-256}
       Logging__LogLevel__Default: ${API_LOG_LEVEL:-Information}
     ulimits:
       nofile: { soft: 1048576, hard: 1048576 }
