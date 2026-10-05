@@ -125,6 +125,9 @@ export function OracleToggle({ on, onToggle }: { on: boolean; onToggle: () => vo
   );
 }
 
+/** "Dimeji the Drum Boy" → "Dimeji"; "The Twin Counters" stays whole. */
+export const shortName = (name: string) => name.replace(/ (the|of) .*$/, "");
+
 /** Story HUD: level number, opponent and what it takes to win. */
 export function StoryMatchHeader({ match, level }: { match: MatchView; level: LevelView | null }) {
   const n = match.story?.number ?? level?.number;
@@ -137,13 +140,10 @@ export function StoryMatchHeader({ match, level }: { match: MatchView; level: Le
         <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#ffe27a] to-[#b07f12] font-[family-name:var(--font-heading)] text-ink">{n}</span>
       )}
       <div className="min-w-0">
-        <div className="truncate text-[9px] font-black uppercase tracking-[0.18em] text-yellow/90">
-          Story · Level {n} · {finale ? "escape the table" : `first to ${match.scoreTarget}`}
+        <div className="truncate text-[9px] font-black uppercase tracking-[0.14em] text-yellow/90">
+          Lv {n} · R{match.roundIndex || "–"} · {finale ? "escape" : `to ${match.scoreTarget}`}
         </div>
-        <div className="heading truncate text-[1.05rem] leading-tight">
-          {level ? opponentName(level) : "The gods' table"}
-          <span className="text-cream/60"> · R{match.roundIndex || "–"}</span>
-        </div>
+        <div className="heading truncate text-[1.05rem] leading-tight">{level ? shortName(opponentName(level)) : "The gods' table"}</div>
       </div>
     </div>
   );

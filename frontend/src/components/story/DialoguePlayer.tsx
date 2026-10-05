@@ -55,6 +55,12 @@ export function DialoguePlayer({ lines, story, background, caption, onDone, skip
 
   useEffect(() => {
     sfx("whoosh");
+    // The page behind a scene must not scroll (or be scrolled by e.g. the journey map).
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
   }, []);
 
   // Typewriter.

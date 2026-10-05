@@ -66,7 +66,8 @@ export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIn
   const opponents = whisper?.opponents ?? [];
   const rows = whisper?.level === "Full" ? (whisper.rows ?? []) : [];
   const best = bestRow(rows);
-  const nameOf = (id?: string) => (id ? (names[id] ?? "them") : "them");
+  const nameOf = (id?: string) => (id && names[id] ? names[id].replace(/ (the|of) .*$/, "") : "them");
+  const dangerTarget = opponents.find((o) => o.target !== undefined && o.target !== null)?.target ?? undefined;
   const firstForbidden = opponents.find((o) => o.forbiddenFinger !== undefined && o.forbiddenFinger !== null);
   const badge = hints === "Whisper" ? `Whisper · ${whispersLeft} left` : hints === "Oracle" ? "Full" : hints;
 
@@ -159,46 +160,57 @@ export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIn
 
               {whisper.level === "Full" && rows.length > 0 && (
                 <div className="mt-2">
-                  <div className="grid grid-cols-[2.2rem_3.6rem_1fr] items-center gap-x-2 px-1 text-[9px] font-black uppercase tracking-wider text-muted">
+                  <div className="grid grid-cols-[1.9rem_4.4rem_1fr_3.1rem] items-end gap-x-1.5 px-1 text-[9px] font-black uppercase leading-tight tracking-wider text-muted">
                     <span>You lay</span>
                     <span>They need</span>
                     <span>Your odds{myTarget !== undefined && myTarget !== null ? ` for ${myTarget}` : ""}</span>
+                    <span className="text-right">Danger</span>
                   </div>
                   <ul className="mt-1 space-y-1">
                     {rows.map((r) => {
                       const isBest = best?.myFinger === r.myFinger && r.hitChance > 0;
                       const inRange = r.neededOpponentFinger !== undefined && r.neededOpponentFinger !== null && r.neededOpponentFinger >= 0 && r.neededOpponentFinger <= 5;
+                      const danger = r.handsOverChance > 0;
                       return (
-                        <li key={r.myFinger} className={`rounded-lg px-1 py-1 ${isBest ? "bg-green/20 shadow-[0_0_0_1.5px_#2ed38f]" : "bg-black/20"}`}>
-                          <div className="grid grid-cols-[2.2rem_3.6rem_1fr] items-center gap-x-2">
-                            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-b from-green-glow to-green font-[family-name:var(--font-heading)] text-base text-ink shadow-[0_2px_0_#075c40]">{r.myFinger}</span>
-                            <span className="flex items-center gap-1 text-[12px] font-black">
-                              {inRange ? (
-                                <span className={`flex h-6 w-6 items-center justify-center rounded-full font-[family-name:var(--font-heading)] text-sm ${r.neededIsLegal ? "bg-gradient-to-b from-[#ffe27a] to-yellow-deep text-ink" : "bg-coral/25 text-coral line-through decoration-2"}`}>{r.neededOpponentFinger}</span>
-                              ) : (
-                                <span className="text-[11px] text-coral">none</span>
-                              )}
-                              {!r.neededIsLegal && <span className="text-[10px] font-black uppercase text-coral">{inRange ? "banned" : "impossible"}</span>}
+                        <li
+                          key={r.myFinger}
+                          className={`grid grid-cols-[1.9rem_4.4rem_1fr_3.1rem] items-center gap-x-1.5 rounded-lg px-1 py-0.5 ${isBest ? "bg-green/20 shadow-[0_0_0_1.5px_#2ed38f]" : danger ? "bg-coral/10" : "bg-black/20"}`}
+                          title={danger ? `Laying ${r.myFinger} hands ${nameOf(r.handsOverTo)} their number ${pct(r.handsOverChance)} of the time` : undefined}
+                        >
+                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-b from-green-glow to-green font-[family-name:var(--font-heading)] text-base text-ink shadow-[0_2px_0_#075c40]">{r.myFinger}</span>
+                          <span className="flex min-w-0 items-center gap-1 text-[12px] font-black">
+                            {inRange ? (
+                              <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-[family-name:var(--font-heading)] text-sm ${r.neededIsLegal ? "bg-gradient-to-b from-[#ffe27a] to-yellow-deep text-ink" : "bg-coral/25 text-coral line-through decoration-2"}`}>{r.neededOpponentFinger}</span>
+                            ) : null}
+                            {!r.neededIsLegal && <span className="truncate text-[9px] font-black uppercase text-coral">{inRange ? "banned" : "impossible"}</span>}
+                          </span>
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <span className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-black/50">
+                              <span className={`absolute inset-y-0 left-0 rounded-full ${r.hitChance > 0 ? "bg-gradient-to-r from-green to-green-glow" : ""}`} style={{ width: pct(r.hitChance) }} />
                             </span>
-                            <span className="flex min-w-0 items-center gap-1.5">
-                              <span className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-black/50">
-                                <span className={`absolute inset-y-0 left-0 rounded-full ${r.hitChance > 0 ? "bg-gradient-to-r from-green to-green-glow" : ""}`} style={{ width: pct(r.hitChance) }} />
-                              </span>
-                              <b className={`w-9 text-right font-[family-name:var(--font-heading)] text-sm ${r.hitChance > 0 ? "text-green-glow" : "text-muted"}`}>{pct(r.hitChance)}</b>
-                              {isBest && <span className="rounded bg-green-glow px-1 text-[9px] font-black uppercase text-ink">Best</span>}
-                            </span>
-                          </div>
-                          {r.handsOverChance > 0 && (
-                            <p className="mt-0.5 flex items-center gap-1 pl-[2.7rem] text-[11px] font-black leading-tight text-coral">
-                              ⚠ Hands {nameOf(r.handsOverTo)} their number · {pct(r.handsOverChance)}
-                            </p>
-                          )}
+                            <b className={`w-9 shrink-0 text-right font-[family-name:var(--font-heading)] text-sm ${r.hitChance > 0 ? "text-green-glow" : "text-muted"}`}>{pct(r.hitChance)}</b>
+                          </span>
+                          <span className="text-right">
+                            {danger ? (
+                              <span className="inline-flex items-center rounded-full bg-coral px-1.5 text-[10px] font-black leading-5 text-ink">⚠ {pct(r.handsOverChance)}</span>
+                            ) : isBest ? (
+                              <span className="rounded bg-green-glow px-1 text-[9px] font-black uppercase text-ink">Best</span>
+                            ) : (
+                              <span className="text-[10px] font-black text-green-glow/70">safe</span>
+                            )}
+                          </span>
                         </li>
                       );
                     })}
                   </ul>
                   <p className="mt-1.5 text-[11px] font-semibold leading-snug text-muted">
-                    Your number = your fingers + theirs. Odds assume they pick evenly among the fingers they can lay.
+                    Your number = your fingers + theirs.{" "}
+                    {rows.some((r) => r.handsOverChance > 0) && (
+                      <span className="text-coral">
+                        ⚠ = that finger can hand {nameOf(rows.find((r) => r.handsOverChance > 0)?.handsOverTo)} their number{dangerTarget !== undefined ? ` (${dangerTarget})` : ""}.{" "}
+                      </span>
+                    )}
+                    Odds assume they pick evenly among the fingers they can lay.
                   </p>
                 </div>
               )}

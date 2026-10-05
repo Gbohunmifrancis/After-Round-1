@@ -114,7 +114,7 @@ export default function LevelIntroPage({ params }: { params: Promise<{ id: strin
           <Icon name="back" size={18} />
         </Link>
         <div className="min-w-0 text-center">
-          <div className="eyebrow">{chapter ? `${chapterLabel(chapter)} · ${chapter.title}` : "Finale · The Council of the Count"}</div>
+          <div className="eyebrow truncate !tracking-[0.18em]">{chapter ? `${chapterLabel(chapter)} · ${chapter.title}` : "Finale · The Council of the Count"}</div>
           <div className="heading text-lg leading-tight">Level {level.number}</div>
         </div>
         <button className="icon-btn shrink-0" onClick={() => setScene(scenesFor(level, story, data.script, true))} aria-label="Replay scene" title="Replay scene" data-sfx="open">
@@ -139,9 +139,9 @@ export default function LevelIntroPage({ params }: { params: Promise<{ id: strin
         </div>
         <div className="absolute inset-x-0 bottom-0 px-4 pb-3">
           <div className={`flex items-end gap-2 ${finale ? "justify-center text-center" : "justify-end text-right"}`}>
-            <div className="min-w-0">
+            <div className={`min-w-0 ${finale ? "" : "max-w-[58%]"}`}>
               <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.18em] ${god || finale ? "bg-gradient-to-b from-[#ffe27a] to-[#b07f12] text-ink" : "bg-teal text-soft"}`}>{finale ? "The Council" : god ? "God" : "Herald"}</span>
-              <h1 className={`title-3d ${god || finale ? "gold" : ""} mt-1 text-[2rem] leading-[0.95]`}>{name}</h1>
+              <h1 className={`title-3d ${god || finale ? "gold" : ""} mt-1 text-[1.75rem] leading-[0.95] sm:text-[2.1rem]`}>{name}</h1>
               {level.opponent?.title && <p className="mt-1 text-xs font-black uppercase tracking-[0.16em] text-cream/85">{level.opponent.title}</p>}
             </div>
           </div>
@@ -180,7 +180,8 @@ export default function LevelIntroPage({ params }: { params: Promise<{ id: strin
           <section className="grid grid-cols-3 gap-2 text-center">
             <div className="wood-tile px-2 py-2.5">
               <div className="text-[9px] font-black uppercase tracking-[0.16em] text-cream/70">To win</div>
-              <div className="title-3d digits gold mt-0.5 text-[1.7rem] leading-none">{finale ? "Escape" : `First to ${level.scoreTarget}`}</div>
+              <div className="heading mt-1 text-base leading-tight text-yellow">{finale ? "Escape" : "First to"}</div>
+              {!finale && <div className="title-3d digits gold text-[1.7rem] leading-none">{level.scoreTarget}</div>}
             </div>
             <div className="wood-tile px-2 py-2.5" title={hint.body}>
               <div className="text-[9px] font-black uppercase tracking-[0.16em] text-cream/70">Oracle</div>

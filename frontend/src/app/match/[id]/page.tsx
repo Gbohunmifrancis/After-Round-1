@@ -169,6 +169,8 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   // Story levels (match.story) and the optional Oracle in normal non-ranked matches.
   const storyCtx = useStoryContext(match?.story?.levelId);
   const oracle = useOracle(match, mine, ctl.refresh, setToast);
+  // Level-up celebrations wait until the story result scenes are over.
+  const [storySettled, setStorySettled] = useState<string | null>(null);
   const [peekBusy, setPeekBusy] = useState(false);
   // The duel overlay stays up after the last slap until its result has been seen.
   const [duel, setDuel] = useState<{ matchId: string | null; seen: boolean; done: boolean }>({ matchId: null, seen: false, done: false });
@@ -349,7 +351,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
     ) : null;
 
   return (
-    <Shell nav={false} className="!px-3" deferCelebrations={!finished}>
+    <Shell nav={false} className="!px-3" deferCelebrations={!finished || (!!match.result?.story && storySettled !== match.matchId)}>
       {/* Match HUD */}
       <header className="flex items-center justify-between gap-2">
         {match.story ? (
@@ -400,7 +402,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       )}
       {match.vsComputer && !finished && (
         <p className="mt-2 flex items-center justify-center gap-1 text-[10px] font-black uppercase tracking-[0.2em] text-muted">
-          <Icon name="robot" size={14} /> Computer · {match.botDifficulty} · same rules as you
+          <Icon name="robot" size={14} /> {match.story ? "Story" : "Computer"}{match.botDifficulty ? ` · ${match.botDifficulty}` : ""} · same rules as you
         </p>
       )}
 
@@ -417,7 +419,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       ) : null}
       {finished && match.result ? (
         <main className="mt-4">
-          {match.result.story ? <StoryResult match={match} me={myId} story={storyCtx?.story ?? null} script={storyCtx?.script ?? null} /> : <ResultScreen match={match} me={myId} onRematch={ctl.rematch} />}
+          {match.result.story ? <StoryResult match={match} me={myId} story={storyCtx?.story ?? null} script={storyCtx?.script ?? null} onSettled={() => setStorySettled(match.matchId)} /> : <ResultScreen match={match} me={myId} onRematch={ctl.rematch} />}
         </main>
       ) : (
         <main className="mt-3 flex flex-1 flex-col">

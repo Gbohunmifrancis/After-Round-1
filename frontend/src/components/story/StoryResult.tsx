@@ -18,6 +18,8 @@ import { Stars, StoryFace } from "./Stars";
 type Step = "stars" | "dialogue" | "outro" | "epilogue" | "credits" | "done";
 
 interface Props {
+  /** Called once the scenes are over (the page then lets level-up celebrations through). */
+  onSettled?: () => void;
   match: MatchView;
   me: string;
   story: StoryView | null;
@@ -28,7 +30,7 @@ interface Props {
  * Story results: stars (animated), first-clear rewards and unlocks, the opponent's last words (and a god's bow), then
  * Next level / Retry / Map. A completed chapter plays its outro; the finale plays the epilogue and the credits.
  */
-export function StoryResult({ match, me, story, script }: Props) {
+export function StoryResult({ match, me, story, script, onSettled }: Props) {
   const router = useRouter();
   const result = match.result!;
   const sr = result.story!;
@@ -42,6 +44,8 @@ export function StoryResult({ match, me, story, script }: Props) {
   const self = match.players.find((p) => p.playerId === me);
   const others = match.players.filter((p) => p.playerId !== me);
   const rewards = result.rewards[me];
+  // First-clear lines are shown in their own section above.
+  const duelLines = (rewards?.lines ?? []).filter((l) => !(sr.firstClear && /first clear/i.test(l.label)));
   const finale = !!level?.group?.length;
   const god = level?.opponent?.kind === "god";
   const name = level ? opponentName(level) : (others[0]?.displayName ?? "Your opponent");
@@ -61,6 +65,10 @@ export function StoryResult({ match, me, story, script }: Props) {
     const t = setTimeout(() => setStep(speech.length ? "dialogue" : "done"), 1500 + sr.stars * 450);
     return () => clearTimeout(t);
   }, [step, script, speech.length, sr.stars]);
+
+  useEffect(() => {
+    if (step === "done") onSettled?.();
+  }, [step, onSettled]);
 
   // Progress changed: the hub and the next intro must not read a cached view.
   useEffect(() => {
@@ -188,10 +196,10 @@ export function StoryResult({ match, me, story, script }: Props) {
       )}
 
       {/* The match's own rewards (replays, slaps) */}
-      {rewards && rewards.lines.length > 0 && (
+      {duelLines.length > 0 && (
         <section className="panel flat mt-3 space-y-1.5 p-3" aria-label="Match rewards">
           <h2 className="eyebrow !tracking-[0.16em]">This duel</h2>
-          {rewards.lines.map((l, i) => (
+          {duelLines.map((l, i) => (
             <div key={i} className={`flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 ${l.amount < 0 ? "bg-coral/15" : "bg-ink-deep/50"}`}>
               {l.currency === "RoundPoints" ? <i className="star" style={{ ["--s" as string]: "1.2rem" }} /> : <i className="coin" style={{ ["--s" as string]: "1.2rem" }} />}
               <span className="flex-1 text-[13px] font-extrabold">{l.label}</span>

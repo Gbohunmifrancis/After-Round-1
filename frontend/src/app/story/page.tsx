@@ -100,7 +100,7 @@ export default function StoryHubPage() {
   const maxStars = (story?.levels.length ?? 16) * MAX_STARS;
 
   return (
-    <Shell className="lg:!max-w-5xl">
+    <Shell className="lg:!max-w-5xl" nav={!choosing && !!story?.clan}>
       <header className="mb-3 flex items-center justify-between gap-3 pt-1">
         <Link href="/" className="icon-btn shrink-0 !bg-gradient-to-b !from-green !to-green-deep" aria-label="Back home" data-sfx="close">
           <Icon name="back" size={18} />
@@ -217,6 +217,7 @@ export default function StoryHubPage() {
 
           {/* Journey map */}
           <section className={`-mx-2 lg:order-1 lg:mx-0 ${tab === "journey" ? "" : "hidden lg:block"}`} aria-label="Journey">
+            {story.clan && (
             <JourneyMap
               story={story}
               onPick={(l) => router.push(`/story/level/${l.id}`)}
@@ -225,6 +226,7 @@ export default function StoryHubPage() {
                 setToast(l.number > 1 ? `Win level ${l.number - 1} to unlock this one.` : "Choose a clan first.");
               }}
             />
+            )}
           </section>
         </div>
       )}

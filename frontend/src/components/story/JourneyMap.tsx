@@ -15,8 +15,8 @@ interface Props {
 
 /** Node diameter as a fraction of the map width. */
 const nodeSize = (l: LevelView) => (l.group?.length ? 0.22 : l.opponent?.kind === "god" ? 0.17 : 0.13);
-const LABEL_W = 0.34;
-const LABEL_H = 0.05;
+const LABEL_W = 0.3;
+const LABEL_H = 0.055;
 
 interface Header {
   key: string;
@@ -45,7 +45,8 @@ function headers(story: StoryView): Header[] {
       if (y + LABEL_H > band[1]) break;
       // Nodes whose vertical extent (r is in widths; the map is twice as tall as wide) overlaps the label.
       const near = nodes.filter((n) => n.y + n.r / 2 > y - 0.004 && n.y - n.r / 2 < y + LABEL_H + 0.004);
-      const leftFree = Math.min(1, ...near.map((n) => n.x - n.r)) - 0.03;
+      // r + a little: each node also wears a number badge on its top-left.
+      const leftFree = Math.min(1, ...near.map((n) => n.x - n.r * 1.25)) - 0.03;
       const rightFree = 1 - 0.03 - Math.max(0, ...near.map((n) => n.x + n.r));
       for (const [side, free] of [
         ["left", leftFree],
@@ -80,13 +81,13 @@ export function JourneyMap({ story, onPick, onLocked }: Props) {
   }, [current]);
 
   return (
-    <div className="relative w-full overflow-hidden rounded-[1.6rem] shadow-[0_0_0_3px_#3b2210,0_0_0_5px_#a3692f,0_18px_40px_rgba(0,0,0,.6)]" style={{ aspectRatio: `${JOURNEY_MAP.width} / ${JOURNEY_MAP.height}` }}>
-      <img src={JOURNEY_MAP.src} alt="The journey from the Market Gate to the Council of the Count" className="absolute inset-0 h-full w-full select-none" draggable={false} />
+    <div className="relative mb-4 w-full rounded-[1.6rem] shadow-[0_0_0_3px_#3b2210,0_0_0_5px_#a3692f,0_18px_40px_rgba(0,0,0,.6)]" style={{ aspectRatio: `${JOURNEY_MAP.width} / ${JOURNEY_MAP.height}` }}>
+      <img src={JOURNEY_MAP.src} alt="The journey from the Market Gate to the Council of the Count" className="absolute inset-0 h-full w-full select-none rounded-[1.6rem]" draggable={false} />
 
       {labels.map((h) => (
         <div
           key={h.key}
-          className={`pointer-events-none absolute z-10 max-w-[34%] rounded-xl px-2.5 py-1 shadow-[0_4px_10px_rgba(0,0,0,.5)] ${h.state === "locked" ? "bg-ink-deep/80 text-cream/70" : "bg-gradient-to-b from-[#7b4a24] to-[#4d2c12] text-cream shadow-[0_0_0_1.5px_#d9a441,0_4px_10px_rgba(0,0,0,.5)]"} ${h.side === "right" ? "text-right" : ""}`}
+          className={`pointer-events-none absolute z-10 max-w-[38%] rounded-xl px-2.5 py-1 shadow-[0_4px_10px_rgba(0,0,0,.5)] ${h.state === "locked" ? "bg-ink-deep/80 text-cream/70" : "bg-gradient-to-b from-[#7b4a24] to-[#4d2c12] text-cream shadow-[0_0_0_1.5px_#d9a441,0_4px_10px_rgba(0,0,0,.5)]"} ${h.side === "right" ? "text-right" : ""}`}
           style={{ top: `${h.y * 100}%`, ...(h.side === "left" ? { left: `${h.x * 100}%` } : { right: `${(1 - h.x) * 100}%` }) }}
         >
           <div className={`flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.18em] text-yellow/90 ${h.side === "right" ? "justify-end" : ""}`}>
@@ -94,7 +95,7 @@ export function JourneyMap({ story, onPick, onLocked }: Props) {
             {h.state === "done" && <Icon name="check" size={10} className="text-green-glow" />}
             {h.eyebrow}
           </div>
-          <div className="heading truncate text-[0.82rem] leading-tight sm:text-sm">{h.title}</div>
+          <div className="heading text-[0.8rem] leading-[1.1] sm:text-sm">{h.title.replace(/^The /, "")}</div>
         </div>
       ))}
 
@@ -108,8 +109,9 @@ export function JourneyMap({ story, onPick, onLocked }: Props) {
           <button
             key={l.id}
             ref={isCurrent ? currentRef : undefined}
-            className={`group absolute z-20 -translate-x-1/2 -translate-y-1/2 rounded-full outline-none transition-transform hover:scale-105 focus-visible:ring-4 focus-visible:ring-yellow ${isCurrent ? "z-30" : ""}`}
-            style={{ left: `${l.mapNode.x * 100}%`, top: `${l.mapNode.y * 100}%`, width: `${size * 100}%`, aspectRatio: "1" }}
+            className="group absolute -translate-x-1/2 -translate-y-1/2 rounded-full outline-none transition-transform hover:scale-105 focus-visible:ring-4 focus-visible:ring-yellow"
+            // Earlier levels sit on top, so a number badge is never hidden under the next node.
+            style={{ left: `${l.mapNode.x * 100}%`, top: `${l.mapNode.y * 100}%`, width: `${size * 100}%`, aspectRatio: "1", zIndex: isCurrent ? 60 : 50 - l.number }}
             onClick={() => (locked ? onLocked(l) : onPick(l))}
             data-sfx={locked ? "error" : "open"}
             aria-label={`Level ${l.number}: ${opponentName(l)}${locked ? ", locked" : l.status === "cleared" ? `, cleared with ${l.stars} stars` : ", open"}`}

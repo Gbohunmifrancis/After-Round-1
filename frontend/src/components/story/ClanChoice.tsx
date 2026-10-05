@@ -89,7 +89,7 @@ export function ClanChoice({ clans, current, canChange, busy, error, onConfirm, 
         </p>
       )}
 
-      <div className={`mt-4 grid gap-3 ${onCancel ? "grid-cols-[auto_1fr]" : ""}`}>
+      <div className={`sticky bottom-3 z-20 mt-4 grid gap-3 ${onCancel ? "grid-cols-[auto_1fr]" : ""}`}>
         {onCancel && (
           <button className="btn3d dark" onClick={onCancel} data-sfx="close">
             Back
