@@ -291,8 +291,9 @@ export async function uploadAsset(file: File, onProgress?: (fraction: number) =>
       form.append("file", file, file.name);
       xhr.send(form);
     });
-  let r = await send(await getAccessToken());
-  if (r.status === 401 && (await refreshSession())) r = await send(await getAccessToken());
+  const token = await getAccessToken();
+  let r = await send(token);
+  if (r.status === 401 && (await refreshSession(token))) r = await send(await getAccessToken());
   if (r.status >= 200 && r.status < 300) {
     onProgress?.(1);
     return r.body as UploadedAssetView;

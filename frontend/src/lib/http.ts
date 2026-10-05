@@ -43,9 +43,10 @@ async function syncFromStorage() {
   }
 }
 
-async function callRefresh(): Promise<boolean> {
+async function callRefresh(rejected?: string | null): Promise<boolean> {
   await syncFromStorage();
-  if (fresh()) return true; // another tab already did it
+  // Another caller or tab already refreshed (and, after a 401, it isn't the token the server just rejected).
+  if (fresh() && (rejected === undefined || useSession.getState().token !== rejected)) return true;
   const refreshToken = useSession.getState().refreshToken;
   if (!refreshToken) return false;
   let res: Response;
@@ -63,12 +64,15 @@ async function callRefresh(): Promise<boolean> {
   return true;
 }
 
-/** Refreshes the session now (single-flight across callers and tabs). Resolves false when the user must sign in again. */
-export function refreshSession(): Promise<boolean> {
+/**
+ * Refreshes the session (single-flight across callers and tabs). Resolves false when the user must sign in again.
+ * Pass the access token the server just rejected (401) to force a refresh even though it has not expired yet.
+ */
+export function refreshSession(rejected?: string | null): Promise<boolean> {
   inflight ??= (async () => {
     try {
       const locks = typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
-      return locks ? await locks.request("ar1-auth-refresh", () => callRefresh()) : await callRefresh();
+      return locks ? await locks.request("ar1-auth-refresh", () => callRefresh(rejected)) : await callRefresh(rejected);
     } finally {
       inflight = null;
     }
@@ -94,7 +98,7 @@ export async function authFetch(url: string, init: RequestInit = {}): Promise<Re
   const token = await getAccessToken();
   const res = await send(token);
   if (res.status !== 401 || !useSession.getState().refreshToken) return res;
-  if (!(await refreshSession())) return res;
+  if (!(await refreshSession(token))) return res;
   return send(useSession.getState().token);
 }
 

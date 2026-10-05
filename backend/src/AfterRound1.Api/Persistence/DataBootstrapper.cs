@@ -5,6 +5,9 @@ using AfterRound1.Api.Economy;
 using AfterRound1.Api.Infrastructure;
 using AfterRound1.Api.Leaderboards;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace AfterRound1.Api.Persistence;
 
@@ -43,12 +46,16 @@ public sealed class DataBootstrapper
         {
             if (migrate)
             {
-                var pending = ctx.Database.GetPendingMigrations().ToList();
-                ctx.Database.Migrate();
-                if (pending.Count > 0)
+                // Create the database and the history table first, so a first start doesn't log a failed history query.
+                var creator = ctx.GetService<IRelationalDatabaseCreator>();
+                if (!creator.Exists())
                 {
-                    _log.LogInformation("Applied {Count} migration(s): {Migrations}", pending.Count, string.Join(", ", pending));
+                    creator.Create();
                 }
+
+                ctx.GetService<IHistoryRepository>().CreateIfNotExists();
+                ctx.Database.Migrate();
+                _log.LogInformation("Database schema is at migration {Migration}", ctx.Database.GetAppliedMigrations().LastOrDefault());
             }
             else if (ctx.Database.GetPendingMigrations().Any())
             {

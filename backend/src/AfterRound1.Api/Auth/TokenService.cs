@@ -116,9 +116,16 @@ public sealed class TokenService
             }
 
             var now = _clock.UtcNow;
-            if (row.UsedAt is not null || row.RevokedAt is not null)
+            if (row.UsedAt is not null)
             {
+                // Already exchanged once: someone is replaying it. Treat as theft.
                 reusedFamily = row.FamilyId;
+                return null;
+            }
+
+            if (row.RevokedAt is not null)
+            {
+                // Signed out (logout, role change, or an earlier reuse revoked the family).
                 return null;
             }
 
