@@ -26,6 +26,14 @@ using StackExchange.Redis;
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
+// Money and account writes are synchronous database calls made under per-player locks (see Persistence/Db.cs). Start with enough
+// thread-pool threads that a burst of blocked requests cannot starve socket completions (Threading:MinThreads, default 64).
+{
+    ThreadPool.GetMinThreads(out var workers, out var io);
+    var min = Math.Max(workers, config.GetValue("Threading:MinThreads", 64));
+    ThreadPool.SetMinThreads(min, Math.Max(io, min));
+}
+
 // Configuration is read when services are resolved (after Build) so test hosts and environment overrides always apply.
 
 // ---- Auth and admin options: appsettings / Auth__* / Admin__* plus the plain secret names (AUTH_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD,

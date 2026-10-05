@@ -1,0 +1,1251 @@
+{
+  "version": 1,
+  "generator": "tools/story-art/build.py",
+  "note": "Original art for Story Mode. Gods and their motifs are invented; not deities or signs of any living religion.",
+  "map": {
+    "src": "/assets/story/journey-map.webp",
+    "width": 1200,
+    "height": 2400,
+    "regions": {
+      "market-gate": [
+        0.811,
+        1.0
+      ],
+      "dusk-creek": [
+        0.6378,
+        0.811
+      ],
+      "forge-hills": [
+        0.4841,
+        0.6378
+      ],
+      "harmattan-court": [
+        0.327,
+        0.4841
+      ],
+      "hall-of-numbers": [
+        0.1535,
+        0.327
+      ],
+      "council": [
+        0.0,
+        0.1535
+      ]
+    },
+    "nodes": [
+      {
+        "level": 1,
+        "x": 0.3949,
+        "y": 0.9705,
+        "opponent": "herald-dimeji",
+        "region": "market-gate"
+      },
+      {
+        "level": 2,
+        "x": 0.3981,
+        "y": 0.8728,
+        "opponent": "herald-iya-bisi",
+        "region": "market-gate"
+      },
+      {
+        "level": 3,
+        "x": 0.7392,
+        "y": 0.8436,
+        "opponent": "god-kpata",
+        "region": "market-gate"
+      },
+      {
+        "level": 4,
+        "x": 0.7046,
+        "y": 0.7783,
+        "opponent": "herald-tamuno",
+        "region": "dusk-creek"
+      },
+      {
+        "level": 5,
+        "x": 0.3596,
+        "y": 0.7353,
+        "opponent": "herald-ebiere",
+        "region": "dusk-creek"
+      },
+      {
+        "level": 6,
+        "x": 0.4273,
+        "y": 0.6443,
+        "opponent": "god-irole",
+        "region": "dusk-creek"
+      },
+      {
+        "level": 7,
+        "x": 0.6015,
+        "y": 0.6314,
+        "opponent": "herald-garba",
+        "region": "forge-hills"
+      },
+      {
+        "level": 8,
+        "x": 0.669,
+        "y": 0.542,
+        "opponent": "herald-hauwa",
+        "region": "forge-hills"
+      },
+      {
+        "level": 9,
+        "x": 0.3284,
+        "y": 0.5125,
+        "opponent": "god-sarkin-yatsu",
+        "region": "forge-hills"
+      },
+      {
+        "level": 10,
+        "x": 0.277,
+        "y": 0.4557,
+        "opponent": "herald-obinna",
+        "region": "harmattan-court"
+      },
+      {
+        "level": 11,
+        "x": 0.6176,
+        "y": 0.4169,
+        "opponent": "herald-adaeze",
+        "region": "harmattan-court"
+      },
+      {
+        "level": 12,
+        "x": 0.573,
+        "y": 0.3401,
+        "opponent": "god-eleri-meta",
+        "region": "harmattan-court"
+      },
+      {
+        "level": 13,
+        "x": 0.3909,
+        "y": 0.3138,
+        "opponent": "herald-twin-counters",
+        "region": "hall-of-numbers"
+      },
+      {
+        "level": 14,
+        "x": 0.3716,
+        "y": 0.2303,
+        "opponent": "herald-ore",
+        "region": "hall-of-numbers"
+      },
+      {
+        "level": 15,
+        "x": 0.7151,
+        "y": 0.2029,
+        "opponent": "god-nna-onuogu",
+        "region": "hall-of-numbers"
+      },
+      {
+        "level": 16,
+        "x": 0.5,
+        "y": 0.1042,
+        "opponent": "council",
+        "region": "council"
+      }
+    ],
+    "note": "x, y are fractions of the map's width and height (node centres; the art has a stone pad under nodes 1-15 and the council table under 16)."
+  },
+  "logo": {
+    "src": "/assets/story/logo.webp",
+    "width": 858,
+    "height": 633
+  },
+  "ui": {
+    "bubble": {
+      "src": "/assets/story/ui/bubble.webp",
+      "width": 192,
+      "height": 168,
+      "slice": {
+        "top": 46,
+        "right": 46,
+        "bottom": 70,
+        "left": 70
+      },
+      "size": [
+        192,
+        168
+      ],
+      "tail": "bottom-left",
+      "css": "border-image: url(bubble.webp) 46 46 70 70 fill / 46px 46px 70px 70px stretch"
+    },
+    "star": {
+      "src": "/assets/story/ui/star.webp",
+      "width": 128,
+      "height": 128
+    },
+    "starEmpty": {
+      "src": "/assets/story/ui/star-empty.webp",
+      "width": 128,
+      "height": 128
+    },
+    "nodeLocked": {
+      "src": "/assets/story/ui/node-locked.webp",
+      "width": 160,
+      "height": 160
+    },
+    "nodeOpen": {
+      "src": "/assets/story/ui/node-open.webp",
+      "width": 160,
+      "height": 160
+    }
+  },
+  "characters": {
+    "god-kpata": {
+      "kind": "god",
+      "name": "Kpàtá",
+      "title": "the Gecko of Small Lies",
+      "god": null,
+      "portrait": {
+        "src": "/assets/story/portraits/god-kpata.webp",
+        "width": 1024,
+        "height": 1024
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/god-kpata-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#3f9e45",
+        "#a8de5a",
+        "#e8a530",
+        "#f05d4e",
+        "#ecd98a"
+      ],
+      "accent": "#a8de5a",
+      "dominant": [
+        {
+          "hex": "#3f7e3b",
+          "share": 0.294
+        },
+        {
+          "hex": "#56ad52",
+          "share": 0.258
+        },
+        {
+          "hex": "#2e4722",
+          "share": 0.154
+        },
+        {
+          "hex": "#ee7157",
+          "share": 0.148
+        },
+        {
+          "hex": "#c5d369",
+          "share": 0.147
+        }
+      ]
+    },
+    "god-irole": {
+      "kind": "god",
+      "name": "Ìrọ̀lẹ́",
+      "title": "Lady of the Dusk Tide",
+      "god": null,
+      "portrait": {
+        "src": "/assets/story/portraits/god-irole.webp",
+        "width": 1024,
+        "height": 1024
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/god-irole-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#3b3a9a",
+        "#7a4fb0",
+        "#f08a5d",
+        "#2aa3a3",
+        "#f2bd45"
+      ],
+      "accent": "#c79bff",
+      "dominant": [
+        {
+          "hex": "#e77352",
+          "share": 0.261
+        },
+        {
+          "hex": "#482d50",
+          "share": 0.24
+        },
+        {
+          "hex": "#835994",
+          "share": 0.224
+        },
+        {
+          "hex": "#bf8cbc",
+          "share": 0.143
+        },
+        {
+          "hex": "#f4e79d",
+          "share": 0.132
+        }
+      ]
+    },
+    "god-sarkin-yatsu": {
+      "kind": "god",
+      "name": "Sarkin Yatsu",
+      "title": "King of Fingers",
+      "god": null,
+      "portrait": {
+        "src": "/assets/story/portraits/god-sarkin-yatsu.webp",
+        "width": 1024,
+        "height": 1024
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/god-sarkin-yatsu-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#c9962f",
+        "#e8b030",
+        "#f1e4c4",
+        "#7a4428",
+        "#d8432b"
+      ],
+      "accent": "#e8b030",
+      "dominant": [
+        {
+          "hex": "#774126",
+          "share": 0.288
+        },
+        {
+          "hex": "#dba035",
+          "share": 0.258
+        },
+        {
+          "hex": "#aa6f31",
+          "share": 0.197
+        },
+        {
+          "hex": "#311d0f",
+          "share": 0.168
+        },
+        {
+          "hex": "#ecd9bb",
+          "share": 0.088
+        }
+      ]
+    },
+    "god-eleri-meta": {
+      "kind": "god",
+      "name": "Ẹlẹ́rìí Mẹ́ta",
+      "title": "the Three-Eyed Witness",
+      "god": null,
+      "portrait": {
+        "src": "/assets/story/portraits/god-eleri-meta.webp",
+        "width": 1024,
+        "height": 1024
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/god-eleri-meta-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#ece2cc",
+        "#b9813e",
+        "#7a4f24",
+        "#2fc4b4",
+        "#f3ecdc"
+      ],
+      "accent": "#2fc4b4",
+      "dominant": [
+        {
+          "hex": "#f2e7db",
+          "share": 0.345
+        },
+        {
+          "hex": "#946539",
+          "share": 0.203
+        },
+        {
+          "hex": "#ccb39b",
+          "share": 0.193
+        },
+        {
+          "hex": "#cc8a3f",
+          "share": 0.168
+        },
+        {
+          "hex": "#543c29",
+          "share": 0.091
+        }
+      ]
+    },
+    "god-nna-onuogu": {
+      "kind": "god",
+      "name": "Nna Ọnụọgụ",
+      "title": "Father of Numbers",
+      "god": null,
+      "portrait": {
+        "src": "/assets/story/portraits/god-nna-onuogu.webp",
+        "width": 1024,
+        "height": 1024
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/god-nna-onuogu-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#1a2048",
+        "#10142e",
+        "#f2c14a",
+        "#c9d1ef",
+        "#8fa6ff"
+      ],
+      "accent": "#f6c744",
+      "dominant": [
+        {
+          "hex": "#1a1f49",
+          "share": 0.507
+        },
+        {
+          "hex": "#0f122d",
+          "share": 0.212
+        },
+        {
+          "hex": "#aeb7ee",
+          "share": 0.141
+        },
+        {
+          "hex": "#535065",
+          "share": 0.091
+        },
+        {
+          "hex": "#bd9749",
+          "share": 0.049
+        }
+      ]
+    },
+    "herald-dimeji": {
+      "kind": "herald",
+      "name": "Dimeji the Drum Boy",
+      "title": "Herald of Kpàtá",
+      "god": "god-kpata",
+      "portrait": {
+        "src": "/assets/story/portraits/herald-dimeji.webp",
+        "width": 512,
+        "height": 512
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/herald-dimeji-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#2f8f42",
+        "#f05d4e",
+        "#f6c744"
+      ],
+      "accent": "#f6c744",
+      "dominant": [
+        {
+          "hex": "#212615",
+          "share": 0.267
+        },
+        {
+          "hex": "#31813e",
+          "share": 0.189
+        },
+        {
+          "hex": "#6a3821",
+          "share": 0.187
+        },
+        {
+          "hex": "#a55b3b",
+          "share": 0.185
+        },
+        {
+          "hex": "#e29372",
+          "share": 0.172
+        }
+      ]
+    },
+    "herald-iya-bisi": {
+      "kind": "herald",
+      "name": "Iya Bisi of the Stalls",
+      "title": "Herald of Kpàtá",
+      "god": "god-kpata",
+      "portrait": {
+        "src": "/assets/story/portraits/herald-iya-bisi.webp",
+        "width": 512,
+        "height": 512
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/herald-iya-bisi-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#2f8f42",
+        "#f05d4e",
+        "#f6c744"
+      ],
+      "accent": "#f6c744",
+      "dominant": [
+        {
+          "hex": "#c05235",
+          "share": 0.238
+        },
+        {
+          "hex": "#793923",
+          "share": 0.233
+        },
+        {
+          "hex": "#e8824f",
+          "share": 0.197
+        },
+        {
+          "hex": "#3c9648",
+          "share": 0.18
+        },
+        {
+          "hex": "#3a2615",
+          "share": 0.152
+        }
+      ]
+    },
+    "herald-tamuno": {
+      "kind": "herald",
+      "name": "Tamuno the Ferryman",
+      "title": "Herald of Ìrọ̀lẹ́",
+      "god": "god-irole",
+      "portrait": {
+        "src": "/assets/story/portraits/herald-tamuno.webp",
+        "width": 512,
+        "height": 512
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/herald-tamuno-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#3b3a9a",
+        "#7a4fb0",
+        "#f08a5d"
+      ],
+      "accent": "#f08a5d",
+      "dominant": [
+        {
+          "hex": "#391e16",
+          "share": 0.272
+        },
+        {
+          "hex": "#4f48af",
+          "share": 0.209
+        },
+        {
+          "hex": "#3a3386",
+          "share": 0.205
+        },
+        {
+          "hex": "#ddaf72",
+          "share": 0.171
+        },
+        {
+          "hex": "#7a5135",
+          "share": 0.143
+        }
+      ]
+    },
+    "herald-ebiere": {
+      "kind": "herald",
+      "name": "Ebiere of the Nets",
+      "title": "Herald of Ìrọ̀lẹ́",
+      "god": "god-irole",
+      "portrait": {
+        "src": "/assets/story/portraits/herald-ebiere.webp",
+        "width": 512,
+        "height": 512
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/herald-ebiere-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#3b3a9a",
+        "#7a4fb0",
+        "#f08a5d"
+      ],
+      "accent": "#f08a5d",
+      "dominant": [
+        {
+          "hex": "#7353af",
+          "share": 0.397
+        },
+        {
+          "hex": "#392a56",
+          "share": 0.201
+        },
+        {
+          "hex": "#80432c",
+          "share": 0.192
+        },
+        {
+          "hex": "#b7afc8",
+          "share": 0.146
+        },
+        {
+          "hex": "#c98a6c",
+          "share": 0.065
+        }
+      ]
+    },
+    "herald-garba": {
+      "kind": "herald",
+      "name": "Garba the Bellows",
+      "title": "Herald of Sarkin Yatsu",
+      "god": "god-sarkin-yatsu",
+      "portrait": {
+        "src": "/assets/story/portraits/herald-garba.webp",
+        "width": 512,
+        "height": 512
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/herald-garba-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#c9962f",
+        "#7a1f2a",
+        "#e8b030"
+      ],
+      "accent": "#e8b030",
+      "dominant": [
+        {
+          "hex": "#613020",
+          "share": 0.366
+        },
+        {
+          "hex": "#371a10",
+          "share": 0.224
+        },
+        {
+          "hex": "#8b2831",
+          "share": 0.187
+        },
+        {
+          "hex": "#8f5931",
+          "share": 0.151
+        },
+        {
+          "hex": "#d7a044",
+          "share": 0.072
+        }
+      ]
+    },
+    "herald-hauwa": {
+      "kind": "herald",
+      "name": "Hauwa of the Anvil",
+      "title": "Herald of Sarkin Yatsu",
+      "god": "god-sarkin-yatsu",
+      "portrait": {
+        "src": "/assets/story/portraits/herald-hauwa.webp",
+        "width": 512,
+        "height": 512
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/herald-hauwa-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#c9962f",
+        "#7a1f2a",
+        "#e8b030"
+      ],
+      "accent": "#e8b030",
+      "dominant": [
+        {
+          "hex": "#783226",
+          "share": 0.307
+        },
+        {
+          "hex": "#cd9332",
+          "share": 0.225
+        },
+        {
+          "hex": "#efb747",
+          "share": 0.169
+        },
+        {
+          "hex": "#a97232",
+          "share": 0.157
+        },
+        {
+          "hex": "#431f16",
+          "share": 0.141
+        }
+      ]
+    },
+    "herald-obinna": {
+      "kind": "herald",
+      "name": "Obinna the Scribe",
+      "title": "Herald of Ẹlẹ́rìí Mẹ́ta",
+      "god": "god-eleri-meta",
+      "portrait": {
+        "src": "/assets/story/portraits/herald-obinna.webp",
+        "width": 512,
+        "height": 512
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/herald-obinna-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#efe6d2",
+        "#b9813e",
+        "#2fc4b4"
+      ],
+      "accent": "#2fc4b4",
+      "dominant": [
+        {
+          "hex": "#f5ebdc",
+          "share": 0.361
+        },
+        {
+          "hex": "#844c31",
+          "share": 0.24
+        },
+        {
+          "hex": "#c08b4f",
+          "share": 0.142
+        },
+        {
+          "hex": "#3f2e22",
+          "share": 0.133
+        },
+        {
+          "hex": "#a6b5a2",
+          "share": 0.123
+        }
+      ]
+    },
+    "herald-adaeze": {
+      "kind": "herald",
+      "name": "Adaeze of the Scales",
+      "title": "Herald of Ẹlẹ́rìí Mẹ́ta",
+      "god": "god-eleri-meta",
+      "portrait": {
+        "src": "/assets/story/portraits/herald-adaeze.webp",
+        "width": 512,
+        "height": 512
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/herald-adaeze-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#efe6d2",
+        "#b9813e",
+        "#2fc4b4"
+      ],
+      "accent": "#2fc4b4",
+      "dominant": [
+        {
+          "hex": "#1f140f",
+          "share": 0.325
+        },
+        {
+          "hex": "#4d2e21",
+          "share": 0.28
+        },
+        {
+          "hex": "#685d52",
+          "share": 0.171
+        },
+        {
+          "hex": "#ece1d1",
+          "share": 0.129
+        },
+        {
+          "hex": "#aea381",
+          "share": 0.095
+        }
+      ]
+    },
+    "herald-twin-counters": {
+      "kind": "herald",
+      "name": "The Twin Counters",
+      "title": "Heralds of Nna Ọnụọgụ",
+      "god": "god-nna-onuogu",
+      "portrait": {
+        "src": "/assets/story/portraits/herald-twin-counters.webp",
+        "width": 512,
+        "height": 512
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/herald-twin-counters-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#1c2456",
+        "#10142e",
+        "#f6c744"
+      ],
+      "accent": "#f6c744",
+      "dominant": [
+        {
+          "hex": "#81492d",
+          "share": 0.255
+        },
+        {
+          "hex": "#272133",
+          "share": 0.249
+        },
+        {
+          "hex": "#100e1b",
+          "share": 0.223
+        },
+        {
+          "hex": "#282e61",
+          "share": 0.203
+        },
+        {
+          "hex": "#c3a788",
+          "share": 0.07
+        }
+      ]
+    },
+    "herald-ore": {
+      "kind": "herald",
+      "name": "Ọ̀rẹ́",
+      "title": "the Last Champion",
+      "god": "god-nna-onuogu",
+      "portrait": {
+        "src": "/assets/story/portraits/herald-ore.webp",
+        "width": 512,
+        "height": 512
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/herald-ore-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#1c2456",
+        "#10142e",
+        "#f6c744"
+      ],
+      "accent": "#f6c744",
+      "dominant": [
+        {
+          "hex": "#202342",
+          "share": 0.306
+        },
+        {
+          "hex": "#292f61",
+          "share": 0.237
+        },
+        {
+          "hex": "#743f27",
+          "share": 0.21
+        },
+        {
+          "hex": "#1a141f",
+          "share": 0.153
+        },
+        {
+          "hex": "#cd9748",
+          "share": 0.094
+        }
+      ]
+    },
+    "elder": {
+      "kind": "elder",
+      "name": "The Elder",
+      "title": "your clan's elder",
+      "god": null,
+      "portrait": {
+        "src": "/assets/story/portraits/elder.webp",
+        "width": 512,
+        "height": 512
+      },
+      "avatar": {
+        "src": "/assets/story/portraits/elder-avatar.webp",
+        "width": 256,
+        "height": 256
+      },
+      "palette": [
+        "#8a5a32",
+        "#efe2c4",
+        "#e0a24a"
+      ],
+      "accent": "#e0a24a",
+      "dominant": [
+        {
+          "hex": "#925c3c",
+          "share": 0.317
+        },
+        {
+          "hex": "#f8eed9",
+          "share": 0.199
+        },
+        {
+          "hex": "#dbbea9",
+          "share": 0.179
+        },
+        {
+          "hex": "#533120",
+          "share": 0.174
+        },
+        {
+          "hex": "#b88866",
+          "share": 0.131
+        }
+      ]
+    }
+  },
+  "clans": {
+    "clan-indigo": {
+      "name": "Indigo Clan",
+      "color": "#3B4BA8",
+      "light": "#cfe0ff",
+      "trim": [
+        "#f4ebd0",
+        "#1d2766",
+        "#8fb0f5"
+      ],
+      "emblemMotif": "pot",
+      "banner": {
+        "src": "/assets/story/clans/clan-indigo-banner.webp",
+        "width": 512,
+        "height": 768
+      },
+      "emblem": {
+        "src": "/assets/story/clans/clan-indigo-emblem.webp",
+        "width": 128,
+        "height": 128
+      },
+      "dominant": [
+        {
+          "hex": "#454fa1",
+          "share": 0.47
+        },
+        {
+          "hex": "#cacce1",
+          "share": 0.251
+        },
+        {
+          "hex": "#2f2a4b",
+          "share": 0.203
+        },
+        {
+          "hex": "#b07e3d",
+          "share": 0.075
+        }
+      ]
+    },
+    "clan-bronze": {
+      "name": "Bronze Clan",
+      "color": "#B07A3A",
+      "light": "#ffe8b0",
+      "trim": [
+        "#3a1d0a",
+        "#f6c744",
+        "#d8432b"
+      ],
+      "emblemMotif": "crucible",
+      "banner": {
+        "src": "/assets/story/clans/clan-bronze-banner.webp",
+        "width": 512,
+        "height": 768
+      },
+      "emblem": {
+        "src": "/assets/story/clans/clan-bronze-emblem.webp",
+        "width": 128,
+        "height": 128
+      },
+      "dominant": [
+        {
+          "hex": "#b07139",
+          "share": 0.542
+        },
+        {
+          "hex": "#522e15",
+          "share": 0.172
+        },
+        {
+          "hex": "#f8e1b1",
+          "share": 0.147
+        },
+        {
+          "hex": "#e9ba53",
+          "share": 0.139
+        }
+      ]
+    },
+    "clan-palmwine": {
+      "name": "Palm-Wine Clan",
+      "color": "#2E8B57",
+      "light": "#f4ebd0",
+      "trim": [
+        "#f6c744",
+        "#123d26",
+        "#f05d4e"
+      ],
+      "emblemMotif": "palm",
+      "banner": {
+        "src": "/assets/story/clans/clan-palmwine-banner.webp",
+        "width": 512,
+        "height": 768
+      },
+      "emblem": {
+        "src": "/assets/story/clans/clan-palmwine-emblem.webp",
+        "width": 128,
+        "height": 128
+      },
+      "dominant": [
+        {
+          "hex": "#378557",
+          "share": 0.424
+        },
+        {
+          "hex": "#2f3d24",
+          "share": 0.226
+        },
+        {
+          "hex": "#efdfc9",
+          "share": 0.177
+        },
+        {
+          "hex": "#ca8c48",
+          "share": 0.174
+        }
+      ]
+    },
+    "clan-harmattan": {
+      "name": "Harmattan Clan",
+      "color": "#C9A25C",
+      "light": "#fff4d8",
+      "trim": [
+        "#7a4a1a",
+        "#f4ebd0",
+        "#b2443a"
+      ],
+      "emblemMotif": "wind",
+      "banner": {
+        "src": "/assets/story/clans/clan-harmattan-banner.webp",
+        "width": 512,
+        "height": 768
+      },
+      "emblem": {
+        "src": "/assets/story/clans/clan-harmattan-emblem.webp",
+        "width": 128,
+        "height": 128
+      },
+      "dominant": [
+        {
+          "hex": "#cd9f61",
+          "share": 0.449
+        },
+        {
+          "hex": "#f4e4d0",
+          "share": 0.244
+        },
+        {
+          "hex": "#9f643e",
+          "share": 0.163
+        },
+        {
+          "hex": "#5e391d",
+          "share": 0.144
+        }
+      ]
+    },
+    "clan-creek": {
+      "name": "Creek Clan",
+      "color": "#1F8A8A",
+      "light": "#e0fff8",
+      "trim": [
+        "#0d3d40",
+        "#f6c744",
+        "#f4ebd0"
+      ],
+      "emblemMotif": "canoe",
+      "banner": {
+        "src": "/assets/story/clans/clan-creek-banner.webp",
+        "width": 512,
+        "height": 768
+      },
+      "emblem": {
+        "src": "/assets/story/clans/clan-creek-emblem.webp",
+        "width": 128,
+        "height": 128
+      },
+      "dominant": [
+        {
+          "hex": "#2c8586",
+          "share": 0.438
+        },
+        {
+          "hex": "#e0e8e2",
+          "share": 0.21
+        },
+        {
+          "hex": "#3e402f",
+          "share": 0.198
+        },
+        {
+          "hex": "#d9b34e",
+          "share": 0.154
+        }
+      ]
+    },
+    "clan-kola": {
+      "name": "Kola Clan",
+      "color": "#B2443A",
+      "light": "#fff0dc",
+      "trim": [
+        "#3a0d0a",
+        "#f6c744",
+        "#2e8b57"
+      ],
+      "emblemMotif": "kola",
+      "banner": {
+        "src": "/assets/story/clans/clan-kola-banner.webp",
+        "width": 512,
+        "height": 768
+      },
+      "emblem": {
+        "src": "/assets/story/clans/clan-kola-emblem.webp",
+        "width": 128,
+        "height": 128
+      },
+      "dominant": [
+        {
+          "hex": "#ae4a3b",
+          "share": 0.496
+        },
+        {
+          "hex": "#4a3421",
+          "share": 0.205
+        },
+        {
+          "hex": "#f6e4d6",
+          "share": 0.153
+        },
+        {
+          "hex": "#e4b655",
+          "share": 0.146
+        }
+      ]
+    }
+  },
+  "regions": {
+    "market-gate": {
+      "title": "The Market Gate",
+      "chapter": 1,
+      "god": "god-kpata",
+      "background": {
+        "src": "/assets/story/regions/market-gate.webp",
+        "width": 1600,
+        "height": 900
+      },
+      "palette": [
+        "#22151a",
+        "#7d452a",
+        "#171a42",
+        "#422e54",
+        "#e3ac7e"
+      ]
+    },
+    "dusk-creek": {
+      "title": "The Dusk Creek",
+      "chapter": 2,
+      "god": "god-irole",
+      "background": {
+        "src": "/assets/story/regions/dusk-creek.webp",
+        "width": 1600,
+        "height": 900
+      },
+      "palette": [
+        "#14102d",
+        "#3c2758",
+        "#7a416b",
+        "#c76a6a",
+        "#faba83"
+      ]
+    },
+    "forge-hills": {
+      "title": "The Forge Hills",
+      "chapter": 3,
+      "god": "god-sarkin-yatsu",
+      "background": {
+        "src": "/assets/story/regions/forge-hills.webp",
+        "width": 1600,
+        "height": 900
+      },
+      "palette": [
+        "#120914",
+        "#331624",
+        "#622829",
+        "#a74a25",
+        "#f0cfa0"
+      ]
+    },
+    "harmattan-court": {
+      "title": "The Harmattan Court",
+      "chapter": 4,
+      "god": "god-eleri-meta",
+      "background": {
+        "src": "/assets/story/regions/harmattan-court.webp",
+        "width": 1600,
+        "height": 900
+      },
+      "palette": [
+        "#b68f65",
+        "#d0ab7f",
+        "#8a7160",
+        "#644b3d",
+        "#f4e1c7"
+      ]
+    },
+    "hall-of-numbers": {
+      "title": "The Hall of Numbers",
+      "chapter": 5,
+      "god": "god-nna-onuogu",
+      "background": {
+        "src": "/assets/story/regions/hall-of-numbers.webp",
+        "width": 1600,
+        "height": 900
+      },
+      "palette": [
+        "#0f1539",
+        "#06091e",
+        "#1b2256",
+        "#42435d",
+        "#857e62"
+      ]
+    },
+    "council": {
+      "title": "The Council of the Count",
+      "chapter": 6,
+      "god": null,
+      "background": {
+        "src": "/assets/story/regions/council.webp",
+        "width": 1600,
+        "height": 900
+      },
+      "palette": [
+        "#13173d",
+        "#090b1e",
+        "#292f52",
+        "#484c6b",
+        "#b29165"
+      ]
+    }
+  }
+}

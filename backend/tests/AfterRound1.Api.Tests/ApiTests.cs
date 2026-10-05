@@ -13,22 +13,15 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AfterRound1.Api.Tests;
 
-public sealed class ApiFactory : WebApplicationFactory<Program>
+public sealed class ApiFactory : AppFactory
 {
-    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    protected override IEnumerable<KeyValuePair<string, string?>> Settings() => new Dictionary<string, string?>
     {
-        builder.UseEnvironment("Development");
-        builder.ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Game:FixedSeed"] = "1234",
-            ["Game:LobbyCountdownSeconds"] = "0",
-            ["Game:RevealSeconds"] = "0",
-            ["Game:ReconnectGraceSeconds"] = "600",
-            ["Bachs:UseFake"] = "true",
-            ["Bachs:WebhookSecret"] = "test-secret",
-            ["Admin:ApiKey"] = "test-admin",
-        }));
-    }
+        ["Game:FixedSeed"] = "1234",
+        ["Game:LobbyCountdownSeconds"] = "0",
+        ["Game:RevealSeconds"] = "0",
+        ["Game:ReconnectGraceSeconds"] = "600",
+    };
 }
 
 public class ApiTests : IClassFixture<ApiFactory>
@@ -41,20 +34,12 @@ public class ApiTests : IClassFixture<ApiFactory>
         _factory = factory;
     }
 
-    private async Task<(HttpClient Client, string PlayerId)> GuestAsync(string name)
-    {
-        var client = _factory.CreateClient();
-        var res = await client.PostAsJsonAsync("/api/v1/auth/guest", new { displayName = name });
-        res.EnsureSuccessStatusCode();
-        var doc = await res.Content.ReadFromJsonAsync<JsonElement>();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", doc.GetProperty("token").GetString());
-        return (client, doc.GetProperty("player").GetProperty("id").GetString()!);
-    }
+    private Task<(HttpClient Client, string PlayerId)> PlayerAsync(string name) => _factory.PlayerAsync(name);
 
     [Fact]
-    public async Task Guest_gets_token_and_starter_balance()
+    public async Task New_account_gets_token_and_starter_balance()
     {
-        var (client, _) = await GuestAsync("Korede");
+        var (client, _) = await PlayerAsync("Korede");
         var me = await client.GetFromJsonAsync<JsonElement>("/api/v1/me");
         Assert.Equal("Korede", me.GetProperty("player").GetProperty("displayName").GetString());
         Assert.Equal(300, me.GetProperty("balance").GetProperty("gameCoinsAvailable").GetInt64());
@@ -72,7 +57,7 @@ public class ApiTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task Computer_match_runs_to_completion_under_server_authority()
     {
-        var (client, me) = await GuestAsync("Tunde");
+        var (client, me) = await PlayerAsync("Tunde");
         var start = await client.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Oga", scoreTarget = 1, auction = true });
         start.EnsureSuccessStatusCode();
         var env = await start.Content.ReadFromJsonAsync<MatchEnvelope>(Json);
@@ -129,8 +114,7 @@ public class ApiTests : IClassFixture<ApiFactory>
                 Assert.True(sawRepeatRejection || m.History.Count == 1);
                 Assert.True(sawStaleRejection);
 
-                var replay = _factory.CreateClient();
-                replay.DefaultRequestHeaders.Add("X-Admin-Key", "test-admin");
+                var replay = await _factory.AdminAsync();
                 var rep = await replay.GetFromJsonAsync<JsonElement>($"/api/v1/admin/matches/{matchId}/replay");
                 Assert.Equal(1234, rep.GetProperty("seed").GetInt32());
                 return;
@@ -145,7 +129,7 @@ public class ApiTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task Auction_bid_holds_credits_and_abandon_releases_them()
     {
-        var (client, me) = await GuestAsync("Bidder");
+        var (client, me) = await PlayerAsync("Bidder");
         var env = await (await client.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Chill", scoreTarget = 5, auction = true })).Content.ReadFromJsonAsync<MatchEnvelope>(Json);
         var matchId = env!.Match.MatchId;
 
@@ -183,7 +167,7 @@ public class ApiTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task Ranked_computer_match_has_no_auction()
     {
-        var (client, _) = await GuestAsync("Ranked");
+        var (client, _) = await PlayerAsync("Ranked");
         var env = await (await client.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Sharp", scoreTarget = 3, auction = false })).Content.ReadFromJsonAsync<MatchEnvelope>(Json);
         Assert.False(env!.Match.AuctionEnabled);
         await client.PostAsync($"/api/v1/matches/{env.Match.MatchId}/leave", null);
@@ -192,7 +176,7 @@ public class ApiTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task Webhook_rejects_bad_signature_and_is_idempotent()
     {
-        var (client, me) = await GuestAsync("Payer");
+        var (client, me) = await PlayerAsync("Payer");
         var order = await (await client.PostAsJsonAsync("/api/v1/orders", new { productId = "coins-500" })).Content.ReadFromJsonAsync<JsonElement>();
         var orderId = order.GetProperty("id").GetString();
         var checkoutId = order.GetProperty("checkoutId").GetString();
@@ -234,7 +218,7 @@ public class ApiTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task Shop_purchase_debits_once_and_equips()
     {
-        var (client, _) = await GuestAsync("Shopper");
+        var (client, _) = await PlayerAsync("Shopper");
         var buy = await client.PostAsJsonAsync("/api/v1/shop/purchase", new { itemId = "hand-gold-palm", idempotencyKey = "k1" });
         Assert.Equal(HttpStatusCode.PaymentRequired, buy.StatusCode); // 1500 > 300 starter coins
 
@@ -246,21 +230,25 @@ public class ApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Admin_endpoints_require_key()
+    public async Task Admin_endpoints_require_an_admin_token()
     {
         var anonymous = _factory.CreateClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/v1/admin/analytics/overview")).StatusCode);
-        anonymous.DefaultRequestHeaders.Add("X-Admin-Key", "test-admin");
-        var overview = await anonymous.GetFromJsonAsync<JsonElement>("/api/v1/admin/analytics/overview");
+        anonymous.DefaultRequestHeaders.Add("X-Admin-Key", "dev-admin-key");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/v1/admin/analytics/overview")).StatusCode);
+        var (player, _) = await PlayerAsync("Not An Admin");
+        Assert.Equal(HttpStatusCode.Forbidden, (await player.GetAsync("/api/v1/admin/analytics/overview")).StatusCode);
+        var admin = await _factory.AdminAsync();
+        var overview = await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/analytics/overview");
         Assert.True(overview.TryGetProperty("economy", out _));
-        var rules = await anonymous.GetFromJsonAsync<JsonElement>("/api/v1/admin/rules");
+        var rules = await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/rules");
         Assert.Equal(8, rules.GetProperty("feasibilityTables").GetArrayLength());
     }
 
     [Fact]
     public async Task Match_hub_join_returns_envelope_and_streams_events()
     {
-        var (client, me) = await GuestAsync("Socket");
+        var (client, me) = await PlayerAsync("Socket");
         var token = client.DefaultRequestHeaders.Authorization!.Parameter!;
         var env = await (await client.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Oga", scoreTarget = 1, auction = false })).Content.ReadFromJsonAsync<MatchEnvelope>(Json);
 

@@ -10,27 +10,20 @@ using Microsoft.Extensions.Configuration;
 namespace AfterRound1.Api.Tests;
 
 /// <summary>Fast duel pacing so whole matches (with slap duels) finish in seconds.</summary>
-public sealed class FastFactory : WebApplicationFactory<Program>
+public sealed class FastFactory : AppFactory
 {
-    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    protected override IEnumerable<KeyValuePair<string, string?>> Settings() => new Dictionary<string, string?>
     {
-        builder.UseEnvironment("Development");
-        builder.ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Game:FixedSeed"] = "77",
-            ["Game:LobbyCountdownSeconds"] = "0",
-            ["Game:RevealSeconds"] = "0",
-            ["Game:ReconnectGraceSeconds"] = "600",
-            ["Game:DuelIntroMs"] = "150",
-            ["Game:DuelResolveMs"] = "100",
-            ["Game:DuelGapMs"] = "50",
-            ["Bachs:UseFake"] = "true",
-            ["Bachs:WebhookSecret"] = "test-secret",
-            ["Admin:ApiKey"] = "test-admin",
-            ["Admin:AdminUsernames:0"] = "boss_lady",
-            ["Content:UploadsPath"] = Path.Combine(Path.GetTempPath(), "ar1-uploads-" + Guid.NewGuid().ToString("N")),
-        }));
-    }
+        ["Game:FixedSeed"] = "77",
+        ["Game:LobbyCountdownSeconds"] = "0",
+        ["Game:RevealSeconds"] = "0",
+        ["Game:ReconnectGraceSeconds"] = "600",
+        ["Game:DuelIntroMs"] = "150",
+        ["Game:DuelResolveMs"] = "100",
+        ["Game:DuelGapMs"] = "50",
+        // Promoted to admin when they sign up.
+        ["Admin:Emails:0"] = "boss_lady@test.local",
+    };
 }
 
 public class GameFeatureTests : IClassFixture<FastFactory>
@@ -43,32 +36,11 @@ public class GameFeatureTests : IClassFixture<FastFactory>
         _factory = factory;
     }
 
-    private async Task<(HttpClient Client, string PlayerId)> GuestAsync(string name)
-    {
-        var client = _factory.CreateClient();
-        var res = await client.PostAsJsonAsync("/api/v1/auth/guest", new { displayName = name });
-        res.EnsureSuccessStatusCode();
-        var doc = await res.Content.ReadFromJsonAsync<JsonElement>();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", doc.GetProperty("token").GetString());
-        return (client, doc.GetProperty("player").GetProperty("id").GetString()!);
-    }
+    private Task<(HttpClient Client, string PlayerId)> PlayerAsync(string name) => _factory.PlayerAsync(name);
 
-    private async Task<(HttpClient Client, string PlayerId)> AccountAsync(string username)
-    {
-        var (client, id) = await GuestAsync(username);
-        var res = await client.PostAsJsonAsync("/api/v1/auth/register", new { username, password = "longenough1", acceptTerms = true });
-        res.EnsureSuccessStatusCode();
-        var doc = await res.Content.ReadFromJsonAsync<JsonElement>();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", doc.GetProperty("token").GetString());
-        return (client, id);
-    }
+    private Task<(HttpClient Client, string PlayerId)> AccountAsync(string username) => _factory.PlayerAsync(username, username);
 
-    private HttpClient Admin()
-    {
-        var c = _factory.CreateClient();
-        c.DefaultRequestHeaders.Add("X-Admin-Key", "test-admin");
-        return c;
-    }
+    private Task<HttpClient> Admin() => _factory.AdminAsync();
 
     private static async Task<MatchEnvelope> Env(HttpClient c, string matchId) => (await c.GetFromJsonAsync<MatchEnvelope>($"/api/v1/matches/{matchId}", Json))!;
 
@@ -115,7 +87,7 @@ public class GameFeatureTests : IClassFixture<FastFactory>
     [Fact]
     public async Task Elimination_room_runs_until_one_is_left_then_the_champion_slaps_every_loser()
     {
-        var (c, me) = await GuestAsync("Adaeze");
+        var (c, me) = await PlayerAsync("Adaeze");
         var room = (await (await c.PostAsJsonAsync("/api/v1/rooms", new { mode = "group", maxPlayers = 4, auction = false })).Content.ReadFromJsonAsync<JsonElement>());
         var code = room.GetProperty("code").GetString()!;
         for (var i = 0; i < 2; i++)
@@ -167,8 +139,8 @@ public class GameFeatureTests : IClassFixture<FastFactory>
     [Fact]
     public async Task Stakes_duel_moves_coins_from_the_loser_to_the_slapper()
     {
-        var (a, aId) = await GuestAsync("Slapper");
-        var (b, bId) = await GuestAsync("Loser");
+        var (a, aId) = await PlayerAsync("Slapper");
+        var (b, bId) = await PlayerAsync("Loser");
         var ch = await (await a.PostAsJsonAsync("/api/v1/challenges", new { challengedPlayerId = bId, scoreTarget = 1, useAuction = false })).Content.ReadFromJsonAsync<JsonElement>();
         var accept = await b.PostAsync($"/api/v1/challenges/{ch.GetProperty("id").GetString()}/accept", null);
         accept.EnsureSuccessStatusCode();
@@ -232,8 +204,9 @@ public class GameFeatureTests : IClassFixture<FastFactory>
     [Fact]
     public async Task Usernames_are_unique_reserved_or_premium()
     {
-        var (c, _) = await GuestAsync("Seyi");
-        async Task<HttpResponseMessage> Reg(string u) => await c.PostAsJsonAsync("/api/v1/auth/register", new { username = u, password = "longenough1", acceptTerms = true });
+        var (c, _) = await PlayerAsync("Seyi");
+        async Task<HttpResponseMessage> Reg(string u) => await _factory.CreateClient().PostAsJsonAsync("/api/v1/auth/register",
+            new { email = $"{Guid.NewGuid():N}@test.local", username = u, password = "longenough1", acceptTerms = true });
 
         Assert.Equal("USERNAME_RESERVED", await Code(await Reg("admin")));
         var premium = await Reg("davido");
@@ -250,8 +223,11 @@ public class GameFeatureTests : IClassFixture<FastFactory>
 
         // A registered player tops up (admin grant) and buys a premium game word.
         var (buyer, buyerId) = await AccountAsync("plain_buyer");
-        Assert.Equal("ACCOUNT_REQUIRED", await Code(await c.PostAsJsonAsync("/api/v1/usernames/premium", new { username = "wahala" })));
-        (await Admin().PostAsJsonAsync($"/api/v1/admin/players/{buyerId}/coins", new { amount = 6000, reason = "test" })).EnsureSuccessStatusCode();
+        // Premium names cost coins: a new account (300 coins) can't afford one.
+        var broke = await c.PostAsJsonAsync("/api/v1/usernames/premium", new { username = "wahala" });
+        Assert.Equal((HttpStatusCode)402, broke.StatusCode);
+        Assert.Equal("INSUFFICIENT_CREDITS", await Code(broke));
+        (await (await Admin()).PostAsJsonAsync($"/api/v1/admin/players/{buyerId}/coins", new { amount = 6000, reason = "test" })).EnsureSuccessStatusCode();
         var bought = await buyer.PostAsJsonAsync("/api/v1/usernames/premium", new { username = "wahala" });
         bought.EnsureSuccessStatusCode();
         var me = await buyer.GetFromJsonAsync<JsonElement>("/api/v1/me");
@@ -267,7 +243,7 @@ public class GameFeatureTests : IClassFixture<FastFactory>
     [Fact]
     public async Task Admin_manages_characters_uploads_and_bot_names()
     {
-        var admin = Admin();
+        var admin = await Admin();
         Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().GetAsync("/api/v1/admin/catalog")).StatusCode);
 
         // Upload: real PNG accepted, text and SVG refused whatever their names say.
@@ -304,7 +280,7 @@ public class GameFeatureTests : IClassFixture<FastFactory>
         Assert.Equal("INVALID_STATS", await Code(await admin.PostAsJsonAsync("/api/v1/admin/catalog", new { category = "HandSkin", name = "Too Strong", power = 3.0 })));
 
         // A player invites that bot by character: the match starts with it, under its name.
-        var (c, _) = await GuestAsync("Bisi");
+        var (c, _) = await PlayerAsync("Bisi");
         var room = await (await c.PostAsJsonAsync("/api/v1/rooms", new { mode = "group", maxPlayers = 4 })).Content.ReadFromJsonAsync<JsonElement>();
         var code = room.GetProperty("code").GetString()!;
         // Seat bots until "Oga Juju" is among them, via the room's add-bot path.
@@ -344,14 +320,14 @@ public class GameFeatureTests : IClassFixture<FastFactory>
         var audit = await boss.GetFromJsonAsync<JsonElement>("/api/v1/admin/audit");
         Assert.Contains(audit.EnumerateArray(), a => a.GetProperty("action").GetString() == "flags.update" && a.GetProperty("actor").GetString() == "@boss_lady");
         var (notBoss, _) = await AccountAsync("not_the_boss");
-        Assert.Equal(HttpStatusCode.Unauthorized, (await notBoss.GetAsync("/api/v1/admin/whoami")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await notBoss.GetAsync("/api/v1/admin/orders")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await notBoss.GetAsync("/api/v1/admin/whoami")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await notBoss.GetAsync("/api/v1/admin/orders")).StatusCode);
     }
 
     [Fact]
     public async Task Inviting_a_bot_starts_a_match_with_that_character()
     {
-        var (c, me) = await GuestAsync("Chidi");
+        var (c, me) = await PlayerAsync("Chidi");
         var dir = await c.GetFromJsonAsync<JsonElement>("/api/v1/players/directory?take=100");
         var bot = dir.GetProperty("players").EnumerateArray().First(p => p.GetProperty("isBot").GetBoolean() || true);
         // Make sure at least one bot exists by asking for a computer match first.
@@ -375,8 +351,8 @@ public class GameFeatureTests : IClassFixture<FastFactory>
     public async Task Third_eye_peeks_once_at_a_locked_finger()
     {
         var (a, aId) = await AccountAsync("eye_holder");
-        var (b, bId) = await GuestAsync("Watched");
-        (await Admin().PostAsJsonAsync($"/api/v1/admin/players/{aId}/coins", new { amount = 20000, reason = "test" })).EnsureSuccessStatusCode();
+        var (b, bId) = await PlayerAsync("Watched");
+        (await (await Admin()).PostAsJsonAsync($"/api/v1/admin/players/{aId}/coins", new { amount = 20000, reason = "test" })).EnsureSuccessStatusCode();
         (await a.PostAsJsonAsync("/api/v1/shop/purchase", new { itemId = "char-the-conductor" })).EnsureSuccessStatusCode();
         (await a.PostAsJsonAsync("/api/v1/shop/equip", new { itemId = "char-the-conductor" })).EnsureSuccessStatusCode();
 
@@ -425,14 +401,14 @@ public class GameFeatureTests : IClassFixture<FastFactory>
         ok.EnsureSuccessStatusCode();
         Assert.Equal("second_name", (await c.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("player").GetProperty("username").GetString());
         Assert.Equal("USERNAME_PREMIUM", await Code(await c.PutAsJsonAsync("/api/v1/me/username", new { username = "burnaboy" })));
-        var (guest, _) = await GuestAsync("Just Visiting");
-        Assert.Equal("ACCOUNT_REQUIRED", await Code(await guest.PutAsJsonAsync("/api/v1/me/username", new { username = "visitor_1" })));
+        var (other, _) = await AccountAsync("visitor_1");
+        Assert.Equal("USERNAME_TAKEN", await Code(await other.PutAsJsonAsync("/api/v1/me/username", new { username = "second_name" })));
     }
 
     [Fact]
     public async Task Bot_characters_are_listed_from_the_start_and_can_be_seated_by_character()
     {
-        var (c, _) = await GuestAsync("Host");
+        var (c, _) = await PlayerAsync("Host");
         var dir = await c.GetFromJsonAsync<JsonElement>("/api/v1/players/directory?take=100");
         var botChars = dir.GetProperty("players").EnumerateArray().Where(p => p.GetProperty("isBot").GetBoolean()).Select(p => p.GetProperty("characterId").GetString()).ToList();
         Assert.Contains("char-madam-koi-koi", botChars);

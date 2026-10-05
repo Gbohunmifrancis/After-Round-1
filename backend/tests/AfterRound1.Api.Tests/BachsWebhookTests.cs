@@ -64,26 +64,25 @@ public sealed class RecordingBachsClient : IBachsClient
 }
 
 /// <summary>Host with two webhook secrets (rotation) and a recording Bachs client in place of the network.</summary>
-public sealed class BachsApiFactory : WebApplicationFactory<Program>
+public sealed class BachsApiFactory : AppFactory
 {
     public const string Secret = "whsec_current";
     public const string PreviousSecret = "whsec_previous";
-    public const string AdminKey = "pay-admin";
     public RecordingBachsClient Bachs { get; } = new();
+
+    protected override IEnumerable<KeyValuePair<string, string?>> Settings() => new Dictionary<string, string?>
+    {
+        ["Bachs:UseFake"] = "true",
+        ["Bachs:WebhookSecret"] = Secret,
+        ["Bachs:WebhookSecretPrevious"] = PreviousSecret,
+        ["Bachs:SuccessUrl"] = "https://game.example/checkout/return",
+        ["Bachs:CancelUrl"] = "https://game.example/checkout/cancel",
+        ["Bachs:ReconcileMinGapSeconds"] = "0",
+    };
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Development");
-        builder.ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Bachs:UseFake"] = "true",
-            ["Bachs:WebhookSecret"] = Secret,
-            ["Bachs:WebhookSecretPrevious"] = PreviousSecret,
-            ["Bachs:SuccessUrl"] = "https://game.example/checkout/return",
-            ["Bachs:CancelUrl"] = "https://game.example/checkout/cancel",
-            ["Bachs:ReconcileMinGapSeconds"] = "0",
-            ["Admin:ApiKey"] = AdminKey,
-        }));
+        base.ConfigureWebHost(builder);
         builder.ConfigureTestServices(s => s.AddSingleton<IBachsClient>(Bachs));
     }
 }
@@ -99,15 +98,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
 
     // ---- helpers -------------------------------------------------------------------------------------------
 
-    private async Task<(HttpClient Client, string PlayerId)> GuestAsync(string name = "Buyer")
-    {
-        var client = _factory.CreateClient();
-        var res = await client.PostAsJsonAsync("/api/v1/auth/guest", new { displayName = name });
-        res.EnsureSuccessStatusCode();
-        var doc = await res.Content.ReadFromJsonAsync<JsonElement>();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", doc.GetProperty("token").GetString());
-        return (client, doc.GetProperty("player").GetProperty("id").GetString()!);
-    }
+    private Task<(HttpClient Client, string PlayerId)> BuyerAsync(string name = "Buyer") => _factory.PlayerAsync(name);
 
     private static async Task<JsonElement> OrderAsync(HttpClient client, string productId = "coins-500")
     {
@@ -170,14 +161,13 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
 
     private async Task<JsonElement> AdminOrderAsync(string orderId)
     {
-        var admin = _factory.CreateClient();
-        admin.DefaultRequestHeaders.Add("X-Admin-Key", BachsApiFactory.AdminKey);
+        var admin = await _factory.AdminAsync();
         return (await admin.GetFromJsonAsync<JsonElement>($"/api/v1/admin/orders/{orderId}")).GetProperty("order");
     }
 
     private async Task<(JsonElement Order, HttpClient Client, string PlayerId, long Before)> FulfilledOrderAsync()
     {
-        var (client, me) = await GuestAsync();
+        var (client, me) = await BuyerAsync();
         var start = await CoinsAsync(client, me);
         var before = await CoinsAsync(client, me);
         var order = await OrderAsync(client);
@@ -189,9 +179,9 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     // ---- checkout creation ---------------------------------------------------------------------------------
 
     [Fact]
-    public async Task Order_creates_checkout_with_reference_idempotency_key_and_no_customer_for_guests()
+    public async Task Order_creates_checkout_with_reference_idempotency_key_and_the_buyers_email()
     {
-        var (client, me) = await GuestAsync();
+        var (client, me) = await BuyerAsync();
         var start = await CoinsAsync(client, me);
         var order = await OrderAsync(client);
         var orderId = order.GetProperty("id").GetString()!;
@@ -202,7 +192,8 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
         Assert.Equal("500.00", req.Pricing.Amount);
         Assert.Equal("https://game.example/checkout/return", req.SuccessUrl); // Bachs appends ?checkout_id=
         Assert.Equal($"https://game.example/checkout/cancel?order_id={orderId}", req.CancelUrl);
-        Assert.Null(req.Customer);
+        // Every player has an account email now, so the hosted page is prefilled.
+        Assert.EndsWith("@test.local", req.Customer!.Email);
         Assert.Equal(me, req.Metadata!["player_id"]);
         Assert.True(req.Metadata.Count <= 20);
         Assert.Equal("CheckoutOpen", order.GetProperty("status").GetString());
@@ -213,9 +204,9 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Order_passes_customer_when_player_has_email()
     {
-        var (client, me) = await GuestAsync("Ada");
+        var (client, me) = await _factory.PlayerAsync("Ada", email: "ada@example.com");
         var start = await CoinsAsync(client, me);
-        _factory.Services.GetRequiredService<InMemoryStore>().Players[me].Email = "ada@example.com";
+        Assert.Equal(me, _factory.Services.GetRequiredService<InMemoryStore>().PlayerIdByEmail["ada@example.com"]);
         var order = await OrderAsync(client);
         var (req, _) = _factory.Bachs.Created.Single(c => c.Request.Reference == order.GetProperty("id").GetString());
         Assert.Equal(new CheckoutCustomer("ada@example.com", "Ada"), req.Customer);
@@ -224,7 +215,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Provider_error_on_create_returns_provider_error_and_fails_order()
     {
-        var (client, _) = await GuestAsync();
+        var (client, _) = await BuyerAsync();
         _factory.Bachs.FailCreate = true;
         try
         {
@@ -246,7 +237,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Webhook_signature_variants_over_http()
     {
-        var (client, me) = await GuestAsync();
+        var (client, me) = await BuyerAsync();
         var start = await CoinsAsync(client, me);
         var order = await OrderAsync(client);
 
@@ -277,7 +268,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Rotation_header_with_two_v1_values_is_accepted()
     {
-        var (client, _) = await GuestAsync();
+        var (client, _) = await BuyerAsync();
         var order = await OrderAsync(client);
         var (status, outcome) = await DeliverAsync("collection.succeeded", Succeeded(order), sign: (m, ts, b) =>
             m.Headers.Add(BachsWebhookVerifier.HeaderV2, BachsWebhookVerifier.SignatureV2(ts, b, "whsec_some_newer_secret", BachsApiFactory.Secret)));
@@ -290,7 +281,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Succeeded_fulfils_once_even_with_duplicate_and_replayed_events()
     {
-        var (client, me) = await GuestAsync();
+        var (client, me) = await BuyerAsync();
         var start = await CoinsAsync(client, me);
         var order = await OrderAsync(client);
         var orderId = order.GetProperty("id").GetString()!;
@@ -306,8 +297,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
         Assert.Equal("Fulfilled", view.GetProperty("status").GetString());
         Assert.Equal("fulfilled", view.GetProperty("state").GetString());
 
-        var admin = _factory.CreateClient();
-        admin.DefaultRequestHeaders.Add("X-Admin-Key", BachsApiFactory.AdminKey);
+        var admin = await _factory.AdminAsync();
         var log = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/admin/payments/webhooks?orderId={orderId}");
         var row = log.EnumerateArray().Single(w => w.GetProperty("eventId").GetString() == eventId);
         Assert.Equal(2, row.GetProperty("deliveries").GetInt32());
@@ -317,7 +307,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Order_is_found_by_checkout_id_when_reference_is_absent()
     {
-        var (client, me) = await GuestAsync();
+        var (client, me) = await BuyerAsync();
         var start = await CoinsAsync(client, me);
         var order = await OrderAsync(client);
         var data = new { charge_id = "ch_x", checkout_id = order.GetProperty("checkoutId").GetString(), status = "SUCCEEDED", amount = "500.00", currency = "NGN" };
@@ -328,7 +318,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Accepted_with_full_amount_fulfils()
     {
-        var (client, me) = await GuestAsync();
+        var (client, me) = await BuyerAsync();
         var start = await CoinsAsync(client, me);
         var order = await OrderAsync(client);
         Assert.Equal("fulfilled", (await DeliverAsync("collection.succeeded", Succeeded(order, "ACCEPTED"))).Outcome);
@@ -338,7 +328,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Overpaid_fulfils_using_received_amount_and_flags()
     {
-        var (client, me) = await GuestAsync();
+        var (client, me) = await BuyerAsync();
         var start = await CoinsAsync(client, me);
         var order = await OrderAsync(client);
         var data = Succeeded(order, "OVERPAID", extra: new { expected_amount = "500.00", received_amount = "650.00", overpaid_amount = "150.00" });
@@ -353,7 +343,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Overpaid_status_with_short_received_amount_is_not_fulfilled()
     {
-        var (client, me) = await GuestAsync();
+        var (client, me) = await BuyerAsync();
         var start = await CoinsAsync(client, me);
         var order = await OrderAsync(client);
         var data = Succeeded(order, "OVERPAID", amount: "500.00", extra: new { received_amount = "400.00" });
@@ -364,7 +354,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Amount_or_currency_mismatch_is_flagged_for_review_not_fulfilled()
     {
-        var (client, me) = await GuestAsync();
+        var (client, me) = await BuyerAsync();
         var start = await CoinsAsync(client, me);
         var shortOrder = await OrderAsync(client);
         Assert.Equal("amount_mismatch", (await DeliverAsync("collection.succeeded", Succeeded(shortOrder, amount: "499.99"))).Outcome);
@@ -393,7 +383,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Underpaid_is_never_fulfilled()
     {
-        var (client, me) = await GuestAsync();
+        var (client, me) = await BuyerAsync();
         var start = await CoinsAsync(client, me);
         var order = await OrderAsync(client);
         var data = new { charge_id = "ch_u", reference = order.GetProperty("id").GetString(), checkout_id = order.GetProperty("checkoutId").GetString(), amount_paid = "300.00", amount_expected = "500.00", amount_remaining = "200.00", currency = "NGN", status = "UNDERPAID", metadata = new { } };
@@ -407,7 +397,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Failed_marks_order_failed_with_reason()
     {
-        var (client, _) = await GuestAsync();
+        var (client, _) = await BuyerAsync();
         var order = await OrderAsync(client);
         var data = new { charge_id = "ch_f", reference = order.GetProperty("id").GetString(), status = "FAILED", amount = "500.00", currency = "NGN", reason = "Payment authorization failed" };
         Assert.Equal("failed", (await DeliverAsync("collection.failed", data)).Outcome);
@@ -430,7 +420,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Checkout_completed_records_payment_status_but_does_not_fulfil()
     {
-        var (client, me) = await GuestAsync();
+        var (client, me) = await BuyerAsync();
         var start = await CoinsAsync(client, me);
         var order = await OrderAsync(client);
         var data = new { checkout_id = order.GetProperty("checkoutId").GetString(), status = "completed", mode = "payment", payment_status = "paid", amount = "500.00", currency = "NGN", reference = order.GetProperty("id").GetString(), charge = new { id = "ch_cc", status = "succeeded" } };
@@ -445,7 +435,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Checkout_expired_marks_expired_only_when_open()
     {
-        var (client, _) = await GuestAsync();
+        var (client, _) = await BuyerAsync();
         var order = await OrderAsync(client);
         var data = new { checkout_id = order.GetProperty("checkoutId").GetString(), status = "expired", payment_status = (string?)null, reference = order.GetProperty("id").GetString() };
         Assert.Equal("expired", (await DeliverAsync("checkout.expired", data)).Outcome);
@@ -476,7 +466,8 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
         var admin = _factory.CreateClient();
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await admin.PostAsJsonAsync($"/api/v1/admin/orders/{orderId}/refund", new { reason = "x" })).StatusCode);
-        admin.DefaultRequestHeaders.Add("X-Admin-Key", BachsApiFactory.AdminKey);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync($"/api/v1/admin/orders/{orderId}/refund", new { reason = "x" })).StatusCode);
+        admin = await _factory.AdminAsync();
         var res = await admin.PostAsJsonAsync($"/api/v1/admin/orders/{orderId}/refund", new { reason = "Player asked" });
         res.EnsureSuccessStatusCode();
         var refundView = await res.Content.ReadFromJsonAsync<JsonElement>();
@@ -532,8 +523,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     {
         var (order, client, me, before) = await FulfilledOrderAsync();
         var orderId = order.GetProperty("id").GetString()!;
-        var admin = _factory.CreateClient();
-        admin.DefaultRequestHeaders.Add("X-Admin-Key", BachsApiFactory.AdminKey);
+        var admin = await _factory.AdminAsync();
         var first = await (await admin.PostAsJsonAsync($"/api/v1/admin/orders/{orderId}/refund", new { reason = "first" })).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("refund_failed", (await DeliverAsync("refund.failed", new { refund_id = first.GetProperty("refundId").GetString(), charge_id = "ch_" + orderId, reference = $"refund_{orderId}", status = "failed" })).Outcome);
         Assert.Equal(before + 500, await CoinsAsync(client, me));
@@ -545,10 +535,9 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Refund_requires_a_fulfilled_order()
     {
-        var (client, _) = await GuestAsync();
+        var (client, _) = await BuyerAsync();
         var order = await OrderAsync(client);
-        var admin = _factory.CreateClient();
-        admin.DefaultRequestHeaders.Add("X-Admin-Key", BachsApiFactory.AdminKey);
+        var admin = await _factory.AdminAsync();
         var res = await admin.PostAsJsonAsync($"/api/v1/admin/orders/{order.GetProperty("id").GetString()}/refund", new { reason = "nope" });
         Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
     }
@@ -596,7 +585,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Return_page_lookup_by_checkout_id_reconciles_but_never_fulfils()
     {
-        var (client, me) = await GuestAsync();
+        var (client, me) = await BuyerAsync();
         var start = await CoinsAsync(client, me);
         var order = await OrderAsync(client);
         var checkoutId = order.GetProperty("checkoutId").GetString()!;
@@ -615,7 +604,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
         Assert.Equal("pay_rt", (await AdminOrderAsync(order.GetProperty("id").GetString()!)).GetProperty("chargeId").GetString());
 
         // Another player cannot read it.
-        var (other, _) = await GuestAsync("Snoop");
+        var (other, _) = await BuyerAsync("Snoop");
         Assert.Equal(HttpStatusCode.Forbidden, (await other.GetAsync($"/api/v1/orders/by-checkout/{checkoutId}")).StatusCode);
 
         // The webhook is what fulfils.
@@ -626,7 +615,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     [Fact]
     public async Task Reconcile_marks_expired_checkouts()
     {
-        var (client, _) = await GuestAsync();
+        var (client, _) = await BuyerAsync();
         var order = await OrderAsync(client);
         var checkoutId = order.GetProperty("checkoutId").GetString()!;
         lock (_factory.Bachs.Sessions)
@@ -640,14 +629,14 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
     }
 
     [Fact]
-    public async Task Admin_order_list_and_webhook_log_require_key()
+    public async Task Admin_order_list_and_webhook_log_require_admin()
     {
         var (order, _, _, _) = await FulfilledOrderAsync();
         var anonymous = _factory.CreateClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/v1/admin/orders")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/v1/admin/payments/webhooks")).StatusCode);
 
-        anonymous.DefaultRequestHeaders.Add("X-Admin-Key", BachsApiFactory.AdminKey);
+        anonymous = await _factory.AdminAsync();
         var orders = await anonymous.GetFromJsonAsync<JsonElement>("/api/v1/admin/orders?status=Fulfilled");
         Assert.Contains(orders.EnumerateArray(), o => o.GetProperty("id").GetString() == order.GetProperty("id").GetString());
         Assert.All(orders.EnumerateArray(), o => Assert.Equal("Fulfilled", o.GetProperty("status").GetString()));
