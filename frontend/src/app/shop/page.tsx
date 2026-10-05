@@ -4,6 +4,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Confetti } from "@/components/Confetti";
+import { handleAccountRequired, promptSignUp } from "@/components/Guest";
 import { Hand } from "@/components/Hand";
 import { Icon, type IconName } from "@/components/Icon";
 import { Shell } from "@/components/Shell";
@@ -11,7 +12,7 @@ import { Tilt } from "@/components/Tilt";
 import { api, refreshBalance } from "@/lib/api";
 import { characters, itemArt } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
-import { useSession } from "@/lib/session";
+import { useIsGuest, useSession } from "@/lib/session";
 import type { ShopItemView } from "@/lib/types";
 
 const tabs: { key: ShopItemView["category"]; label: string; icon: IconName | "coin"; title: string; tagline: string }[] = [
@@ -35,6 +36,7 @@ function Shop() {
   const router = useRouter();
   const player = useSession((s) => s.player);
   const setPlayer = useSession((s) => s.setPlayer);
+  const guest = useIsGuest();
   const [items, setItems] = useState<ShopItemView[]>([]);
   const initialTab = (tabs.find((t) => t.key === params.get("tab"))?.key ?? "Outfit") as ShopItemView["category"];
   const [tab, setTab] = useState<ShopItemView["category"]>(initialTab);
@@ -48,6 +50,9 @@ function Shop() {
   }, [player]);
 
   async function buy(item: ShopItemView) {
+    const reason = item.category === "CoinPack" ? "buy coins" : `buy ${item.name}`;
+    // Guests can't buy: a friendly sign-up prompt instead of an error (the server answers ACCOUNT_REQUIRED anyway).
+    if (guest) return promptSignUp(reason);
     setBusy(item.id);
     setMsg(null);
     try {
@@ -64,6 +69,7 @@ function Shop() {
       setBurst((b) => (b ?? 0) + 1);
       setMsg({ ok: true, text: `${item.name} is yours! Equip it to show it off.` });
     } catch (e) {
+      if (handleAccountRequired(e, reason)) return;
       sfx("error");
       setMsg({ ok: false, text: e instanceof Error ? e.message : "Purchase failed." });
     } finally {
@@ -135,6 +141,11 @@ function Shop() {
       <section className="panel flat -mx-1 rounded-t-none p-4">
         <h2 className="title-3d text-2xl">{current.title}</h2>
         <p className="text-xs font-bold text-muted">{current.tagline}</p>
+        {guest && (
+          <p className="mt-2 flex items-center gap-2 rounded-xl bg-yellow/15 px-3 py-2 text-xs font-bold text-yellow">
+            <Icon name="lock" size={14} className="shrink-0" /> Guests can look around and equip what they own. Sign up to buy; your coins come with you.
+          </p>
+        )}
         {msg && <p className={`anim-pop mt-2 rounded-xl px-3 py-2 text-sm font-bold ${msg.ok ? "bg-green/20 text-green-glow" : "bg-coral/20 text-coral"}`}>{msg.text}</p>}
 
         <ul className="stagger mt-3 grid grid-cols-2 gap-3">

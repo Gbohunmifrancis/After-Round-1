@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { handleAccountRequired, promptSignUp } from "./Guest";
 import { Icon } from "./Icon";
 import { ApiError, refreshBalance } from "@/lib/api";
 import { gameApi } from "@/lib/game-api";
 import { sfx } from "@/lib/sound";
-import { useSession } from "@/lib/session";
+import { useIsGuest, useSession } from "@/lib/session";
 import type { PremiumUsername, UsernameCheck } from "@/lib/types";
 
 export const cleanUsername = (raw: string) => raw.trim().replace(/^@/, "").toLowerCase();
@@ -60,6 +61,7 @@ export function UsernameCard() {
   const player = useSession((s) => s.player);
   const balance = useSession((s) => s.balance);
   const setPlayer = useSession((s) => s.setPlayer);
+  const guest = useIsGuest();
   const [draft, setDraft] = useState("");
   const [premium, setPremium] = useState<PremiumUsername[]>([]);
   const [busy, setBusy] = useState(false);
@@ -79,6 +81,7 @@ export function UsernameCard() {
 
   async function change() {
     if (!check?.available) return;
+    if (guest) return promptSignUp(`claim @${check.username}`);
     setBusy(true);
     setError(null);
     try {
@@ -88,6 +91,7 @@ export function UsernameCard() {
       setDone(`You are now @${r.username}.`);
       setDraft("");
     } catch (e) {
+      if (handleAccountRequired(e, `claim @${check.username}`)) return;
       sfx("error");
       setError(e instanceof ApiError ? e.message : "Could not change your username.");
     } finally {
@@ -97,6 +101,7 @@ export function UsernameCard() {
 
   async function buy() {
     if (!check || price === null) return;
+    if (guest) return promptSignUp("buy a premium username");
     setBusy(true);
     setError(null);
     try {
@@ -108,6 +113,7 @@ export function UsernameCard() {
       await refreshBalance().catch(() => undefined);
       setPremium((l) => l.filter((x) => x.name.toLowerCase() !== r.username.toLowerCase()));
     } catch (e) {
+      if (handleAccountRequired(e, "buy a premium username")) return;
       sfx("error");
       setError(e instanceof ApiError ? e.message : "Could not buy that name.");
     } finally {
@@ -124,7 +130,9 @@ export function UsernameCard() {
         <h2 className="eyebrow">Username</h2>
         <span className="heading text-lg">{player.username ? `@${player.username}` : <span className="text-muted">no tag yet</span>}</span>
       </div>
-      <p className="mt-1 text-[11px] font-bold text-muted">Usernames are unique. Change to any free name, or buy a premium one (game words, famous names) with Game Coins.</p>
+      <p className="mt-1 text-[11px] font-bold text-muted">
+        {guest ? "Guests don't have a username yet: pick one when you sign up. Premium names (game words, famous names) are bought with Game Coins once you have an account." : "Usernames are unique. Change to any free name, or buy a premium one (game words, famous names) with Game Coins."}
+      </p>
       <div className="relative mt-3">
         <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-black text-muted">@</span>
         <input
@@ -146,11 +154,11 @@ export function UsernameCard() {
       {draft && <p className={`mt-1 text-xs font-semibold ${tone}`}>{hint.text}</p>}
       {check?.available && (
         <button className="btn3d mt-3 w-full" onClick={change} disabled={busy || check.username === player.username} data-sfx="none">
-          <Icon name="check" size={20} /> {busy ? "Saving…" : `Change to @${check.username} · free`}
+          <Icon name={guest ? "lock" : "check"} size={20} /> {busy ? "Saving…" : guest ? `Sign up as @${check.username}` : `Change to @${check.username} · free`}
         </button>
       )}
       {price !== null && (
-        <button className="btn3d yellow mt-3 w-full !h-auto flex-col !py-2.5" onClick={buy} disabled={busy || coins < price} data-sfx="none">
+        <button className="btn3d yellow mt-3 w-full !h-auto flex-col !py-2.5" onClick={buy} disabled={busy || (!guest && coins < price)} data-sfx="none">
           <span className="flex items-center gap-2">
             <i className="coin" style={{ ["--s" as string]: "1.3rem" }} /> {busy ? "Buying…" : `Buy @${check!.username} for ${price.toLocaleString()} coins`}
           </span>

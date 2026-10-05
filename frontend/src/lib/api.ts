@@ -1,7 +1,7 @@
 "use client";
 
 import { API_URL, ApiError, authFetch, errorFrom, logout, parseJson } from "./http";
-import { useSession, type AccountInfo, type AuthResult } from "./session";
+import { isGuestSession, useSession, type AccountInfo, type AuthResult } from "./session";
 import type {
   ActionOutcome,
   DailyClaimResult,
@@ -49,17 +49,40 @@ export interface RegisterBody {
   acceptTerms: boolean;
 }
 
-/** Sign-up (email + password + username). Stores the new session. */
-export async function register(body: RegisterBody): Promise<AuthResult> {
-  const r = await request<AuthResult>("/auth/register", { method: "POST", body: JSON.stringify(body) }, false);
+/** Starts a guest session (no account): same token pair as sign-in, so it survives reloads on this device. */
+export async function playAsGuest(displayName?: string): Promise<AuthResult> {
+  const r = await request<AuthResult>("/auth/guest", { method: "POST", body: JSON.stringify({ displayName }) }, false);
   useSession.getState().setSession(r);
   return r;
 }
 
-/** Sign-in for players and admins alike. Stores the session. */
+/**
+ * Sign-up (email + password + username). Stores the new session. From a guest session the request carries the guest's token, so the
+ * server turns that same player into the account: coins, items, story progress and stats come along.
+ */
+export async function register(body: RegisterBody): Promise<AuthResult> {
+  const fromGuest = isGuestSession(useSession.getState());
+  const r = await request<AuthResult>("/auth/register", { method: "POST", body: JSON.stringify(body) }, fromGuest);
+  useSession.getState().setSession(r);
+  return r;
+}
+
+/**
+ * Sign-in for players and admins alike. Stores the session. Signing in from a guest session switches accounts: the guest's progress stays
+ * on the guest (and is lost unless it signs up), so its session is signed out.
+ */
 export async function login(email: string, password: string): Promise<AuthResult> {
+  const before = useSession.getState();
+  const guest = isGuestSession(before) ? { token: before.token, refreshToken: before.refreshToken } : null;
   const r = await request<AuthResult>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }, false);
   useSession.getState().setSession(r);
+  if (guest?.token && guest.refreshToken) {
+    fetch(`${API_URL}/api/v1/auth/logout`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${guest.token}` },
+      body: JSON.stringify({ refreshToken: guest.refreshToken }),
+    }).catch(() => undefined);
+  }
   return r;
 }
 

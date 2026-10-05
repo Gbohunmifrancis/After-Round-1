@@ -7,13 +7,15 @@ import type { Balance, PlayerView } from "./types";
 /** Private account details returned to the signed-in player (never shown to others). */
 export interface AccountInfo {
   email?: string | null;
-  role: "player" | "admin";
+  /** "guest": plays without an account (no email/password) until they sign up. */
+  role: "player" | "admin" | "guest";
   isAdmin: boolean;
+  isGuest?: boolean;
   createdAt?: string;
   lastLoginAt?: string | null;
 }
 
-/** POST /auth/register | /auth/login | /auth/refresh. */
+/** POST /auth/guest | /auth/register | /auth/login | /auth/refresh. */
 export interface AuthResult {
   tokenType: "Bearer";
   accessToken: string;
@@ -58,6 +60,12 @@ export const useSession = create<SessionState>()(
     { name: "ar1-session", version: 2, migrate: () => signedOut as unknown as SessionState, skipHydration: true },
   ),
 );
+
+/** True while the session is a guest (no account yet). */
+export const isGuestSession = (s: { account: AccountInfo | null; player: PlayerView | null }) => !!(s.account?.isGuest || s.account?.role === "guest" || s.player?.isGuest);
+
+/** Reactive guest flag for components. */
+export const useIsGuest = () => useSession(isGuestSession);
 
 interface PrefsState {
   reducedMotion: boolean;

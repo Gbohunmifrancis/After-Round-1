@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import { AuctionSheet } from "@/components/AuctionSheet";
+import { promptSignUp } from "@/components/Guest";
 import { Avatar } from "@/components/Avatar";
 import { Countdown } from "@/components/Countdown";
 import { FingerPicker } from "@/components/FingerPicker";
@@ -24,7 +25,7 @@ import { playerColors } from "@/lib/assets";
 import { copy } from "@/lib/copy";
 import { useMatch, type PlayerEscapedPayload, type PowerUsedPayload } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
-import { usePrefs, useSession } from "@/lib/session";
+import { useIsGuest, usePrefs, useSession } from "@/lib/session";
 import type { GameEvent, MatchPlayerView, MatchView, PowerUseView } from "@/lib/types";
 import type { TableReveal, TableSeat } from "@/three/TableScene";
 import type { RevealStage, TablePhase } from "@/three/TableWorld";
@@ -151,6 +152,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const router = useRouter();
   const me = useSession((s) => s.player);
   const balance = useSession((s) => s.balance);
+  const guest = useIsGuest();
   const reducedMotion = usePrefs((s) => s.reducedMotion);
   const ctl = useMatch(me ? id : null);
   const { match, mine } = ctl;
@@ -499,11 +501,11 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
                   <span className="sub">{targetLocked ? `Waiting · ${match.targetLocked.length}/${activeCount} locked` : "Tap a number on the board, then lock am"}</span>
                 </button>
                 {match.auctionEnabled && (
-                  <button className="btn3d yellow !h-auto flex-col !py-2.5" data-sfx="open" disabled={!!targetLocked || watching} onClick={() => patch({ auctionOpen: true, auctionTarget: selectedTarget ?? null })}>
+                  <button className="btn3d yellow !h-auto flex-col !py-2.5" data-sfx="open" disabled={!!targetLocked || watching} onClick={() => (guest ? promptSignUp("bid in the auction") : patch({ auctionOpen: true, auctionTarget: selectedTarget ?? null }))}>
                     <span className="flex items-center gap-1.5">
                       <i className="coin" style={{ ["--s" as string]: "1.2rem" }} /> {copy.reserve}
                     </span>
-                    <span className="sub">{mine?.myBids.length ? `${mine.myBids.length} bid live` : "Bid coins"}</span>
+                    <span className="sub">{guest ? "Sign up to bid" : mine?.myBids.length ? `${mine.myBids.length} bid live` : "Bid coins"}</span>
                   </button>
                 )}
               </div>
@@ -629,7 +631,14 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       )}
 
       {live.auctionOpen && (
-        <AuctionSheet onClose={() => patch({ auctionOpen: false })} auctions={match.auctions} mine={mine} me={myId} available={balance?.gameCoinsAvailable ?? 0} initialTarget={live.auctionTarget ?? null} onBid={ctl.placeBid} serverOffset={ctl.serverOffset} />
+        <AuctionSheet onClose={() => patch({ auctionOpen: false })} auctions={match.auctions} mine={mine} me={myId} available={balance?.gameCoinsAvailable ?? 0} initialTarget={live.auctionTarget ?? null} onBid={async (auctionId, amount) => {
+            const o = await ctl.placeBid(auctionId, amount);
+            if (o.code === "ACCOUNT_REQUIRED") {
+              patch({ auctionOpen: false });
+              promptSignUp("bid in the auction");
+            }
+            return o;
+          }} serverOffset={ctl.serverOffset} />
       )}
     </Shell>
   );

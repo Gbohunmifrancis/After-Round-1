@@ -305,6 +305,8 @@ export interface PlayerView {
   equippedOutfit: string;
   equippedRoomTheme: string;
   equippedChantPack: string;
+  /** Plays without an account (no username); signs up to keep their coins. */
+  isGuest?: boolean;
 }
 
 export interface Balance {
@@ -399,6 +401,8 @@ export interface LeaderboardRow {
   matchesPlayed?: number;
   slapsLanded?: number;
   slapCoinsWon?: number;
+  /** Only on a guest's own "me" row: guests aren't on the board; rank is where they would be. */
+  isGuest?: boolean;
 }
 
 export interface LeaderboardView {

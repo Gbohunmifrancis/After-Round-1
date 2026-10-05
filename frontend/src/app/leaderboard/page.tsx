@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
 import { Icon } from "@/components/Icon";
 import { Shell, TopBar } from "@/components/Shell";
 import { gameApi } from "@/lib/game-api";
 import { useLobbyEvents } from "@/lib/realtime";
-import { useSession } from "@/lib/session";
+import { useIsGuest, useSession } from "@/lib/session";
 import type { LeaderboardRow, LeaderboardView } from "@/lib/types";
 
 /** Scopes as the server names them (LeaderboardUpdated pushes "weekly", "season" and "all-time"). */
@@ -18,6 +19,8 @@ const SCOPES = [
 
 export default function LeaderboardPage() {
   const player = useSession((s) => s.player);
+  const balance = useSession((s) => s.balance);
+  const guest = useIsGuest();
   const [scope, setScope] = useState<string>("weekly");
   const [boards, setBoards] = useState<Record<string, LeaderboardView>>({});
   const [pulse, setPulse] = useState(0);
@@ -71,7 +74,24 @@ export default function LeaderboardPage() {
         </section>
       )}
 
-      {board?.me && board.me.rank > (board?.rows.length ?? 0) && (
+      {guest && (
+        <div className="panel flat mt-4 p-3 !shadow-[0_0_0_2px_#f6c744]">
+          <div className="flex items-center gap-3">
+            <span className="heading w-12 text-center text-xl text-yellow">{board?.me ? `#${board.me.rank}` : "—"}</span>
+            <Avatar id={player?.avatarId ?? "avatar-1"} name={player?.displayName ?? "You"} size={38} />
+            <div className="min-w-0 flex-1">
+              <div className="heading truncate">You · guest</div>
+              <div className="text-[11px] font-bold text-muted">{board?.me ? `You'd be #${board.me.rank} this period. Sign up and your points come with you.` : "Win rounds to earn Round Points. Guests aren't on the board."}</div>
+            </div>
+            <div className="heading text-lg text-yellow">{board?.me?.roundPoints ?? balance?.roundPoints ?? 0} RP</div>
+          </div>
+          <Link href="/login?mode=create&next=/leaderboard" className="btn3d sm mt-2 w-full" data-sfx="none">
+            Sign up to claim your spot
+          </Link>
+        </div>
+      )}
+
+      {!guest && board?.me && board.me.rank > (board?.rows.length ?? 0) && (
         <div className="panel flat mt-4 flex items-center gap-3 p-3 !shadow-[0_0_0_2px_#2ed38f]">
           <span className="heading w-10 text-center text-xl text-yellow">#{board.me.rank}</span>
           <Avatar id={board.me.avatarId} name={board.me.displayName} size={38} bot={board.me.isBot} />
