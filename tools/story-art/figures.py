@@ -137,8 +137,11 @@ def mouth(S, x, y, w, skin, kind="smile", lip=None, teeth=True, tongue=True, asy
 
 
 def brow(S, pts, width, mat, h=None):
-    m = S.pen().line(pts, width).a()
-    S.put(S.inflate(m, width / 2, h if h is not None else width * 0.35), mat, mode="add")
+    """A smooth ridge along a curve (analytic tube, so no polyline joints show)."""
+    hh = h if h is not None else width * 0.35
+    n = len(pts)
+    r = np.interp(np.linspace(0, 1, n), [0, 0.15, 0.85, 1], [0.6, 1, 1, 0.6]) * width / 2
+    S.put(S.snake(pts, r, flat=hh / (width / 2)), mat, mode="add")
 
 
 # ------------------------------------------------------------------ bodies
@@ -149,9 +152,8 @@ def bust(S, cx, cy, u, skin, robe, neck=True, shoulder_w=1.9, shoulder_y=2.15, b
 
 
 def collar(S, cx, cy, rx, ry, width, mat, a0=15, a1=165, h=None):
-    pts = [(cx + rx * math.cos(math.radians(a)), cy + ry * math.sin(math.radians(a))) for a in np.linspace(a0, a1, 40)]
-    m = S.pen().line(pts, width).a()
-    S.put(S.inflate(m, width / 2, h if h else width * 0.4), mat, mode="add")
+    pts = [(cx + rx * math.cos(math.radians(a)), cy + ry * math.sin(math.radians(a))) for a in np.linspace(a0, a1, 48)]
+    S.put(S.snake(pts, width / 2, flat=(h if h else width * 0.4) / (width / 2)), mat, mode="add")
 
 
 def hand(S, x, y, s, angle=0.0, skin=None, spread=1.0, rings=(), ring_mat=None, gem="#d8432b", base=60.0, mirror=False,

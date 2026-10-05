@@ -50,7 +50,7 @@ def sarkin_yatsu(ss=2):
     # robe folds, a maroon under-robe at the neck and a chest medallion of five gold "fingers"
     for k in (-3, -2, -1, 1, 2, 3):
         pts = bez((cx + k * 0.42 * u, cy + 1.75 * u), (cx + k * 0.55 * u, cy + 2.3 * u), (cx + k * 0.62 * u, cy + 3.0 * u))
-        S.put(S.inflate(S.pen().line(pts, 0.22 * u).a(1.5), 0.11 * u, 0.05 * u), None, mode="add")
+        S.put(S.snake(pts, np.interp(np.linspace(0, 1, len(pts)), [0, 0.2, 1], [0.04 * u, 0.11 * u, 0.12 * u]), flat=0.45), None, mode="add")
     vm = P().poly([(cx - 0.5 * u, cy + 1.45 * u), (cx + 0.5 * u, cy + 1.45 * u), (cx, cy + 2.15 * u)]).a(1.2)
     S.put(S.inflate(vm, 0.08 * u, 0.04 * u), cloth("#7a1f2a"), mode="add")
     mc = (cx, cy + 2.35 * u)
@@ -111,7 +111,7 @@ def sarkin_yatsu(ss=2):
         # sleeve: from the wrist down into the robe
         sl = P().line([(cx + sx * 1.6 * u, cy + 1.45 * u), (cx + sx * 1.52 * u, cy + 2.2 * u), (cx + sx * 1.3 * u, cy + 3.0 * u)], 0.62 * u).a(1.5)
         S.put(S.inflate(sl, 0.3 * u, 0.3 * u), robe, base=110)
-        collar(S, cx + sx * 1.62 * u, cy + 1.3 * u, 0.48 * u, 0.16 * u, 12, gold, a0=-10, a1=190)
+        collar(S, cx + sx * 1.6 * u, cy + 1.42 * u, 0.3 * u, 0.1 * u, 12, gold, a0=0, a1=180)
     img = S.render(rim_col="#ffcf6a", rim_i=0.6)
     return img, dict(avatar=(512, 450, 330), palette=["#c9962f", "#e8b030", "#f1e4c4", "#7a4428", "#d8432b"], accent="#e8b030")
 
@@ -237,7 +237,11 @@ def irole(ss=2):
             S.put(S.bump(cx + sx * (0.28 + 0.1 * j) * v, hd["eye_y"] + (0.3 + 0.05 * (j == 1)) * v, 0.035 * v, 0.045 * v, 0.03 * v), gold, mode="add")
     nose(S, cx, hd["nose_y"], v, face, wide=0.9, long=1.1)
     mouth(S, cx, hd["mouth_y"], 0.28 * v, face, kind="closed", lip="#f08a5d")
-    S.paint(P().ellipse(cx, hd["mouth_y"] + 0.06 * v, 0.3 * v, 0.12 * v).a(2), glaze("#f08a5d", spec=0.55, shine=70))
+    lipc = glaze("#f08a5d", spec=0.55, shine=70, sss=0.3)
+    for sx in (-1, 1):
+        S.put(S.bump(cx + sx * 0.1 * v, hd["mouth_y"] - 0.02 * v, 0.14 * v, 0.06 * v, 0.05 * v, rot=sx * 0.15), lipc, mode="add")
+    S.put(S.bump(cx, hd["mouth_y"] + 0.09 * v, 0.2 * v, 0.08 * v, 0.06 * v), lipc, mode="add")
+    S.put(S.snake(bez((cx - 0.24 * v, hd["mouth_y"] + 0.01 * v), (cx, hd["mouth_y"] + 0.06 * v), (cx + 0.24 * v, hd["mouth_y"] + 0.01 * v), n=20), 0.012 * v), None, mode="sub")
     # crown of curling waves rising from a gold band; the crests carry foam
     for k, (dx, hgt, sz, sign) in enumerate([(-1.05, 0.95, 0.8, -1), (-0.55, 1.45, 0.95, -1), (0.0, 1.9, 1.1, 1), (0.55, 1.45, 0.95, 1), (1.05, 0.95, 0.8, 1)]):
         bx, by = cx + dx * u, cy - 0.78 * u
@@ -315,12 +319,13 @@ def eleri_meta(ss=2):
         a = math.radians(55 + k * 17.5)
         S.put(S.bump(cx + 0.95 * u * math.cos(a), cy + 1.35 * u + 1.05 * u * math.sin(a), 0.06 * u, 0.06 * u, 0.05 * u), glaze("#2fc4b4", spec=0.9, shine=140), mode="add")
     S.put(S.dome(cx, cy + 1.2 * u, 0.4 * u, 0.9 * u, 0.7 * u), face, base=40)
-    for k in range(6):
-        yy = cy + (0.92 + 0.15 * k) * u
-        rr = 0.43 + 0.025 * k
-        S.put(S.snake(bez((cx - rr * u, yy - 0.06 * u), (cx, yy + 0.07 * u), (cx + rr * u, yy - 0.06 * u), n=16), 0.07 * u), bronze, base="surf")
     # long white face
     hd = head(S, cx, cy, u, face, jaw=0.78, long=1.32, cheeks=0.8, base=60, ears=False)
+    # stacked bronze neck rings below the chin
+    for k in range(4):
+        yy = cy + (1.5 + 0.15 * k) * u
+        rr = 0.42 + 0.03 * k
+        S.put(S.snake(bez((cx - rr * u, yy - 0.06 * u), (cx, yy + 0.07 * u), (cx + rr * u, yy - 0.06 * u), n=16), 0.075 * u), bronze, base="surf")
     for sx in (-1, 1):
         eye(S, cx + sx * hd["eye_dx"], hd["eye_y"] + 0.1 * u, 0.22 * u, 0.14 * u, face, closed="line", lash="#3a2410")
         for j in (-1, 1):

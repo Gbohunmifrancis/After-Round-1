@@ -219,15 +219,15 @@
       "dominant": [
         {
           "hex": "#3f7e3b",
-          "share": 0.294
+          "share": 0.295
         },
         {
           "hex": "#56ad52",
           "share": 0.258
         },
         {
-          "hex": "#2e4722",
-          "share": 0.154
+          "hex": "#2e4622",
+          "share": 0.152
         },
         {
           "hex": "#ee7157",
@@ -265,19 +265,19 @@
       "dominant": [
         {
           "hex": "#e77352",
-          "share": 0.261
+          "share": 0.26
         },
         {
-          "hex": "#482d50",
+          "hex": "#482c50",
           "share": 0.24
         },
         {
-          "hex": "#835994",
-          "share": 0.224
+          "hex": "#825894",
+          "share": 0.225
         },
         {
-          "hex": "#bf8cbc",
-          "share": 0.143
+          "hex": "#bf8cbb",
+          "share": 0.144
         },
         {
           "hex": "#f4e79d",
@@ -310,20 +310,20 @@
       "accent": "#e8b030",
       "dominant": [
         {
-          "hex": "#774126",
-          "share": 0.288
+          "hex": "#d99e35",
+          "share": 0.28
         },
         {
-          "hex": "#dba035",
-          "share": 0.258
+          "hex": "#753f25",
+          "share": 0.276
         },
         {
-          "hex": "#aa6f31",
-          "share": 0.197
+          "hex": "#a56b31",
+          "share": 0.193
         },
         {
-          "hex": "#311d0f",
-          "share": 0.168
+          "hex": "#301c0f",
+          "share": 0.163
         },
         {
           "hex": "#ecd9bb",
@@ -356,24 +356,24 @@
       "accent": "#2fc4b4",
       "dominant": [
         {
-          "hex": "#f2e7db",
-          "share": 0.345
+          "hex": "#f6ede1",
+          "share": 0.278
         },
         {
-          "hex": "#946539",
-          "share": 0.203
+          "hex": "#b57331",
+          "share": 0.226
         },
         {
-          "hex": "#ccb39b",
-          "share": 0.193
+          "hex": "#dbc5b4",
+          "share": 0.185
         },
         {
-          "hex": "#cc8a3f",
-          "share": 0.168
+          "hex": "#6a4c33",
+          "share": 0.164
         },
         {
-          "hex": "#543c29",
-          "share": 0.091
+          "hex": "#be9d76",
+          "share": 0.147
         }
       ]
     },
@@ -403,7 +403,7 @@
       "dominant": [
         {
           "hex": "#1a1f49",
-          "share": 0.507
+          "share": 0.508
         },
         {
           "hex": "#0f122d",
@@ -411,10 +411,10 @@
         },
         {
           "hex": "#aeb7ee",
-          "share": 0.141
+          "share": 0.14
         },
         {
-          "hex": "#535065",
+          "hex": "#545166",
           "share": 0.091
         },
         {
@@ -458,11 +458,11 @@
           "share": 0.198
         },
         {
-          "hex": "#3ca04c",
+          "hex": "#3c9f4c",
           "share": 0.195
         },
         {
-          "hex": "#eed1b6",
+          "hex": "#eed1b5",
           "share": 0.08
         }
       ]
@@ -491,7 +491,7 @@
       "dominant": [
         {
           "hex": "#6d3820",
-          "share": 0.25
+          "share": 0.251
         },
         {
           "hex": "#f96e5b",
@@ -534,12 +534,12 @@
       "accent": "#f08a5d",
       "dominant": [
         {
-          "hex": "#5d55d1",
-          "share": 0.259
+          "hex": "#5d54d1",
+          "share": 0.26
         },
         {
           "hex": "#ebc583",
-          "share": 0.23
+          "share": 0.231
         },
         {
           "hex": "#76462f",
@@ -547,7 +547,7 @@
         },
         {
           "hex": "#473fa4",
-          "share": 0.161
+          "share": 0.159
         },
         {
           "hex": "#341b14",
@@ -578,12 +578,12 @@
       "accent": "#f08a5d",
       "dominant": [
         {
-          "hex": "#9e6edc",
+          "hex": "#9d6edc",
           "share": 0.304
         },
         {
           "hex": "#5143a2",
-          "share": 0.244
+          "share": 0.243
         },
         {
           "hex": "#8c4932",
@@ -623,19 +623,19 @@
       "dominant": [
         {
           "hex": "#703824",
-          "share": 0.388
+          "share": 0.385
         },
         {
           "hex": "#a42f3a",
           "share": 0.204
         },
         {
-          "hex": "#a36438",
-          "share": 0.179
+          "hex": "#a26438",
+          "share": 0.178
         },
         {
-          "hex": "#401e12",
-          "share": 0.14
+          "hex": "#411e13",
+          "share": 0.142
         },
         {
           "hex": "#ebbb5d",
@@ -667,19 +667,19 @@
       "dominant": [
         {
           "hex": "#fbc944",
-          "share": 0.327
+          "share": 0.326
         },
         {
-          "hex": "#9a4633",
-          "share": 0.258
+          "hex": "#9a4533",
+          "share": 0.259
         },
         {
           "hex": "#692a21",
-          "share": 0.191
+          "share": 0.19
         },
         {
-          "hex": "#dd9936",
-          "share": 0.189
+          "hex": "#dc9936",
+          "share": 0.19
         },
         {
           "hex": "#c9bcb1",
@@ -711,7 +711,7 @@
       "dominant": [
         {
           "hex": "#faf7f2",
-          "share": 0.43
+          "share": 0.429
         },
         {
           "hex": "#9f5a39",
@@ -722,11 +722,11 @@
           "share": 0.181
         },
         {
-          "hex": "#50392a",
+          "hex": "#513a2a",
           "share": 0.094
         },
         {
-          "hex": "#54d8c9",
+          "hex": "#54d9ca",
           "share": 0.037
         }
       ]
@@ -759,7 +759,7 @@
         },
         {
           "hex": "#5d3726",
-          "share": 0.278
+          "share": 0.277
         },
         {
           "hex": "#f1f2e7",
@@ -770,8 +770,8 @@
           "share": 0.159
         },
         {
-          "hex": "#b6a77b",
-          "share": 0.09
+          "hex": "#b5a77b",
+          "share": 0.091
         }
       ]
     },
@@ -799,22 +799,22 @@
       "dominant": [
         {
           "hex": "#9b5a39",
-          "share": 0.279
+          "share": 0.278
         },
         {
-          "hex": "#2b2843",
-          "share": 0.232
+          "hex": "#2c2841",
+          "share": 0.23
         },
         {
           "hex": "#151222",
-          "share": 0.215
+          "share": 0.213
         },
         {
-          "hex": "#303877",
-          "share": 0.205
+          "hex": "#303776",
+          "share": 0.209
         },
         {
-          "hex": "#dbc4a7",
+          "hex": "#dbc4a8",
           "share": 0.07
         }
       ]
@@ -886,24 +886,24 @@
       "accent": "#e0a24a",
       "dominant": [
         {
-          "hex": "#b17046",
-          "share": 0.306
+          "hex": "#b27047",
+          "share": 0.308
         },
         {
           "hex": "#fefbf3",
-          "share": 0.28
+          "share": 0.279
         },
         {
-          "hex": "#6b3d26",
-          "share": 0.151
+          "hex": "#6c3e26",
+          "share": 0.156
         },
         {
-          "hex": "#f1d6c1",
-          "share": 0.133
+          "hex": "#f1d7c2",
+          "share": 0.131
         },
         {
-          "hex": "#d4a075",
-          "share": 0.13
+          "hex": "#d5a277",
+          "share": 0.127
         }
       ]
     }
