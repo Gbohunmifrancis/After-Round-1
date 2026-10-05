@@ -41,7 +41,7 @@ public sealed record CatalogItemView(
     string Id, string Category, string Name, string Description, long PriceGameCoins, string? PriceMoney, string? MoneyCurrency, long GrantsGameCoins,
     string Theme, bool DefaultOwned, string? AssetUrl, IReadOnlyDictionary<string, string> Assets, string Tier, decimal Power, decimal Guard,
     IReadOnlyList<PowerView> Powers, bool Diabolical, string? BotDifficulty, string? SoundEvent, string? Region, bool Enabled, int SortOrder, DateTimeOffset UpdatedAt,
-    bool StoryOnly = false);
+    bool StoryOnly = false, int? NeedleMs = null, string? NeedleSpeed = null);
 
 /// <summary>
 /// Everything an admin can manage at runtime: hands, characters (and the bots that play as them), sounds, other
@@ -109,7 +109,9 @@ public sealed partial class ContentService
         i.Id, i.Category.ToString(), i.Name, i.Description, i.PriceGameCoins, i.PriceMoney, i.MoneyCurrency, i.GrantsGameCoins, i.Theme, i.DefaultOwned,
         i.AssetUrl, i.Assets, i.Tier.ToString(), i.Power, i.Guard,
         i.Powers.Select(p => new PowerView(p.Kind.ToString(), Rules.Powers.DisplayName(p.Kind), Rules.Powers.Description(p.Kind), p.UsesPerMatch)).ToList(),
-        i.Diabolical, i.BotDifficulty?.ToString(), i.SoundEvent, i.Region, i.Enabled, i.SortOrder, i.UpdatedAt, i.StoryOnly);
+        i.Diabolical, i.BotDifficulty?.ToString(), i.SoundEvent, i.Region, i.Enabled, i.SortOrder, i.UpdatedAt, i.StoryOnly,
+        i.Category == CatalogCategory.HandSkin ? NeedleMs(i) : null,
+        i.Category == CatalogCategory.HandSkin ? HandNeedle.Label(NeedleMs(i)) : null);
 
     public IReadOnlyList<CatalogItem> Items(CatalogCategory? category = null, bool includeDisabled = false) =>
         _store.Catalog.Values
@@ -395,6 +397,14 @@ public sealed partial class ContentService
 
     public (decimal Power, decimal Guard) HandStats(string handSkinId) =>
         _store.Catalog.TryGetValue(handSkinId, out var h) && h.Category == CatalogCategory.HandSkin ? (h.Power, h.Guard) : (1m, 1m);
+
+    /// <summary>The slap-duel needle speed of a hand: cheaper hands sweep faster (Rules.HandNeedle).</summary>
+    public static int NeedleMs(CatalogItem hand) => HandNeedle.PeriodMs(hand.PriceGameCoins, hand.Diabolical, DuelTuning);
+
+    public int HandNeedleMs(string handSkinId) =>
+        _store.Catalog.TryGetValue(handSkinId, out var h) && h.Category == CatalogCategory.HandSkin ? NeedleMs(h) : HandNeedle.PeriodMs(0, false, DuelTuning);
+
+    private static readonly DuelConfig DuelTuning = new();
 
     /// <summary>Uploaded sounds that replace the built-in ones, keyed by game event.</summary>
     public IReadOnlyDictionary<string, string> SoundOverrides() =>

@@ -5,12 +5,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Confetti } from "@/components/Confetti";
 import { handleAccountRequired, promptSignUp } from "@/components/Guest";
+import { NeedleSpeed } from "@/components/NeedleSpeed";
 import { Hand } from "@/components/Hand";
 import { Icon, type IconName } from "@/components/Icon";
 import { Shell } from "@/components/Shell";
 import { Tilt } from "@/components/Tilt";
 import { api, refreshBalance } from "@/lib/api";
 import { characters, itemArt } from "@/lib/assets";
+import { contentUrl } from "@/lib/game-api";
 import { sfx } from "@/lib/sound";
 import { useIsGuest, useSession } from "@/lib/session";
 import type { ShopItemView } from "@/lib/types";
@@ -165,8 +167,8 @@ function Shop() {
                       </div>
                     ) : item.id === "hand-classic" ? (
                       <Hand fingers={5} size={110} />
-                    ) : itemArt[item.id] ? (
-                      <img src={itemArt[item.id]} alt="" className="h-full w-full object-cover" style={{ objectPosition: "50% 25%" }} />
+                    ) : itemArt[item.id] ?? contentUrl(item.assetUrl) ? (
+                      <img src={(itemArt[item.id] ?? contentUrl(item.assetUrl))!} alt="" className="h-full w-full object-cover" style={{ objectPosition: "50% 25%" }} />
                     ) : (
                       <span className="text-5xl">🎁</span>
                     )}
@@ -180,6 +182,16 @@ function Shop() {
                   <div className="p-2.5">
                     <div className="heading truncate text-[1.05rem] leading-tight">{item.name}</div>
                     <div className="mb-2 line-clamp-2 min-h-8 text-[11px] text-muted">{item.description}</div>
+                    {item.category === "HandSkin" && (
+                      <div className="mb-2 flex flex-wrap items-center gap-1">
+                        <NeedleSpeed speed={item.needleSpeed} ms={item.needleMs} />
+                        {item.power != null && (
+                          <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-black text-cream/80">
+                            P {Number(item.power).toFixed(2)} · G {Number(item.guard ?? 1).toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     {item.equipped ? (
                       <span className="btn3d sm dark w-full !cursor-default opacity-80">In use</span>
                     ) : item.owned ? (
@@ -201,7 +213,7 @@ function Shop() {
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-[11px] text-muted">Game Coins buy cosmetics and optional reservations only. They never buy leaderboard rank, extra fingers, or wins. Prices are shown up front; no paid randomness.</p>
+        <p className="mt-4 text-[11px] text-muted">Game Coins buy cosmetics and optional reservations only. They never buy leaderboard rank or extra fingers. Pricier hands hit harder, guard better and slow the slap-duel needle, which makes the green easier to time. Prices and stats are shown up front; no paid randomness.</p>
       </section>
     </Shell>
   );

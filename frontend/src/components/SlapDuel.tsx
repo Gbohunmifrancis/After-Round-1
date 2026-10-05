@@ -35,6 +35,8 @@ interface Side {
   guard: number;
   powers: string[];
   hand: HandArt;
+  /** This side's needle sweep time (cheaper hands are faster). */
+  needleMs: number;
 }
 
 interface Spec {
@@ -195,6 +197,7 @@ class DuelDirector {
       guard: role === "defender" ? d.defenderGuard : (p?.handGuard ?? 1),
       powers: role === "slapper" ? d.slapperPowers : d.defenderPowers,
       hand: artFor(p?.handSkin ?? "hand-classic", this.art.hands, this.art.anchors),
+      needleMs: role === "slapper" ? d.slapperPeriodMs : d.defenderPeriodMs,
     };
   }
 

@@ -133,6 +133,7 @@ public sealed partial class MatchOrchestrator
         {
             var stats = _content.HandStats(mp.HandSkin);
             (mp.HandPower, mp.HandGuard) = stats;
+            mp.HandNeedleMs = _content.HandNeedleMs(mp.HandSkin);
             if (_store.Players.TryGetValue(mp.PlayerId, out var record))
             {
                 mp.CharacterId = record.EquippedCharacter ?? record.CharacterId;

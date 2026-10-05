@@ -8,7 +8,7 @@ namespace AfterRound1.Api.Economy;
 
 public sealed record ShopItemView(string Id, string Category, string Name, string Description, long PriceGameCoins, string? PriceMoney, string? MoneyCurrency, long GrantsGameCoins, string Theme, bool Owned, bool Equipped,
     string? AssetUrl = null, IReadOnlyDictionary<string, string>? Assets = null, string Tier = "Common", decimal Power = 1m, decimal Guard = 1m,
-    IReadOnlyList<AfterRound1.Api.Content.PowerView>? Powers = null, bool Diabolical = false, string? Region = null);
+    IReadOnlyList<AfterRound1.Api.Content.PowerView>? Powers = null, bool Diabolical = false, string? Region = null, int? NeedleMs = null, string? NeedleSpeed = null);
 
 public sealed class ShopService
 {
@@ -141,6 +141,6 @@ public sealed class ShopService
         var equipped = i.Id == p.EquippedHandSkin || i.Id == p.EquippedOutfit || i.Id == p.EquippedRoomTheme || i.Id == p.EquippedChantPack || i.Id == p.EquippedCharacter;
         var v = AfterRound1.Api.Content.ContentService.View(i);
         return new ShopItemView(i.Id, i.Category.ToString(), i.Name, i.Description, i.PriceGameCoins, i.PriceMoney, i.MoneyCurrency, i.GrantsGameCoins, i.Theme, Owns(p.Id, i), equipped,
-            i.AssetUrl, i.Assets, i.Tier.ToString(), i.Power, i.Guard, v.Powers, i.Diabolical, i.Region);
+            i.AssetUrl, i.Assets, i.Tier.ToString(), i.Power, i.Guard, v.Powers, i.Diabolical, i.Region, v.NeedleMs, v.NeedleSpeed);
     }
 }

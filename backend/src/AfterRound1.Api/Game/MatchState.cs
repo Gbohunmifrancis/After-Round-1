@@ -39,6 +39,8 @@ public sealed class MatchPlayer
     public string? CharacterId { get; set; }
     public decimal HandPower { get; set; } = 1m;
     public decimal HandGuard { get; set; } = 1m;
+    /// <summary>Slap-duel needle sweep time from this player's hand (cheaper hands are faster).</summary>
+    public int HandNeedleMs { get; set; } = 900;
 
     /// <summary>Remaining uses of each diabolical power this match (empty when powers are off).</summary>
     public Dictionary<PowerKind, int> PowerUses { get; } = new();

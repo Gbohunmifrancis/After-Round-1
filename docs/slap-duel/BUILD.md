@@ -27,6 +27,12 @@ The game owner settled the open questions. The code in `backend/` implements thi
 
 Switches: `FeatureFlags:SlapDuelEnabled` turns duels off everywhere; a room's `slapDuel: "Practice"` makes that room coin-free. Sections 2–4 below are the original draft and are superseded where they disagree with this table (Practice default, burning coins, Practice-only computer matches).
 
+### 0.0 Needle speed comes from the hand (owner decision)
+
+The green (Perfect) band is ±1.5% of the gauge (Great ±5%, Good ±12%), so a perfect press is extremely hard. Each player's needle sweeps at the speed of **their own hand**, for the slapper and the dodger alike: one sweep takes 280 ms on the free Classic Palm, rising with the square root of the hand's price to 1,100 ms at 25,000 coins, and hands with powers are a further 15% slower (`Rules.HandNeedle`; repricing a hand in the admin changes its speed). Slow Needle slows its holder's own needle by a further 35%. The shop and the duel label each hand Insane, Fast, Quick, Steady or Calm.
+
+Bots time their presses like people: they aim for the middle of the green and miss by a timing wobble set by their skill (≈30 ms for a sharp bot, ≈60 ms for a chill one), so a cheap hand is as hard for them as for a person. Simulated perfect-press rates (person with ±45 ms timing / best bot): Classic 7% / 12%, Chalk Dust 12% / 18%, Adire Indigo 19% / 30%, Benin Bronze 28% / 45%, Nsibidi Ebony 32% / 51%.
+
 ### 0.1 Powers
 
 | Power | Type | Effect | Default uses per match |

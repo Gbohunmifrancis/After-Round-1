@@ -1,12 +1,16 @@
 namespace AfterRound1.Rules;
 
-/// <summary>Slap duel tuning. Defaults are docs/slap-duel/BUILD.md §4.</summary>
+/// <summary>
+/// Slap duel tuning (docs/slap-duel/BUILD.md §4). The green (Perfect) band is deliberately tiny: ±1.5% of the gauge. How fast
+/// the needle sweeps depends on the player's own hand (<see cref="HandNeedle"/>): cheap hands sweep insanely fast, expensive and
+/// special hands slow it down. <c>PeriodMs</c> is only the fallback for a side without a hand speed.
+/// </summary>
 public sealed record DuelConfig(
     int PeriodMs = 900,
     int WindowMs = 2500,
-    double PerfectBand = 0.05,
-    double GreatBand = 0.14,
-    double GoodBand = 0.26,
+    double PerfectBand = 0.015,
+    double GreatBand = 0.05,
+    double GoodBand = 0.12,
     double TieEpsilon = 0.01,
     int BaseCoins = 20,
     int PerDuelCap = 60,
@@ -15,7 +19,42 @@ public sealed record DuelConfig(
     double SlowNeedleFactor = 1.35,
     double PowerMultiplier = 1.5,
     int DailyBotWinCap = 300,
-    int BotPurse = 10_000);
+    int BotPurse = 10_000,
+    int NeedleFastestMs = 280,
+    int NeedleSlowestMs = 1100,
+    long NeedleTopPrice = 25_000,
+    double SpecialNeedleFactor = 1.15,
+    int NeedleMaxMs = 1400);
+
+/// <summary>
+/// Needle speed from what a hand costs: one sweep across the gauge takes <c>NeedleFastestMs</c> on a free hand, rising with the
+/// square root of the price to <c>NeedleSlowestMs</c> at <c>NeedleTopPrice</c> coins. Special hands (with powers) are a further
+/// <c>SpecialNeedleFactor</c> slower. Repricing a hand in the admin changes its speed.
+/// </summary>
+public static class HandNeedle
+{
+    public static int PeriodMs(long priceGameCoins, bool special, DuelConfig cfg)
+    {
+        var share = Math.Sqrt(Math.Clamp(priceGameCoins / (double)Math.Max(1, cfg.NeedleTopPrice), 0, 1));
+        var period = cfg.NeedleFastestMs + (cfg.NeedleSlowestMs - cfg.NeedleFastestMs) * share;
+        if (special)
+        {
+            period *= cfg.SpecialNeedleFactor;
+        }
+
+        return (int)Math.Round(Math.Min(period, cfg.NeedleMaxMs));
+    }
+
+    /// <summary>Plain-words label for the shop and the duel: Insane, Fast, Quick, Steady, Calm.</summary>
+    public static string Label(int periodMs) => periodMs switch
+    {
+        < 420 => "Insane",
+        < 560 => "Fast",
+        < 720 => "Quick",
+        < 950 => "Steady",
+        _ => "Calm",
+    };
+}
 
 public enum PressRating
 {
@@ -36,15 +75,23 @@ public enum DuelOutcome
     Hit,
 }
 
-/// <summary>One side of a duel. <paramref name="Powers"/> lists the powers still available to this player right now.</summary>
-public sealed record DuelSide(string PlayerId, decimal Power, decimal Guard, IReadOnlyCollection<PowerKind> Powers)
+/// <summary>
+/// One side of a duel. <paramref name="Powers"/> lists the powers still available to this player right now; <paramref name="PeriodMs"/>
+/// is this player's needle speed from their hand (<see cref="HandNeedle"/>), or null for the config fallback.
+/// </summary>
+public sealed record DuelSide(string PlayerId, decimal Power, decimal Guard, IReadOnlyCollection<PowerKind> Powers, int? PeriodMs = null)
 {
     public bool Has(PowerKind kind) => Powers.Contains(kind);
 }
 
 public sealed record DuelSpec(string DuelId, DuelSide Slapper, DuelSide Defender, long StartsAtMs, double ZoneCenter, DuelConfig Config)
 {
-    public int PeriodFor(DuelSide side) => side.Has(PowerKind.SlowNeedle) ? (int)Math.Round(Config.PeriodMs * Config.SlowNeedleFactor) : Config.PeriodMs;
+    /// <summary>This side's sweep time: their hand's speed, slowed further by their own Slow Needle power.</summary>
+    public int PeriodFor(DuelSide side)
+    {
+        var basePeriod = side.PeriodMs ?? Config.PeriodMs;
+        return side.Has(PowerKind.SlowNeedle) ? (int)Math.Round(basePeriod * Config.SlowNeedleFactor) : basePeriod;
+    }
 }
 
 /// <summary>Outcome of one duel. <c>RawCoins</c> is before caps; <c>CapMultiplier</c> raises the per-duel cap (Coin Leech).</summary>
@@ -214,5 +261,24 @@ public static class SlapDuelEngine
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// A bot's press, timed like a person's: it aims for the middle of the green and misses by a timing wobble whose size is its
+    /// skill (σ = 12 ms + 90 ms × (1 − <paramref name="skill"/>); a sharp bot wobbles ~30 ms, a chill one ~60 ms). The same wobble
+    /// costs far more on a fast needle, so a cheap hand is as hard for a bot as for a person.
+    /// </summary>
+    public static long? BotPressTime(DuelSpec spec, DuelSide side, double skill, long notBefore, Random rng)
+    {
+        if (PressTimeForAccuracy(spec, side, 1, notBefore, rng) is not { } aim)
+        {
+            return null;
+        }
+
+        var sigma = 12 + 90 * (1 - Math.Clamp(skill, 0, 1));
+        var u1 = 1.0 - rng.NextDouble();
+        var u2 = rng.NextDouble();
+        var wobble = Math.Sqrt(-2 * Math.Log(u1)) * Math.Cos(2 * Math.PI * u2) * sigma;
+        return Math.Clamp(aim + (long)Math.Round(wobble), notBefore, spec.StartsAtMs + spec.Config.WindowMs);
     }
 }
