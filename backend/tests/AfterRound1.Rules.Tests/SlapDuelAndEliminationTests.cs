@@ -133,6 +133,8 @@ public class SlapDuelAndEliminationTests
         var cfg = new DuelConfig();
         Assert.Equal(60, SlapDuelEngine.ApplyCaps(80, 1, 0, 10_000, cfg).Debit);
         Assert.Equal("perDuelCap", SlapDuelEngine.ApplyCaps(80, 1, 0, 10_000, cfg).LimitedBy);
+        // No balance limit (practice and bot duels): the would-be debit is the capped raw amount, not an overflowed floor.
+        Assert.Equal(new DuelDebit(31, 31, null), SlapDuelEngine.ApplyCaps(31, 1, 0, long.MaxValue / 2, cfg));
         Assert.Equal(10, SlapDuelEngine.ApplyCaps(30, 1, 290, 10_000, cfg).Debit);
         Assert.Equal(10, SlapDuelEngine.ApplyCaps(30, 1, 0, 60, cfg).Debit);
         Assert.Equal("protectedFloor", SlapDuelEngine.ApplyCaps(30, 1, 0, 60, cfg).LimitedBy);

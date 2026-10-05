@@ -136,6 +136,7 @@ public sealed partial class MatchOrchestrator
 
             peeks[target.PlayerId] = finger;
             UsePower(s, events, me, kind, $"peeked at {target.DisplayName}'s finger", target.PlayerId);
+            EmitState(s, events);
             return Accept(s, playerId, clientActionId);
         });
 
@@ -272,7 +273,8 @@ public sealed partial class MatchOrchestrator
                 return Reject(s, events, playerId, ValidationResult.Fail("DUEL_ALREADY_PRESSED", "You already pressed."), clientActionId);
             }
 
-            RecordPress(s, d, role, now, events);
+            // Presses that arrive in the 150 ms network grace after the window count as made at its last moment.
+            RecordPress(s, d, role, Math.Min(now, d.StartsAtMs + Duel.WindowMs), events);
             return new ActionOutcome(true, null, null, clientActionId, null);
         });
 

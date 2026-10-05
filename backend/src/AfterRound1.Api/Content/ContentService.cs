@@ -56,6 +56,12 @@ public sealed partial class ContentService
         {
             _store.Catalog.TryAdd(item.Id, item with { UpdatedAt = clock.UtcNow });
         }
+
+        // Every bot character is a player from the start, so it shows in the directory and on the leaderboard.
+        foreach (var c in Items(CatalogCategory.Character).Where(c => c.BotDifficulty is not null))
+        {
+            EnsureBot(c, c.BotDifficulty!.Value);
+        }
     }
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,63}$")]
@@ -224,6 +230,10 @@ public sealed partial class ContentService
 
         _store.Catalog[id] = item;
         SyncBotsFor(item);
+        if (item is { Category: CatalogCategory.Character, BotDifficulty: { } level, Enabled: true })
+        {
+            EnsureBot(item, level);
+        }
         Audit(actor, existing is null ? "catalog.create" : "catalog.update", id, $"{category} {name}");
         return item;
     }
@@ -270,6 +280,11 @@ public sealed partial class ContentService
             pick = new CatalogItem("char-house-bot", CatalogCategory.Character, "House Bot", "", 0, null, null, 0, "lagos-night", false) { AssetUrl = "/assets/avatars/avatar-bot.webp", BotDifficulty = difficulty };
         }
 
+        return EnsureBot(pick, difficulty);
+    }
+
+    private Player EnsureBot(CatalogItem pick, BotDifficulty difficulty)
+    {
         var botId = _store.BotIdByCharacter.GetOrAdd(pick.Id, _ =>
         {
             var hand = HandForBot(pick.BotDifficulty ?? difficulty, pick.Id);

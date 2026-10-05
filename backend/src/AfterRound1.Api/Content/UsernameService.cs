@@ -37,7 +37,7 @@ public sealed class UsernameService
         }
 
         var reserved = UsernamePolicy.FindReserved(_store, username);
-        if (reserved is not null && reserved.OwnerPlayerId != forPlayerId)
+        if (reserved is not null && (reserved.OwnerPlayerId is null || reserved.OwnerPlayerId != forPlayerId))
         {
             if (reserved.OwnerPlayerId is not null)
             {

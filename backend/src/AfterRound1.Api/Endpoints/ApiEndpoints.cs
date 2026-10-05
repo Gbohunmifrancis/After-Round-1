@@ -16,7 +16,7 @@ public sealed record GuestRequest(string? DisplayName, string? AvatarId);
 public sealed record UpdateProfileRequest(string? DisplayName, string? AvatarId, string? City, string? Tagline);
 public sealed record QueueRequest(int? ScoreTarget, bool? Ranked);
 public sealed record ComputerMatchRequest(string? Difficulty, int? ScoreTarget, bool? Auction);
-public sealed record AddBotRequest(string? Difficulty);
+public sealed record AddBotRequest(string? Difficulty, string? CharacterId = null);
 public sealed record TargetRequest(int Target, string? ClientActionId);
 public sealed record FingerRequest(int Value, string? ClientActionId);
 public sealed record LockRequest(string? ClientActionId);
@@ -113,7 +113,7 @@ public static class ApiEndpoints
         api.MapPost("/rooms/{code}/leave", (string code, ClaimsPrincipal user, PlayerService players, RoomService rooms) =>
             Results.Ok(rooms.View(rooms.Leave(players.Require(user.PlayerId()), code)))).RequireAuthorization();
         api.MapPost("/rooms/{code}/bots", (string code, AddBotRequest? req, ClaimsPrincipal user, PlayerService players, RoomService rooms) =>
-            Results.Ok(rooms.View(rooms.AddBot(players.Require(user.PlayerId()), code, ParseDifficulty(req?.Difficulty))))).RequireAuthorization();
+            Results.Ok(rooms.View(rooms.AddBot(players.Require(user.PlayerId()), code, ParseDifficulty(req?.Difficulty), req?.CharacterId)))).RequireAuthorization();
         api.MapPost("/rooms/{code}/start", async (string code, ClaimsPrincipal user, PlayerService players, RoomService rooms, MatchOrchestrator orchestrator) =>
         {
             var match = await rooms.StartAsync(players.Require(user.PlayerId()), code);

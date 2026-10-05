@@ -7,8 +7,9 @@ using Microsoft.Extensions.Options;
 namespace AfterRound1.Api.Game;
 
 public sealed record CreateRoomRequest(string? Name, string? Mode, int? MaxPlayers, int? Rounds, int? ScoreTarget, bool? Auction, bool? Ranked, bool? IsPublic, string? Format = null, string? SlapDuel = null, bool? Powers = null);
-public sealed record RoomPlayerView(string PlayerId, string DisplayName, string AvatarId, bool IsBot, string? Difficulty, bool IsHost);
-public sealed record RoomView(string Id, string Code, string Name, string HostId, string Mode, int MaxPlayers, int? Rounds, int ScoreTarget, bool AuctionEnabled, bool Ranked, bool IsPublic, string Status, string? MatchId, IReadOnlyList<RoomPlayerView> Players, DateTimeOffset ExpiresAt, IReadOnlyList<string> RuleChips);
+public sealed record RoomPlayerView(string PlayerId, string DisplayName, string AvatarId, bool IsBot, string? Difficulty, bool IsHost, string? CharacterId = null);
+public sealed record RoomView(string Id, string Code, string Name, string HostId, string Mode, int MaxPlayers, int? Rounds, int ScoreTarget, bool AuctionEnabled, bool Ranked, bool IsPublic, string Status, string? MatchId, IReadOnlyList<RoomPlayerView> Players, DateTimeOffset ExpiresAt, IReadOnlyList<string> RuleChips,
+    string Format = "Elimination", string SlapDuel = "Stakes", bool Powers = true, int TargetMin = 0, int TargetMax = 10);
 
 public sealed class RoomService
 {
@@ -205,7 +206,7 @@ public sealed class RoomService
         r.PlayerIds.Select(id =>
         {
             var p = _store.Players[id];
-            return new RoomPlayerView(p.Id, p.DisplayName, p.AvatarId, p.IsBot, r.Bots.TryGetValue(id, out var d) ? d.ToString() : null, id == r.HostId);
+            return new RoomPlayerView(p.Id, p.DisplayName, p.AvatarId, p.IsBot, r.Bots.TryGetValue(id, out var d) ? d.ToString() : null, id == r.HostId, p.CharacterId ?? p.EquippedCharacter);
         }).ToList(),
         r.ExpiresAt,
         new[]
@@ -214,7 +215,9 @@ public sealed class RoomService
             r.Ruleset.NoRepeatFingers ? "No repeat fingers" : "Repeats allowed",
             "Unique targets",
             "Server timed",
-        });
+        },
+        r.Ruleset.Mode == GameMode.Group ? r.Ruleset.GroupFormat.ToString() : "FirstTo", r.Ruleset.SlapDuel.ToString(), r.Ruleset.PowersEnabled,
+        r.Ruleset.ZeroAllowed ? 0 : Math.Max(1, r.PlayerIds.Count), 5 * Math.Max(1, r.PlayerIds.Count));
 
     private string UniqueCode()
     {

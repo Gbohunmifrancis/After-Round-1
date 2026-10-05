@@ -164,8 +164,8 @@ public static class SlapDuelEngine
     {
         var rounded = (int)Math.Round(raw, MidpointRounding.AwayFromZero);
         var perDuel = (int)Math.Round(cfg.PerDuelCap * capMultiplier);
-        var daily = (int)Math.Max(0, cfg.DailyLossCap - lostToday);
-        var floor = (int)Math.Max(0, balance - cfg.ProtectedFloor);
+        var daily = (int)Math.Clamp(cfg.DailyLossCap - lostToday, 0L, int.MaxValue);
+        var floor = (int)Math.Clamp(balance - cfg.ProtectedFloor, 0L, int.MaxValue);
         var debit = Math.Max(0, Math.Min(Math.Min(rounded, perDuel), Math.Min(daily, floor)));
         string? limitedBy = null;
         if (debit < rounded)

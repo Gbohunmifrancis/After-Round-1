@@ -129,6 +129,18 @@ public static class GameContentEndpoints
                 .Select(r => new { r.Name, Class = r.Class.ToString(), r.PriceGameCoins })));
         api.MapPost("/usernames/premium", (PremiumUsernameRequest req, ClaimsPrincipal user, PlayerService players, UsernameService usernames) =>
             Results.Ok(usernames.BuyPremium(players.Require(user.PlayerId()), req.Username))).RequireAuthorization();
+        // Switch to a free username (registered players). Reserved and premium names answer with the same codes as /check.
+        api.MapPut("/me/username", (PremiumUsernameRequest req, ClaimsPrincipal user, PlayerService players, UsernameService usernames) =>
+        {
+            var p = players.Require(user.PlayerId());
+            if (p.IsGuest)
+            {
+                throw new ApiException("ACCOUNT_REQUIRED", "Create an account first.", 403);
+            }
+
+            usernames.Claim(p, req.Username);
+            return Results.Ok(usernames.Check(p.Username, p.Id));
+        }).RequireAuthorization();
 
         // ---- Admin ----------------------------------------------------------------------------
         var admin = api.MapGroup("/admin").AddEndpointFilter(async (ctx, next) =>

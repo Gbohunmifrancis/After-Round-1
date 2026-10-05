@@ -403,4 +403,46 @@ public class GameFeatureTests : IClassFixture<FastFactory>
         var view = (await Env(b, matchId)).Match;
         Assert.Contains(view.PowerLog!, x => x.PlayerId == aId && x.Power == "ThirdEye");
     }
+
+    [Fact]
+    public async Task Anonymous_username_check_reports_reserved_and_premium_names()
+    {
+        var anon = _factory.CreateClient();
+        var admin = await anon.GetFromJsonAsync<JsonElement>("/api/v1/usernames/check?username=admin");
+        Assert.False(admin.GetProperty("available").GetBoolean());
+        Assert.Equal("USERNAME_RESERVED", admin.GetProperty("code").GetString());
+        var davido = await anon.GetFromJsonAsync<JsonElement>("/api/v1/usernames/check?username=davido");
+        Assert.Equal("USERNAME_PREMIUM", davido.GetProperty("code").GetString());
+        Assert.Equal(25000, davido.GetProperty("priceGameCoins").GetInt64());
+    }
+
+    [Fact]
+    public async Task Registered_players_switch_to_a_free_username_but_not_a_premium_one()
+    {
+        var (c, _) = await AccountAsync("first_name");
+        var ok = await c.PutAsJsonAsync("/api/v1/me/username", new { username = "second_name" });
+        ok.EnsureSuccessStatusCode();
+        Assert.Equal("second_name", (await c.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("player").GetProperty("username").GetString());
+        Assert.Equal("USERNAME_PREMIUM", await Code(await c.PutAsJsonAsync("/api/v1/me/username", new { username = "burnaboy" })));
+        var (guest, _) = await GuestAsync("Just Visiting");
+        Assert.Equal("ACCOUNT_REQUIRED", await Code(await guest.PutAsJsonAsync("/api/v1/me/username", new { username = "visitor_1" })));
+    }
+
+    [Fact]
+    public async Task Bot_characters_are_listed_from_the_start_and_can_be_seated_by_character()
+    {
+        var (c, _) = await GuestAsync("Host");
+        var dir = await c.GetFromJsonAsync<JsonElement>("/api/v1/players/directory?take=100");
+        var botChars = dir.GetProperty("players").EnumerateArray().Where(p => p.GetProperty("isBot").GetBoolean()).Select(p => p.GetProperty("characterId").GetString()).ToList();
+        Assert.Contains("char-madam-koi-koi", botChars);
+        Assert.Contains("char-kechi", botChars);
+
+        var room = await (await c.PostAsJsonAsync("/api/v1/rooms", new { mode = "group", maxPlayers = 4, slapDuel = "Practice" })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Elimination", room.GetProperty("format").GetString());
+        Assert.Equal("Practice", room.GetProperty("slapDuel").GetString());
+        var code = room.GetProperty("code").GetString()!;
+        var seated = await (await c.PostAsJsonAsync($"/api/v1/rooms/{code}/bots", new { difficulty = "Sharp", characterId = "char-madam-koi-koi" })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains(seated.GetProperty("players").EnumerateArray(), p => p.TryGetProperty("characterId", out var ch) && ch.GetString() == "char-madam-koi-koi" && p.GetProperty("displayName").GetString() == "Madam Koi-Koi");
+        Assert.Equal(10, seated.GetProperty("targetMax").GetInt32());
+    }
 }
