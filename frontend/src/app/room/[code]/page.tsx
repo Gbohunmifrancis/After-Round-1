@@ -64,7 +64,7 @@ function CreateRoom() {
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button className={`card p-3 ${mode === "group" ? "!border-yellow !bg-green/30" : ""}`} onClick={() => setMode("group")} aria-pressed={mode === "group"}>
             <div className="display">Group table</div>
-            <div className="text-[11px] text-muted">2–8 players, fixed rounds</div>
+            <div className="text-[11px] text-muted">2–8 players at one table</div>
           </button>
           <button className={`card p-3 ${mode === "1v1" ? "!border-yellow !bg-green/30" : ""}`} onClick={() => setMode("1v1")} aria-pressed={mode === "1v1"}>
             <div className="display">1v1 table</div>

@@ -10,6 +10,20 @@ import { useSession } from "@/lib/session";
 import type { PremiumUsername, UsernameCheck } from "@/lib/types";
 
 export const cleanUsername = (raw: string) => raw.trim().replace(/^@/, "").toLowerCase();
+
+/**
+ * Backend quirk: an anonymous check of an unowned reserved name compares owner null with caller null and answers
+ * "available" (with its class). A free name has no class, so a classed "available" without a session is re-read
+ * as reserved (System) or premium (with its price from the premium list).
+ */
+async function checkUsername(name: string): Promise<UsernameCheck> {
+  const r = await gameApi.checkUsername(name);
+  if (!r.available || !r.class || useSession.getState().token) return r;
+  if (r.class === "System") return { ...r, available: false, code: "USERNAME_RESERVED", message: "That name is reserved." };
+  const sale = await gameApi.premiumUsernames(r.username).catch(() => [] as PremiumUsername[]);
+  const hit = sale.find((x) => x.name.toLowerCase() === r.username.toLowerCase());
+  return { ...r, available: false, code: hit ? "USERNAME_PREMIUM" : "USERNAME_RESERVED", message: hit ? "Premium username." : "That name is reserved.", priceGameCoins: hit?.priceGameCoins ?? null };
+}
 export const usernameShapeOk = (u: string) => /^[a-z0-9_]{3,20}$/.test(u);
 
 /**
@@ -25,8 +39,7 @@ export function useUsernameCheck(raw: string, enabled = true): UsernameCheck | n
     if (!enabled || !shapeOk) return;
     let alive = true;
     const id = setTimeout(() => {
-      gameApi
-        .checkUsername(name)
+      checkUsername(name)
         .then((r) => alive && setCheck(r))
         .catch(() => undefined);
     }, 350);

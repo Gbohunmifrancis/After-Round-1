@@ -231,7 +231,7 @@ function Score({ name, avatar, score, highlight }: { name: string; avatar?: { av
 
 function duelLine(d: DuelView | undefined): { text: string; tone: string } {
   if (!d || !d.outcome) return { text: "No slap", tone: "text-muted" };
-  const coins = d.coins ? ` · −${d.coins}` : d.wouldCoins ? ` · would be −${d.wouldCoins}` : "";
+  const coins = d.coins ? ` · −${d.coins} coins` : d.stakes ? "" : " · practice";
   if (d.outcome === "Hit") return { text: `Slapped (${d.slapper?.rating ?? "Hit"})${coins}`, tone: "text-coral" };
   if (d.outcome === "Glancing") return { text: `Glancing slap${coins}`, tone: "text-yellow" };
   if (d.outcome === "Dodged") return { text: "Dodged the slap!", tone: "text-sky" };

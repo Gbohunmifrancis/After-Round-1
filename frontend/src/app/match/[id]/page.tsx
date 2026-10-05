@@ -67,7 +67,11 @@ function useTableNotes(match: MatchView | null, me: string, subscribe: (fn: (evt
   useEffect(() => {
     sayPower.current = (p) => {
       sfx("power");
-      push.current({ tone: "power", icon: powerLook(p.power).icon, text: `${name(p.playerId)} used ${p.name}: ${p.detail.replace(/^peeked at You's/, "peeked at your")}` });
+      const mine = p.playerId === me;
+      // "peeked at <your name>'s finger" reads "peeked at your finger" on your screen.
+      const myName = matchRef.current?.players.find((x) => x.playerId === me)?.displayName;
+      const detail = myName ? p.detail.split(`${myName}'s`).join("your") : p.detail;
+      push.current({ tone: "power", icon: powerLook(p.power).icon, text: `${name(p.playerId)} used ${p.name}: ${mine ? detail.replace(/\btheir\b/g, "your") : detail}` });
     };
   });
   const sayEscape = useRef<(id: string, placement?: number) => void>(() => undefined);
@@ -342,7 +346,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       <header className="flex items-center justify-between gap-2">
         <div className="wood-tile px-3 py-1.5">
           <div className="text-[9px] font-black uppercase tracking-[0.2em] text-cream/70">
-            {match.mode === "OneVsOne" ? `First to ${match.scoreTarget}` : elimination ? `Elimination · ${activeCount} at the table` : `${match.maxRounds} rounds`}
+            {match.mode === "OneVsOne" ? `First to ${match.scoreTarget}` : elimination ? `Elimination · ${activeCount} left` : `${match.maxRounds} rounds`}
           </div>
           <div className="heading text-lg leading-tight">
             Round {match.roundIndex || "–"}
@@ -365,7 +369,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         <div className="flex shrink-0 flex-col items-center">
           {!finished && phase !== "Lobby" ? <Countdown deadline={match.phaseDeadline} serverOffset={ctl.serverOffset} total={phaseSeconds[phase] ?? 20} size={64} label={phase === "Reveal" ? "next" : "secs"} /> : <span className="heading text-xl text-muted">VS</span>}
         </div>
-        <div className="flex min-w-0 flex-1 justify-end gap-1 overflow-x-auto scrollbar-none">
+        <div className="flex min-w-0 flex-1 justify-end gap-1.5 overflow-x-auto px-1 pb-2 pt-2.5 scrollbar-none">
           {opponents.map((o) => (
             <ScoreCard key={o.playerId} player={o} label={o.displayName} scoreTarget={match.scoreTarget} compact={opponents.length > 1} elimination={elimination} powers={match.powersEnabled} />
           ))}

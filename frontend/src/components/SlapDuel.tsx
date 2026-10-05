@@ -367,6 +367,8 @@ class DuelDirector {
     if (!s || !d || s.you === "spectator") return;
     const role = s.you;
     if (this.pressed[role]) return;
+    // Timers run on animation frames; a busy or throttled tab may not have flipped to live yet, so trust the clock.
+    if (this.phase === "intro" && this.now() >= s.startsAt) this.goLive();
     if (this.phase === "intro") {
       this.engine.bus.emit("duel:early", {});
       return;
@@ -377,6 +379,7 @@ class DuelDirector {
     this.engine.bus.emit("duel:press", { role, who: "you", at, score: this.scoreAt(role, at) });
     void this.cb.press(d.duelId).then((o) => {
       if (o.ok || o.code === "DUEL_ALREADY_PRESSED") return;
+      console.warn("[duel] press refused:", o.code, o.message, `(${Math.round(at - s.startsAt)} ms into the window)`);
       if (o.code === "DUEL_TOO_EARLY" && this.current?.duelId === d.duelId) {
         this.pressed[role] = false;
         this.engine.bus.emit("duel:early", {});
@@ -396,12 +399,22 @@ class DuelDirector {
     const intensity = d.intensity ?? 0;
     const result = { outcome: o, intensity, slapper: scoreOf(d.slapper), defender: scoreOf(d.defender), raw: d.rawCoins ?? 0 };
     const landed = o === "Hit" || o === "Glancing";
+    const rounded = Math.round(d.rawCoins ?? 0);
+    let would = d.wouldCoins ?? d.coins ?? 0;
+    let limitedBy = d.limitedBy ?? null;
+    if (!d.stakes && landed && would === 0 && rounded > 0) {
+      // Backend quirk: practice / bot duels cap against an overflowing balance and report 0 "protectedFloor".
+      // Nobody pays here, so "would be" is the slap capped per duel only (Coin Leech raises the cap).
+      const cap = Math.round(CONFIG.perDuelCap * ((d.powersUsed ?? []).some((x) => x.endsWith(":CoinLeech")) ? 1.5 : 1));
+      would = Math.min(rounded, cap);
+      limitedBy = would < rounded ? "perDuelCap" : null;
+    }
     const money = {
       raw: d.rawCoins ?? 0,
-      rounded: Math.round(d.rawCoins ?? 0),
+      rounded,
       debit: landed ? (d.coins ?? 0) : 0,
-      wouldDebit: landed ? (d.wouldCoins ?? d.coins ?? 0) : 0,
-      limitedBy: d.limitedBy ?? null,
+      wouldDebit: landed ? would : 0,
+      limitedBy,
       stakes: d.stakes,
       floor: CONFIG.protectedFloor,
       perDuelCap: CONFIG.perDuelCap,

@@ -202,7 +202,7 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
           <div className="bg-gradient-to-b from-[#161c44] to-ink-deep pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_30px_rgba(0,0,0,.5)]">
             <div className="mx-auto flex max-w-md justify-around px-1 pb-2 pt-1.5">
               {tabs.map((t) => {
-                const active = t.href === "/" ? pathname === "/" : pathname.startsWith(t.href);
+                const active = t.href === "/" ? pathname === "/" : pathname === t.href || pathname.startsWith(`${t.href}/`);
                 return (
                   <Link
                     key={t.href}
