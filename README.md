@@ -19,7 +19,7 @@ This repository is the first playable vertical slice described in the product do
 | Unique usernames: system names blocked, game words and celebrity names premium | ✅ |
 | Admin dashboard at `/admin` (catalog, uploads, bots, usernames, players, flags, orders, audit), analytics, replay | ✅ |
 | Next.js screens: login/sign-up, home, play, challenge, room, match, shop, leaderboard, profile, checkout | ✅ |
-| Accounts for everyone (players and admins): email + password sign-up and sign-in, JWT access tokens (30 min) + rotating refresh tokens with reuse detection, lockout after 5 failed sign-ins, admin role in the token, rate-limited auth. No guest play | ✅ |
+| Accounts for everyone (players and admins): email + password sign-up and sign-in, JWT access tokens (30 min) + rotating refresh tokens with reuse detection, lockout after 5 failed sign-ins, admin role in the token, rate-limited auth. Guest play without an account (sign up later and keep everything; inactive guests removed after 30 days) | ✅ |
 | Gamification: XP levels from lifetime Round Points, level-up celebration, 7-day daily reward chest, confetti, 3D buttons | ✅ |
 | three.js: 3D wooden match table with tappable number tokens and hand-slam reveal, 3D lobby backdrop | ✅ |
 | Sound: synthesized afrobeat/highlife music loops and ~20 game sound effects, no audio files | ✅ |
@@ -43,7 +43,7 @@ cd frontend && npm install && npm run dev
 
 Ports busy? Set `POSTGRES_PORT` / `REDIS_PORT` in `.env` (copy `.env.example`) and point the API at them with `ConnectionStrings__Postgres` / `ConnectionStrings__Redis`. The dev override (`docker-compose.dev.yml`) is what publishes the databases on localhost; the production stack never does.
 
-Open http://localhost:3000 on a phone-sized viewport and **create an account** (email, password, username, display name); you start with 300 Game Coins. Every page and every API and hub call needs a signed-in account; signed-out visitors (including people opening a challenge link) are sent to `/login?next=…`. **Play Now → Play computer** gives a full match against *Baba Byte*; **Create Room** + add computer players gives a group table; **Challenge** lets two browsers play each other (share the link).
+Open http://localhost:3000 on a phone-sized viewport and **create an account** (email, password, username, display name); you start with 300 Game Coins. Or tap **Play as guest** to play straight away (see [Accounts and guests](#accounts-and-guests)). Every page and every API and hub call needs a session (an account or a guest); signed-out visitors (including people opening a challenge link) are sent to `/login?next=…`. **Play Now → Play computer** gives a full match against *Baba Byte*; **Create Room** + add computer players gives a group table; **Challenge** lets two browsers play each other (share the link).
 
 **Admin dashboard:** admins sign in at http://localhost:3000/admin with the same email + password as the game; only accounts with the `admin` role get in. In Development the API creates `admin@afterround1.local` / `change-me-dev-admin` at startup (`appsettings.Development.json`); in production `ADMIN_EMAIL` + `ADMIN_PASSWORD` create (or promote) the bootstrap admin, and accounts listed in `ADMIN_EMAILS` are promoted when they sign up. Admins promote and demote players from **Players** (audited; nobody can demote themself). From there admins also add and edit hands, characters (a character with a difficulty is a bot), skins, rooms, chants, sounds and coin packs; upload images and audio (type checked from the bytes, no SVG); rename bots; manage reserved and premium usernames; grant coins; flip flags; refund orders; and read the audit log. Every route under `/api/v1/admin` requires an access token with `role=admin`.
 
@@ -137,6 +137,14 @@ The build document is [`docs/slap-duel/BUILD.md`](docs/slap-duel/BUILD.md); §0 
 ## Usernames
 
 Unique, 3–20 characters, case-insensitive, and checked on a look-alike skeleton (`j0hn_doe` = `johndoe`). System names can never be taken. Game words (5,000 coins) and Nigerian and international celebrity names (25,000 coins) are premium; registered players buy them from their profile. All premium names are on sale by default; admins can add, reprice or take names off sale.
+
+## Accounts and guests
+
+* **Accounts.** Email + password for everyone, admins included (`POST /api/v1/auth/register`, `/auth/login`). Sessions are a 30-minute JWT plus a rotating refresh token (reuse revokes the whole family); five wrong passwords lock an account for 15 minutes; sign-up, sign-in, refresh and guest creation are rate-limited per IP.
+* **Guests.** `POST /api/v1/auth/guest {displayName?}` creates a guest player (role `guest`, a name like *Guest 4821*, no email, username or password, the usual 300 starter coins) and returns the same token pair as sign-in, so the guest survives reloads on that device. Guests play everything: computer matches, quick match, rooms, challenges and invites, Story Mode, slap duels (their coins move), the daily chest, equipping what they own, viewing leaderboards.
+* **Needs an account** (403 `ACCOUNT_REQUIRED`, "Sign up to …"; the client shows a sign-up prompt instead of an error): buying coins, buying shop items, premium usernames and username changes, auction bids, and the admin API. Guests are not on the public leaderboards or the clan board; their own leaderboard row says where they would rank.
+* **Signing up keeps everything.** Sign-up sent with a guest's access token upgrades that same player: same id, coins, ledger, inventory, story progress and stats; role becomes `player`; the guest's refresh tokens are revoked and a new session is issued; the points they earned as a guest go onto the boards. Logging in to another account from a guest session just switches accounts (the client warns that the guest's progress stays behind).
+* **Retention.** Guests not seen for `Auth:GuestRetentionDays` (default 30, env `Auth__GuestRetentionDays`) are deleted with their data by `GuestSweeper` (hourly, `Auth:GuestSweepMinutes`). That is what the in-app disclaimer says: *"Playing as a guest: your coins, progress and items live only on this device and will be lost unless you sign up."*
 
 ## Layout
 

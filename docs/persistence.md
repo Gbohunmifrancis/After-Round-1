@@ -37,7 +37,7 @@ The model is `Persistence/GameDbContext.cs`; migrations are in `Persistence/Migr
 
 | Table | Key | What it holds | Notes |
 | --- | --- | --- | --- |
-| `players` | `id` | Accounts and bot players: profile, email (+ `email_normalized`), password hash, `role` (`player`/`admin`), lockout counters, username (+ look-alike `username_skeleton`), win/loss/streak, slap stats (incl. `slap_lost_today`, `bot_win_day`, `bot_won_today`), equipped items, `character_id` / `bot_difficulty` for bots, daily reward streak | Unique: `username`, `username_skeleton`, `email_normalized`, `character_id` (bots). Bots have stable ids `bot_{characterId}` |
+| `players` | `id` | Accounts, guests and bot players: profile, email (+ `email_normalized`), password hash, `role` (`player`/`admin`/`guest`; guests have no email, username or password), lockout counters, username (+ look-alike `username_skeleton`), win/loss/streak, slap stats (incl. `slap_lost_today`, `bot_win_day`, `bot_won_today`), equipped items, `character_id` / `bot_difficulty` for bots, daily reward streak | Unique: `username`, `username_skeleton`, `email_normalized`, `character_id` (bots). Bots have stable ids `bot_{characterId}`. Index `(role, last_seen_at)` for the guest sweeper |
 | `balances` | `player_id` | Round Points, Game Coins available and held | `CHECK` all ≥ 0. Only `EconomyService` writes it, in the same transaction as the ledger row |
 | `ledger_entries` | `id` | Immutable money journal (credit, debit, hold, release, capture) with before/after balances | **Unique `idempotency_key`**. `seq` identity for ordering. `CHECK amount > 0` |
 | `credit_holds` | `id` | Auction holds (`Active`/`Released`/`Captured`) | Active holds older than 10 min are released by `StaleHoldSweeper` (their match died with a restart) |
@@ -57,6 +57,32 @@ The model is `Persistence/GameDbContext.cs`; migrations are in `Persistence/Migr
 | `story_level_progress` | `(player_id, level_id)` | Per player and level: attempts, wins, losses, best stars, best score / finale place, first clear (time, match) | Index `level_id` (admin stats) |
 | `story_level_overrides` | `level_id` | Admin tuning of a story level: mind, score to win, timers, hints, whispers, powers (jsonb), enabled; null = the script's value | Row removed when every override is cleared |
 | `__ef_migrations_history` | | EF Core migration history | |
+
+## Guests: the upgrade path and the retention sweeper
+
+A guest (`POST /api/v1/auth/guest`) is an ordinary `players` row with `role = 'guest'` and no email, username or password. Everything a guest
+earns is written exactly like an account's: ledger and balance, inventory, story rows, match history, refresh tokens. Two differences:
+
+* **Leaderboards.** `EconomyService` and `StoryService` don't call `LeaderboardStore.AddScore` for guests, and the player board's ledger
+  rebuild skips them, so guests never get a `leaderboard_scores` row or a Redis entry. A guest's own "me" row is computed from the ledger
+  (`ZCOUNT` of higher scores + 1).
+* **Sign-up upgrades in place** (`AccountService.Register` with the guest's access token). One transaction, under the player lock: the row gets
+  its email, username (+ skeleton), password hash, terms timestamp and role `player`; nothing else moves, so the id and every row keyed by it
+  carry over. In the same transaction the guest's Round Point credits are added to the boards (grouped by the periods each credit fell in) and
+  their story stars to their clan. The endpoint then revokes the guest's refresh tokens (`signed_up`) and issues a new pair. A unique violation
+  (email or username taken meanwhile) rolls everything back, cache included (`PlayerRepository.UpdateIdentity`).
+
+**Retention.** `Auth/GuestSweeper.cs` runs 30 s after startup and then every `Auth:GuestSweepMinutes` (60). It deletes guests whose
+`last_seen_at` (and cached last-seen) is older than `Auth:GuestRetentionDays` (30). Last-seen moves on `/me`, token refresh, hub connects and
+heartbeats. Each guest is deleted in its own transaction after re-reading the row `FOR UPDATE` (a guest who signed up or came back meanwhile
+is skipped). The tables have no foreign keys to `players` (only `match_participants → match_records`), so the sweeper deletes explicitly, in
+this order: match records that only this guest and bots played in (their participants cascade), the guest's other `match_participants` seats
+(shared match records stay for the other players), `refresh_tokens`, `credit_holds`, `ledger_entries`, `balances`, `inventory_items`,
+`story_level_progress`, `story_players`, `leaderboard_scores` (+ Redis, defensively), then `players`. Caches are cleared after the commit.
+
+Money safety: guests can't create payment orders, buy usernames or bid, so normally none exist. A guest that has a `payment_orders` row, owns a
+reserved username or has an active credit hold is **kept** and logged, never deleted. Coins a guest won from accounts in slap duels leave the
+economy with the guest; coins accounts won from guests stay with those accounts (their ledger rows are untouched).
 
 ## What is durable and what stays in memory
 
