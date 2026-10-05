@@ -338,17 +338,22 @@ public static class ApiEndpoints
         admin.MapGet("/orders", (string? status, bool? flagged, int? take, PaymentService payments) => Results.Ok(payments.AdminOrders(status, flagged, take ?? 100)));
         admin.MapGet("/orders/{orderId}", (string orderId, PaymentService payments) =>
             Results.Ok(new { order = payments.AdminView(payments.Require(orderId)), webhooks = payments.WebhookLog(orderId, 100) }));
-        admin.MapPost("/orders/{orderId}/reconcile", async (string orderId, PaymentService payments, CancellationToken ct) =>
-            Results.Ok(payments.AdminView(await payments.ReconcileAsync(payments.Require(orderId), force: true, ct))));
-        admin.MapPost("/orders/{orderId}/refund", async (string orderId, RefundOrderRequest? req, PaymentService payments, ILoggerFactory lf, CancellationToken ct) =>
+        admin.MapPost("/orders/{orderId}/reconcile", async (string orderId, HttpContext http, PaymentService payments, AfterRound1.Api.Content.ContentService content, CancellationToken ct) =>
+        {
+            var order = await payments.ReconcileAsync(payments.Require(orderId), force: true, ct);
+            content.Audit(GameContentEndpoints.AdminActor(http)!, "order.reconcile", orderId, order.Status.ToString());
+            return Results.Ok(payments.AdminView(order));
+        });
+        admin.MapPost("/orders/{orderId}/refund", async (string orderId, RefundOrderRequest? req, HttpContext http, PaymentService payments, AfterRound1.Api.Content.ContentService content, ILoggerFactory lf, CancellationToken ct) =>
         {
             var order = await payments.RequestRefundAsync(orderId, req?.Reason, ct);
+            content.Audit(GameContentEndpoints.AdminActor(http)!, "order.refund", orderId, req?.Reason);
             lf.CreateLogger("Admin").LogWarning("Refund requested for order {OrderId}. Reason: {Reason}", orderId, req?.Reason);
             return Results.Ok(payments.AdminView(order));
         });
         admin.MapGet("/payments/webhooks", (string? orderId, int? take, PaymentService payments) => Results.Ok(payments.WebhookLog(orderId, take ?? 200)));
         admin.MapGet("/ledger", (InMemoryStore store, int? take) => Results.Ok(store.Ledger.Reverse().Take(take ?? 200)));
-        admin.MapPut("/feature-flags", (FeatureFlagRequest req, FeatureFlags flags, ILoggerFactory lf) =>
+        admin.MapPut("/feature-flags", (FeatureFlagRequest req, HttpContext http, FeatureFlags flags, AfterRound1.Api.Content.ContentService content, ILoggerFactory lf) =>
         {
             if (string.IsNullOrWhiteSpace(req.Reason)) throw new ApiException("REASON_REQUIRED", "Flag changes need a reason for the audit log.");
             if (req.AuctionEnabled is { } a) flags.AuctionEnabled = a;
@@ -356,6 +361,8 @@ public static class ApiEndpoints
             if (req.OneVsOneEnabled is { } o) flags.OneVsOneEnabled = o;
             if (req.PaymentsEnabled is { } p) flags.PaymentsEnabled = p;
             lf.CreateLogger("Admin").LogWarning("Feature flags changed: {@Flags}. Reason: {Reason}", flags.Snapshot(), req.Reason);
+            content.Audit(GameContentEndpoints.AdminActor(http)!, "flags.update", "feature-flags",
+                $"auction={req.AuctionEnabled?.ToString() ?? "-"} bots={req.BotsEnabled?.ToString() ?? "-"} 1v1={req.OneVsOneEnabled?.ToString() ?? "-"} payments={req.PaymentsEnabled?.ToString() ?? "-"}; {req.Reason}");
             return Results.Ok(flags.Snapshot());
         });
     }

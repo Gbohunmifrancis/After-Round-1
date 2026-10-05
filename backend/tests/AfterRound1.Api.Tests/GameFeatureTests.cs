@@ -339,6 +339,9 @@ public class GameFeatureTests : IClassFixture<FastFactory>
         Assert.Equal("@boss_lady", who.GetProperty("actor").GetString());
         Assert.Equal(HttpStatusCode.OK, (await boss.GetAsync("/api/v1/admin/orders")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await boss.GetAsync("/api/v1/admin/analytics/overview")).StatusCode);
+        (await boss.PutAsJsonAsync("/api/v1/admin/feature-flags", new { auctionEnabled = true, reason = "audit check" })).EnsureSuccessStatusCode();
+        var audit = await boss.GetFromJsonAsync<JsonElement>("/api/v1/admin/audit");
+        Assert.Contains(audit.EnumerateArray(), a => a.GetProperty("action").GetString() == "flags.update" && a.GetProperty("actor").GetString() == "@boss_lady");
         var (notBoss, _) = await AccountAsync("not_the_boss");
         Assert.Equal(HttpStatusCode.Unauthorized, (await notBoss.GetAsync("/api/v1/admin/whoami")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await notBoss.GetAsync("/api/v1/admin/orders")).StatusCode);
