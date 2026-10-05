@@ -616,6 +616,18 @@ a {
   60% { transform: scale(0.92) rotate(-8deg); opacity: 1; }
   100% { transform: scale(1) rotate(-8deg); opacity: 1; }
 }
+/* Story: credits roll and the gods' bow. */
+@keyframes credits-roll {
+  from { transform: translateY(0); }
+  to { transform: translateY(-100%); }
+}
+@keyframes god-bow {
+  0%, 18% { transform: rotate(0deg) translateY(0); }
+  40%, 70% { transform: rotate(-14deg) translateY(10%); }
+  92%, 100% { transform: rotate(0deg) translateY(0); }
+}
+.anim-credits { animation: credits-roll 38s linear both; }
+.anim-bow { animation: god-bow 3.4s ease-in-out infinite; transform-origin: 50% 100%; }
 .anim-pop { animation: pop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 .anim-slap { animation: slap 520ms cubic-bezier(0.2, 0.8, 0.3, 1.1) both; }
 .anim-pulse { animation: pulse-ring 1.2s ease-out infinite; }

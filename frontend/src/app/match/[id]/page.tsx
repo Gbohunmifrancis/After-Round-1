@@ -15,6 +15,10 @@ import { ResultScreen } from "@/components/ResultScreen";
 import { RevealBoard } from "@/components/RevealBoard";
 import { Shell, SoundToggles } from "@/components/Shell";
 import { SlapDuel, preloadDuelArt } from "@/components/SlapDuel";
+import { OracleToggle, StoryMatchHeader, tauntFor, useOracle, useStoryContext } from "@/components/story/MatchStory";
+import { OracleWhisper, whisperNotes } from "@/components/story/OracleWhisper";
+import { SpeechBubble } from "@/components/story/SpeechBubble";
+import { StoryResult } from "@/components/story/StoryResult";
 import { refreshBalance } from "@/lib/api";
 import { playerColors } from "@/lib/assets";
 import { copy } from "@/lib/copy";
@@ -162,6 +166,9 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const escaped = !!myPlayer?.escaped || !!mine?.spectating;
   const watching = spectator || escaped || (!!myPlayer && !myPlayer.active);
   const notes = useTableNotes(match, myId, ctl.subscribe);
+  // Story levels (match.story) and the optional Oracle in normal non-ranked matches.
+  const storyCtx = useStoryContext(match?.story?.levelId);
+  const oracle = useOracle(match, mine, ctl.refresh, setToast);
   const [peekBusy, setPeekBusy] = useState(false);
   // The duel overlay stays up after the last slap until its result has been seen.
   const [duel, setDuel] = useState<{ matchId: string | null; seen: boolean; done: boolean }>({ matchId: null, seen: false, done: false });
@@ -292,6 +299,9 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const stage = revealUi.key === reveal?.key ? revealUi.stage : null;
   const running = revealUi.key === reveal?.key ? revealUi.running : 0;
   const iWon = !!reveal && reveal.winners.includes(myId);
+  const names = Object.fromEntries(match.players.map((p) => [p.playerId, p.displayName]));
+  // Story taunts: after the count lands, the opponent has something to say.
+  const taunt = match.story && phase === "Reveal" && stage === "done" ? tauntFor(match, myId, storyCtx?.script, match.story.levelId) : null;
 
   const myPowers = match.powersEnabled ? (myPlayer?.powers ?? []) : [];
   const thirdEye = myPowers.find((p) => p.kind === "ThirdEye");
@@ -342,16 +352,20 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
     <Shell nav={false} className="!px-3" deferCelebrations={!finished}>
       {/* Match HUD */}
       <header className="flex items-center justify-between gap-2">
-        <div className="wood-tile px-3 py-1.5">
-          <div className="text-[9px] font-black uppercase tracking-[0.2em] text-cream/70">
-            {match.mode === "OneVsOne" ? `First to ${match.scoreTarget}` : elimination ? `Elimination · ${activeCount} left` : `${match.maxRounds} rounds`}
+        {match.story ? (
+          <StoryMatchHeader match={match} level={storyCtx?.level ?? null} />
+        ) : (
+          <div className="wood-tile px-3 py-1.5">
+            <div className="text-[9px] font-black uppercase tracking-[0.2em] text-cream/70">
+              {match.mode === "OneVsOne" ? `First to ${match.scoreTarget}` : elimination ? `Elimination · ${activeCount} left` : `${match.maxRounds} rounds`}
+            </div>
+            <div className="heading text-lg leading-tight">
+              Round {match.roundIndex || "–"}
+              {match.maxRounds && !elimination ? <span className="text-cream/60"> of {match.maxRounds}</span> : null}
+              <span className="text-cream/60"> · {boardMin}–{boardMax}</span>
+            </div>
           </div>
-          <div className="heading text-lg leading-tight">
-            Round {match.roundIndex || "–"}
-            {match.maxRounds && !elimination ? <span className="text-cream/60"> of {match.maxRounds}</span> : null}
-            <span className="text-cream/60"> · {boardMin}–{boardMax}</span>
-          </div>
-        </div>
+        )}
         <div className="flex items-center gap-2">
           <span className={`chip ${ctl.status === "live" ? "!text-green-glow" : "!text-yellow"}`} title="Connection">
             <span className={`h-2 w-2 rounded-full ${ctl.status === "live" ? "bg-green-glow" : "bg-yellow"}`} />
@@ -362,7 +376,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       </header>
 
       {/* Scoreboard */}
-      <section className="mt-3 flex items-center justify-between gap-2" aria-label="Scores">
+      <section className="relative mt-3 flex items-center justify-between gap-2" aria-label="Scores">
         <ScoreCard player={myPlayer} label="You" me scoreTarget={match.scoreTarget} elimination={elimination} />
         <div className="flex shrink-0 flex-col items-center">
           {!finished && phase !== "Lobby" ? <Countdown deadline={match.phaseDeadline} serverOffset={ctl.serverOffset} total={phaseSeconds[phase] ?? 20} size={64} label={phase === "Reveal" ? "next" : "secs"} /> : <span className="heading text-xl text-muted">VS</span>}
@@ -372,6 +386,11 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             <ScoreCard key={o.playerId} player={o} label={o.displayName} scoreTarget={match.scoreTarget} compact={opponents.length > 1} elimination={elimination} powers={match.powersEnabled} />
           ))}
         </div>
+        {taunt && (
+          <div className="pointer-events-none absolute right-0 top-full z-30 mt-1 flex max-w-[78%] justify-end">
+            <SpeechBubble key={match.lastResult?.resultHash} text={taunt.text} speaker={taunt.speaker} tail="top-right" />
+          </div>
+        )}
       </section>
       {myPowers.length > 0 && !finished && (
         <div className="mt-2 flex items-center justify-center gap-2">
@@ -398,7 +417,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       ) : null}
       {finished && match.result ? (
         <main className="mt-4">
-          <ResultScreen match={match} me={myId} onRematch={ctl.rematch} />
+          {match.result.story ? <StoryResult match={match} me={myId} story={storyCtx?.story ?? null} script={storyCtx?.script ?? null} /> : <ResultScreen match={match} me={myId} onRematch={ctl.rematch} />}
         </main>
       ) : (
         <main className="mt-3 flex flex-1 flex-col">
@@ -462,6 +481,14 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
                   </div>
                 </div>
               </div>
+              {oracle.optional && (
+                <div className="mt-2 flex justify-end">
+                  <OracleToggle on={oracle.on} onToggle={oracle.toggle} />
+                </div>
+              )}
+              {oracle.hints && (
+                <OracleWhisper whisper={oracle.whisper} hints={oracle.hints} whispersLeft={oracle.whispersLeft} phase="TargetSelection" roundIndex={match.roundIndex} myTarget={selectedTarget} names={names} />
+              )}
               <div className="mt-3 grid grid-cols-[1fr_auto] gap-3">
                 <button className="btn3d !h-auto flex-col !py-2.5" data-sfx="none" onClick={lock} disabled={selectedTarget == null || !!targetLocked || watching}>
                   <span className="flex items-center gap-2">
@@ -486,7 +513,27 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 
           {phase === "FingerSelection" && match.snapshot && myPlayer && !watching && (
             <div className="mt-1">
-              <FingerPicker feasibility={match.snapshot.playerFingers[myId]} selected={selectedFinger} locked={!!fingerLocked} skin={myPlayer.handSkin} onPick={pickFinger} />
+              {oracle.optional && (
+                <div className="mb-1 flex justify-end">
+                  <OracleToggle on={oracle.on} onToggle={oracle.toggle} />
+                </div>
+              )}
+              {oracle.hints && (
+                <div className="mb-3">
+                  <OracleWhisper
+                    whisper={oracle.whisper}
+                    hints={oracle.hints}
+                    whispersLeft={oracle.whispersLeft}
+                    phase="FingerSelection"
+                    roundIndex={match.roundIndex}
+                    myTarget={mine?.target ?? match.selectedTargets[myId]}
+                    names={names}
+                    busy={oracle.busy}
+                    onWhisper={oracle.spend}
+                  />
+                </div>
+              )}
+              <FingerPicker feasibility={match.snapshot.playerFingers[myId]} selected={selectedFinger} locked={!!fingerLocked} skin={myPlayer.handSkin} onPick={pickFinger} notes={oracle.hints ? whisperNotes(oracle.whisper) : undefined} />
               <div className="wood-tile mt-3 flex items-center justify-center gap-2 px-3 py-2 text-sm font-bold text-cream">
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-yellow font-black text-ink">!</span> {copy.noRepeat}
               </div>

@@ -1,0 +1,212 @@
+"use client";
+
+import { useState } from "react";
+import { Icon } from "@/components/Icon";
+import type { HintLevel, WhisperRow, WhisperView } from "@/lib/story";
+
+const pct = (p: number) => `${Math.round(p * 100)}%`;
+const COLLAPSE_KEY = "ar1-oracle-collapsed";
+
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** The safest strong finger: best hit chance minus the chance of handing them their number. */
+export function bestRow(rows: WhisperRow[] | undefined): WhisperRow | undefined {
+  if (!rows?.length) return undefined;
+  return [...rows].sort((a, b) => b.hitChance - b.handsOverChance - (a.hitChance - a.handsOverChance) || a.handsOverChance - b.handsOverChance || a.myFinger - b.myFinger)[0];
+}
+
+/** Per-finger notes for the finger picker: my hit chance, red when the finger hands them their number. */
+export function whisperNotes(w: WhisperView | null | undefined): Record<number, { text: string; tone: "good" | "bad" | "neutral" | "best" }> | undefined {
+  if (!w?.rows?.length) return undefined;
+  const best = bestRow(w.rows);
+  return Object.fromEntries(
+    w.rows.map((r) => [r.myFinger, { text: r.handsOverChance > 0 ? `⚠ ${pct(r.hitChance)}` : pct(r.hitChance), tone: r.handsOverChance > 0 ? "bad" : r.myFinger === best?.myFinger && r.hitChance > 0 ? "best" : r.hitChance > 0 ? "good" : "neutral" }]),
+  );
+}
+
+interface Props {
+  whisper?: WhisperView | null;
+  /** Story hint level, or "Oracle" for the Full whisper a player turned on in a normal match. */
+  hints: HintLevel | "Oracle";
+  whispersLeft?: number;
+  phase: "TargetSelection" | "FingerSelection";
+  roundIndex: number;
+  myTarget?: number | null;
+  names: Record<string, string>;
+  busy?: boolean;
+  /** Whisper levels: spend one whisper for this round's Full reading. */
+  onWhisper?: () => void;
+}
+
+/**
+ * The Oracle's Whisper (docs/story-mode.md §4.2): the opponent's forbidden finger, their legal fingers and, in Full mode, for each
+ * of my legal fingers the finger they would need for my number, whether they can lay it, my odds, and a red warning when it hands
+ * them theirs. Everything comes from the server (public information only). Compact and collapsible so it never hides the board.
+ */
+export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIndex, myTarget, names, busy, onWhisper }: Props) {
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  if (hints === "None") return null;
+
+  const toggle = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    try {
+      localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
+    } catch {
+      /* per-session only */
+    }
+  };
+
+  const opponents = whisper?.opponents ?? [];
+  const rows = whisper?.level === "Full" ? (whisper.rows ?? []) : [];
+  const best = bestRow(rows);
+  const nameOf = (id?: string) => (id ? (names[id] ?? "them") : "them");
+  const firstForbidden = opponents.find((o) => o.forbiddenFinger !== undefined && o.forbiddenFinger !== null);
+  const badge = hints === "Whisper" ? `Whisper · ${whispersLeft} left` : hints === "Oracle" ? "Full" : hints;
+
+  const summary = firstForbidden
+    ? `${nameOf(firstForbidden.playerId)} can't play ${firstForbidden.forbiddenFinger}${best && best.hitChance > 0 ? ` · lay ${best.myFinger}: ${pct(best.hitChance)}` : ""}`
+    : hints === "Whisper" && !whisper
+      ? phase === "FingerSelection"
+        ? "Call the Oracle for this round"
+        : "Lock your number first"
+      : roundIndex <= 1
+        ? "Round 1: every finger is open"
+        : "Listening…";
+
+  return (
+    <section className="mt-2 overflow-hidden rounded-2xl bg-gradient-to-b from-[#1b2a5e] to-[#0e1433] shadow-[inset_0_1px_0_rgba(255,255,255,.12),0_0_0_1.5px_rgba(56,189,248,.45),0_8px_18px_rgba(0,0,0,.45)]" aria-label="Oracle's Whisper">
+      <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left" onClick={toggle} aria-expanded={!collapsed} data-sfx={collapsed ? "open" : "close"}>
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-sky to-[#1d5fa8] text-ink shadow-[0_0_12px_rgba(56,189,248,.6)]" aria-hidden>
+          <Icon name="eye" size={16} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5">
+            <span className="heading text-[0.95rem] leading-none">Oracle&apos;s Whisper</span>
+            <span className="rounded-full bg-sky/20 px-1.5 text-[9px] font-black uppercase leading-4 tracking-wider text-sky">{badge}</span>
+          </span>
+          {collapsed && <span className="block truncate text-[11px] font-bold text-cream/80">{summary}</span>}
+        </span>
+        <span className={`text-cream/70 transition-transform ${collapsed ? "" : "rotate-180"}`} aria-hidden>
+          ▾
+        </span>
+      </button>
+
+      {!collapsed && (
+        <div className="px-3 pb-3">
+          {!whisper ? (
+            hints === "Whisper" ? (
+              <div className="flex items-center gap-2 rounded-xl bg-black/25 p-2">
+                <p className="min-w-0 flex-1 text-[12px] font-semibold leading-snug text-cream/85">
+                  {phase === "FingerSelection" ? "No free hints at this table. Spend a whisper to see their legal fingers and your odds for this round." : "Lock your number; then, while laying fingers, you can call the Oracle."}
+                </p>
+                {phase === "FingerSelection" && onWhisper && (
+                  <button className="btn3d blue sm !min-h-9 shrink-0 !px-3 !text-sm" disabled={busy || whispersLeft <= 0} onClick={onWhisper} data-sfx="open">
+                    <Icon name="eye" size={15} /> Whisper ({whispersLeft} left)
+                  </button>
+                )}
+              </div>
+            ) : (
+              <p className="rounded-xl bg-black/25 p-2 text-[12px] font-semibold text-cream/85">
+                {roundIndex <= 1 ? "Round 1: nobody has a last finger yet, so every finger from 0 to 5 is open. From round 2, whoever played a finger can't play it again." : "The Oracle is listening…"}
+              </p>
+            )
+          ) : (
+            <>
+              <ul className="space-y-1.5">
+                {opponents.map((o) => (
+                  <li key={o.playerId} className="rounded-xl bg-black/25 px-2 py-1.5">
+                    <p className="text-[12px] font-bold leading-tight text-cream">
+                      {o.forbiddenFinger !== undefined && o.forbiddenFinger !== null ? (
+                        <>
+                          <b className="text-yellow">{nameOf(o.playerId)}</b> can&apos;t play <b className="rounded bg-coral px-1 text-ink">{o.forbiddenFinger}</b> this round
+                        </>
+                      ) : (
+                        <>
+                          <b className="text-yellow">{nameOf(o.playerId)}</b> can play any finger this round
+                        </>
+                      )}
+                      {o.target !== undefined && o.target !== null && (
+                        <span className="text-cream/70">
+                          {" "}
+                          · their number <b className="text-coral">{o.target}</b>
+                        </span>
+                      )}
+                    </p>
+                    <div className="mt-1 flex items-center gap-1" aria-label={`Legal fingers: ${o.legalFingers.join(", ")}`}>
+                      <span className="mr-0.5 text-[9px] font-black uppercase tracking-wider text-muted">Can lay</span>
+                      {[0, 1, 2, 3, 4, 5].map((f) => {
+                        const legal = o.legalFingers.includes(f);
+                        return (
+                          <span
+                            key={f}
+                            className={`flex h-6 w-6 items-center justify-center rounded-full font-[family-name:var(--font-heading)] text-sm ${legal ? "bg-gradient-to-b from-[#ffe27a] to-yellow-deep text-ink shadow-[0_2px_0_#7a5208]" : "bg-coral/20 text-coral line-through decoration-2"}`}
+                          >
+                            {f}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+
+              {whisper.level === "Full" && rows.length > 0 && (
+                <div className="mt-2">
+                  <div className="grid grid-cols-[2.2rem_3.6rem_1fr] items-center gap-x-2 px-1 text-[9px] font-black uppercase tracking-wider text-muted">
+                    <span>You lay</span>
+                    <span>They need</span>
+                    <span>Your odds{myTarget !== undefined && myTarget !== null ? ` for ${myTarget}` : ""}</span>
+                  </div>
+                  <ul className="mt-1 space-y-1">
+                    {rows.map((r) => {
+                      const isBest = best?.myFinger === r.myFinger && r.hitChance > 0;
+                      const inRange = r.neededOpponentFinger !== undefined && r.neededOpponentFinger !== null && r.neededOpponentFinger >= 0 && r.neededOpponentFinger <= 5;
+                      return (
+                        <li key={r.myFinger} className={`rounded-lg px-1 py-1 ${isBest ? "bg-green/20 shadow-[0_0_0_1.5px_#2ed38f]" : "bg-black/20"}`}>
+                          <div className="grid grid-cols-[2.2rem_3.6rem_1fr] items-center gap-x-2">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-b from-green-glow to-green font-[family-name:var(--font-heading)] text-base text-ink shadow-[0_2px_0_#075c40]">{r.myFinger}</span>
+                            <span className="flex items-center gap-1 text-[12px] font-black">
+                              {inRange ? (
+                                <span className={`flex h-6 w-6 items-center justify-center rounded-full font-[family-name:var(--font-heading)] text-sm ${r.neededIsLegal ? "bg-gradient-to-b from-[#ffe27a] to-yellow-deep text-ink" : "bg-coral/25 text-coral line-through decoration-2"}`}>{r.neededOpponentFinger}</span>
+                              ) : (
+                                <span className="text-[11px] text-coral">none</span>
+                              )}
+                              {!r.neededIsLegal && <span className="text-[10px] font-black uppercase text-coral">{inRange ? "banned" : "impossible"}</span>}
+                            </span>
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <span className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-black/50">
+                                <span className={`absolute inset-y-0 left-0 rounded-full ${r.hitChance > 0 ? "bg-gradient-to-r from-green to-green-glow" : ""}`} style={{ width: pct(r.hitChance) }} />
+                              </span>
+                              <b className={`w-9 text-right font-[family-name:var(--font-heading)] text-sm ${r.hitChance > 0 ? "text-green-glow" : "text-muted"}`}>{pct(r.hitChance)}</b>
+                              {isBest && <span className="rounded bg-green-glow px-1 text-[9px] font-black uppercase text-ink">Best</span>}
+                            </span>
+                          </div>
+                          {r.handsOverChance > 0 && (
+                            <p className="mt-0.5 flex items-center gap-1 pl-[2.7rem] text-[11px] font-black leading-tight text-coral">
+                              ⚠ Hands {nameOf(r.handsOverTo)} their number · {pct(r.handsOverChance)}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className="mt-1.5 text-[11px] font-semibold leading-snug text-muted">
+                    Your number = your fingers + theirs. Odds assume they pick evenly among the fingers they can lay.
+                  </p>
+                </div>
+              )}
+              {whisper.level === "Partial" && <p className="mt-1.5 text-[11px] font-semibold leading-snug text-muted">The Oracle tells you what they can&apos;t play. Count the rest: your number minus your fingers is the finger they must lay.</p>}
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

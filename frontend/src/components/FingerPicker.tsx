@@ -9,10 +9,14 @@ interface Props {
   locked: boolean;
   skin: string;
   onPick: (value: number) => void;
+  /** Story / Oracle: a small note under each finger (e.g. your hit chance from the Whisper). */
+  notes?: Record<number, { text: string; tone: "good" | "bad" | "neutral" | "best" }>;
 }
 
+const noteTone = { good: "bg-green/85 text-ink", best: "bg-green-glow text-ink shadow-[0_0_10px_rgba(46,211,143,.8)]", bad: "bg-coral text-ink", neutral: "bg-black/60 text-cream/70" };
+
 /** "Lay your fingers": six carved wood tiles, fist for zero, last round's value greyed out. */
-export function FingerPicker({ feasibility, selected, locked, skin, onPick }: Props) {
+export function FingerPicker({ feasibility, selected, locked, skin, onPick, notes }: Props) {
   const legal = new Set(feasibility.legalValues);
   const prev = feasibility.previousValue ?? null;
   return (
@@ -46,6 +50,7 @@ export function FingerPicker({ feasibility, selected, locked, skin, onPick }: Pr
               <Hand fingers={v} skin={skin} size={78} dim={!allowed} glow={isSel ? "yellow" : null} className={isSel ? "anim-float" : ""} />
               <span className={`title-3d digits -mt-2 text-[2rem] leading-none ${isSel ? "gold" : ""}`}>{v}</span>
               {!allowed && <span className="absolute right-2 top-2 rounded bg-black/50 px-1 text-[9px] font-black uppercase">Last</span>}
+              {allowed && notes?.[v] && <span className={`absolute left-1.5 top-1.5 rounded-full px-1.5 text-[10px] font-black leading-4 ${noteTone[notes[v].tone]}`}>{notes[v].text}</span>}
             </button>
           );
         })}
