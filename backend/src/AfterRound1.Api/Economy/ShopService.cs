@@ -26,9 +26,12 @@ public sealed class ShopService
         _players = players;
     }
 
-    /// <summary>What the shop shows: enabled items, without sound uploads (those are admin overrides, not products).</summary>
+    /// <summary>
+    /// What the shop shows: enabled items, without sound uploads (those are admin overrides, not products). Story characters are never
+    /// for sale; they only appear (as owned, to equip) once the player has unlocked them in Story Mode.
+    /// </summary>
     public IReadOnlyList<ShopItemView> Catalog(Player player) =>
-        _store.Catalog.Values.Where(i => i.Enabled && i.Category != CatalogCategory.Sound)
+        _store.Catalog.Values.Where(i => i.Enabled && i.Category != CatalogCategory.Sound && (!i.StoryOnly || Owns(player.Id, i)))
             .OrderBy(i => i.Category).ThenBy(i => i.SortOrder).ThenBy(i => i.PriceGameCoins).Select(i => View(player, i)).ToList();
 
     public bool Owns(string playerId, CatalogItem item) => item.DefaultOwned || _store.Inventory.ContainsKey(InMemoryStore.InventoryKey(playerId, item.Id));
@@ -38,6 +41,11 @@ public sealed class ShopService
         if (!_store.Catalog.TryGetValue(itemId, out var item) || item.Category is CatalogCategory.CoinPack or CatalogCategory.Sound || !item.Enabled)
         {
             throw ApiException.NotFound("Item");
+        }
+
+        if (item.StoryOnly)
+        {
+            throw new ApiException("NOT_FOR_SALE", "Story characters can't be bought: beat them in Story Mode.", 409);
         }
 
         if (Owns(player.Id, item))

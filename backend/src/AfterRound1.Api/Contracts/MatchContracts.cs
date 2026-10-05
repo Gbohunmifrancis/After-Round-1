@@ -30,7 +30,7 @@ public sealed record RewardLine(string Label, string Currency, long Amount);
 public sealed record RewardSummary(IReadOnlyList<RewardLine> Lines, long RoundPoints, long GameCoins, long AuctionSpent, long AuctionRefunded, int WinStreak);
 
 public sealed record MatchResultView(string Outcome, IReadOnlyList<string> Winners, IReadOnlyDictionary<string, int> FinalScores, IReadOnlyDictionary<string, RewardSummary> Rewards, string? AbandonedBy,
-    IReadOnlyList<string>? Standings = null, string? LastLoser = null, IReadOnlyList<DuelView>? Duels = null);
+    IReadOnlyList<string>? Standings = null, string? LastLoser = null, IReadOnlyList<DuelView>? Duels = null, StoryResultView? Story = null);
 
 public sealed record AuctionView(string AuctionId, int Target, long OpeningPrice, long CurrentBid, string? LeadingPlayerId, long MinNextBid, int BidCount, string DemandLabel, string ReasonCode, string Explanation, string Status, string? WinnerPlayerId, long WinningAmount, DateTimeOffset ClosesAt, bool LossBidsRefunded);
 
@@ -72,15 +72,35 @@ public sealed record MatchView(
     IReadOnlyList<string>? EscapeOrder = null,
     bool PowersEnabled = false,
     IReadOnlyList<PowerUseView>? PowerLog = null,
-    string SlapDuel = "Off");
+    string SlapDuel = "Off",
+    StoryMatchInfo? Story = null);
 
 public sealed record BidView(string AuctionId, int Target, long Amount, bool Leading);
 
 public sealed record PrivateSelectionView(int? Target, bool TargetLocked, int? Finger, bool FingerLocked, IReadOnlyList<BidView> MyBids, long HeldCredits, bool AutoSelectedTarget, bool AutoSelectedFinger,
-    IReadOnlyDictionary<string, int>? Peeks = null, bool Spectating = false);
+    IReadOnlyDictionary<string, int>? Peeks = null, bool Spectating = false, WhisperView? Whisper = null);
 
 public sealed record ActionOutcome(bool Ok, string? Code, string? Message, string? ClientActionId, PrivateSelectionView? Mine);
 
 public sealed record MatchEnvelope(MatchView Match, PrivateSelectionView? Mine);
 
 public sealed record RematchOutcome(bool Ok, string? Code, string? Message, string? NewMatchId);
+
+// ---- Story Mode and the Oracle's Whisper (docs/story-api.md) ----------------------------------------------------------------------
+
+/// <summary>One of my legal fingers: the opponent finger my number needs, my hit chance and whether it hands someone their number.</summary>
+public sealed record WhisperRowView(int MyFinger, int? NeededOpponentFinger, bool NeededIsLegal, double HitChance, string? HandsOverTo, double HandsOverChance);
+
+public sealed record WhisperOpponentView(string PlayerId, int? ForbiddenFinger, IReadOnlyList<int> LegalFingers, int? Target);
+
+/// <summary>The Oracle's Whisper panel (PrivateSelectionView.whisper). <c>Full</c> has rows in the finger phase; <c>Partial</c> never does.</summary>
+public sealed record WhisperView(string Level, IReadOnlyList<WhisperOpponentView> Opponents, IReadOnlyList<WhisperRowView>? Rows);
+
+/// <summary>On MatchView.story: the story level this match plays (everyone in the match sees it).</summary>
+public sealed record StoryMatchInfo(string LevelId, int Number, string Hints, int WhispersLeft, IReadOnlyList<string> OpponentIds);
+
+public sealed record StoryRewardsView(long GameCoins, long RoundPoints, IReadOnlyList<string> Unlocks);
+
+/// <summary>On MatchResultView.story: what the match did to the player's story progress.</summary>
+public sealed record StoryResultView(string LevelId, bool Won, int Stars, int PreviousStars, bool FirstClear, StoryRewardsView Rewards,
+    string? NextLevelId, string? ChapterCompleted, bool ClanSaved, bool StoryCompleted);

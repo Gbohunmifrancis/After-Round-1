@@ -248,6 +248,13 @@ public sealed record CatalogItem(
     public string? SoundEvent { get; init; }
 
     public string? Region { get; init; }
+
+    /// <summary>
+    /// Characters only: a Story Mode character (god, herald, elder). Never sold, never dealt as a random bot or listed as a bot to play;
+    /// gods join a player's inventory when the player beats them in Story Mode.
+    /// </summary>
+    public bool StoryOnly { get; init; }
+
     public bool Enabled { get; init; } = true;
     public int SortOrder { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }

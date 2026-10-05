@@ -225,13 +225,13 @@ public sealed partial class MatchOrchestrator
             d.StartsAtMs, d.ZoneCenter, Duel);
         if (slapper.IsBot)
         {
-            var acc = BotBrain.DuelAccuracy(slapper.Difficulty ?? BotDifficulty.Sharp, s.Rng);
+            var acc = MindFor(s, slapper) is { } mind ? MindBrain.DuelAccuracy(mind, s.Rng) : BotBrain.DuelAccuracy(slapper.Difficulty ?? BotDifficulty.Sharp, s.Rng);
             d.BotSlapperAtMs = SlapDuelEngine.PressTimeForAccuracy(d.Spec, d.Spec.Slapper, acc, d.StartsAtMs + BotBrain.DuelReactionMs(s.Rng), s.Rng);
         }
 
         if (defender.IsBot)
         {
-            var acc = BotBrain.DuelAccuracy(defender.Difficulty ?? BotDifficulty.Sharp, s.Rng);
+            var acc = MindFor(s, defender) is { } mind ? MindBrain.DuelAccuracy(mind, s.Rng) : BotBrain.DuelAccuracy(defender.Difficulty ?? BotDifficulty.Sharp, s.Rng);
             d.BotDefenderAtMs = SlapDuelEngine.PressTimeForAccuracy(d.Spec, d.Spec.Defender, acc, d.StartsAtMs + BotBrain.DuelReactionMs(s.Rng), s.Rng);
         }
 

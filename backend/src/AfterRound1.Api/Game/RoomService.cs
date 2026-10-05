@@ -142,6 +142,11 @@ public sealed class RoomService
                 throw new ApiException("ROOM_FULL", "This room is full.");
             }
 
+            if (characterId is not null && _store.Catalog.TryGetValue(characterId, out var character) && character.StoryOnly)
+            {
+                throw new ApiException("STORY_ONLY", $"{character.Name} only plays in Story Mode.", 409);
+            }
+
             // Each bot character sits at most once per table.
             var seated = room.Bots.Keys.Select(id => _store.Players.TryGetValue(id, out var b) ? b.CharacterId : null).OfType<string>().ToHashSet();
             var exclude = characterId is null ? seated : _store.Catalog.Keys.Where(k => k != characterId).Concat(seated).ToHashSet();

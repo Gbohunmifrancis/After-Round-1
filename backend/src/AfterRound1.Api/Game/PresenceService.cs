@@ -73,6 +73,8 @@ public sealed class PresenceService
         }
     }
 
+    private bool IsStoryBot(Player p) => p.IsBot && p.CharacterId is { } c && _store.Catalog.TryGetValue(c, out var item) && item.StoryOnly;
+
     public Task BroadcastAsync(string playerId) =>
         _store.Players.TryGetValue(playerId, out var p) ? _publisher.PublishToAllAsync("PresenceChanged", View(p)) : Task.CompletedTask;
 
@@ -101,10 +103,13 @@ public sealed class PresenceService
             p.CharacterId ?? p.EquippedCharacter, p.BotDifficulty?.ToString());
     }
 
-    /// <summary>Everyone (people and bots), online first, then by most recently seen. Filter by status or name.</summary>
-    public PlayerDirectoryView Directory(string? query, string? status, int skip, int take, string? exceptId)
+    /// <summary>
+    /// Everyone (people and bots), online first, then by most recently seen. Filter by status or name. Story bots (gods and heralds) are
+    /// only met in Story Mode, so they are left out unless <paramref name="includeStoryBots"/> (admin).
+    /// </summary>
+    public PlayerDirectoryView Directory(string? query, string? status, int skip, int take, string? exceptId, bool includeStoryBots = false)
     {
-        var all = _store.Players.Values.Where(p => p.Id != exceptId).Select(View).ToList();
+        var all = _store.Players.Values.Where(p => p.Id != exceptId && (includeStoryBots || !IsStoryBot(p))).Select(View).ToList();
         if (!string.IsNullOrWhiteSpace(query))
         {
             var q = query.Trim().TrimStart('@');

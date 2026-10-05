@@ -231,3 +231,22 @@ public sealed class FeatureFlags
 
     public object Snapshot() => new { auctionEnabled = AuctionEnabled, botsEnabled = BotsEnabled, oneVsOneEnabled = OneVsOneEnabled, paymentsEnabled = PaymentsEnabled, powersEnabled = PowersEnabled, slapDuelEnabled = SlapDuelEnabled };
 }
+
+/// <summary>Story Mode (docs/story-mode.md). Level tuning lives in the script and the admin overrides; these are the global knobs.</summary>
+public sealed class StoryOptions
+{
+    public const string Section = "Story";
+
+    /// <summary>Default phase timers for story matches (a level can override them).</summary>
+    public int TargetSeconds { get; set; } = 15;
+    public int FingerSeconds { get; set; } = 10;
+
+    /// <summary>
+    /// Multiplies the minds' lock and finger delays (MindBrain.LockDelayMs / FingerDelayMs). 1 in production; test hosts lower it so
+    /// whole levels run in seconds. The minds' choices are unchanged.
+    /// </summary>
+    public double MindDelayScale { get; set; } = 1.0;
+
+    /// <summary>How much of the stored finger history a mind starts a match with (OpponentHistory.CarryForward weight).</summary>
+    public double HistoryCarryWeight { get; set; } = 0.5;
+}

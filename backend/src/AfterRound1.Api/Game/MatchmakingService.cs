@@ -114,6 +114,11 @@ public sealed class MatchmakingService
         }
 
         var bot = botPlayerId is not null && _players.Require(botPlayerId) is { IsBot: true } chosen ? chosen : _players.CreateBot(0, difficulty);
+        if (_store.Catalog.TryGetValue(bot.CharacterId ?? "", out var character) && character.StoryOnly)
+        {
+            throw new ApiException("STORY_ONLY", $"{bot.DisplayName} only plays in Story Mode.", 409);
+        }
+
         difficulty = bot.BotDifficulty ?? difficulty;
         var match = _orchestrator.Create(new MatchSpec(ruleset, new[] { PlayerService.ToMatchPlayer(player), PlayerService.ToMatchPlayer(bot, difficulty) }, true, difficulty, null, null, null));
         await _orchestrator.StartAsync(match.MatchId);

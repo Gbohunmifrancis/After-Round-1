@@ -177,6 +177,12 @@ public sealed class MatchState
     /// <summary>Power uses announced to the table: (round, player, power, detail).</summary>
     public List<(int Round, string PlayerId, PowerKind Power, string Detail)> PowerLog { get; } = new();
 
+    /// <summary>Story Mode: the level this match plays and the minds behind its bot seats (null for every other match).</summary>
+    public StoryMatch? Story { get; init; }
+
+    /// <summary>Players who turned the Oracle's Whisper on (non-ranked, non-story matches).</summary>
+    public HashSet<string> WhisperOn { get; } = new();
+
     public bool IsActive => Phase is MatchPhase.TargetSelection or MatchPhase.FingerSelection or MatchPhase.Reveal or MatchPhase.Lobby or MatchPhase.SlapDuel;
     public string RoundId => $"{MatchId}:{RoundIndex}";
     public MatchPlayer? FindPlayer(string playerId) => Players.FirstOrDefault(p => p.PlayerId == playerId);
@@ -190,4 +196,5 @@ public sealed record MatchSpec(
     BotDifficulty? Difficulty,
     string? RoomId,
     string? PriorMatchId,
-    int? Seed);
+    int? Seed,
+    StoryMatch? Story = null);

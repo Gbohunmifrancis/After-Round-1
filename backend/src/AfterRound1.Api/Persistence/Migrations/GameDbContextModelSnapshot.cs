@@ -160,6 +160,10 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasColumnType("character varying(48)")
                         .HasColumnName("sound_event");
 
+                    b.Property<bool>("StoryOnly")
+                        .HasColumnType("boolean")
+                        .HasColumnName("story_only");
+
                     b.Property<string>("Theme")
                         .IsRequired()
                         .HasMaxLength(48)
@@ -1248,6 +1252,177 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasName("pk_reserved_usernames");
 
                     b.ToTable("reserved_usernames", (string)null);
+                });
+
+            modelBuilder.Entity("AfterRound1.Api.Persistence.StoryLevelOverride", b =>
+                {
+                    b.Property<string>("LevelId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("level_id");
+
+                    b.Property<bool?>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<int?>("FingerSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("finger_seconds");
+
+                    b.Property<string>("Hints")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("hints");
+
+                    b.Property<string>("Mind")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("mind");
+
+                    b.Property<string>("Powers")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("powers");
+
+                    b.Property<int?>("ScoreTarget")
+                        .HasColumnType("integer")
+                        .HasColumnName("score_target");
+
+                    b.Property<int?>("TargetSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("target_seconds");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int?>("Whispers")
+                        .HasColumnType("integer")
+                        .HasColumnName("whispers");
+
+                    b.HasKey("LevelId")
+                        .HasName("pk_story_level_overrides");
+
+                    b.ToTable("story_level_overrides", (string)null);
+                });
+
+            modelBuilder.Entity("AfterRound1.Api.Persistence.StoryLevelProgress", b =>
+                {
+                    b.Property<string>("PlayerId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<string>("LevelId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("level_id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<int?>("BestPlace")
+                        .HasColumnType("integer")
+                        .HasColumnName("best_place");
+
+                    b.Property<int?>("BestScoreAgainst")
+                        .HasColumnType("integer")
+                        .HasColumnName("best_score_against");
+
+                    b.Property<int?>("BestScoreFor")
+                        .HasColumnType("integer")
+                        .HasColumnName("best_score_for");
+
+                    b.Property<string>("FirstClearMatchId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("first_clear_match_id");
+
+                    b.Property<DateTimeOffset?>("FirstClearedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_cleared_at");
+
+                    b.Property<DateTimeOffset?>("LastPlayedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_played_at");
+
+                    b.Property<int>("Losses")
+                        .HasColumnType("integer")
+                        .HasColumnName("losses");
+
+                    b.Property<int>("Stars")
+                        .HasColumnType("integer")
+                        .HasColumnName("stars");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Wins")
+                        .HasColumnType("integer")
+                        .HasColumnName("wins");
+
+                    b.HasKey("PlayerId", "LevelId")
+                        .HasName("pk_story_level_progress");
+
+                    b.HasIndex("LevelId")
+                        .HasDatabaseName("ix_story_level_progress_level_id");
+
+                    b.ToTable("story_level_progress", (string)null);
+                });
+
+            modelBuilder.Entity("AfterRound1.Api.Persistence.StoryPlayer", b =>
+                {
+                    b.Property<string>("PlayerId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<string>("ClanId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("clan_id");
+
+                    b.Property<bool>("ClanSaved")
+                        .HasColumnType("boolean")
+                        .HasColumnName("clan_saved");
+
+                    b.Property<bool>("Completed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("completed");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("FingerHistory")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("finger_history");
+
+                    b.Property<bool>("PrologueSeen")
+                        .HasColumnType("boolean")
+                        .HasColumnName("prologue_seen");
+
+                    b.Property<int>("StoryMatches")
+                        .HasColumnType("integer")
+                        .HasColumnName("story_matches");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("PlayerId")
+                        .HasName("pk_story_players");
+
+                    b.HasIndex("ClanId")
+                        .HasDatabaseName("ix_story_players_clan_id");
+
+                    b.ToTable("story_players", (string)null);
                 });
 
             modelBuilder.Entity("AfterRound1.Api.Persistence.MatchParticipant", b =>

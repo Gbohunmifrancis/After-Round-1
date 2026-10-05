@@ -1,0 +1,181 @@
+{
+  "note": "Generated from frontend/public/assets/story/manifest.json (art paths and map nodes the API serves). Keep in sync; StoryContentTests checks it.",
+  "nodes": {
+    "1": {
+      "x": 0.3949,
+      "y": 0.9705
+    },
+    "2": {
+      "x": 0.3981,
+      "y": 0.8728
+    },
+    "3": {
+      "x": 0.7392,
+      "y": 0.8436
+    },
+    "4": {
+      "x": 0.7046,
+      "y": 0.7783
+    },
+    "5": {
+      "x": 0.3596,
+      "y": 0.7353
+    },
+    "6": {
+      "x": 0.4273,
+      "y": 0.6443
+    },
+    "7": {
+      "x": 0.6015,
+      "y": 0.6314
+    },
+    "8": {
+      "x": 0.669,
+      "y": 0.542
+    },
+    "9": {
+      "x": 0.3284,
+      "y": 0.5125
+    },
+    "10": {
+      "x": 0.277,
+      "y": 0.4557
+    },
+    "11": {
+      "x": 0.6176,
+      "y": 0.4169
+    },
+    "12": {
+      "x": 0.573,
+      "y": 0.3401
+    },
+    "13": {
+      "x": 0.3909,
+      "y": 0.3138
+    },
+    "14": {
+      "x": 0.3716,
+      "y": 0.2303
+    },
+    "15": {
+      "x": 0.7151,
+      "y": 0.2029
+    },
+    "16": {
+      "x": 0.5,
+      "y": 0.1042
+    }
+  },
+  "characters": {
+    "god-kpata": {
+      "portrait": "/assets/story/portraits/god-kpata.webp",
+      "avatar": "/assets/story/portraits/god-kpata-avatar.webp"
+    },
+    "god-irole": {
+      "portrait": "/assets/story/portraits/god-irole.webp",
+      "avatar": "/assets/story/portraits/god-irole-avatar.webp"
+    },
+    "god-sarkin-yatsu": {
+      "portrait": "/assets/story/portraits/god-sarkin-yatsu.webp",
+      "avatar": "/assets/story/portraits/god-sarkin-yatsu-avatar.webp"
+    },
+    "god-eleri-meta": {
+      "portrait": "/assets/story/portraits/god-eleri-meta.webp",
+      "avatar": "/assets/story/portraits/god-eleri-meta-avatar.webp"
+    },
+    "god-nna-onuogu": {
+      "portrait": "/assets/story/portraits/god-nna-onuogu.webp",
+      "avatar": "/assets/story/portraits/god-nna-onuogu-avatar.webp"
+    },
+    "herald-dimeji": {
+      "portrait": "/assets/story/portraits/herald-dimeji.webp",
+      "avatar": "/assets/story/portraits/herald-dimeji-avatar.webp"
+    },
+    "herald-iya-bisi": {
+      "portrait": "/assets/story/portraits/herald-iya-bisi.webp",
+      "avatar": "/assets/story/portraits/herald-iya-bisi-avatar.webp"
+    },
+    "herald-tamuno": {
+      "portrait": "/assets/story/portraits/herald-tamuno.webp",
+      "avatar": "/assets/story/portraits/herald-tamuno-avatar.webp"
+    },
+    "herald-ebiere": {
+      "portrait": "/assets/story/portraits/herald-ebiere.webp",
+      "avatar": "/assets/story/portraits/herald-ebiere-avatar.webp"
+    },
+    "herald-garba": {
+      "portrait": "/assets/story/portraits/herald-garba.webp",
+      "avatar": "/assets/story/portraits/herald-garba-avatar.webp"
+    },
+    "herald-hauwa": {
+      "portrait": "/assets/story/portraits/herald-hauwa.webp",
+      "avatar": "/assets/story/portraits/herald-hauwa-avatar.webp"
+    },
+    "herald-obinna": {
+      "portrait": "/assets/story/portraits/herald-obinna.webp",
+      "avatar": "/assets/story/portraits/herald-obinna-avatar.webp"
+    },
+    "herald-adaeze": {
+      "portrait": "/assets/story/portraits/herald-adaeze.webp",
+      "avatar": "/assets/story/portraits/herald-adaeze-avatar.webp"
+    },
+    "herald-twin-counters": {
+      "portrait": "/assets/story/portraits/herald-twin-counters.webp",
+      "avatar": "/assets/story/portraits/herald-twin-counters-avatar.webp"
+    },
+    "herald-ore": {
+      "portrait": "/assets/story/portraits/herald-ore.webp",
+      "avatar": "/assets/story/portraits/herald-ore-avatar.webp"
+    },
+    "elder": {
+      "portrait": "/assets/story/portraits/elder.webp",
+      "avatar": "/assets/story/portraits/elder-avatar.webp"
+    }
+  },
+  "clans": {
+    "clan-indigo": {
+      "banner": "/assets/story/clans/clan-indigo-banner.webp",
+      "emblem": "/assets/story/clans/clan-indigo-emblem.webp"
+    },
+    "clan-bronze": {
+      "banner": "/assets/story/clans/clan-bronze-banner.webp",
+      "emblem": "/assets/story/clans/clan-bronze-emblem.webp"
+    },
+    "clan-palmwine": {
+      "banner": "/assets/story/clans/clan-palmwine-banner.webp",
+      "emblem": "/assets/story/clans/clan-palmwine-emblem.webp"
+    },
+    "clan-harmattan": {
+      "banner": "/assets/story/clans/clan-harmattan-banner.webp",
+      "emblem": "/assets/story/clans/clan-harmattan-emblem.webp"
+    },
+    "clan-creek": {
+      "banner": "/assets/story/clans/clan-creek-banner.webp",
+      "emblem": "/assets/story/clans/clan-creek-emblem.webp"
+    },
+    "clan-kola": {
+      "banner": "/assets/story/clans/clan-kola-banner.webp",
+      "emblem": "/assets/story/clans/clan-kola-emblem.webp"
+    }
+  },
+  "regions": {
+    "market-gate": {
+      "background": "/assets/story/regions/market-gate.webp"
+    },
+    "dusk-creek": {
+      "background": "/assets/story/regions/dusk-creek.webp"
+    },
+    "forge-hills": {
+      "background": "/assets/story/regions/forge-hills.webp"
+    },
+    "harmattan-court": {
+      "background": "/assets/story/regions/harmattan-court.webp"
+    },
+    "hall-of-numbers": {
+      "background": "/assets/story/regions/hall-of-numbers.webp"
+    },
+    "council": {
+      "background": "/assets/story/regions/council.webp"
+    }
+  }
+}

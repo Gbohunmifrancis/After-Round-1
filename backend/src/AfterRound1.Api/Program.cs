@@ -92,6 +92,7 @@ builder.Services.AddSingleton<LeaderboardStore>();
 builder.Services.Configure<GameOptions>(builder.Configuration.GetSection(GameOptions.Section));
 builder.Services.Configure<RewardOptions>(builder.Configuration.GetSection(RewardOptions.Section));
 builder.Services.Configure<AuctionOptions>(builder.Configuration.GetSection(AuctionOptions.Section));
+builder.Services.Configure<StoryOptions>(builder.Configuration.GetSection(StoryOptions.Section));
 
 builder.Services.AddSingleton<ISystemClock, SystemClock>();
 builder.Services.AddSingleton<MatchHistoryService>();
@@ -118,6 +119,8 @@ builder.Services.AddSingleton<RoomService>();
 builder.Services.AddSingleton<MatchmakingService>();
 builder.Services.AddSingleton<ChallengeService>();
 builder.Services.AddSingleton<AnalyticsService>();
+builder.Services.AddSingleton<AfterRound1.Api.Story.StoryContentService>();
+builder.Services.AddSingleton<AfterRound1.Api.Story.StoryService>();
 builder.Services.AddSingleton<IGameEventPublisher, SignalRGameEventPublisher>();
 builder.Services.AddHostedService<MatchTickerService>();
 builder.Services.AddHttpClient("self");
@@ -232,6 +235,9 @@ app.Services.GetRequiredService<DataBootstrapper>().Run(app.Services.GetRequired
     var orchestrator = app.Services.GetRequiredService<MatchOrchestrator>();
     var leaderboard = app.Services.GetRequiredService<LeaderboardPublisher>();
     var presence = app.Services.GetRequiredService<PresenceService>();
+    // Story Mode: a finished story match records the level result (progress, rewards, unlocks, clan board) before its result is built.
+    var story = app.Services.GetRequiredService<AfterRound1.Api.Story.StoryService>();
+    orchestrator.StoryFinished = story.OnMatchFinished;
     orchestrator.MatchEnded = ids =>
     {
         _ = leaderboard.MatchEndedAsync();
@@ -309,6 +315,7 @@ app.MapHub<MatchHub>("/hubs/match");
 app.MapHub<AuctionHub>("/hubs/auction");
 app.MapApi();
 app.MapGameContent();
+app.MapStory();
 
 app.Run();
 

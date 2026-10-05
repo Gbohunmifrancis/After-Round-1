@@ -35,6 +35,9 @@ public sealed class GameDbContext : DbContext
     public DbSet<MatchParticipant> MatchParticipants => Set<MatchParticipant>();
     public DbSet<LeaderboardScore> LeaderboardScores => Set<LeaderboardScore>();
     public DbSet<AppSetting> Settings => Set<AppSetting>();
+    public DbSet<StoryPlayer> StoryPlayers => Set<StoryPlayer>();
+    public DbSet<StoryLevelProgress> StoryProgress => Set<StoryLevelProgress>();
+    public DbSet<StoryLevelOverride> StoryOverrides => Set<StoryLevelOverride>();
 
     /// <summary>Provider settings shared by the app and the design-time factory (dotnet ef).</summary>
     public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder o, string connectionString) => o
@@ -48,6 +51,9 @@ public sealed class GameDbContext : DbContext
         Converters = { new JsonStringEnumConverter() },
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
+
+    /// <summary>OpponentHistory is stored as written by System.Text.Json defaults (PascalCase, as docs/story-mode-minds.md shows it).</summary>
+    public static readonly JsonSerializerOptions HistoryJson = new();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder c)
     {
@@ -281,6 +287,46 @@ public sealed class GameDbContext : DbContext
             b.ToTable("app_settings");
             b.HasKey(s => s.Key);
             b.Property(s => s.Key).HasMaxLength(96);
+        });
+
+        // ---- Story Mode (docs/story-mode.md, docs/story-api.md) ----
+        m.Entity<StoryPlayer>(b =>
+        {
+            b.ToTable("story_players");
+            b.HasKey(x => x.PlayerId);
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.ClanId).HasMaxLength(32);
+            b.Property(x => x.FingerHistory).HasColumnType("jsonb").HasConversion(
+                new ValueConverter<OpponentHistory?, string?>(v => v == null ? null : JsonSerializer.Serialize(v, HistoryJson), v => v == null ? null : JsonSerializer.Deserialize<OpponentHistory>(v, HistoryJson)),
+                new ValueComparer<OpponentHistory?>((a, b) => JsonSerializer.Serialize(a, HistoryJson) == JsonSerializer.Serialize(b, HistoryJson),
+                    v => JsonSerializer.Serialize(v, HistoryJson).GetHashCode(StringComparison.Ordinal), v => v == null ? null : v.Clone()));
+            b.HasIndex(x => x.ClanId);
+        });
+
+        m.Entity<StoryLevelProgress>(b =>
+        {
+            b.ToTable("story_level_progress");
+            b.HasKey(x => new { x.PlayerId, x.LevelId });
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.LevelId).HasMaxLength(16);
+            b.Property(x => x.FirstClearMatchId).HasMaxLength(64);
+            b.Ignore(x => x.Cleared);
+            b.HasIndex(x => x.LevelId);
+        });
+
+        m.Entity<StoryLevelOverride>(b =>
+        {
+            b.ToTable("story_level_overrides");
+            b.HasKey(x => x.LevelId);
+            b.Property(x => x.LevelId).HasMaxLength(16);
+            b.Property(x => x.Mind).HasMaxLength(8);
+            b.Property(x => x.Hints).HasMaxLength(16);
+            b.Property(x => x.UpdatedBy).HasMaxLength(120);
+            b.Property(x => x.Powers).HasColumnType("jsonb").HasConversion(
+                new ValueConverter<List<StoryPowerSetting>?, string?>(v => v == null ? null : JsonSerializer.Serialize(v, Json), v => v == null ? null : JsonSerializer.Deserialize<List<StoryPowerSetting>>(v, Json)),
+                new ValueComparer<List<StoryPowerSetting>?>((a, b) => JsonSerializer.Serialize(a, Json) == JsonSerializer.Serialize(b, Json),
+                    v => JsonSerializer.Serialize(v, Json).GetHashCode(StringComparison.Ordinal), v => v == null ? null : v.ToList()));
+            b.Ignore(x => x.IsEmpty);
         });
     }
 

@@ -17,6 +17,12 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Story Mode content (dialogue, levels, clans) and the art paths/map nodes from the frontend manifest. -->
+    <EmbeddedResource Include="Story\StoryScript.json" LogicalName="AfterRound1.Api.Story.StoryScript.json" />
+    <EmbeddedResource Include="Story\StoryArt.json" LogicalName="AfterRound1.Api.Story.StoryArt.json" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>

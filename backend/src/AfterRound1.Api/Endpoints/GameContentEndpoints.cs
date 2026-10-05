@@ -242,7 +242,7 @@ public static class GameContentEndpoints
 
         admin.MapGet("/players", (string? q, string? status, string? role, int? skip, int? take, PresenceService presence, EconomyService economy, InMemoryStore store) =>
         {
-            var dir = presence.Directory(q, status, 0, 100_000, null);
+            var dir = presence.Directory(q, status, 0, 100_000, null, includeStoryBots: true);
             var rows = dir.Players.Select(p => (view: p, record: store.Players.GetValueOrDefault(p.PlayerId)))
                 .Where(x => x.record is not null && (role is null || string.Equals(role, x.record.IsAdmin ? Roles.Admin : Roles.Player, StringComparison.OrdinalIgnoreCase) && !x.record.IsBot))
                 .ToList();

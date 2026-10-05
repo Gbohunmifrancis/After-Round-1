@@ -32,14 +32,16 @@ public sealed record CatalogItemInput(
     string? SoundEvent,
     string? Region,
     bool? Enabled,
-    int? SortOrder);
+    int? SortOrder,
+    bool? StoryOnly = null);
 
 public sealed record PowerView(string Kind, string Name, string Description, int UsesPerMatch);
 
 public sealed record CatalogItemView(
     string Id, string Category, string Name, string Description, long PriceGameCoins, string? PriceMoney, string? MoneyCurrency, long GrantsGameCoins,
     string Theme, bool DefaultOwned, string? AssetUrl, IReadOnlyDictionary<string, string> Assets, string Tier, decimal Power, decimal Guard,
-    IReadOnlyList<PowerView> Powers, bool Diabolical, string? BotDifficulty, string? SoundEvent, string? Region, bool Enabled, int SortOrder, DateTimeOffset UpdatedAt);
+    IReadOnlyList<PowerView> Powers, bool Diabolical, string? BotDifficulty, string? SoundEvent, string? Region, bool Enabled, int SortOrder, DateTimeOffset UpdatedAt,
+    bool StoryOnly = false);
 
 /// <summary>
 /// Everything an admin can manage at runtime: hands, characters (and the bots that play as them), sounds, other
@@ -72,6 +74,15 @@ public sealed partial class ContentService
         }
     }
 
+    /// <summary>
+    /// The persistent bot player of a story character (gods and heralds), created once with the stable id <c>bot_{characterId}</c> so it
+    /// keeps its record and rank. The character itself stays out of the random bot pool (<see cref="CatalogItem.StoryOnly"/>).
+    /// </summary>
+    public Player EnsureStoryBot(CatalogItem character, BotDifficulty displayDifficulty) => EnsureBot(character, displayDifficulty);
+
+    /// <summary>Story characters that have a bot player.</summary>
+    public bool IsStoryBot(Player p) => p.IsBot && p.CharacterId is { } c && _store.Catalog.TryGetValue(c, out var item) && item.StoryOnly;
+
     public static string BotIdFor(string characterId) => $"bot_{characterId}";
 
     /// <summary>Writes a catalog item, then updates the cache.</summary>
@@ -98,7 +109,7 @@ public sealed partial class ContentService
         i.Id, i.Category.ToString(), i.Name, i.Description, i.PriceGameCoins, i.PriceMoney, i.MoneyCurrency, i.GrantsGameCoins, i.Theme, i.DefaultOwned,
         i.AssetUrl, i.Assets, i.Tier.ToString(), i.Power, i.Guard,
         i.Powers.Select(p => new PowerView(p.Kind.ToString(), Rules.Powers.DisplayName(p.Kind), Rules.Powers.Description(p.Kind), p.UsesPerMatch)).ToList(),
-        i.Diabolical, i.BotDifficulty?.ToString(), i.SoundEvent, i.Region, i.Enabled, i.SortOrder, i.UpdatedAt);
+        i.Diabolical, i.BotDifficulty?.ToString(), i.SoundEvent, i.Region, i.Enabled, i.SortOrder, i.UpdatedAt, i.StoryOnly);
 
     public IReadOnlyList<CatalogItem> Items(CatalogCategory? category = null, bool includeDisabled = false) =>
         _store.Catalog.Values
@@ -241,6 +252,7 @@ public sealed partial class ContentService
             BotDifficulty = bot,
             SoundEvent = category == CatalogCategory.Sound ? soundEvent : null,
             Region = input.Region ?? existing?.Region,
+            StoryOnly = category == CatalogCategory.Character && (input.StoryOnly ?? existing?.StoryOnly ?? false),
             Enabled = input.Enabled ?? existing?.Enabled ?? true,
             SortOrder = input.SortOrder ?? existing?.SortOrder ?? 0,
             UpdatedAt = _clock.UtcNow,
@@ -302,7 +314,8 @@ public sealed partial class ContentService
     /// <summary>The bot player for a character (created once, so its record and rank persist).</summary>
     public Player BotFor(BotDifficulty difficulty, int seatIndex, ISet<string>? exclude = null)
     {
-        var candidates = Items(CatalogCategory.Character).Where(c => c.BotDifficulty is not null && (exclude is null || !exclude.Contains(c.Id))).ToList();
+        // Story characters (gods, heralds) only ever play in Story Mode.
+        var candidates = Items(CatalogCategory.Character).Where(c => c.BotDifficulty is not null && !c.StoryOnly && (exclude is null || !exclude.Contains(c.Id))).ToList();
         var pick = candidates.Where(c => c.BotDifficulty == difficulty).Skip(seatIndex % Math.Max(1, candidates.Count(c => c.BotDifficulty == difficulty))).FirstOrDefault()
                    ?? candidates.Skip(seatIndex % Math.Max(1, candidates.Count)).FirstOrDefault();
         if (pick is null)

@@ -69,6 +69,7 @@ public sealed class DataBootstrapper
         LoadCaches(db, store);
 
         _services.GetRequiredService<ContentService>().EnsureBots();
+        _services.GetRequiredService<AfterRound1.Api.Story.StoryContentService>().EnsureStoryBots();
         ReleaseStaleHolds();
         _services.GetRequiredService<AccountService>().BootstrapAdmins();
 
@@ -83,7 +84,8 @@ public sealed class DataBootstrapper
     private static void SeedCatalog(Db db, ISystemClock clock)
     {
         var existing = db.Read(ctx => ctx.Catalog.AsNoTracking().Select(i => i.Id).ToHashSet());
-        var missing = CatalogSeed.Items.Where(i => !existing.Contains(i.Id)).Select(i => i with { UpdatedAt = clock.UtcNow }).ToList();
+        // Story characters (gods, heralds, the elder) are catalog characters too (StoryOnly).
+        var missing = CatalogSeed.Items.Concat(AfterRound1.Api.Story.StoryContentService.CatalogItems()).Where(i => !existing.Contains(i.Id)).Select(i => i with { UpdatedAt = clock.UtcNow }).ToList();
         if (missing.Count == 0)
         {
             return;

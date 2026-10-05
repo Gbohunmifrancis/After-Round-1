@@ -33,6 +33,7 @@ public sealed partial class MatchOrchestrator
     private readonly Db _db;
     private readonly PlayerRepository _players;
     private readonly MatchHistoryService _history;
+    private readonly StoryOptions _story;
 
     public MatchOrchestrator(
         InMemoryStore store,
@@ -48,8 +49,10 @@ public sealed partial class MatchOrchestrator
         ContentService content,
         Db db,
         PlayerRepository players,
-        MatchHistoryService history)
+        MatchHistoryService history,
+        IOptions<StoryOptions> story)
     {
+        _story = story.Value;
         _content = content;
         _db = db;
         _players = players;
@@ -99,7 +102,15 @@ public sealed partial class MatchOrchestrator
             if (_store.Players.TryGetValue(mp.PlayerId, out var record))
             {
                 mp.CharacterId = record.EquippedCharacter ?? record.CharacterId;
-                if (powersOn)
+                if (powersOn && spec.Story is { } story && story.BotPowers.TryGetValue(mp.PlayerId, out var levelPowers))
+                {
+                    // Story opponents bring the level's powers, not their character's.
+                    foreach (var (kind, uses) in levelPowers)
+                    {
+                        mp.PowerUses[kind] = uses;
+                    }
+                }
+                else if (powersOn)
                 {
                     foreach (var grant in _content.PowersFor(record))
                     {
@@ -122,6 +133,7 @@ public sealed partial class MatchOrchestrator
             PriorMatchId = spec.PriorMatchId,
             CreatedAt = now,
             AuctionEnabled = spec.Ruleset.Reservation == ReservationPolicy.Auction && !spec.Ruleset.Ranked && _flags.AuctionEnabled,
+            Story = spec.Story,
         };
         state.Score = MatchScoreState.Start(spec.Ruleset, players.Select(p => p.PlayerId));
         _matches[state.MatchId] = state;
@@ -385,6 +397,11 @@ public sealed partial class MatchOrchestrator
                 return new RematchOutcome(true, null, null, s.RematchMatchId);
             }
 
+            if (s.Story is not null)
+            {
+                return new RematchOutcome(false, "STORY_REMATCH", "Replay story levels from the story map.", null);
+            }
+
             s.RematchRequestedBy.Add(playerId);
             var humans = s.Players.Where(p => !p.IsBot).Select(p => p.PlayerId).ToList();
             if (humans.All(s.RematchRequestedBy.Contains))
@@ -549,8 +566,22 @@ public sealed partial class MatchOrchestrator
             if (action.Phase == MatchPhase.TargetSelection && !round.TargetLocked.Contains(bot.PlayerId))
             {
                 RefreshSnapshot(s, round);
-                var dist = TargetDistribution.Targets(roster, s.Ruleset);
-                var target = BotBrain.ChooseTarget(round.Snapshot!, dist, bot.Difficulty ?? BotDifficulty.Sharp, s.Rng);
+                int target;
+                if (MindFor(s, bot) is { } mind)
+                {
+                    if (MindTarget(s, round, bot, mind, roster) is not { } chosen)
+                    {
+                        continue; // nothing available: the deadline auto-selects, as for a person
+                    }
+
+                    target = chosen;
+                }
+                else
+                {
+                    var dist = TargetDistribution.Targets(roster, s.Ruleset);
+                    target = BotBrain.ChooseTarget(round.Snapshot!, dist, bot.Difficulty ?? BotDifficulty.Sharp, s.Rng);
+                }
+
                 var check = RulesEngine.ValidateTargetSelection(new TargetSelection(bot.PlayerId, target), BuildContext(s, round));
                 if (!check.IsValid)
                 {
@@ -574,7 +605,9 @@ public sealed partial class MatchOrchestrator
             {
                 var ownTarget = round.Targets[bot.PlayerId];
                 var finger = BotThirdEyeFinger(s, round, bot, events)
-                             ?? BotBrain.ChooseFinger(ToRoundState(bot), ownTarget, roster, s.Ruleset, bot.Difficulty ?? BotDifficulty.Sharp, s.Rng);
+                             ?? (MindFor(s, bot) is { } mind
+                                 ? MindFinger(s, round, bot, mind, roster)
+                                 : BotBrain.ChooseFinger(ToRoundState(bot), ownTarget, roster, s.Ruleset, bot.Difficulty ?? BotDifficulty.Sharp, s.Rng));
                 var check = RulesEngine.ValidateFingerSelection(new FingerSelection(bot.PlayerId, finger), ToRoundState(bot), s.Ruleset);
                 if (!check.IsValid)
                 {
@@ -601,6 +634,12 @@ public sealed partial class MatchOrchestrator
         s.BotActions.RemoveAll(a => a.RoundIndex != s.RoundIndex || a.Phase != s.Phase);
         foreach (var bot in s.ActivePlayers.Where(p => p.IsBot))
         {
+            if (MindFor(s, bot) is { } mind)
+            {
+                s.BotActions.Add(new BotAction { PlayerId = bot.PlayerId, Phase = s.Phase, RoundIndex = s.RoundIndex, DueAt = _clock.UtcNow.AddMilliseconds(MindDelayMs(s, mind)) });
+                continue;
+            }
+
             var (min, max) = bot.Difficulty switch
             {
                 BotDifficulty.Chill => (2.5, 5.0),
@@ -779,6 +818,9 @@ public sealed partial class MatchOrchestrator
         round.RevealedAt = _clock.UtcNow;
         s.Score = RulesEngine.ResolveMatchScore(s.Score, result);
 
+        // Minds learn from the reveal with the finger-phase view (everyone's previous finger still in place).
+        ObserveStoryRound(s, round, result);
+
         foreach (var p in s.ActivePlayers)
         {
             p.LastFingerValue = round.Fingers[p.PlayerId];
@@ -816,6 +858,7 @@ public sealed partial class MatchOrchestrator
         s.PhaseDeadline = null;
         s.EndedAt = _clock.UtcNow;
         ApplyMatchEndRewardsAndStats(s);
+        FinishStory(s);
         var result = BuildResult(s);
         _history.Record(s, result, s.Rounds.Where(r => r.Result is not null).Select(r => ToResultView(r.Result!)).ToList());
         Emit(s, events, EventTypes.MatchCompleted, result);
@@ -898,6 +941,7 @@ public sealed partial class MatchOrchestrator
             s.PhaseDeadline = null;
             s.EndedAt = _clock.UtcNow;
             ApplyMatchEndRewardsAndStats(s);
+            FinishStory(s);
             var result = BuildResult(s);
             _history.Record(s, result, s.Rounds.Where(r => r.Result is not null).Select(r => ToResultView(r.Result!)).ToList());
             Emit(s, events, EventTypes.MatchCompleted, result);
@@ -1198,7 +1242,8 @@ public sealed partial class MatchOrchestrator
             s.Score.EscapeOrder,
             s.Players.Any(p => p.PowerUses.Count > 0),
             s.PowerLog.Select(x => new PowerUseView(x.Round, x.PlayerId, x.Power.ToString(), Powers.DisplayName(x.Power), x.Detail)).ToList(),
-            SlapModeFor(s).ToString());
+            SlapModeFor(s).ToString(),
+            s.Story?.Info());
     }
 
     private PrivateSelectionView BuildPrivate(MatchState s, string playerId)
@@ -1235,7 +1280,8 @@ public sealed partial class MatchOrchestrator
             round?.AutoTarget.Contains(playerId) ?? false,
             round?.AutoFinger.Contains(playerId) ?? false,
             round is not null && round.Peeks.TryGetValue(playerId, out var peeks) ? peeks : null,
-            s.FindPlayer(playerId) is { Escaped: true });
+            s.FindPlayer(playerId) is { Escaped: true },
+            BuildWhisper(s, playerId));
     }
 
     private AuctionView BuildAuctionView(MatchState s, AuctionRecord a)
@@ -1271,7 +1317,7 @@ public sealed partial class MatchOrchestrator
         });
 
         return new MatchResultView(s.Score.Outcome.ToString(), s.Score.Winners, s.Score.Scores, rewards, s.AbandonedBy,
-            s.Score.Standings, s.Score.LastLoser, s.Duels.Where(d => d.Status == "Resolved").Select(d => BuildDuelView(s, d)).ToList());
+            s.Score.Standings, s.Score.LastLoser, s.Duels.Where(d => d.Status == "Resolved").Select(d => BuildDuelView(s, d)).ToList(), s.Story?.Result);
     }
 
     private static RoundResultView ToResultView(RoundResult r) => new(r.RoundIndex, r.RawTotal, r.TransformedTotal, r.Winners, r.Players, r.Exceptions, r.ResultHash);
