@@ -83,7 +83,7 @@ At startup the log says `Bachs payments: FAKE mode …` or `SANDBOX/LIVE mode ag
 
 ## GitHub secrets and runtime configuration
 
-Set these under **Settings → Secrets and variables → Actions** (repository secrets, or secrets of the `production` / `staging` GitHub Environment used by the deploy workflow):
+Set these under **Settings → Secrets and variables → Actions** (secrets of the `production` GitHub Environment used by the deploy workflow; `scripts/setup-github-aws.sh` sets them):
 
 | Secret | Required | Becomes (runtime env var) | Used for |
 | - | - | - | - |
@@ -96,14 +96,15 @@ Set these under **Settings → Secrets and variables → Actions** (repository s
 | `AUTH_SECRET` | required | `AUTH_SECRET` → `Auth:Secret` | Signing access JWTs (players and admins). At least 32 characters; the API refuses to start outside Development without it. |
 | `BACHS_SANDBOX_API_KEY` | optional | (CI only) | Lets the smoke workflow run with a sandbox key while `BACHS_API_KEY` holds the live key. |
 
-Non-secret settings go under **Variables**: `BACHS_SUCCESS_URL`, `BACHS_CANCEL_URL`, `BACHS_PAYMENT_METHOD_TYPES`. The deploy workflow passes them as `Bachs__SuccessUrl`, `Bachs__CancelUrl` and `Bachs__PaymentMethodTypes`.
+On the AWS deploy the secrets above live in the `production` GitHub Environment (`scripts/setup-github-aws.sh` sets them); `DATABASE_URL` and `REDIS_URL` are not needed there, because PostgreSQL and Redis run inside the stack. The return URLs are derived from the `WEB_ORIGIN` variable (`<WEB_ORIGIN>/checkout/return` and `/checkout/cancel`). Other non-secret settings such as `Bachs__PaymentMethodTypes` are SSM parameters under `/after-round-1/production/env/`; every parameter there reaches the API as an environment variable ([`deploy-aws.md`](deploy-aws.md), "Changing settings").
 
-**How the values reach the API.** GitHub secrets exist only inside workflow runs. They are never build arguments and never baked into the image. The deploy workflow (`.github/workflows/deploy-api.yml`, manual dispatch):
+**How the values reach the API.** GitHub secrets exist only inside workflow runs. They are never build arguments and never baked into the image. The deploy workflow (`.github/workflows/deploy-aws.yml`):
 
-1. builds `backend/Dockerfile` and pushes `ghcr.io/<owner>/<repo>-api` tagged with the commit SHA and the environment name;
-2. starts that exact image on the runner with the secrets passed as runtime environment variables (`docker run -e BACHS_API_KEY -e BACHS_WEBHOOK_SECRET -e AUTH_SECRET -e ADMIN_EMAIL …`, against throwaway Postgres and Redis containers). It checks `/health`, fails if the API refused to start, and checks that the key never appears in the logs.
+1. builds `backend/Dockerfile` and pushes it to ECR tagged with the commit SHA;
+2. starts that exact image on the runner with the secrets passed as runtime environment variables (`docker run -e BACHS_API_KEY -e BACHS_WEBHOOK_SECRET -e AUTH_SECRET …`, against throwaway Postgres and Redis containers). It checks `/health`, fails if the API refused to start, and checks that the key never appears in the logs;
+3. copies the secrets into AWS SSM Parameter Store (SecureString), and the instance's deploy script writes them into the stack's `.env` (root-only, mode 0600), from which compose passes them to the API container.
 
-It deliberately stops there. **It does not assume a host beyond GHCR.** Point your host at the pushed image and set the same variables in that host's secret store:
+Running the image on another host instead? Set the same variables in that host's secret store:
 
 ```bash
 docker run -p 8080:8080 \
@@ -112,10 +113,10 @@ docker run -p 8080:8080 \
   -e Bachs__SuccessUrl=https://play.example.com/checkout/return \
   -e Bachs__CancelUrl=https://play.example.com/checkout/cancel \
   -e Cors__Origins__0=https://play.example.com \
-  ghcr.io/<owner>/<repo>-api:<sha>
+  <registry>/after-round-1-api:<sha>
 ```
 
-Examples: a Fly/Render secret, an ECS task-definition secret, or a Kubernetes `Secret` mounted as env. To have GitHub push to the host as well, add a job after `image` that uses your host's deploy action and maps the same secrets.
+Examples: a Fly/Render secret, an ECS task-definition secret, or a Kubernetes `Secret` mounted as env.
 
 **Sandbox smoke test.** `.github/workflows/bachs-sandbox-smoke.yml` runs on manual dispatch, and on pushes that touch payment code. It uses `BACHS_SANDBOX_API_KEY`, or `BACHS_API_KEY` when that holds an `sk_sandbox_` key, and runs the `BachsSandbox` test category. That test creates a real 5-minute NGN 1,500.00 checkout, asserts an `https` `checkout_url` comes back, and reads the session back. With no key, or a live key, the workflow skips with a notice. Run it locally with:
 
