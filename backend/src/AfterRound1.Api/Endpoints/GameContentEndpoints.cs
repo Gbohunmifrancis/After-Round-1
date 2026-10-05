@@ -248,9 +248,6 @@ public static class GameContentEndpoints
         // Players with their presence (Online / InMatch / Spectating / Offline) and last seen, from the shared in-memory presence snapshot:
         // filter by status (all, online, Online, InMatch, Spectating, Offline) and role (admin, player, guest, bot, humans), sort by status
         // (default), lastSeen, lastSeenAsc or name. The dashboard polls it every ~15 s; see PresenceService.AdminDirectory.
-        // Players with their presence (Online / InMatch / Spectating / Offline) and last seen, from the shared in-memory presence snapshot:
-        // filter by status (all, online, Online, InMatch, Spectating, Offline) and role (admin, player, guest, bot, humans), sort by status
-        // (default), lastSeen, lastSeenAsc or name. The dashboard polls it every ~15 s; see PresenceService.AdminDirectory.
         admin.MapGet("/players", (string? q, string? status, string? role, string? sort, int? skip, int? take, PresenceService presence, EconomyService economy) =>
         {
             var dir = presence.AdminDirectory(q, status, role, sort, skip ?? 0, take ?? 100);
