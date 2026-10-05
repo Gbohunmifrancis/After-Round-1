@@ -409,9 +409,11 @@ public sealed partial class MatchOrchestrator
             var balance = _economy.GetBalance(d.DefenderId).GameCoinsAvailable;
             var lostToday = defRecord.IsBot ? 0 : defRecord.SlapLostToday;
             d.Debit = SlapDuelEngine.ApplyCaps(result.RawCoins, result.CapMultiplier, lostToday, balance, Duel);
-            if (defRecord.IsBot && slapRecord is { IsBot: false } && d.Debit.Debit > 0)
+            // Coins won from bots or from guests share one daily cap: bots can't be farmed, and throwaway guests can't
+            // funnel their starter coins into an account by losing on purpose.
+            var capped = defRecord.IsBot || defRecord.IsGuest;
+            if (capped && slapRecord is { IsBot: false } && d.Debit.Debit > 0)
             {
-                // A person's winnings from bots are capped per day.
                 if (slapRecord.BotWinDay != today)
                 {
                     _players.Update(slapRecord, r =>
@@ -442,7 +444,7 @@ public sealed partial class MatchOrchestrator
                     _players.Update(slapRecord, r =>
                     {
                         r.SlapCoinsWon += amount;
-                        if (defRecord.IsBot && !r.IsBot)
+                        if (capped && !r.IsBot)
                         {
                             r.BotWonToday += amount;
                         }

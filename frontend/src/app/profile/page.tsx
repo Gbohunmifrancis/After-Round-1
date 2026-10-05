@@ -4,15 +4,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { GUEST_DISCLAIMER, GuestCard } from "@/components/Guest";
 import { Hand } from "@/components/Hand";
 import { LevelRing } from "@/components/Hud";
 import { Icon } from "@/components/Icon";
+import { Modal } from "@/components/Modal";
 import { SettingsSheet, Shell, TopBar } from "@/components/Shell";
 import { UsernameCard } from "@/components/Username";
 import { api, logout, refreshBalance } from "@/lib/api";
 import { avatars, skinOf } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
-import { useSession } from "@/lib/session";
+import { useIsGuest, useSession } from "@/lib/session";
 import type { LedgerEntry, MatchHistoryItem } from "@/lib/types";
 
 export default function ProfilePage() {
@@ -23,6 +25,8 @@ export default function ProfilePage() {
   const [history, setHistory] = useState<MatchHistoryItem[] | null>(null);
   const [saved, setSaved] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const guest = useIsGuest();
   const playerId = player?.id;
   const name = draft && draft.forId === playerId ? draft.value : (player?.displayName ?? "");
 
@@ -60,7 +64,7 @@ export default function ProfilePage() {
           <div className="min-w-0 flex-1">
             <input value={name} onChange={(e) => playerId && setDraft({ forId: playerId, value: e.target.value })} onBlur={() => save()} maxLength={24} className="field !h-11 !text-lg" aria-label="Display name" />
             <div className="mt-1 text-xs font-bold text-muted">
-              @{player.username} {saved && <span className="text-green-glow">· saved</span>}
+              {player.username ? `@${player.username}` : guest ? "Guest · no account yet" : ""} {saved && <span className="text-green-glow">· saved</span>}
             </div>
             <div className="xpbar mt-2">
               <span style={{ width: `${Math.round(progress * 100)}%` }} />
@@ -81,6 +85,8 @@ export default function ProfilePage() {
           </p>
         )}
       </section>
+
+      <GuestCard />
 
       <div className="stagger mt-3 grid grid-cols-4 gap-2 text-center">
         {[
@@ -195,13 +201,31 @@ export default function ProfilePage() {
         className="btn3d coral mt-5 w-full"
         data-sfx="close"
         onClick={async () => {
+          if (guest) return setConfirmLeave(true);
           sfx("close");
           await logout();
           router.push("/login?mode=login");
         }}
       >
-        <Icon name="logout" size={20} /> Log out
+        <Icon name="logout" size={20} /> {guest ? "Leave guest session" : "Log out"}
       </button>
+      <Modal open={confirmLeave} onClose={() => setConfirmLeave(false)} title={<h2 className="title-3d coral text-3xl">Leave as guest?</h2>}>
+        <p className="text-sm font-bold text-cream/90">{GUEST_DISCLAIMER}</p>
+        <p className="mt-2 text-sm font-bold text-coral">Leaving now loses your {balance?.gameCoinsAvailable?.toLocaleString() ?? 0} coins and your progress for good.</p>
+        <button className="btn3d mt-4 w-full" onClick={() => router.push("/login?mode=create&next=/profile")}>
+          <Icon name="user" size={20} /> Sign up and keep them
+        </button>
+        <button
+          className="btn3d dark mt-2 w-full"
+          data-sfx="close"
+          onClick={async () => {
+            await logout();
+            router.push("/login");
+          }}
+        >
+          Leave and lose them
+        </button>
+      </Modal>
       <SettingsSheet open={settings} onClose={() => setSettings(false)} />
     </Shell>
   );

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Confetti } from "./Confetti";
+import { GuestChip, SignUpPrompt } from "./Guest";
 import { Hud } from "./Hud";
 import { Icon, type IconName } from "./Icon";
 import { Modal } from "./Modal";
@@ -178,7 +179,8 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
   // Keep the access token fresh while the app is open (and follow sign-in / sign-out in other tabs).
   useEffect(() => (hydrated ? startSessionKeeper() : undefined), [hydrated]);
 
-  // Auth guard: anything but public pages needs a signed-in account (there is no guest play).
+  // Auth guard: anything but public pages needs a session, an account or a guest (signed-out visitors land on /login, where they can
+  // sign up, sign in or play as a guest).
   useEffect(() => {
     if (!hydrated || isPublic) return;
     if (!token) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
@@ -197,6 +199,7 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
         ) : (
           <>
             {hud && <Hud onSettings={() => setSettings(true)} />}
+            {hud && <GuestChip />}
             {children}
           </>
         )}
@@ -227,6 +230,7 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
       )}
       <SettingsSheet open={settings} onClose={() => setSettings(false)} />
       {!blocked && <LevelUpWatcher defer={deferCelebrations} />}
+      {!blocked && <SignUpPrompt />}
     </div>
   );
 }

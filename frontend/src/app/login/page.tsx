@@ -5,14 +5,16 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
+import { GUEST_CARRY_OVER, GUEST_DISCLAIMER } from "@/components/Guest";
 import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
+import { Modal } from "@/components/Modal";
 import { Shell, SoundToggles } from "@/components/Shell";
-import { ApiError, login, logout, register } from "@/lib/api";
+import { ApiError, login, logout, playAsGuest, register } from "@/lib/api";
 import { useUsernameCheck, usernameHint } from "@/components/Username";
 import { avatars, characters } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
-import { usePrefs, useSession } from "@/lib/session";
+import { isGuestSession, usePrefs, useSession } from "@/lib/session";
 
 const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
 
@@ -48,11 +50,16 @@ function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
-  const [avatarId, setAvatarId] = useState("avatar-1");
+  const [avatarPick, setAvatarPick] = useState<string | null>(null);
   const [agree, setAgree] = useState(false);
   const [showPw, setShowPw] = useState(false);
 
-  const hasAccount = !!session.refreshToken && !!session.player;
+  // A guest session isn't an account: show the forms (sign-up upgrades the guest in place; signing in switches accounts).
+  const guest = !!session.refreshToken && isGuestSession(session);
+  const hasAccount = !!session.refreshToken && !!session.player && !guest;
+  const avatarId = avatarPick ?? (guest ? session.player?.avatarId : null) ?? "avatar-1";
+  const setAvatarId = setAvatarPick;
+  const [guestOpen, setGuestOpen] = useState(false);
 
   // Live username check (debounced): taken, reserved, or premium (bought with coins from Profile once registered).
   const cleanUser = username.trim().replace(/^@/, "").toLowerCase();
@@ -84,7 +91,7 @@ function Login() {
     if (!agree) return fail(new ApiError("TERMS_REQUIRED", "Tick the box to accept the Terms and Privacy Policy.", 400));
     setBusy(true);
     try {
-      await register({ email: cleanEmail, password, username: cleanUser, displayName: displayName.trim() || undefined, avatarId, acceptTerms: agree });
+      await register({ email: cleanEmail, password, username: cleanUser, displayName: displayName.trim() || undefined, avatarId: guest && !avatarPick ? undefined : avatarId, acceptTerms: agree });
       succeed();
     } catch (err) {
       fail(err);
@@ -100,6 +107,20 @@ function Login() {
       await login(cleanEmail, password);
       succeed();
     } catch (err) {
+      fail(err);
+      setBusy(false);
+    }
+  }
+
+  async function onGuest() {
+    setError(null);
+    setBusy(true);
+    try {
+      await playAsGuest();
+      setGuestOpen(false);
+      succeed();
+    } catch (err) {
+      setGuestOpen(false);
       fail(err);
       setBusy(false);
     }
@@ -150,6 +171,17 @@ function Login() {
             </div>
           ) : (
             <>
+              {guest && (
+                <div className="mb-4 rounded-2xl bg-ink-deep/70 p-3 text-sm shadow-[0_0_0_2px_#f6c744]">
+                  <p className="flex items-center gap-2 font-black">
+                    <span className="rounded-full bg-yellow px-1.5 text-[10px] uppercase tracking-wider text-ink">Guest</span>
+                    <span className="truncate">You&apos;re playing as {session.player?.displayName}</span>
+                  </p>
+                  <p className="mt-1 text-xs font-bold text-green-glow">
+                    Sign up to keep your {session.balance?.gameCoinsAvailable?.toLocaleString() ?? ""} coins. {GUEST_CARRY_OVER}
+                  </p>
+                </div>
+              )}
               <div className="wood-tile mb-4 grid grid-cols-2 gap-1 p-1" role="tablist" aria-label="Account">
                 {(["create", "login"] as const).map((m) => (
                   <button
@@ -179,7 +211,7 @@ function Login() {
                       {available && userValid && <Icon name="check" size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-green-glow" />}
                     </div>
                   </Field>
-                  <Field label="Display name" hint="What the table calls you. You can change it later.">
+                  <Field label="Display name" hint={guest ? "Leave it empty to keep your guest name (a generated one becomes your username)." : "What the table calls you. You can change it later."}>
                     <input className="field" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Tolu Adebayo" maxLength={24} autoComplete="nickname" />
                   </Field>
                   <div>
@@ -217,7 +249,7 @@ function Login() {
                   </label>
                   {error && <ErrorLine message={error.message} />}
                   <button className="btn3d xl w-full" disabled={busy || !emailValid || !userValid || password.length < MIN_PASSWORD || available === false} data-sfx="none">
-                    {busy ? "Setting your seat…" : "Sign up · it's free"}
+                    {busy ? "Setting your seat…" : guest ? "Sign up · keep my coins" : "Sign up · it's free"}
                   </button>
                 </form>
               ) : (
@@ -228,6 +260,11 @@ function Login() {
                   <Field label="Password">
                     <PasswordInput value={password} onChange={setPassword} show={showPw} onToggle={() => setShowPw((v) => !v)} autoComplete="current-password" />
                   </Field>
+                  {guest && (
+                    <p role="note" className="flex items-start gap-2 rounded-xl bg-coral/15 px-3 py-2 text-xs font-bold text-coral">
+                      <Icon name="x" size={14} className="mt-0.5 shrink-0" /> Logging in to another account leaves this guest behind: its coins and progress will be lost. To keep them, create an account instead.
+                    </p>
+                  )}
                   {error && <ErrorLine message={error.message} />}
                   <button className="btn3d xl w-full" disabled={busy || !cleanEmail || !password} data-sfx="none">
                     {busy ? "Opening the door…" : "Log in"}
@@ -249,13 +286,64 @@ function Login() {
                     <button type="button" className="font-black text-green-glow underline" onClick={() => switchMode("create")}>
                       Create an account
                     </button>{" "}
-                    · you start with 300 Game Coins.
+                    {guest ? "· your coins and progress come with you." : "· you start with 300 Game Coins."}
                   </>
                 )}
               </p>
+              {guest ? (
+                <button type="button" className="mt-3 w-full text-center text-sm font-bold text-muted underline" onClick={() => router.replace(next)}>
+                  Keep playing as a guest
+                </button>
+              ) : (
+                <>
+                  <div className="my-4 flex items-center gap-3 text-[11px] font-black uppercase tracking-widest text-muted" aria-hidden>
+                    <span className="h-px flex-1 bg-white/15" /> or <span className="h-px flex-1 bg-white/15" />
+                  </div>
+                  <button type="button" className="btn3d dark w-full" data-sfx="open" disabled={busy} onClick={() => setGuestOpen(true)}>
+                    <Icon name="play" size={22} /> Play as guest
+                  </button>
+                  <p className="mt-2 text-center text-[11px] font-bold text-muted">No account needed. Sign up any time to keep your coins.</p>
+                </>
+              )}
             </>
           )}
         </div>
+
+        <Modal open={guestOpen} onClose={() => setGuestOpen(false)} title={<h2 className="title-3d text-3xl">Play as guest</h2>}>
+          <div className="space-y-3 text-sm">
+            <p className="flex items-start gap-3 rounded-2xl bg-ink-deep/70 p-3 font-bold text-cream/95 shadow-[0_0_0_2px_#f6c744]">
+              <i className="coin mt-0.5 shrink-0" style={{ ["--s" as string]: "1.6rem" }} />
+              <span>{GUEST_DISCLAIMER}</span>
+            </p>
+            <ul className="space-y-1.5 text-xs font-semibold text-muted">
+              <li className="flex items-center gap-2">
+                <Icon name="check" size={14} className="text-green-glow" /> Play computer matches, quick match, rooms, challenges and Story Mode
+              </li>
+              <li className="flex items-center gap-2">
+                <Icon name="check" size={14} className="text-green-glow" /> Start with 300 Game Coins and win more
+              </li>
+              <li className="flex items-center gap-2">
+                <Icon name="lock" size={14} className="text-yellow" /> Buying coins, shop items, premium names and auction bids need an account
+              </li>
+              <li className="flex items-center gap-2">
+                <Icon name="lock" size={14} className="text-yellow" /> Guests don&apos;t appear on the public leaderboards
+              </li>
+            </ul>
+            <p className="text-xs font-bold text-green-glow">Sign up later and {GUEST_CARRY_OVER.charAt(0).toLowerCase() + GUEST_CARRY_OVER.slice(1)}</p>
+            <button className="btn3d xl w-full" data-sfx="none" disabled={busy} onClick={onGuest}>
+              {busy ? "Finding you a seat…" : "Got it, let's play"}
+            </button>
+            <button
+              className="block w-full text-center text-sm font-bold text-muted underline"
+              onClick={() => {
+                setGuestOpen(false);
+                switchMode("create");
+              }}
+            >
+              Create an account instead
+            </button>
+          </div>
+        </Modal>
 
         <p className="mt-6 text-center text-[10px] font-black uppercase tracking-[0.35em] text-cream/60">Nigerian childhood lives on</p>
       </div>
