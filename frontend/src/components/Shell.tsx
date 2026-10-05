@@ -12,6 +12,9 @@ import { refreshBalance } from "@/lib/api";
 import { startSessionKeeper } from "@/lib/http";
 import { sound, sfx, type SfxName } from "@/lib/sound";
 import { usePrefs, useSession } from "@/lib/session";
+import { useConsent } from "@/lib/consent";
+import { SplashScene } from "./Splash";
+import { ChinChin } from "./CookieConsent";
 
 const tabs: { href: string; label: string; icon: IconName }[] = [
   { href: "/", label: "Home", icon: "home" },
@@ -144,6 +147,18 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
           {toggle(reducedMotion)}
         </button>
       </div>
+      <button
+        className="mt-2 flex w-full items-center justify-between rounded-2xl bg-ink-deep/60 px-4 py-3 font-extrabold"
+        onClick={() => {
+          onClose();
+          useConsent.getState().openSettings();
+        }}
+      >
+        <span className="flex items-center gap-3">
+          <ChinChin size={24} /> Cookie settings
+        </span>
+        <Icon name="back" size={16} className="rotate-180" />
+      </button>
       <p className="mt-3 text-xs text-muted">Music and sounds are original, generated in your browser. Reduce motion turns off shakes, slams and confetti.</p>
     </Modal>
   );
@@ -193,8 +208,8 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
     <div className="adire min-h-dvh w-full overflow-x-clip">
       <div className={`relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pt-2 ${nav ? "pb-28" : "pb-6"} ${className}`}>
         {blocked ? (
-          <div className="flex flex-1 items-center justify-center">
-            <div className="h-12 w-12 animate-spin rounded-full border-4 border-white/10 border-t-yellow" aria-label="Loading" />
+          <div className="flex flex-1 items-center justify-center" role="status" aria-label="Loading">
+            <SplashScene compact />
           </div>
         ) : (
           <>

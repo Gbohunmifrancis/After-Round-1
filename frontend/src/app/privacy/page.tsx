@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Shell, TopBar } from "@/components/Shell";
+import { CookieSettingsButton } from "@/components/CookieConsent";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -56,6 +57,21 @@ export default function PrivacyPage() {
         <Section title="Payments">
           <p>
             Coin purchases are handled on Bachs.io&apos;s secure checkout. Your card or bank details go straight to Bachs.io; we never see or store them. We receive only the result of the payment.
+          </p>
+        </Section>
+
+        <Section title="Cookies and storage on your device">
+          <ul className="list-disc space-y-1 pl-5">
+            <li>
+              <b>Essential (always on):</b> keeps you signed in, remembers your sound and motion settings and your cookie choice, and keeps a guest&apos;s coins and progress on this device.
+            </li>
+            <li>
+              <b>Analytics (only if you say yes):</b> anonymous counts of which screens and modes get played, to improve the game. Never sold, never used for ads.
+            </li>
+          </ul>
+          <p>
+            We don&apos;t use advertising or cross-site tracking cookies. Change your choice any time:{" "}
+            <CookieSettingsButton className="font-bold text-green-glow underline" />
           </p>
         </Section>
 

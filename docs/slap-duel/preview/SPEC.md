@@ -2,7 +2,7 @@
 
 This folder is a **standalone animated preview** of the Slap Duel feature (see `../BUILD.md` §3–§4). It must look and sound
 like the After Round 1 app ("Lagos Night Energy"), and it is shown to the product owner **before** the real feature is built.
-It ships as one self-contained HTML page (a claude.ai Artifact) plus an MP4 capture.
+It ships as one self-contained HTML page plus an MP4 capture.
 
 ## 1. The pose (the reason this preview exists)
 
