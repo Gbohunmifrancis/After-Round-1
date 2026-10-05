@@ -83,7 +83,7 @@ At startup the log says `Bachs payments: FAKE mode …` or `SANDBOX/LIVE mode ag
 
 ## GitHub secrets and runtime configuration
 
-Set these under **Settings → Secrets and variables → Actions** (secrets of the `production` GitHub Environment used by the deploy workflow; `scripts/setup-github-aws.sh` sets them):
+Set these under **Settings → Secrets and variables → Actions** (secrets of the `production` GitHub Environment used by the deploy workflow; `scripts/setup-github-ec2.sh` sets them):
 
 | Secret | Required | Becomes (runtime env var) | Used for |
 | - | - | - | - |
@@ -96,13 +96,13 @@ Set these under **Settings → Secrets and variables → Actions** (secrets of t
 | `AUTH_SECRET` | required | `AUTH_SECRET` → `Auth:Secret` | Signing access JWTs (players and admins). At least 32 characters; the API refuses to start outside Development without it. |
 | `BACHS_SANDBOX_API_KEY` | optional | (CI only) | Lets the smoke workflow run with a sandbox key while `BACHS_API_KEY` holds the live key. |
 
-On the AWS deploy the secrets above live in the `production` GitHub Environment (`scripts/setup-github-aws.sh` sets them); `DATABASE_URL` and `REDIS_URL` are not needed there, because PostgreSQL and Redis run inside the stack. The return URLs are derived from the `WEB_ORIGIN` variable (`<WEB_ORIGIN>/checkout/return` and `/checkout/cancel`). Other non-secret settings such as `Bachs__PaymentMethodTypes` are SSM parameters under `/after-round-1/production/env/`; every parameter there reaches the API as an environment variable ([`deploy-aws.md`](deploy-aws.md), "Changing settings").
+On the EC2 deploy the secrets above live in the `production` GitHub Environment (`scripts/setup-github-ec2.sh` sets them); `DATABASE_URL` and `REDIS_URL` are not needed there, because PostgreSQL and Redis run inside the stack. The return URLs are derived from the `WEB_ORIGIN` variable (`<WEB_ORIGIN>/checkout/return` and `/checkout/cancel`). Other non-secret settings such as `Bachs__PaymentMethodTypes` go in `/opt/after-round-1/.env.local` on the server, which reaches the API as environment variables ([`deploy-ec2.md`](deploy-ec2.md), "Changing settings").
 
-**How the values reach the API.** GitHub secrets exist only inside workflow runs. They are never build arguments and never baked into the image. The deploy workflow (`.github/workflows/deploy-aws.yml`):
+**How the values reach the API.** GitHub secrets exist only inside workflow runs. They are never build arguments and never baked into the image. The deploy workflow (`.github/workflows/deploy-ec2.yml`):
 
-1. builds `backend/Dockerfile` and pushes it to ECR tagged with the commit SHA;
-2. starts that exact image on the runner with the secrets passed as runtime environment variables (`docker run -e BACHS_API_KEY -e BACHS_WEBHOOK_SECRET -e AUTH_SECRET …`, against throwaway Postgres and Redis containers). It checks `/health`, fails if the API refused to start, and checks that the key never appears in the logs;
-3. copies the secrets into AWS SSM Parameter Store (SecureString), and the instance's deploy script writes them into the stack's `.env` (root-only, mode 0600), from which compose passes them to the API container.
+1. builds `backend/Dockerfile` and pushes it to GitHub Container Registry tagged with the commit SHA, and checks that it starts against throwaway Postgres and Redis containers;
+2. checks the secrets (required ones present, no quotes or newlines), then sends them over SSH through stdin into a 0600 file on the server (never on a command line or in the log);
+3. the server's deploy script installs them as the stack's `.env`, from which compose passes them to the API container as runtime environment variables.
 
 Running the image on another host instead? Set the same variables in that host's secret store:
 
