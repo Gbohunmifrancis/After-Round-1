@@ -37,13 +37,13 @@ Each chapter has two **heralds** (champions of clans that already fell, now boun
 | 6 | | God **Ìrọ̀lẹ́, Lady of the Dusk Tide** | M6 | first to 3 | Partial | Third Eye ×1 |
 | 7 | Ch.3 The Forge Hills | Herald **Garba the Bellows** | M7 | first to 3 | Partial | – |
 | 8 | | Herald **Hauwa of the Anvil** | M8 | first to 3 | Partial | Iron Palm ×1 |
-| 9 | | God **Sarkin Yatsu, King of Fingers** | M9 | first to 4 | Partial | Slow Needle ×2, Iron Palm ×1 |
+| 9 | | God **Sarkin Yatsu, King of Fingers** | M9 | first to 3 | Partial | Slow Needle ×2, Iron Palm ×1 |
 | 10 | Ch.4 The Harmattan Court | Herald **Obinna the Scribe** | M10 | first to 3 | Partial | – |
 | 11 | | Herald **Adaeze of the Scales** | M11 | first to 3 | Whisper ×3 | Double Slap ×1 |
-| 12 | | God **Ẹlẹ́rìí Mẹ́ta, the Three-Eyed Witness** | M12 | first to 4 | Whisper ×3 | Third Eye ×2 |
+| 12 | | God **Ẹlẹ́rìí Mẹ́ta, the Three-Eyed Witness** | M12 | first to 3 | Whisper ×3 | Third Eye ×2 |
 | 13 | Ch.5 The Hall of Numbers | Herald **The Twin Counters** | M13 | first to 3 | Whisper ×2 | Shapeshift ×1 |
-| 14 | | Herald **Ọ̀rẹ́, the Last Champion** | M14 | first to 4 | Whisper ×2 | Coin Leech ×1 |
-| 15 | | God **Nna Ọnụọgụ, Father of Numbers** | M15 | first to 4 | Whisper ×1 | Third Eye ×1, Shapeshift ×1, Iron Palm ×1 |
+| 14 | | Herald **Ọ̀rẹ́, the Last Champion** | M14 | first to 3 | Whisper ×2 | Coin Leech ×1 |
+| 15 | | God **Nna Ọnụọgụ, Father of Numbers** | M15 | first to 3 | Whisper ×1 | Third Eye ×1, Shapeshift ×1, Iron Palm ×1 |
 | 16 | Finale: The Council of the Count | Kpàtá, Ìrọ̀lẹ́, Sarkin Yatsu, Ẹlẹ́rìí Mẹ́ta (group elimination, board 0–25) | M16 for all | last one standing | None | each god's own powers |
 
 Level *n+1* unlocks when level *n* is won. Losing costs nothing but the duel (the god slaps you, and that is played for coins, see §6) and you can retry at once.

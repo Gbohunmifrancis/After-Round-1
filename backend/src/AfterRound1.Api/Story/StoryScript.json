@@ -212,7 +212,7 @@
       "playerLoses": [{ "speaker": "herald-hauwa", "line": "Back in the fire with you. Come out harder." }]
     },
     {
-      "id": "L09", "chapter": "ch3", "index": 3, "opponent": "god-sarkin-yatsu", "mind": "M9", "scoreTarget": 4, "hints": "Partial", "whispers": 0, "powers": [{ "kind": "SlowNeedle", "uses": 2 }, { "kind": "IronPalm", "uses": 1 }],
+      "id": "L09", "chapter": "ch3", "index": 3, "opponent": "god-sarkin-yatsu", "mind": "M9", "scoreTarget": 3, "hints": "Partial", "whispers": 0, "powers": [{ "kind": "SlowNeedle", "uses": 2 }, { "kind": "IronPalm", "uses": 1 }],
       "tip": "The King grabs the best numbers fast. Lock your number early when you know what you want.",
       "mindHint": "Reads rhythm and habit together, and claims the likeliest totals first.",
       "intro": [
@@ -256,7 +256,7 @@
       "playerLoses": [{ "speaker": "herald-adaeze", "line": "You tried to read me. Read the rule next time." }]
     },
     {
-      "id": "L12", "chapter": "ch4", "index": 3, "opponent": "god-eleri-meta", "mind": "M12", "scoreTarget": 4, "hints": "Whisper", "whispers": 3, "powers": [{ "kind": "ThirdEye", "uses": 2 }],
+      "id": "L12", "chapter": "ch4", "index": 3, "opponent": "god-eleri-meta", "mind": "M12", "scoreTarget": 3, "hints": "Whisper", "whispers": 3, "powers": [{ "kind": "ThirdEye", "uses": 2 }],
       "tip": "She has no tells. The only thing you can always know is the finger she just played, and she can't play it again.",
       "mindHint": "No habits. No mercy. She claims the best numbers before you blink.",
       "intro": [
@@ -288,7 +288,7 @@
       "playerLoses": [{ "speaker": "herald-twin-counters", "line": "Two against one. — Count faster." }]
     },
     {
-      "id": "L14", "chapter": "ch5", "index": 2, "opponent": "herald-ore", "mind": "M14", "scoreTarget": 4, "hints": "Whisper", "whispers": 2, "powers": [{ "kind": "CoinLeech", "uses": 1 }],
+      "id": "L14", "chapter": "ch5", "index": 2, "opponent": "herald-ore", "mind": "M14", "scoreTarget": 3, "hints": "Whisper", "whispers": 2, "powers": [{ "kind": "CoinLeech", "uses": 1 }],
       "tip": "Ọ̀rẹ́ was the last champion before you. She knows every trick you've learned.",
       "mindHint": "The champion of the last Count. She plays like you, only better.",
       "intro": [
@@ -305,7 +305,7 @@
       "playerLoses": [{ "speaker": "herald-ore", "line": "Again. I'll wait. I've waited a hundred harmattans." }]
     },
     {
-      "id": "L15", "chapter": "ch5", "index": 3, "opponent": "god-nna-onuogu", "mind": "M15", "scoreTarget": 4, "hints": "Whisper", "whispers": 1, "powers": [{ "kind": "ThirdEye", "uses": 1 }, { "kind": "Shapeshift", "uses": 1 }, { "kind": "IronPalm", "uses": 1 }],
+      "id": "L15", "chapter": "ch5", "index": 3, "opponent": "god-nna-onuogu", "mind": "M15", "scoreTarget": 3, "hints": "Whisper", "whispers": 1, "powers": [{ "kind": "ThirdEye", "uses": 1 }, { "kind": "Shapeshift", "uses": 1 }, { "kind": "IronPalm", "uses": 1 }],
       "tip": "One whisper. One rule that even he obeys. Make it count.",
       "mindHint": "Every style you've faced, changing round by round. He rarely makes mistakes.",
       "intro": [
