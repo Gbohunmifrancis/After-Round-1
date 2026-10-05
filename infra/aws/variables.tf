@@ -1,5 +1,5 @@
 variable "region" {
-  description = "AWS region. eu-west-1 (Ireland) is the default; af-south-1 (Cape Town) is closer to Nigeria (lower latency) but is an opt-in region (enable it under Account settings first) and costs roughly 20% more."
+  description = "AWS region. eu-west-1 (Ireland) is the default; af-south-1 (Cape Town) is the AWS region closest to Nigeria (measure latency from your players first), an opt-in region (enable it in the account first) and roughly 20% more expensive."
   type        = string
   default     = "eu-west-1"
 }
