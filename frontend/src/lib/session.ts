@@ -4,28 +4,58 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Balance, PlayerView } from "./types";
 
+/** Private account details returned to the signed-in player (never shown to others). */
+export interface AccountInfo {
+  email?: string | null;
+  role: "player" | "admin";
+  isAdmin: boolean;
+  createdAt?: string;
+  lastLoginAt?: string | null;
+}
+
+/** POST /auth/register | /auth/login | /auth/refresh. */
+export interface AuthResult {
+  tokenType: "Bearer";
+  accessToken: string;
+  accessTokenExpiresAt: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: string;
+  player: PlayerView;
+  balance: Balance;
+  account: AccountInfo;
+}
+
 interface SessionState {
+  /** Short-lived access JWT (sent as Bearer and as the SignalR access_token). */
   token: string | null;
+  accessTokenExpiresAt: string | null;
+  /** Rotating refresh token: each use returns a new one. */
+  refreshToken: string | null;
   player: PlayerView | null;
   balance: Balance | null;
-  setSession: (token: string, player: PlayerView, balance: Balance) => void;
+  account: AccountInfo | null;
+  setSession: (auth: AuthResult) => void;
   setPlayer: (player: PlayerView) => void;
   setBalance: (balance: Balance) => void;
+  setAccount: (account: AccountInfo) => void;
   clear: () => void;
 }
+
+const signedOut = { token: null, accessTokenExpiresAt: null, refreshToken: null, player: null, balance: null, account: null };
 
 export const useSession = create<SessionState>()(
   persist(
     (set) => ({
-      token: null,
-      player: null,
-      balance: null,
-      setSession: (token, player, balance) => set({ token, player, balance }),
+      ...signedOut,
+      setSession: (a) =>
+        set({ token: a.accessToken, accessTokenExpiresAt: a.accessTokenExpiresAt, refreshToken: a.refreshToken, player: a.player, balance: a.balance, account: a.account ?? null }),
       setPlayer: (player) => set({ player }),
       setBalance: (balance) => set({ balance }),
-      clear: () => set({ token: null, player: null, balance: null }),
+      setAccount: (account) => set({ account }),
+      clear: () => set(signedOut),
     }),
-    { name: "ar1-session", skipHydration: true },
+    // v2: email + password sessions with refresh tokens (v1 guest/username sessions are dropped).
+    { name: "ar1-session", version: 2, migrate: () => signedOut as unknown as SessionState, skipHydration: true },
   ),
 );
 

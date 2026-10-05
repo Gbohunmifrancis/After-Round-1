@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { Icon } from "@/components/Icon";
 import { Modal } from "@/components/Modal";
-import { admin, assetSrc, type AdminBalance, type AdminPlayersView, type PresenceView } from "@/lib/admin";
+import { admin, assetSrc, type AdminBalance, type AdminPlayersView, type AdminRole, type PresenceView } from "@/lib/admin";
 import { useAdmin } from "../_components/AdminShell";
 import { BotBadge, Coins, EmptyState, PageHeader, SearchField, Segmented, Spinner, Unavailable, timeAgo, useAdminData, useDebounced } from "../_components/ui";
 
@@ -24,6 +24,17 @@ function Face({ p, size = 44 }: { p: PresenceView; size?: number }) {
   return <Avatar id={p.avatarId} name={p.displayName} size={size} bot={p.isBot} />;
 }
 
+function RoleChip({ role }: { role: AdminRole }) {
+  if (role === "bot") return null;
+  return role === "admin" ? (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-green/25 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-green-glow ring-1 ring-green/50">
+      <Icon name="shield" size={10} /> Admin
+    </span>
+  ) : (
+    <span className="inline-flex shrink-0 rounded-full bg-white/5 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-muted ring-1 ring-white/10">Player</span>
+  );
+}
+
 function StatusDot({ status }: { status: string }) {
   const on = status !== "Offline";
   return (
@@ -35,17 +46,44 @@ function StatusDot({ status }: { status: string }) {
 }
 
 export default function PlayersPage() {
+  const { confirm, toast, playerId: myId } = useAdmin();
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState<"all" | "online">("all");
+  const [status, setStatus] = useState<"all" | "online" | "admins">("all");
   const [page, setPage] = useState(0);
   const dq = useDebounced(q.trim(), 300);
   const key = `${dq}|${status}|${page}`;
-  const data = useAdminData(() => admin.players(dq || undefined, status === "all" ? undefined : status, page * PAGE, PAGE), key);
+  const data = useAdminData(
+    () => admin.players(dq || undefined, status === "online" ? "online" : undefined, page * PAGE, PAGE, status === "admins" ? "admin" : undefined),
+    key,
+  );
   const [viewing, setViewing] = useState<Row | null>(null);
   const [adjusting, setAdjusting] = useState<Row | null>(null);
 
   const updateBalance = (playerId: string, b: Partial<AdminBalance>) =>
     data.setData((prev) => (prev ? { ...prev, players: prev.players.map((r) => (r.player.playerId === playerId ? { ...r, balance: { ...r.balance, ...b } } : r)) } : prev!));
+
+  async function changeRole(r: Row) {
+    const next = r.role === "admin" ? "player" : "admin";
+    const reason = await confirm({
+      title: next === "admin" ? `Make ${r.player.displayName} an admin?` : `Remove ${r.player.displayName}'s admin role?`,
+      body:
+        next === "admin"
+          ? "They'll be able to open the back room with their own email and password: catalog, coins, usernames, orders and refunds. Their next sign-in carries the admin role."
+          : "They lose back-room access at once and are signed out of their sessions. Their player account, coins and history stay as they are.",
+      confirmLabel: next === "admin" ? "Promote" : "Demote",
+      tone: next === "admin" ? "green" : "coral",
+      reason: { label: "Reason (for the audit log)", placeholder: next === "admin" ? "e.g. Runs the weekend tournaments" : "e.g. Left the team" },
+    });
+    if (reason === null) return;
+    try {
+      const res = await admin.setRole(r.player.playerId, next, reason);
+      data.setData((prev) => (prev ? { ...prev, players: prev.players.map((x) => (x.player.playerId === r.player.playerId ? { ...x, role: res.role } : x)) } : prev!));
+      setViewing((v) => (v && v.player.playerId === r.player.playerId ? { ...v, role: res.role } : v));
+      toast(next === "admin" ? `${r.player.displayName} is now an admin.` : `${r.player.displayName} is a player again.`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not change the role.", false);
+    }
+  }
 
   return (
     <div>
@@ -60,8 +98,8 @@ export default function PlayersPage() {
           }}
           placeholder="Search name or @username"
         />
-        <div className="sm:w-56">
-          <Segmented<"all" | "online">
+        <div className="sm:w-72">
+          <Segmented<"all" | "online" | "admins">
             label="Status"
             value={status}
             onChange={(v) => {
@@ -71,6 +109,7 @@ export default function PlayersPage() {
             options={[
               { value: "all", label: "Everyone" },
               { value: "online", label: "Online" },
+              { value: "admins", label: "Admins" },
             ]}
           />
         </div>
@@ -88,7 +127,7 @@ export default function PlayersPage() {
         <Spinner />
       ) : data.data.players.length === 0 ? (
         <EmptyState icon="users" title="Nobody matches">
-          Guests only show up once they&apos;ve played a match.
+          Try another name, or clear the filter.
         </EmptyState>
       ) : (
         <>
@@ -102,8 +141,9 @@ export default function PlayersPage() {
                   <div className="flex min-w-0 items-center gap-1.5">
                     <span className="heading truncate text-[1.05rem]">{r.player.displayName}</span>
                     {r.player.isBot && <Icon name="robot" size={14} className="shrink-0 text-yellow" />}
+                    <RoleChip role={r.role} />
                   </div>
-                  <div className="truncate text-[11px] font-bold text-muted">{r.player.username ? `@${r.player.username}` : r.player.isBot ? "bot" : "guest"} · Lv {r.player.level} · {r.player.wins}W {r.player.losses}L</div>
+                  <div className="truncate text-[11px] font-bold text-muted">{r.player.username ? `@${r.player.username}` : "bot"} · Lv {r.player.level} · {r.player.wins}W {r.player.losses}L</div>
                   <StatusDot status={r.player.status} />
                 </button>
                 <div className="flex shrink-0 flex-col items-end gap-1.5">
@@ -137,7 +177,10 @@ export default function PlayersPage() {
             <div className="flex items-center gap-3">
               <Face p={viewing.player} size={64} />
               <div className="min-w-0">
-                <div className="truncate font-black">{viewing.player.username ? `@${viewing.player.username}` : viewing.player.isBot ? "Bot player" : "Guest"}</div>
+                <div className="flex items-center gap-2">
+                  <span className="truncate font-black">{viewing.player.username ? `@${viewing.player.username}` : "Bot player"}</span>
+                  <RoleChip role={viewing.role} />
+                </div>
                 <StatusDot status={viewing.player.status} />
                 {viewing.player.botDifficulty && <BotBadge difficulty={viewing.player.botDifficulty} className="mt-1" />}
               </div>
@@ -159,21 +202,33 @@ export default function PlayersPage() {
             </dl>
             <dl className="mt-3 space-y-1 rounded-xl bg-ink-deep/60 p-3 text-xs">
               <Meta k="Player id" v={viewing.player.playerId} mono />
+              {viewing.email && <Meta k="Email" v={viewing.email} />}
+              {viewing.createdAt && !viewing.player.isBot && <Meta k="Joined" v={timeAgo(viewing.createdAt)} />}
+              {viewing.lockedUntil && <Meta k="Locked until" v={new Date(viewing.lockedUntil).toLocaleTimeString()} />}
               <Meta k="Round Points" v={viewing.balance.roundPoints.toLocaleString()} />
               <Meta k="Last seen" v={timeAgo(viewing.player.lastSeenAt)} />
               {viewing.player.characterId && <Meta k="Character" v={viewing.player.characterId} mono />}
               {viewing.player.matchId && <Meta k="Match" v={viewing.player.matchId} mono />}
             </dl>
             {!viewing.player.isBot && (
-              <button
-                className="btn3d yellow mt-4 w-full"
-                onClick={() => {
-                  setAdjusting(viewing);
-                  setViewing(null);
-                }}
-              >
-                <i className="coin" style={{ ["--s" as string]: "18px" }} /> Grant or deduct coins
-              </button>
+              <div className="mt-4 grid gap-2">
+                <button
+                  className="btn3d yellow w-full"
+                  onClick={() => {
+                    setAdjusting(viewing);
+                    setViewing(null);
+                  }}
+                >
+                  <i className="coin" style={{ ["--s" as string]: "18px" }} /> Grant or deduct coins
+                </button>
+                {viewing.player.playerId === myId ? (
+                  <p className="text-center text-[11px] font-bold text-muted">This is you. Another admin has to change your role.</p>
+                ) : (
+                  <button className={`btn3d ${viewing.role === "admin" ? "coral" : "blue"} w-full`} onClick={() => changeRole(viewing)}>
+                    <Icon name="shield" size={18} /> {viewing.role === "admin" ? "Demote to player" : "Promote to admin"}
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}

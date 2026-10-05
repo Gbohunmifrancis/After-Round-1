@@ -4,6 +4,7 @@ import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } fro
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, API_URL, ApiError } from "./api";
 import { gameApi } from "./game-api";
+import { getAccessToken } from "./http";
 import { useSession } from "./session";
 import type { ActionOutcome, DuelView, GameEvent, LeaderboardView, MatchEnvelope, MatchView, PresenceView, PrivateSelectionView } from "./types";
 
@@ -33,7 +34,8 @@ export type ConnectionStatus = "connecting" | "live" | "polling" | "offline";
 
 function buildConnection(path: string): HubConnection {
   return new HubConnectionBuilder()
-    .withUrl(`${API_URL}/hubs/${path}`, { accessTokenFactory: () => useSession.getState().token ?? "" })
+    // Called on every (re)connect: always a fresh access token (refreshed first if it is about to expire).
+    .withUrl(`${API_URL}/hubs/${path}`, { accessTokenFactory: async () => (await getAccessToken()) ?? "" })
     .withAutomaticReconnect([0, 1000, 2000, 5000, 10000])
     .configureLogging(LogLevel.Warning)
     .build();
@@ -274,13 +276,14 @@ export type LobbyEventPayloads = {
 
 /** Lobby hub: challenge notifications, matchmaking, presence ("PresenceChanged") and the live leaderboard ("LeaderboardUpdated"). */
 export function useLobbyEvents(onEvent: (type: string, payload: unknown) => void) {
-  const token = useSession((s) => s.token);
+  // Reconnect when the signed-in player changes, not every time the access token is refreshed.
+  const playerId = useSession((s) => (s.refreshToken ? (s.player?.id ?? "me") : null));
   const handler = useRef(onEvent);
   useEffect(() => {
     handler.current = onEvent;
   });
   useEffect(() => {
-    if (!token) return;
+    if (!playerId) return;
     const conn = buildConnection("lobby");
     conn.on("LobbyEvent", (e: { type: string; payload: unknown }) => handler.current(e.type, e.payload));
     conn.start().catch(() => undefined);
@@ -291,5 +294,5 @@ export function useLobbyEvents(onEvent: (type: string, payload: unknown) => void
       clearInterval(hb);
       void conn.stop();
     };
-  }, [token]);
+  }, [playerId]);
 }

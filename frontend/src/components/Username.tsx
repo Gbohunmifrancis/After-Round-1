@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 import { ApiError, refreshBalance } from "@/lib/api";
@@ -39,7 +38,7 @@ export function useUsernameCheck(raw: string, enabled = true): UsernameCheck | n
 }
 
 /** Hint line + tone for a username field. */
-export function usernameHint(raw: string, check: UsernameCheck | null, opts: { guest?: boolean } = {}): { text: string; tone: "muted" | "good" | "bad" | "gold" } {
+export function usernameHint(raw: string, check: UsernameCheck | null, opts: { signup?: boolean } = {}): { text: string; tone: "muted" | "good" | "bad" | "gold" } {
   const name = cleanUsername(raw);
   if (!raw) return { text: "Your player tag on leaderboards and challenges.", tone: "muted" };
   if (!usernameShapeOk(name)) return { text: "3–20 letters, numbers or underscores.", tone: "bad" };
@@ -47,7 +46,7 @@ export function usernameHint(raw: string, check: UsernameCheck | null, opts: { g
   if (check.available) return { text: "Nice! It's yours if you want it.", tone: "good" };
   if (check.code === "USERNAME_PREMIUM")
     return {
-      text: opts.guest
+      text: opts.signup
         ? `Premium name · ${check.priceGameCoins?.toLocaleString() ?? "?"} coins. Sign up with another name, then buy @${name} from your profile.`
         : `Premium name · ${check.priceGameCoins?.toLocaleString() ?? "?"} coins.`,
       tone: "gold",
@@ -67,9 +66,8 @@ export function UsernameCard() {
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const check = useUsernameCheck(draft, !!draft);
-  const guest = !!player?.isGuest;
   const coins = balance?.gameCoinsAvailable ?? 0;
-  const hint = usernameHint(draft, check, { guest });
+  const hint = usernameHint(draft, check);
   const price = check?.code === "USERNAME_PREMIUM" ? (check.priceGameCoins ?? 0) : null;
 
   useEffect(() => {
@@ -124,7 +122,7 @@ export function UsernameCard() {
     <section className="panel mt-4 p-4" aria-label="Username">
       <div className="flex items-center justify-between">
         <h2 className="eyebrow">Username</h2>
-        <span className="heading text-lg">{player.username ? `@${player.username}` : <span className="text-muted">Guest · no tag yet</span>}</span>
+        <span className="heading text-lg">{player.username ? `@${player.username}` : <span className="text-muted">no tag yet</span>}</span>
       </div>
       <p className="mt-1 text-[11px] font-bold text-muted">Usernames are unique. Change to any free name, or buy a premium one (game words, famous names) with Game Coins.</p>
       <div className="relative mt-3">
@@ -145,30 +143,20 @@ export function UsernameCard() {
         />
         {check?.available && <Icon name="check" size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-green-glow" />}
       </div>
-      {draft && <p className={`mt-1 text-xs font-semibold ${tone}`}>{check?.available && guest ? "Free to take: pick it when you create your account." : hint.text}</p>}
-      {check?.available &&
-        (guest ? (
-          <Link href="/login?next=/profile" className="btn3d mt-3 w-full">
-            <Icon name="shield" size={20} /> Create an account to take it
-          </Link>
-        ) : (
-          <button className="btn3d mt-3 w-full" onClick={change} disabled={busy || check.username === player.username} data-sfx="none">
-            <Icon name="check" size={20} /> {busy ? "Saving…" : `Change to @${check.username} · free`}
-          </button>
-        ))}
-      {price !== null &&
-        (guest ? (
-          <Link href="/login?next=/profile" className="btn3d yellow mt-3 w-full">
-            <Icon name="shield" size={20} /> Create an account to buy it
-          </Link>
-        ) : (
-          <button className="btn3d yellow mt-3 w-full !h-auto flex-col !py-2.5" onClick={buy} disabled={busy || coins < price} data-sfx="none">
-            <span className="flex items-center gap-2">
-              <i className="coin" style={{ ["--s" as string]: "1.3rem" }} /> {busy ? "Buying…" : `Buy @${check!.username} for ${price.toLocaleString()} coins`}
-            </span>
-            <span className="sub">{coins < price ? `You have ${coins.toLocaleString()} · ${(price - coins).toLocaleString()} more needed` : "It replaces your current tag"}</span>
-          </button>
-        ))}
+      {draft && <p className={`mt-1 text-xs font-semibold ${tone}`}>{hint.text}</p>}
+      {check?.available && (
+        <button className="btn3d mt-3 w-full" onClick={change} disabled={busy || check.username === player.username} data-sfx="none">
+          <Icon name="check" size={20} /> {busy ? "Saving…" : `Change to @${check.username} · free`}
+        </button>
+      )}
+      {price !== null && (
+        <button className="btn3d yellow mt-3 w-full !h-auto flex-col !py-2.5" onClick={buy} disabled={busy || coins < price} data-sfx="none">
+          <span className="flex items-center gap-2">
+            <i className="coin" style={{ ["--s" as string]: "1.3rem" }} /> {busy ? "Buying…" : `Buy @${check!.username} for ${price.toLocaleString()} coins`}
+          </span>
+          <span className="sub">{coins < price ? `You have ${coins.toLocaleString()} · ${(price - coins).toLocaleString()} more needed` : "It replaces your current tag"}</span>
+        </button>
+      )}
       {done && <p className="mt-2 rounded-xl bg-green/20 px-3 py-2 text-sm font-black text-green-glow">{done}</p>}
       {error && <p className="mt-2 rounded-xl bg-coral/15 px-3 py-2 text-sm font-bold text-coral">{error}</p>}
       {premium.length > 0 && (

@@ -8,7 +8,7 @@ import { Suspense, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { Shell, SoundToggles } from "@/components/Shell";
-import { ApiError, login, playAsGuest, register } from "@/lib/api";
+import { ApiError, login, logout, register } from "@/lib/api";
 import { useUsernameCheck, usernameHint } from "@/components/Username";
 import { avatars, characters } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
@@ -19,6 +19,7 @@ const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
 /** Minimum age shown at sign-up. Business decision per the BRD (age policy); change here. */
 const MIN_AGE = 13;
 const MIN_PASSWORD = 8;
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s.]{2,}$/;
 
 export default function LoginPage() {
   return (
@@ -36,7 +37,7 @@ function Login() {
   const next = params.get("next") && params.get("next")!.startsWith("/") && !params.get("next")!.startsWith("/login") ? params.get("next")! : "/";
   const session = useSession();
   const reduced = usePrefs((s) => s.reducedMotion);
-  const [mode, setMode] = useState<Mode>("create");
+  const [mode, setMode] = useState<Mode>(params.get("mode") === "login" ? "login" : "create");
   const [celebrate, setCelebrate] = useState<number | null>(null);
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,15 +52,16 @@ function Login() {
   const [agree, setAgree] = useState(false);
   const [showPw, setShowPw] = useState(false);
 
-  const isGuestSession = !!session.token && !!session.player?.isGuest;
-  const hasAccount = !!session.token && session.player && !session.player.isGuest;
+  const hasAccount = !!session.refreshToken && !!session.player;
 
   // Live username check (debounced): taken, reserved, or premium (bought with coins from Profile once registered).
   const cleanUser = username.trim().replace(/^@/, "").toLowerCase();
   const userValid = /^[a-z0-9_]{3,20}$/.test(cleanUser);
   const check = useUsernameCheck(username, mode === "create");
   const available = check ? check.available : null;
-  const hint = usernameHint(username, check, { guest: true });
+  const hint = usernameHint(username, check, { signup: true });
+  const cleanEmail = email.trim();
+  const emailValid = EMAIL.test(cleanEmail);
 
   function fail(e: unknown) {
     sfx("error");
@@ -82,7 +84,7 @@ function Login() {
     if (!agree) return fail(new ApiError("TERMS_REQUIRED", "Tick the box to accept the Terms and Privacy Policy.", 400));
     setBusy(true);
     try {
-      await register({ displayName: displayName || undefined, username: cleanUser, password, email: email || undefined, avatarId, acceptTerms: agree });
+      await register({ email: cleanEmail, password, username: cleanUser, displayName: displayName.trim() || undefined, avatarId, acceptTerms: agree });
       succeed();
     } catch (err) {
       fail(err);
@@ -95,19 +97,7 @@ function Login() {
     setError(null);
     setBusy(true);
     try {
-      await login(cleanUser, password);
-      succeed();
-    } catch (err) {
-      fail(err);
-      setBusy(false);
-    }
-  }
-
-  async function onGuest() {
-    setError(null);
-    setBusy(true);
-    try {
-      if (!session.token) await playAsGuest(displayName || undefined);
+      await login(cleanEmail, password);
       succeed();
     } catch (err) {
       fail(err);
@@ -151,7 +141,7 @@ function Login() {
               <button
                 className="mt-3 text-sm font-bold text-muted underline"
                 onClick={() => {
-                  session.clear();
+                  void logout();
                   switchMode("login");
                 }}
               >
@@ -169,16 +159,18 @@ function Login() {
                     onClick={() => switchMode(m)}
                     className={`heading rounded-xl py-2.5 text-[1.05rem] transition ${mode === m ? "bg-gradient-to-b from-cream to-[#e6d6ad] text-wood-dark shadow-[0_3px_0_#8a5529]" : "text-cream/80"}`}
                   >
-                    {m === "create" ? (isGuestSession ? "Save progress" : "Create account") : "Log in"}
+                    {m === "create" ? "Create account" : "Log in"}
                   </button>
                 ))}
               </div>
 
               {mode === "create" ? (
                 <form onSubmit={onCreate} className="space-y-3" noValidate>
-                  {isGuestSession && <p className="rounded-xl bg-green/20 px-3 py-2 text-xs font-bold text-green-glow">You&apos;re playing as a guest. Create an account to keep your coins, wins and cosmetics.</p>}
-                  <Field label="Your name">
-                    <input className="field" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Tolu Adebayo" maxLength={24} autoComplete="name" />
+                  <Field label="Email" hint={email && !emailValid ? "That email doesn't look right." : "You sign in with it. We never show it to other players."} hintTone={email && !emailValid ? "bad" : "muted"}>
+                    <input className={`field ${email && !emailValid ? "invalid" : ""}`} type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} />
+                  </Field>
+                  <Field label="Password" hint={`At least ${MIN_PASSWORD} characters. Skip the obvious ones (password123, qwerty…).`} hintTone={password && password.length < MIN_PASSWORD ? "bad" : "muted"}>
+                    <PasswordInput value={password} onChange={setPassword} show={showPw} onToggle={() => setShowPw((v) => !v)} autoComplete="new-password" />
                   </Field>
                   <Field label="Username" hint={hint.text} hintTone={hint.tone}>
                     <div className="relative">
@@ -187,11 +179,8 @@ function Login() {
                       {available && userValid && <Icon name="check" size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-green-glow" />}
                     </div>
                   </Field>
-                  <Field label="Password" hint={`At least ${MIN_PASSWORD} characters.`} hintTone={password && password.length < MIN_PASSWORD ? "bad" : "muted"}>
-                    <PasswordInput value={password} onChange={setPassword} show={showPw} onToggle={() => setShowPw((v) => !v)} autoComplete="new-password" />
-                  </Field>
-                  <Field label="Email (optional)" hint="Only used to reset your password. Without one, a lost password can't be recovered.">
-                    <input className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" autoComplete="email" />
+                  <Field label="Display name" hint="What the table calls you. You can change it later.">
+                    <input className="field" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Tolu Adebayo" maxLength={24} autoComplete="nickname" />
                   </Field>
                   <div>
                     <span className="mb-1.5 block text-sm font-extrabold text-cream/90">Pick your player</span>
@@ -227,36 +216,43 @@ function Login() {
                     </span>
                   </label>
                   {error && <ErrorLine message={error.message} />}
-                  <button className="btn3d xl w-full" disabled={busy || !userValid || password.length < MIN_PASSWORD || available === false} data-sfx="none">
+                  <button className="btn3d xl w-full" disabled={busy || !emailValid || !userValid || password.length < MIN_PASSWORD || available === false} data-sfx="none">
                     {busy ? "Setting your seat…" : "Sign up · it's free"}
                   </button>
                 </form>
               ) : (
                 <form onSubmit={onLogin} className="space-y-3" noValidate>
-                  <Field label="Username">
-                    <div className="relative">
-                      <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-black text-muted">@</span>
-                      <input className="field !pl-9" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="tolu_eko" autoComplete="username" autoCapitalize="none" spellCheck={false} />
-                    </div>
+                  <Field label="Email">
+                    <input className="field" type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} />
                   </Field>
                   <Field label="Password">
                     <PasswordInput value={password} onChange={setPassword} show={showPw} onToggle={() => setShowPw((v) => !v)} autoComplete="current-password" />
                   </Field>
                   {error && <ErrorLine message={error.message} />}
-                  <button className="btn3d xl w-full" disabled={busy || !cleanUser || !password} data-sfx="none">
+                  <button className="btn3d xl w-full" disabled={busy || !cleanEmail || !password} data-sfx="none">
                     {busy ? "Opening the door…" : "Log in"}
                   </button>
                 </form>
               )}
 
-              <div className="my-4 flex items-center gap-3 text-xs font-black uppercase tracking-[0.25em] text-muted">
-                <span className="h-px flex-1 bg-white/15" /> or <span className="h-px flex-1 bg-white/15" />
-              </div>
-              <button className="btn3d dark w-full" onClick={onGuest} disabled={busy}>
-                <Icon name="bolt" size={20} className="text-yellow" />
-                {isGuestSession ? "Continue as guest" : "Jump in as guest"}
-              </button>
-              <p className="mt-2 text-center text-[11px] text-muted">Guests can save their progress to an account any time from Profile.</p>
+              <p className="mt-4 text-center text-[11px] font-bold text-muted">
+                {mode === "create" ? (
+                  <>
+                    Already playing?{" "}
+                    <button type="button" className="font-black text-green-glow underline" onClick={() => switchMode("login")}>
+                      Log in
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    New here?{" "}
+                    <button type="button" className="font-black text-green-glow underline" onClick={() => switchMode("create")}>
+                      Create an account
+                    </button>{" "}
+                    · you start with 300 Game Coins.
+                  </>
+                )}
+              </p>
             </>
           )}
         </div>

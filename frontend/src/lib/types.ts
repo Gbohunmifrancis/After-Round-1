@@ -278,7 +278,6 @@ export interface PlayerView {
   id: string;
   displayName: string;
   username?: string | null;
-  isGuest: boolean;
   avatarId: string;
   city?: string | null;
   tagline: string;
@@ -447,11 +446,7 @@ export interface DailyClaimResult {
   balance: Balance;
 }
 
-export interface AuthResult {
-  token: string;
-  player: PlayerView;
-  balance: Balance;
-}
+export type { AuthResult, AccountInfo } from "./session";
 
 // ---------------------------------------------------------------- players, presence, invites
 
@@ -547,4 +542,23 @@ export interface PremiumUsername {
   name: string;
   class: string;
   priceGameCoins: number;
+}
+
+// ---------------------------------------------------------------- match history (GET /me/matches)
+
+export interface MatchHistoryItem {
+  matchId: string;
+  mode: string;
+  format?: string | null;
+  vsComputer: boolean;
+  ranked: boolean;
+  outcome: string;
+  phase: string;
+  endedAt: string;
+  placement?: number | null;
+  won: boolean;
+  abandoned: boolean;
+  roundPoints: number;
+  gameCoins: number;
+  players: { playerId: string; displayName: string; isBot: boolean; placement?: number | null; won: boolean }[];
 }

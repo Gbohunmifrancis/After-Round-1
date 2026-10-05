@@ -1,0 +1,172 @@
+"use client";
+
+import { useSession, type AuthResult } from "./session";
+
+/**
+ * Authenticated fetch for every API module (api.ts, game-api.ts, admin.ts, realtime.ts).
+ *
+ * Sessions are a short-lived access JWT (~30 min) plus a rotating refresh token. The access token is refreshed shortly before it expires
+ * (and once after a 401), single-flight: concurrent callers share one refresh, and across tabs a Web Lock plus the persisted store make
+ * sure only one tab spends the refresh token (spending an old one would sign every tab out: the server treats reuse as theft).
+ */
+
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5080").replace(/\/$/, "");
+
+export class ApiError extends Error {
+  code: string;
+  status: number;
+  constructor(code: string, message: string, status: number) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
+}
+
+/** Refresh this long before the access token expires. */
+const REFRESH_EARLY_MS = 90_000;
+
+let inflight: Promise<boolean> | null = null;
+
+function expiresAt(): number {
+  const at = useSession.getState().accessTokenExpiresAt;
+  return at ? Date.parse(at) : 0;
+}
+
+const fresh = () => !!useSession.getState().token && expiresAt() - Date.now() > REFRESH_EARLY_MS;
+
+/** Re-reads the persisted session (another tab may have refreshed or signed out). */
+async function syncFromStorage() {
+  try {
+    await useSession.persist?.rehydrate();
+  } catch {
+    /* storage blocked: keep the in-memory session */
+  }
+}
+
+async function callRefresh(): Promise<boolean> {
+  await syncFromStorage();
+  if (fresh()) return true; // another tab already did it
+  const refreshToken = useSession.getState().refreshToken;
+  if (!refreshToken) return false;
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/api/v1/auth/refresh`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ refreshToken }) });
+  } catch {
+    // Offline: keep the session, the next call retries.
+    return !!useSession.getState().token;
+  }
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 400) useSession.getState().clear();
+    return false;
+  }
+  useSession.getState().setSession((await res.json()) as AuthResult);
+  return true;
+}
+
+/** Refreshes the session now (single-flight across callers and tabs). Resolves false when the user must sign in again. */
+export function refreshSession(): Promise<boolean> {
+  inflight ??= (async () => {
+    try {
+      const locks = typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
+      return locks ? await locks.request("ar1-auth-refresh", () => callRefresh()) : await callRefresh();
+    } finally {
+      inflight = null;
+    }
+  })();
+  return inflight;
+}
+
+/** A usable access token (refreshed first when it is about to expire), or null when signed out. */
+export async function getAccessToken(): Promise<string | null> {
+  const s = useSession.getState();
+  if (!s.token && !s.refreshToken) return null;
+  if (!fresh()) await refreshSession();
+  return useSession.getState().token;
+}
+
+/** fetch with the bearer token; on a 401 the session is refreshed once and the request retried. */
+export async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const send = async (token: string | null) => {
+    const headers = new Headers(init.headers);
+    if (token) headers.set("authorization", `Bearer ${token}`);
+    return fetch(url, { ...init, headers });
+  };
+  const token = await getAccessToken();
+  const res = await send(token);
+  if (res.status !== 401 || !useSession.getState().refreshToken) return res;
+  if (!(await refreshSession())) return res;
+  return send(useSession.getState().token);
+}
+
+/** Problem-details body → ApiError. */
+export function errorFrom(status: number, body: unknown, fallback = "Something went wrong."): ApiError {
+  const b = (body ?? {}) as { code?: string; title?: string; detail?: string; message?: string };
+  return new ApiError(b.code ?? b.title ?? `HTTP_${status}`, b.detail ?? b.message ?? fallback, status);
+}
+
+export function parseJson(text: string): unknown {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** Signs out: revokes this session's refresh-token family on the server, then forgets it locally. */
+export async function logout(): Promise<void> {
+  const refreshToken = useSession.getState().refreshToken;
+  try {
+    if (refreshToken) {
+      await authFetch(`${API_URL}/api/v1/auth/logout`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ refreshToken }) });
+    }
+  } catch {
+    /* offline: the token expires on its own */
+  } finally {
+    useSession.getState().clear();
+  }
+}
+
+let keeperTimer: ReturnType<typeof setTimeout> | null = null;
+let keeperUsers = 0;
+
+function schedule() {
+  if (keeperTimer) clearTimeout(keeperTimer);
+  keeperTimer = null;
+  const s = useSession.getState();
+  if (!s.refreshToken) return;
+  const due = Math.max(5_000, expiresAt() - Date.now() - REFRESH_EARLY_MS);
+  keeperTimer = setTimeout(() => {
+    void refreshSession().finally(schedule);
+  }, due);
+}
+
+function onVisible() {
+  if (document.visibilityState === "visible" && useSession.getState().refreshToken && !fresh()) void refreshSession().finally(schedule);
+}
+
+function onStorage(e: StorageEvent) {
+  if (e.key === "ar1-session") void syncFromStorage().then(schedule);
+}
+
+/** Keeps the session fresh while the app is open: refreshes before expiry, on return to the tab, and follows other tabs. */
+export function startSessionKeeper(): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  if (keeperUsers++ === 0) {
+    window.addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", onVisible);
+  }
+  const unsub = useSession.subscribe((s, prev) => {
+    if (s.accessTokenExpiresAt !== prev.accessTokenExpiresAt || s.refreshToken !== prev.refreshToken) schedule();
+  });
+  schedule();
+  return () => {
+    unsub();
+    if (--keeperUsers === 0) {
+      window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", onVisible);
+      if (keeperTimer) clearTimeout(keeperTimer);
+      keeperTimer = null;
+    }
+  };
+}

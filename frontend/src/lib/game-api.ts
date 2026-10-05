@@ -1,8 +1,7 @@
 "use client";
 
-import { API_URL, ApiError } from "./api";
+import { API_URL, ApiError, authFetch, errorFrom, parseJson } from "./http";
 import { mediaUrl } from "./assets";
-import { useSession } from "./session";
 import type {
   ActionOutcome,
   CatalogItemView,
@@ -22,41 +21,27 @@ import type {
  */
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = { "content-type": "application/json", ...(init.headers as Record<string, string> | undefined) };
-  const token = useSession.getState().token;
-  if (token) headers.authorization = `Bearer ${token}`;
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/api/v1${path}`, { ...init, headers });
+    res = await authFetch(`${API_URL}/api/v1${path}`, { ...init, headers });
   } catch {
     throw new ApiError("NETWORK", "Can't reach the game server. Check your connection.", 0);
   }
   if (res.status === 204) return undefined as T;
-  const text = await res.text();
-  let body: unknown = null;
-  try {
-    body = text ? JSON.parse(text) : null;
-  } catch {
-    body = null;
-  }
-  if (!res.ok) {
-    if (res.status === 401 && token) useSession.getState().clear();
-    const b = (body ?? {}) as { code?: string; title?: string; detail?: string; message?: string };
-    throw new ApiError(b.code ?? b.title ?? `HTTP_${res.status}`, b.detail ?? b.message ?? "Something went wrong.", res.status);
-  }
+  const body = parseJson(await res.text());
+  if (!res.ok) throw errorFrom(res.status, body);
   return body as T;
 }
 
 /** Duel presses and powers answer 409 with an ActionOutcome body when refused; surface it as an outcome. */
 async function action(path: string, body: unknown): Promise<ActionOutcome> {
-  const token = useSession.getState().token;
   try {
-    const res = await fetch(`${API_URL}/api/v1${path}`, {
+    const res = await authFetch(`${API_URL}/api/v1${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-    const text = await res.text();
-    const parsed = text ? (JSON.parse(text) as Partial<ActionOutcome> & { detail?: string }) : null;
+    const parsed = parseJson(await res.text()) as (Partial<ActionOutcome> & { detail?: string }) | null;
     if (parsed && typeof parsed.ok === "boolean") return parsed as ActionOutcome;
     return { ok: res.ok, code: res.ok ? null : `HTTP_${res.status}`, message: parsed?.message ?? parsed?.detail ?? null };
   } catch {
@@ -108,7 +93,7 @@ export const gameApi = {
 
   /** Seat a bot: exactly this character when given, else any character of the difficulty. */
   addBot: (code: string, opts: { characterId?: string; difficulty?: string }) => call<RoomView>(`/rooms/${encodeURIComponent(code)}/bots`, { method: "POST", body: JSON.stringify(opts) }),
-  /** Registered players switch to a free username (402 USERNAME_PREMIUM, 403 ACCOUNT_REQUIRED for guests). */
+  /** Switch to a free username (402 USERNAME_PREMIUM for premium names). */
   changeUsername: (username: string) => call<UsernameCheck>("/me/username", { method: "PUT", body: JSON.stringify({ username }) }),
 
   checkUsername: (username: string) => call<UsernameCheck>(`/usernames/check?username=${encodeURIComponent(username)}`),

@@ -1,7 +1,6 @@
 "use client";
 
-import { API_URL, ApiError } from "./api";
-import { useSession } from "./session";
+import { API_URL, ApiError, authFetch, errorFrom, getAccessToken, parseJson, refreshSession } from "./http";
 
 /* ------------------------------------------------------------------ */
 /* Shapes (mirror backend/src/AfterRound1.Api: Content, Domain, Payments) */
@@ -136,10 +135,19 @@ export interface AdminBalance {
   gameCoinsHeld: number;
 }
 
+export type AdminRole = "player" | "admin" | "bot";
+
 export interface AdminPlayersView {
   total: number;
   online: number;
-  players: { player: PresenceView; balance: AdminBalance }[];
+  players: { player: PresenceView; balance: AdminBalance; role: AdminRole; email?: string | null; createdAt?: string; lockedUntil?: string | null }[];
+}
+
+export interface WhoAmI {
+  actor: string;
+  role: "admin";
+  player: { id: string; displayName: string; username?: string | null; avatarId: string };
+  account: { email?: string | null; role: string };
 }
 
 export interface AdminLedgerEntry {
@@ -241,84 +249,22 @@ export interface AnalyticsOverview {
 }
 
 /* ------------------------------------------------------------------ */
-/* Credentials: an admin key (sessionStorage only) or the player session */
+/* Fetch helpers: admins sign in like everyone else (email + password);  */
+/* every admin route needs an access token with role=admin.            */
 /* ------------------------------------------------------------------ */
-
-export type AdminCredential = { kind: "key"; key: string; name?: string } | { kind: "account" };
-
-const STORAGE_KEY = "ar1-admin-credential";
-let credential: AdminCredential | null = null;
-
-export function loadCredential(): AdminCredential | null {
-  try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AdminCredential;
-    if (parsed?.kind === "account" || (parsed?.kind === "key" && typeof parsed.key === "string")) {
-      credential = parsed;
-      return parsed;
-    }
-  } catch {
-    /* storage blocked or corrupt: sign in again */
-  }
-  return null;
-}
-
-export function setCredential(next: AdminCredential | null) {
-  credential = next;
-  try {
-    if (next) window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    else window.sessionStorage.removeItem(STORAGE_KEY);
-  } catch {
-    /* storage blocked: the credential still lives in memory for this tab */
-  }
-}
-
-function authHeaders(): Record<string, string> {
-  if (credential?.kind === "key") {
-    const h: Record<string, string> = { "X-Admin-Key": credential.key };
-    if (credential.name?.trim()) h["X-Admin-Name"] = credential.name.trim();
-    return h;
-  }
-  if (credential?.kind === "account") {
-    const token = useSession.getState().token;
-    if (token) return { authorization: `Bearer ${token}` };
-  }
-  return {};
-}
-
-/* ------------------------------------------------------------------ */
-/* Fetch helpers                                                        */
-/* ------------------------------------------------------------------ */
-
-function errorFrom(status: number, body: unknown): ApiError {
-  const b = (body ?? {}) as { code?: string; title?: string; detail?: string; message?: string };
-  const code = b.code ?? b.title ?? `HTTP_${status}`;
-  const message = b.detail ?? b.message ?? (status === 404 ? "Not found on this server." : status === 401 ? "Admin sign-in required." : "Something went wrong.");
-  return new ApiError(code, message, status);
-}
-
-function parse(text: string): unknown {
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers: Record<string, string> = { ...authHeaders(), ...(init.headers as Record<string, string> | undefined) };
+  const headers: Record<string, string> = { ...(init.headers as Record<string, string> | undefined) };
   if (init.body && typeof init.body === "string") headers["content-type"] = "application/json";
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/api/v1/admin${path}`, { ...init, headers, cache: "no-store" });
+    res = await authFetch(`${API_URL}/api/v1/admin${path}`, { ...init, headers, cache: "no-store" });
   } catch {
     throw new ApiError("NETWORK", "Can't reach the game server. Check your connection.", 0);
   }
   if (res.status === 204) return undefined as T;
-  const body = parse(await res.text());
-  if (!res.ok) throw errorFrom(res.status, body);
+  const body = parseJson(await res.text());
+  if (!res.ok) throw errorFrom(res.status, body, res.status === 404 ? "Not found on this server." : res.status === 401 ? "Admin sign-in required." : res.status === 403 ? "This account is not an admin." : undefined);
   return body as T;
 }
 
@@ -331,25 +277,27 @@ function qs(params: Record<string, string | number | boolean | null | undefined>
   return out ? `?${out}` : "";
 }
 
-/** Multipart upload with progress (fetch can't report upload progress). Field name is "file". */
-export function uploadAsset(file: File, onProgress?: (fraction: number) => void): Promise<UploadedAssetView> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${API_URL}/api/v1/admin/assets`);
-    for (const [k, v] of Object.entries(authHeaders())) xhr.setRequestHeader(k, v);
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
-    xhr.onerror = () => reject(new ApiError("NETWORK", "Upload failed: can't reach the game server.", 0));
-    xhr.onload = () => {
-      const body = parse(xhr.responseText);
-      if (xhr.status >= 200 && xhr.status < 300) {
-        onProgress?.(1);
-        resolve(body as UploadedAssetView);
-      } else reject(errorFrom(xhr.status, body));
-    };
-    const form = new FormData();
-    form.append("file", file, file.name);
-    xhr.send(form);
-  });
+/** Multipart upload with progress (fetch can't report upload progress). Field name is "file". Retries once after a token refresh. */
+export async function uploadAsset(file: File, onProgress?: (fraction: number) => void): Promise<UploadedAssetView> {
+  const send = (token: string | null) =>
+    new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${API_URL}/api/v1/admin/assets`);
+      if (token) xhr.setRequestHeader("authorization", `Bearer ${token}`);
+      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+      xhr.onerror = () => reject(new ApiError("NETWORK", "Upload failed: can't reach the game server.", 0));
+      xhr.onload = () => resolve({ status: xhr.status, body: parseJson(xhr.responseText) });
+      const form = new FormData();
+      form.append("file", file, file.name);
+      xhr.send(form);
+    });
+  let r = await send(await getAccessToken());
+  if (r.status === 401 && (await refreshSession())) r = await send(await getAccessToken());
+  if (r.status >= 200 && r.status < 300) {
+    onProgress?.(1);
+    return r.body as UploadedAssetView;
+  }
+  throw errorFrom(r.status, r.body);
 }
 
 /** Uploaded files come back as /uploads/... on the API host; built-in art (/assets/...) is served by this app. */
@@ -372,7 +320,7 @@ export const ACCEPTED_UPLOADS = {
 /* ------------------------------------------------------------------ */
 
 export const admin = {
-  whoami: () => request<{ actor: string }>("/whoami"),
+  whoami: () => request<WhoAmI>("/whoami"),
 
   catalog: (category?: CatalogCategory) => request<CatalogItemView[]>(`/catalog${qs({ category })}`),
   createItem: (input: CatalogItemInput) => request<CatalogItemView>("/catalog", json("POST", input)),
@@ -390,7 +338,10 @@ export const admin = {
   saveUsername: (input: { name: string; class: UsernameClass; priceGameCoins?: number; forSale?: boolean }) => request<ReservedUsernameView>("/usernames", json("POST", input)),
   releaseUsername: (name: string) => request<void>(`/usernames/${encodeURIComponent(name)}`, { method: "DELETE" }),
 
-  players: (q?: string, status?: string, skip = 0, take = 50) => request<AdminPlayersView>(`/players${qs({ q, status, skip, take })}`),
+  players: (q?: string, status?: string, skip = 0, take = 50, role?: "admin" | "player") => request<AdminPlayersView>(`/players${qs({ q, status, role, skip, take })}`),
+  /** Promote to admin or demote to player (audited; you can't demote yourself). */
+  setRole: (playerId: string, role: "admin" | "player", reason?: string) =>
+    request<{ role: "admin" | "player" }>(`/players/${encodeURIComponent(playerId)}/role`, json("POST", { role, reason })),
   adjustCoins: (playerId: string, amount: number, reason: string) => request<AdminLedgerEntry>(`/players/${encodeURIComponent(playerId)}/coins`, json("POST", { amount, reason })),
 
   live: () => request<LiveMatchView[]>("/live"),

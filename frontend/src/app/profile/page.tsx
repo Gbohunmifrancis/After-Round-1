@@ -9,17 +9,18 @@ import { LevelRing } from "@/components/Hud";
 import { Icon } from "@/components/Icon";
 import { SettingsSheet, Shell, TopBar } from "@/components/Shell";
 import { UsernameCard } from "@/components/Username";
-import { api, refreshBalance } from "@/lib/api";
+import { api, logout, refreshBalance } from "@/lib/api";
 import { avatars, skinOf } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
-import type { LedgerEntry } from "@/lib/types";
+import type { LedgerEntry, MatchHistoryItem } from "@/lib/types";
 
 export default function ProfilePage() {
-  const { player, balance, setPlayer, clear } = useSession();
+  const { player, balance, setPlayer, account } = useSession();
   const router = useRouter();
   const [draft, setDraft] = useState<{ forId: string; value: string } | null>(null);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+  const [history, setHistory] = useState<MatchHistoryItem[] | null>(null);
   const [saved, setSaved] = useState(false);
   const [settings, setSettings] = useState(false);
   const playerId = player?.id;
@@ -29,6 +30,7 @@ export default function ProfilePage() {
     if (!playerId) return;
     refreshBalance().catch(() => undefined);
     api.ledger().then(setLedger).catch(() => undefined);
+    api.matchHistory(10).then(setHistory).catch(() => setHistory([]));
   }, [playerId]);
 
   async function save(avatarId?: string) {
@@ -58,7 +60,7 @@ export default function ProfilePage() {
           <div className="min-w-0 flex-1">
             <input value={name} onChange={(e) => playerId && setDraft({ forId: playerId, value: e.target.value })} onBlur={() => save()} maxLength={24} className="field !h-11 !text-lg" aria-label="Display name" />
             <div className="mt-1 text-xs font-bold text-muted">
-              {player.isGuest ? "Guest player" : `@${player.username}`} {saved && <span className="text-green-glow">· saved</span>}
+              @{player.username} {saved && <span className="text-green-glow">· saved</span>}
             </div>
             <div className="xpbar mt-2">
               <span style={{ width: `${Math.round(progress * 100)}%` }} />
@@ -68,10 +70,15 @@ export default function ProfilePage() {
             </div>
           </div>
         </div>
-        {player.isGuest && (
-          <Link href="/login?next=/profile" className="btn3d yellow relative mt-4 w-full">
-            <Icon name="shield" size={20} /> Save progress · create account
-          </Link>
+        {account?.email && (
+          <p className="relative mt-3 flex items-center gap-1.5 truncate text-[11px] font-bold text-muted">
+            <Icon name="lock" size={12} className="shrink-0" /> Signed in as <span className="truncate text-soft">{account.email}</span>
+            {account.isAdmin && (
+              <Link href="/admin" className="chip ml-auto shrink-0 !py-0.5 text-[10px]">
+                <Icon name="shield" size={11} className="text-green-glow" /> Admin
+              </Link>
+            )}
+          </p>
         )}
       </section>
 
@@ -142,6 +149,27 @@ export default function ProfilePage() {
         </div>
       </section>
 
+      <section className="panel mt-4 p-4" aria-label="Recent matches">
+        <h2 className="eyebrow">Recent matches</h2>
+        <ul className="mt-2 divide-y divide-white/10 text-sm">
+          {history?.map((m) => {
+            const others = m.players.filter((x) => x.playerId !== player.id).map((x) => x.displayName);
+            return (
+              <li key={m.matchId} className="flex items-center justify-between gap-3 py-1.5">
+                <span className="min-w-0">
+                  <b className={m.won ? "text-green-glow" : m.abandoned ? "text-coral" : "text-soft"}>{m.won ? "Won" : m.abandoned ? "Left" : m.placement ? `#${m.placement}` : "Lost"}</b>
+                  <span className="text-muted"> vs {others.slice(0, 3).join(", ")}{others.length > 3 ? ` +${others.length - 3}` : ""}</span>
+                  <span className="block text-[11px] font-bold text-muted">{new Date(m.endedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>
+                </span>
+                <b className="shrink-0 text-yellow">+{m.roundPoints} RP</b>
+              </li>
+            );
+          })}
+          {history?.length === 0 && <li className="py-2 text-muted">No finished matches yet.</li>}
+          {history === null && <li className="py-2 text-muted">Loading…</li>}
+        </ul>
+      </section>
+
       <section className="panel mt-4 p-4">
         <h2 className="eyebrow">Recent ledger</h2>
         <ul className="mt-2 divide-y divide-white/10 text-xs">
@@ -166,15 +194,14 @@ export default function ProfilePage() {
       <button
         className="btn3d coral mt-5 w-full"
         data-sfx="close"
-        onClick={() => {
-          clear();
+        onClick={async () => {
           sfx("close");
-          router.push("/login");
+          await logout();
+          router.push("/login?mode=login");
         }}
       >
-        <Icon name="logout" size={20} /> {player.isGuest ? "Leave guest session" : "Log out"}
+        <Icon name="logout" size={20} /> Log out
       </button>
-      {player.isGuest && <p className="mt-2 text-center text-[11px] text-coral">Guest progress is lost when you leave without creating an account.</p>}
       <SettingsSheet open={settings} onClose={() => setSettings(false)} />
     </Shell>
   );

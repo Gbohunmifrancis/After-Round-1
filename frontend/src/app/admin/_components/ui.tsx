@@ -94,7 +94,7 @@ export function Unavailable({ error, what, onRetry }: { error: unknown; what: st
       <EmptyState icon="lock" title={`${what} not available here`}>
         {status === 404
           ? "This server doesn't have that admin route yet. Nothing is broken; it will show up once the backend ships it."
-          : "This sign-in can't open it. Try the admin key, or an account listed in Admin:AdminUsernames."}
+          : "This account can't open it: your session may have expired or your admin role was removed. Sign out and sign in again."}
         <div className="mt-2">
           <code className="rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-black">{(error as ApiError).code}</code>
         </div>

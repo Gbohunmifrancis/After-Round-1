@@ -8,6 +8,7 @@ import { Hud } from "./Hud";
 import { Icon, type IconName } from "./Icon";
 import { Modal } from "./Modal";
 import { refreshBalance } from "@/lib/api";
+import { startSessionKeeper } from "@/lib/http";
 import { sound, sfx, type SfxName } from "@/lib/sound";
 import { usePrefs, useSession } from "@/lib/session";
 
@@ -162,7 +163,8 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
   const pathname = usePathname();
   const router = useRouter();
   const hydrated = useHydrated();
-  const token = useSession((s) => s.token);
+  // Signed in = holds a refresh token (the short-lived access token is renewed in the background).
+  const token = useSession((s) => s.refreshToken);
   const reducedMotion = usePrefs((s) => s.reducedMotion);
   const [settings, setSettings] = useState(false);
   const isPublic = publicPage || PUBLIC_ROUTES.some((r) => pathname.startsWith(r));
@@ -173,7 +175,10 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
     document.documentElement.classList.toggle("reduced-motion", reducedMotion);
   }, [reducedMotion]);
 
-  // Auth guard: anything but public pages needs a session (guest or account).
+  // Keep the access token fresh while the app is open (and follow sign-in / sign-out in other tabs).
+  useEffect(() => (hydrated ? startSessionKeeper() : undefined), [hydrated]);
+
+  // Auth guard: anything but public pages needs a signed-in account (there is no guest play).
   useEffect(() => {
     if (!hydrated || isPublic) return;
     if (!token) router.replace(`/login?next=${encodeURIComponent(pathname)}`);

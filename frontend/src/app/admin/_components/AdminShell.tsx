@@ -6,7 +6,9 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { Modal } from "@/components/Modal";
-import { ApiError, admin, loadCredential, setCredential, type AdminCredential } from "@/lib/admin";
+import { ApiError, admin } from "@/lib/admin";
+import { login, logout } from "@/lib/api";
+import { startSessionKeeper } from "@/lib/http";
 import { useSession } from "@/lib/session";
 import { AnyIconView, ErrorNote, type AnyIcon } from "./ui";
 
@@ -23,7 +25,8 @@ export interface ConfirmOptions {
 
 interface AdminCtx {
   actor: string;
-  credential: AdminCredential;
+  /** The signed-in admin's player id (an admin can't demote themself). */
+  playerId: string;
   signOut: () => void;
   toast: (text: string, ok?: boolean) => void;
   /** Resolves to the reason (or "" when no reason was asked), or null when cancelled. */
@@ -70,46 +73,49 @@ function useSessionHydrated() {
   return hydrated;
 }
 
-type Auth = { status: "checking" } | { status: "out"; error?: unknown } | { status: "in"; actor: string; credential: AdminCredential };
+type Auth = { status: "checking" } | { status: "out"; error?: unknown } | { status: "in"; actor: string; playerId: string; email?: string | null };
 
 export function AdminShell({ children }: { children: ReactNode }) {
   const hydrated = useSessionHydrated();
   const [auth, setAuth] = useState<Auth>({ status: "checking" });
   const pathname = usePathname();
 
-  // Restore a credential saved for this tab and verify it once the player session is available.
+  // Keep the access token fresh while the back room is open.
+  useEffect(() => (hydrated ? startSessionKeeper() : undefined), [hydrated]);
+
+  // Admins sign in like every player; an existing session is checked against the server (role=admin) once it is hydrated.
   useEffect(() => {
     if (!hydrated) return;
-    const saved = loadCredential();
     let live = true;
-    const check = saved
+    const check: Promise<Auth> = useSession.getState().refreshToken
       ? admin.whoami().then(
-          (r) => ({ status: "in" as const, actor: r.actor, credential: saved }),
-          (error) => {
-            setCredential(null);
-            return { status: "out" as const, error };
-          },
+          (r) => ({ status: "in", actor: r.actor, playerId: r.player.id, email: r.account.email }),
+          (error) => ({ status: "out", error: error instanceof ApiError && error.status === 401 ? undefined : error }),
         )
-      : Promise.resolve({ status: "out" as const });
+      : Promise.resolve({ status: "out" });
     check.then((next) => live && setAuth(next));
     return () => {
       live = false;
     };
   }, [hydrated]);
 
-  const signIn = useCallback(async (c: AdminCredential) => {
-    setCredential(c);
+  const signIn = useCallback(async (email: string, password: string) => {
     try {
+      const session = await login(email, password);
+      if (session.account.role !== "admin") {
+        setAuth({ status: "out", error: new ApiError("ADMIN_REQUIRED", `You're signed in as @${session.player.username}, but this account is not an admin.`, 403) });
+        return;
+      }
+
       const r = await admin.whoami();
-      setAuth({ status: "in", actor: r.actor, credential: c });
+      setAuth({ status: "in", actor: r.actor, playerId: r.player.id, email: r.account.email });
     } catch (error) {
-      setCredential(null);
       setAuth({ status: "out", error });
     }
   }, []);
 
   const signOut = useCallback(() => {
-    setCredential(null);
+    void logout();
     setAuth({ status: "out" });
   }, []);
 
@@ -161,7 +167,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const ctx: AdminCtx = { actor: auth.actor, credential: auth.credential, signOut, toast, confirm };
+  const ctx: AdminCtx = { actor: auth.actor, playerId: auth.playerId, signOut, toast, confirm };
 
   return (
     <Ctx.Provider value={ctx}>
@@ -176,7 +182,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             </span>
           </div>
           <div className="scrollbar-none flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-2">{nav}</div>
-          <ActorCard actor={auth.actor} credential={auth.credential} onSignOut={signOut} />
+          <ActorCard actor={auth.actor} email={auth.email} onSignOut={signOut} />
         </aside>
 
         {/* Mobile / tablet header */}
@@ -223,14 +229,16 @@ export function AdminShell({ children }: { children: ReactNode }) {
   );
 }
 
-function ActorCard({ actor, credential, onSignOut }: { actor: string; credential: AdminCredential; onSignOut: () => void }) {
+function ActorCard({ actor, email, onSignOut }: { actor: string; email?: string | null; onSignOut: () => void }) {
   return (
     <div className="m-3 rounded-2xl bg-ink-deep/80 p-3 shadow-[inset_0_2px_6px_rgba(0,0,0,.5)]">
       <div className="eyebrow !text-[0.6rem]">Signed in as</div>
       <div className="heading mt-0.5 truncate text-lg text-green-glow" title={actor}>
         {actor}
       </div>
-      <div className="text-[11px] font-bold text-muted">{credential.kind === "key" ? "Admin key (this tab only)" : "Your player account"}</div>
+      <div className="truncate text-[11px] font-bold text-muted" title={email ?? undefined}>
+        {email ?? "Admin account"}
+      </div>
       <button className="btn3d dark sm mt-2 w-full" onClick={onSignOut}>
         <Icon name="logout" size={16} /> Sign out
       </button>
@@ -281,21 +289,23 @@ function ConfirmDialog({ pending, onDone }: { pending: (ConfirmOptions & { resol
 
 /* ---------- Sign-in gate ---------- */
 
-function SignInGate({ onSignIn, error }: { onSignIn: (c: AdminCredential) => Promise<void>; error?: unknown }) {
+function SignInGate({ onSignIn, error }: { onSignIn: (email: string, password: string) => Promise<void>; error?: unknown }) {
   const player = useSession((s) => s.player);
-  const token = useSession((s) => s.token);
-  const [key, setKey] = useState("");
-  const [name, setName] = useState("");
+  const signedIn = useSession((s) => !!s.refreshToken);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
-  const [busy, setBusy] = useState<"key" | "account" | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  async function go(c: AdminCredential, which: "key" | "account") {
-    setBusy(which);
-    await onSignIn(c);
-    setBusy(null);
+  async function go(e: React.FormEvent) {
+    e.preventDefault();
+    if (!email.trim() || !password) return;
+    setBusy(true);
+    await onSignIn(email.trim(), password);
+    setBusy(false);
   }
 
-  const notAdmin = error instanceof ApiError && error.status === 401;
+  const notAdmin = error instanceof ApiError && (error.status === 403 || error.code === "ADMIN_REQUIRED");
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-10">
@@ -312,7 +322,7 @@ function SignInGate({ onSignIn, error }: { onSignIn: (c: AdminCredential) => Pro
           <div className="mb-4">
             {notAdmin ? (
               <p className="rounded-xl bg-coral/15 px-3 py-2 text-sm font-bold text-coral" role="alert">
-                Oga, that sign-in no be admin. Check the key, or use an account listed in Admin:AdminUsernames.
+                Oga, that account no be admin. {error instanceof ApiError && error.message.startsWith("You're") ? error.message : "Ask an admin to promote you from Players."}
               </p>
             ) : (
               <ErrorNote error={error} />
@@ -320,58 +330,43 @@ function SignInGate({ onSignIn, error }: { onSignIn: (c: AdminCredential) => Pro
           </div>
         )}
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (key.trim()) go({ kind: "key", key: key.trim(), name: name.trim() || undefined }, "key");
-          }}
-        >
-          <label className="mb-1 block text-xs font-black uppercase tracking-wider text-cream/90" htmlFor="admin-key">
-            Admin key
+        <form onSubmit={go} noValidate>
+          <label className="mb-1 block text-xs font-black uppercase tracking-wider text-cream/90" htmlFor="admin-email">
+            Email
+          </label>
+          <input
+            id="admin-email"
+            className="field"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder={signedIn && player?.username ? `Signed in as @${player.username}` : "you@email.com"}
+          />
+          <label className="mb-1 mt-3 block text-xs font-black uppercase tracking-wider text-cream/90" htmlFor="admin-password">
+            Password
           </label>
           <div className="relative">
             <input
-              id="admin-key"
+              id="admin-password"
               className="field !pr-12"
               type={show ? "text" : "password"}
-              autoComplete="off"
-              spellCheck={false}
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-              placeholder="Paste the X-Admin-Key"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
             />
-            <button type="button" className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:text-soft" onClick={() => setShow((s) => !s)} aria-label={show ? "Hide key" : "Show key"}>
+            <button type="button" className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:text-soft" onClick={() => setShow((s) => !s)} aria-label={show ? "Hide password" : "Show password"}>
               <Icon name={show ? "eye-off" : "eye"} size={18} />
             </button>
           </div>
-          <label className="mb-1 mt-3 block text-xs font-black uppercase tracking-wider text-cream/90" htmlFor="admin-name">
-            Your name <span className="font-bold normal-case tracking-normal text-muted">(for the audit log)</span>
-          </label>
-          <input id="admin-name" className="field" value={name} maxLength={32} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ada" />
-          <button className="btn3d yellow mt-4 w-full" type="submit" disabled={!key.trim() || busy !== null}>
-            <Icon name="lock" size={18} /> {busy === "key" ? "Checking…" : "Open the back room"}
+          <button className="btn3d yellow mt-4 w-full" type="submit" disabled={!email.trim() || !password || busy}>
+            <Icon name="lock" size={18} /> {busy ? "Checking…" : "Open the back room"}
           </button>
-          <p className="mt-2 text-[11px] text-muted">The key stays in this tab only (session storage) and is cleared when you sign out or close the tab.</p>
+          <p className="mt-2 text-[11px] text-muted">Same email and password as the game. Only accounts with the admin role get in; every change you make is written to the audit log under your @username.</p>
         </form>
-
-        <div className="my-5 flex items-center gap-3 text-[11px] font-black uppercase tracking-[0.3em] text-muted">
-          <span className="h-px flex-1 bg-white/15" /> or <span className="h-px flex-1 bg-white/15" />
-        </div>
-
-        {token && player ? (
-          <button className="btn3d blue w-full" onClick={() => go({ kind: "account" }, "account")} disabled={busy !== null}>
-            <Icon name="user" size={18} />
-            <span className="flex flex-col items-start leading-tight">
-              {busy === "account" ? "Checking…" : "Use my account"}
-              <span className="sub">{player.isGuest ? `${player.displayName} (guest)` : `@${player.username}`}</span>
-            </span>
-          </button>
-        ) : (
-          <Link href="/login?next=/admin" className="btn3d blue w-full">
-            <Icon name="user" size={18} /> Sign in to the game first
-          </Link>
-        )}
-        <p className="mt-2 text-[11px] text-muted">Accounts work when their username is on the server&apos;s admin list.</p>
       </section>
 
       <Link href="/" className="mx-auto mt-6 flex items-center gap-1 text-sm font-black text-muted hover:text-soft">

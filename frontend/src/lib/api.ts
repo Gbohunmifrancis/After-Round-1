@@ -1,9 +1,9 @@
 "use client";
 
-import { useSession } from "./session";
+import { API_URL, ApiError, authFetch, errorFrom, logout, parseJson } from "./http";
+import { useSession, type AccountInfo, type AuthResult } from "./session";
 import type {
   ActionOutcome,
-  AuthResult,
   DailyClaimResult,
   DailyRewardStatus,
   Balance,
@@ -11,6 +11,7 @@ import type {
   LeaderboardView,
   LedgerEntry,
   MatchEnvelope,
+  MatchHistoryItem,
   OrderView,
   PlayerView,
   QueueStatus,
@@ -18,89 +19,56 @@ import type {
   ShopItemView,
 } from "./types";
 
+export { API_URL, ApiError, logout };
+
 /** Server-computed order state: "processing" until a verified Bachs webhook decides the order. */
 export type PaymentOrderState = "processing" | "fulfilled" | "failed" | "expired" | "cancelled" | "review" | "refunded" | "disputed";
 export type PaymentOrderView = OrderView & { state?: PaymentOrderState; refundStatus?: string | null };
 
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5080").replace(/\/$/, "");
-
-export class ApiError extends Error {
-  code: string;
-  status: number;
-  constructor(code: string, message: string, status: number) {
-    super(message);
-    this.code = code;
-    this.status = status;
-  }
-}
-
 async function request<T>(path: string, init: RequestInit = {}, auth = true): Promise<T> {
   const headers: Record<string, string> = { "content-type": "application/json", ...(init.headers as Record<string, string> | undefined) };
-  const token = useSession.getState().token;
-  if (auth && token) headers.authorization = `Bearer ${token}`;
+  const url = `${API_URL}/api/v1${path}`;
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/api/v1${path}`, { ...init, headers });
+    res = auth ? await authFetch(url, { ...init, headers }) : await fetch(url, { ...init, headers });
   } catch {
     throw new ApiError("NETWORK", "Can't reach the game server. Check your connection.", 0);
   }
   if (res.status === 204) return undefined as T;
-  const text = await res.text();
-  const body = text ? JSON.parse(text) : null;
-  if (!res.ok) {
-    if (res.status === 401 && auth) useSession.getState().clear();
-    const code = body?.code ?? body?.title ?? `HTTP_${res.status}`;
-    const message = body?.detail ?? body?.message ?? "Something went wrong.";
-    throw new ApiError(code, message, res.status);
-  }
+  const body = parseJson(await res.text());
+  if (!res.ok) throw errorFrom(res.status, body);
   return body as T;
 }
 
-export async function register(body: { displayName?: string; username: string; password: string; email?: string; avatarId?: string; acceptTerms: boolean }): Promise<AuthResult> {
-  // If a guest session exists, the server upgrades it so progress carries over.
-  const r = await request<AuthResult>("/auth/register", { method: "POST", body: JSON.stringify(body) });
-  useSession.getState().setSession(r.token, r.player, r.balance);
+export interface RegisterBody {
+  email: string;
+  password: string;
+  username: string;
+  displayName?: string;
+  avatarId?: string;
+  acceptTerms: boolean;
+}
+
+/** Sign-up (email + password + username). Stores the new session. */
+export async function register(body: RegisterBody): Promise<AuthResult> {
+  const r = await request<AuthResult>("/auth/register", { method: "POST", body: JSON.stringify(body) }, false);
+  useSession.getState().setSession(r);
   return r;
 }
 
-export async function login(username: string, password: string): Promise<AuthResult> {
-  const r = await request<AuthResult>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }, false);
-  useSession.getState().setSession(r.token, r.player, r.balance);
+/** Sign-in for players and admins alike. Stores the session. */
+export async function login(email: string, password: string): Promise<AuthResult> {
+  const r = await request<AuthResult>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }, false);
+  useSession.getState().setSession(r);
   return r;
-}
-
-export async function playAsGuest(displayName?: string): Promise<AuthResult> {
-  const r = await request<AuthResult>("/auth/guest", { method: "POST", body: JSON.stringify({ displayName: displayName || null }) }, false);
-  useSession.getState().setSession(r.token, r.player, r.balance);
-  return r;
-}
-
-/** Creates a guest identity if none is stored, and refreshes profile + balance. */
-export async function ensureSession(displayName?: string): Promise<PlayerView> {
-  const s = useSession.getState();
-  if (s.token) {
-    try {
-      const me = await request<{ player: PlayerView; balance: Balance }>("/me");
-      s.setPlayer(me.player);
-      s.setBalance(me.balance);
-      return me.player;
-    } catch (e) {
-      if (!(e instanceof ApiError && e.status === 401)) throw e;
-    }
-  }
-  const created = await request<{ token: string; player: PlayerView; balance: Balance }>(
-    "/auth/guest",
-    { method: "POST", body: JSON.stringify({ displayName: displayName ?? null }) },
-    false,
-  );
-  useSession.getState().setSession(created.token, created.player, created.balance);
-  return created.player;
 }
 
 export async function refreshBalance(): Promise<Balance> {
-  const me = await request<{ player: PlayerView; balance: Balance }>("/me");
-  useSession.getState().setPlayer(me.player);
-  useSession.getState().setBalance(me.balance);
+  const me = await request<{ player: PlayerView; balance: Balance; account?: AccountInfo }>("/me");
+  const s = useSession.getState();
+  s.setPlayer(me.player);
+  s.setBalance(me.balance);
+  if (me.account) s.setAccount(me.account);
   return me.balance;
 }
 
@@ -108,7 +76,9 @@ export const api = {
   usernameAvailable: (username: string) => request<{ username: string; available: boolean }>(`/auth/username-available?username=${encodeURIComponent(username)}`, {}, false),
   daily: () => request<DailyRewardStatus>("/rewards/daily"),
   claimDaily: () => request<DailyClaimResult>("/rewards/daily/claim", { method: "POST" }),
-  me: () => request<{ player: PlayerView; balance: Balance }>("/me"),
+  me: () => request<{ player: PlayerView; balance: Balance; account: AccountInfo }>("/me"),
+  /** Finished matches (durable history). */
+  matchHistory: (take = 20) => request<MatchHistoryItem[]>(`/me/matches?take=${take}`),
   updateProfile: (body: { displayName?: string; avatarId?: string; city?: string; tagline?: string }) => request<PlayerView>("/me", { method: "PUT", body: JSON.stringify(body) }),
   ledger: () => request<LedgerEntry[]>("/me/ledger"),
   onlinePlayers: () => request<PlayerView[]>("/players/online"),

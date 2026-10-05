@@ -257,7 +257,8 @@ public static class GameContentEndpoints
                     role = x.record!.IsBot ? "bot" : x.record.IsAdmin ? Roles.Admin : Roles.Player,
                     email = x.record.Email,
                     createdAt = x.record.CreatedAt,
-                    lockedUntil = x.record.LockedUntil,
+                    // Only while the lock is still in force.
+                    lockedUntil = x.record.LockedUntil > DateTimeOffset.UtcNow ? x.record.LockedUntil : null,
                 }),
             });
         });
