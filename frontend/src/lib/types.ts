@@ -1,3 +1,5 @@
+import type { StoryMatchInfo, StoryResultView, WhisperView } from "./story";
+
 export type TargetStatus = "Reachable" | "Reserved" | "Selected" | "DisabledByRule" | "TemporarilyUnavailable";
 
 export interface TargetAvailability {
@@ -106,6 +108,8 @@ export interface MatchResultView {
   standings?: string[] | null;
   lastLoser?: string | null;
   duels?: DuelView[] | null;
+  /** Story levels: stars, first-clear rewards, unlocks and what comes next. */
+  story?: StoryResultView | null;
 }
 
 export type DuelRating = "Frozen" | "Weak" | "Good" | "Great" | "Perfect";
@@ -226,6 +230,8 @@ export interface MatchView {
   powersEnabled?: boolean;
   powerLog?: PowerUseView[] | null;
   slapDuel?: "Off" | "Practice" | "Stakes" | string;
+  /** Set on story levels (docs/story-api.md). */
+  story?: StoryMatchInfo | null;
 }
 
 export interface BidView {
@@ -248,6 +254,8 @@ export interface PrivateSelectionView {
   peeks?: Record<string, number> | null;
   /** Escaped from an elimination table; watching until it ends. */
   spectating?: boolean;
+  /** The Oracle's Whisper, computed by the server from public information. */
+  whisper?: WhisperView | null;
 }
 
 export interface MatchEnvelope {
