@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
-import { PlayerRow, mergePresence, useChallenge, withCharacters } from "@/components/Players";
+import { PlayerRow, mergePresence, useChallenge } from "@/components/Players";
 import { Shell, TopBar } from "@/components/Shell";
-import { gameApi, loadCharacters, type DirectoryStatus } from "@/lib/game-api";
+import { gameApi, type DirectoryStatus } from "@/lib/game-api";
 import { useLobbyEvents } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
-import type { CatalogItemView, PresenceView } from "@/lib/types";
+import type { PresenceView } from "@/lib/types";
 
 const FILTERS: { id: DirectoryStatus; label: string }[] = [
   { id: "online", label: "Online" },
@@ -25,14 +25,7 @@ export default function PlayersPage() {
   const [list, setList] = useState<{ key: string; players: PresenceView[]; total: number; online: number } | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const { challenge, sent, busy } = useChallenge();
-  const [characters, setCharacters] = useState<CatalogItemView[]>([]);
   const key = `${filter}|${query}`;
-
-  useEffect(() => {
-    loadCharacters()
-      .then(setCharacters)
-      .catch(() => undefined);
-  }, []);
 
   useEffect(() => {
     const id = setTimeout(() => setQuery(q.trim()), 300);
@@ -81,8 +74,7 @@ export default function PlayersPage() {
 
   const current = list && list.key === key ? list : null;
   const people = current?.players.filter((p) => !p.isBot) ?? [];
-  // Characters are always online: list the ones whose bot has not played yet too (not under "In a match").
-  const bots = current ? (filter === "InMatch" ? current.players.filter((p) => p.isBot) : withCharacters(current.players.filter((p) => p.isBot), characters, query)) : [];
+  const bots = current?.players.filter((p) => p.isBot) ?? [];
 
   return (
     <Shell hud>

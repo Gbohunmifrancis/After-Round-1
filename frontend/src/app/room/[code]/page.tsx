@@ -220,36 +220,21 @@ function RoomLobby({ code }: { code: string }) {
       .then((list) => setCharacters(list.filter((c) => c.botDifficulty)))
       .catch(() => undefined);
     gameApi
-      .directory({ status: "all", take: 100 })
+      .directory({ status: "online", take: 100 })
       .then((d) => setPeople(d.players))
       .catch(() => undefined);
   }, [me]);
 
-  // Bots play as characters: the bot already at the table for each character (by name), and each character's bot player.
-  const seatedNames = new Set(room?.players.filter((p) => p.isBot).map((p) => p.displayName) ?? []);
-  const botByCharacter = new Map(people.filter((p) => p.isBot && p.characterId).map((p) => [p.characterId!, p]));
+  const seatedCharacters = new Set(room?.players.map((p) => p.characterId).filter(Boolean) ?? []);
   const humansOnline = people.filter((p) => !p.isBot && p.status !== "Offline" && !room?.players.some((x) => x.playerId === p.playerId)).slice(0, 6);
-  // RoomView has no format field: elimination rooms carry 5–60 rounds (40 by default), fixed-rounds rooms 1–10.
-  const elimination = room?.mode === "Group" && (room.rounds ?? 0) > 10;
+  const elimination = room?.format === "Elimination";
 
   async function seat(c: CatalogItemView) {
     if (!room) return;
     setSeating(c.id);
     setError(null);
     try {
-      const bot = botByCharacter.get(c.id);
-      if (bot) {
-        // Seat exactly this character (its bot player exists once it has played).
-        await gameApi.invite({ toPlayerId: bot.playerId, kind: "room", roomCode: room.code });
-        setRoom(await api.room(room.code));
-      } else {
-        // First time this character plays: the server seats a character of the same difficulty.
-        setRoom(await api.addBot(room.code, c.botDifficulty ?? "Sharp"));
-        gameApi
-          .directory({ status: "all", take: 100 })
-          .then((d) => setPeople(d.players))
-          .catch(() => undefined);
-      }
+      setRoom(await gameApi.addBot(room.code, { characterId: c.id, difficulty: c.botDifficulty ?? undefined }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not seat that character.");
     } finally {
@@ -289,6 +274,8 @@ function RoomLobby({ code }: { code: string }) {
             <p className="text-xs text-muted">
               {room.mode === "Group" ? (elimination ? `Elimination · board 0–${room.players.length * 5}` : `Group · ${room.rounds} rounds`) : `1v1 · first to ${room.scoreTarget}`} · {room.auctionEnabled ? "auction on" : "no auction"} · {room.players.length}/
               {room.maxPlayers}
+              {room.slapDuel && room.slapDuel !== "Off" ? ` · slap duel ${room.slapDuel.toLowerCase()}` : ""}
+              {room.powers ? " · powers on" : ""}
             </p>
             <div className="mt-2 flex flex-wrap justify-center gap-1">
               {room.ruleChips.map((c) => (
@@ -309,7 +296,7 @@ function RoomLobby({ code }: { code: string }) {
                   <div className="truncate text-sm font-bold">
                     {p.displayName} {p.playerId === me?.id ? "(you)" : ""}
                   </div>
-                  <div className="text-[11px] text-muted">{p.isHost ? "Host" : p.isBot ? `Character · ${p.difficulty}` : "Player"}</div>
+                  <div className="text-[11px] text-muted">{p.isHost ? "Host" : p.isBot ? `Character · ${p.difficulty ?? "bot"}` : "Player"}</div>
                 </div>
               </li>
             ))}
@@ -327,7 +314,7 @@ function RoomLobby({ code }: { code: string }) {
               </div>
               <ul className="scrollbar-none -mx-1 mt-2 flex gap-2 overflow-x-auto px-1 pb-1">
                 {characters.map((c) => {
-                  const taken = seatedNames.has(c.name);
+                  const taken = seatedCharacters.has(c.id);
                   return (
                     <li key={c.id} className="shrink-0">
                       <button
@@ -353,7 +340,7 @@ function RoomLobby({ code }: { code: string }) {
                 {characters.length === 0 &&
                   ["Chill", "Sharp", "Oga"].map((d) => (
                     <li key={d}>
-                      <button className="btn btn-ghost text-xs" disabled={room.players.length >= room.maxPlayers} onClick={() => api.addBot(code, d).then(setRoom).catch((e) => setError(e.message))}>
+                      <button className="btn btn-ghost text-xs" disabled={room.players.length >= room.maxPlayers} onClick={() => gameApi.addBot(code, { difficulty: d }).then(setRoom).catch((e) => setError(e.message))}>
                         + 🤖 {d}
                       </button>
                     </li>

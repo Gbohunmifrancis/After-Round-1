@@ -10,16 +10,16 @@ import { DailyChest } from "@/components/DailyChest";
 import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { Modal } from "@/components/Modal";
-import { PlayerRow, mergePresence, useChallenge, withCharacters } from "@/components/Players";
+import { PlayerRow, mergePresence, useChallenge } from "@/components/Players";
 import { Shell } from "@/components/Shell";
 import { Tilt } from "@/components/Tilt";
 import { api } from "@/lib/api";
-import { gameApi, loadCharacters } from "@/lib/game-api";
+import { gameApi } from "@/lib/game-api";
 import { characters, featuredRoomArt, games } from "@/lib/assets";
 import { useLobbyEvents } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { usePrefs, useSession } from "@/lib/session";
-import type { CatalogItemView, ChallengeView, PresenceView, RoomView } from "@/lib/types";
+import type { ChallengeView, PresenceView, RoomView } from "@/lib/types";
 
 const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
 
@@ -37,7 +37,6 @@ export default function HomePage() {
   const [around, setAround] = useState<{ players: PresenceView[]; online: number } | null>(null);
   const [roomInvite, setRoomInvite] = useState<{ fromName: string; roomCode: string; roomName: string } | null>(null);
   const { challenge, sent, busy } = useChallenge();
-  const [cast, setCast] = useState<CatalogItemView[]>([]);
 
   useEffect(() => {
     if (!player) return;
@@ -47,11 +46,8 @@ export default function HomePage() {
       .directory({ status: "online", take: 12 })
       .then((d) => setAround({ players: d.players, online: d.online }))
       .catch(() => undefined);
-    loadCharacters()
-      .then(setCast)
-      .catch(() => undefined);
   }, [player]);
-  const aroundBots = withCharacters(around?.players.filter((p) => p.isBot) ?? [], cast);
+  const aroundBots = around?.players.filter((p) => p.isBot) ?? [];
 
   useEffect(() => {
     if (!toast) return;

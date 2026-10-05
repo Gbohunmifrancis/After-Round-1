@@ -10,20 +10,6 @@ import { useSession } from "@/lib/session";
 import type { PremiumUsername, UsernameCheck } from "@/lib/types";
 
 export const cleanUsername = (raw: string) => raw.trim().replace(/^@/, "").toLowerCase();
-
-/**
- * Backend quirk: an anonymous check of an unowned reserved name compares owner null with caller null and answers
- * "available" (with its class). A free name has no class, so a classed "available" without a session is re-read
- * as reserved (System) or premium (with its price from the premium list).
- */
-async function checkUsername(name: string): Promise<UsernameCheck> {
-  const r = await gameApi.checkUsername(name);
-  if (!r.available || !r.class || useSession.getState().token) return r;
-  if (r.class === "System") return { ...r, available: false, code: "USERNAME_RESERVED", message: "That name is reserved." };
-  const sale = await gameApi.premiumUsernames(r.username).catch(() => [] as PremiumUsername[]);
-  const hit = sale.find((x) => x.name.toLowerCase() === r.username.toLowerCase());
-  return { ...r, available: false, code: hit ? "USERNAME_PREMIUM" : "USERNAME_RESERVED", message: hit ? "Premium username." : "That name is reserved.", priceGameCoins: hit?.priceGameCoins ?? null };
-}
 export const usernameShapeOk = (u: string) => /^[a-z0-9_]{3,20}$/.test(u);
 
 /**
@@ -39,7 +25,8 @@ export function useUsernameCheck(raw: string, enabled = true): UsernameCheck | n
     if (!enabled || !shapeOk) return;
     let alive = true;
     const id = setTimeout(() => {
-      checkUsername(name)
+      gameApi
+        .checkUsername(name)
         .then((r) => alive && setCheck(r))
         .catch(() => undefined);
     }, 350);
@@ -92,6 +79,24 @@ export function UsernameCard() {
       .catch(() => undefined);
   }, []);
 
+  async function change() {
+    if (!check?.available) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await gameApi.changeUsername(check.username);
+      sfx("purchase");
+      if (player) setPlayer({ ...player, username: r.username });
+      setDone(`You are now @${r.username}.`);
+      setDraft("");
+    } catch (e) {
+      sfx("error");
+      setError(e instanceof ApiError ? e.message : "Could not change your username.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function buy() {
     if (!check || price === null) return;
     setBusy(true);
@@ -121,7 +126,7 @@ export function UsernameCard() {
         <h2 className="eyebrow">Username</h2>
         <span className="heading text-lg">{player.username ? `@${player.username}` : <span className="text-muted">Guest · no tag yet</span>}</span>
       </div>
-      <p className="mt-1 text-[11px] font-bold text-muted">Usernames are unique. Game words and famous names are premium: buy one with Game Coins and it replaces your tag.</p>
+      <p className="mt-1 text-[11px] font-bold text-muted">Usernames are unique. Change to any free name, or buy a premium one (game words, famous names) with Game Coins.</p>
       <div className="relative mt-3">
         <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-black text-muted">@</span>
         <input
@@ -140,7 +145,17 @@ export function UsernameCard() {
         />
         {check?.available && <Icon name="check" size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-green-glow" />}
       </div>
-      {draft && <p className={`mt-1 text-xs font-semibold ${tone}`}>{check?.available && !guest ? "Free to take, but changing to a free name isn't open yet: premium names can be bought here." : hint.text}</p>}
+      {draft && <p className={`mt-1 text-xs font-semibold ${tone}`}>{check?.available && guest ? "Free to take: pick it when you create your account." : hint.text}</p>}
+      {check?.available &&
+        (guest ? (
+          <Link href="/login?next=/profile" className="btn3d mt-3 w-full">
+            <Icon name="shield" size={20} /> Create an account to take it
+          </Link>
+        ) : (
+          <button className="btn3d mt-3 w-full" onClick={change} disabled={busy || check.username === player.username} data-sfx="none">
+            <Icon name="check" size={20} /> {busy ? "Saving…" : `Change to @${check.username} · free`}
+          </button>
+        ))}
       {price !== null &&
         (guest ? (
           <Link href="/login?next=/profile" className="btn3d yellow mt-3 w-full">

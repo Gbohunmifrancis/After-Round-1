@@ -261,9 +261,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
     setPeekBusy(true);
     const r = await ctl.usePower("ThirdEye", playerId);
     setPeekBusy(false);
-    // A peek changes no shared state, so no StateChanged follows: re-read the view for the new uses left.
-    if (r.ok) void ctl.refresh();
-    else {
+    if (!r.ok) {
       sfx("error");
       setToast(r.message ?? "The Third Eye stayed shut.");
     }

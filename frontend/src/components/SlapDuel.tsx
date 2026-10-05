@@ -126,6 +126,8 @@ class DuelDirector {
   private match: MatchView | null = null;
   private art: { hands: CatalogItemView[]; anchors: Record<string, HandArt["anchors"]> } = { hands: [], anchors: {} };
   balance: number | null = null;
+  private artReady = false;
+  private held: GameEvent[] = [];
   doneTimer: (() => void) | null = null;
 
   constructor(
@@ -137,8 +139,19 @@ class DuelDirector {
     engine.bus.on("ui:done", () => this.cb.done());
   }
 
+  /**
+   * Duels start only once the hand catalogue is in, so a side's hand name, sprite and Power/Guard all come from the
+   * same equipped hand (MatchPlayerView.handSkin → /content/hands item → its duel art) from the first frame.
+   */
   setArt(hands: CatalogItemView[], anchors: Record<string, HandArt["anchors"]>) {
     this.art = { hands, anchors };
+    const wasReady = this.artReady;
+    this.artReady = true;
+    if (!wasReady) {
+      if (this.match) this.sync(this.match);
+      for (const evt of this.held.splice(0)) this.onEvent(evt);
+      return;
+    }
     if (this.spec && this.match) {
       const s = this.buildSpec(this.current!, this.match);
       this.spec.slapper.hand = s.slapper.hand;
@@ -262,6 +275,7 @@ class DuelDirector {
   /** Called with every new MatchView (socket or REST). */
   sync(m: MatchView) {
     this.match = m;
+    if (!this.artReady) return;
     const d = m.duel ?? null;
     if (d) this.sample(d.serverNowMs);
     if (m.phase === "SlapDuel" && d) {
@@ -291,6 +305,10 @@ class DuelDirector {
   }
 
   onEvent(evt: GameEvent) {
+    if (!this.artReady) {
+      if (evt.type.startsWith("SlapDuel")) this.held.push(evt);
+      return;
+    }
     if (evt.type === "SlapDuelStarted") {
       const d = evt.payload as DuelView;
       this.sample(d.serverNowMs);
@@ -400,15 +418,8 @@ class DuelDirector {
     const result = { outcome: o, intensity, slapper: scoreOf(d.slapper), defender: scoreOf(d.defender), raw: d.rawCoins ?? 0 };
     const landed = o === "Hit" || o === "Glancing";
     const rounded = Math.round(d.rawCoins ?? 0);
-    let would = d.wouldCoins ?? d.coins ?? 0;
-    let limitedBy = d.limitedBy ?? null;
-    if (!d.stakes && landed && would === 0 && rounded > 0) {
-      // Backend quirk: practice / bot duels cap against an overflowing balance and report 0 "protectedFloor".
-      // Nobody pays here, so "would be" is the slap capped per duel only (Coin Leech raises the cap).
-      const cap = Math.round(CONFIG.perDuelCap * ((d.powersUsed ?? []).some((x) => x.endsWith(":CoinLeech")) ? 1.5 : 1));
-      would = Math.min(rounded, cap);
-      limitedBy = would < rounded ? "perDuelCap" : null;
-    }
+    const would = d.wouldCoins ?? d.coins ?? 0;
+    const limitedBy = d.limitedBy ?? null;
     const money = {
       raw: d.rawCoins ?? 0,
       rounded,

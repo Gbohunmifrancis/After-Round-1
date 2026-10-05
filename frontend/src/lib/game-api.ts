@@ -106,6 +106,11 @@ export const gameApi = {
   sounds: () => call<Record<string, string>>("/content/sounds"),
   powers: () => call<PowerView[]>("/content/powers"),
 
+  /** Seat a bot: exactly this character when given, else any character of the difficulty. */
+  addBot: (code: string, opts: { characterId?: string; difficulty?: string }) => call<RoomView>(`/rooms/${encodeURIComponent(code)}/bots`, { method: "POST", body: JSON.stringify(opts) }),
+  /** Registered players switch to a free username (402 USERNAME_PREMIUM, 403 ACCOUNT_REQUIRED for guests). */
+  changeUsername: (username: string) => call<UsernameCheck>("/me/username", { method: "PUT", body: JSON.stringify({ username }) }),
+
   checkUsername: (username: string) => call<UsernameCheck>(`/usernames/check?username=${encodeURIComponent(username)}`),
   premiumUsernames: (q?: string) => call<PremiumUsername[]>(`/usernames/premium${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   buyPremiumUsername: (username: string) => call<UsernameCheck>("/usernames/premium", { method: "POST", body: JSON.stringify({ username }) }),

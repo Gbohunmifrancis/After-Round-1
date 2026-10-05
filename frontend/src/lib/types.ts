@@ -313,6 +313,8 @@ export interface RoomPlayerView {
   isBot: boolean;
   difficulty?: string | null;
   isHost: boolean;
+  /** Bots play as a character (content catalogue id). */
+  characterId?: string | null;
 }
 
 export interface RoomView {
@@ -332,6 +334,11 @@ export interface RoomView {
   players: RoomPlayerView[];
   expiresAt: string;
   ruleChips: string[];
+  format?: "Elimination" | "FixedRounds" | "FirstTo" | string;
+  slapDuel?: "Off" | "Practice" | "Stakes" | string;
+  powers?: boolean;
+  targetMin?: number;
+  targetMax?: number;
 }
 
 export interface QueueStatus {

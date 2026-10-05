@@ -5,38 +5,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Avatar } from "./Avatar";
 import { Icon } from "./Icon";
-import { ApiError, api } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { gameApi } from "@/lib/game-api";
 import { sfx } from "@/lib/sound";
-import type { CatalogItemView, PresenceStatus, PresenceView } from "@/lib/types";
-
-const CHARACTER_PREFIX = "char:";
-
-/**
- * Bot characters appear in the directory once their bot has played; until then they are listed from the content
- * catalogue (playerId "char:<id>") so every character can be challenged from the start.
- */
-export function withCharacters(players: PresenceView[], characters: CatalogItemView[], q = ""): PresenceView[] {
-  const have = new Set(players.filter((p) => p.isBot).map((p) => p.characterId));
-  const needle = q.trim().toLowerCase().replace(/^@/, "");
-  const extra = characters
-    .filter((c) => c.botDifficulty && !have.has(c.id) && (!needle || c.name.toLowerCase().includes(needle)))
-    .map<PresenceView>((c) => ({
-      playerId: `${CHARACTER_PREFIX}${c.id}`,
-      displayName: c.name,
-      avatarId: c.assetUrl ?? "avatar-bot",
-      isBot: true,
-      status: "Online",
-      lastSeenAt: c.updatedAt,
-      level: 1,
-      wins: 0,
-      losses: 0,
-      matchesPlayed: 0,
-      characterId: c.id,
-      botDifficulty: c.botDifficulty,
-    }));
-  return [...players, ...extra];
-}
+import type { PresenceStatus, PresenceView } from "@/lib/types";
 
 export const STATUS_LOOK: Record<PresenceStatus, { label: string; dot: string; text: string }> = {
   Online: { label: "Online", dot: "bg-green-glow shadow-[0_0_8px_#2ed38f]", text: "text-green-glow" },
@@ -77,13 +49,6 @@ export function useChallenge() {
   async function challenge(p: PresenceView) {
     setBusy(p.playerId);
     try {
-      if (p.playerId.startsWith(CHARACTER_PREFIX)) {
-        // A character that has never played yet: a computer match at its difficulty.
-        const env = await api.computerMatch(p.botDifficulty ?? "Sharp", 5, false);
-        sfx("whoosh");
-        router.push(`/match/${env.match.matchId}`);
-        return;
-      }
       const r = await gameApi.invite({ toPlayerId: p.playerId, kind: "duel", scoreTarget: 5, useAuction: false });
       if (r.matchId) {
         sfx("whoosh");
