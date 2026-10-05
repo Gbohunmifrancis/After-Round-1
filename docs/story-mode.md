@@ -136,7 +136,7 @@ Every dialogue line is skippable; text is data (seeded in code, served by the AP
 
 - Story levels are 1v1 computer matches (finale: group elimination) using the standard rules: board 0–5×players, no repeated finger, unique targets. Story phases are quicker (15 s target, 10 s finger) and scores to win are 2–4, so a level takes about 5–10 minutes. Admins can tune each level (mind, score to win, timers) without a code change.
 - **Finale win:** escaping the table at all wins (★); escaping first or second ★★; escaping first ★★★. The last player left loses and is slapped by the champion.
-- **Stars:** ★ win; ★★ win with the opponent on at most half the score to win; ★★★ win with the opponent on at most one round.
+- **Stars:** ★ win; ★★ win with the opponent on at most half the score to win; ★★★ win with the opponent on at most one round. With a score to win of 2 or 3 every win would be ★★★, so there ★★★ needs a clean sheet (2–0 or 3–0) and 2–1 / 3–1 are ★★.
 - **First clear:** Game Coins `40 + 20 × chapter` (gods ×2), Round Points as for a computer match win. Replays pay normal computer-match rewards. Rewards go through the ledger with idempotency keys (`story:{player}:{level}:first`).
 - **Gods bow:** beating a god for the first time unlocks that god as a playable (diabolical) character in the player's inventory.
 - **Saving the clan:** beating the finale grants the clan's hand (§2) and marks the clan as saved on the player's profile.
