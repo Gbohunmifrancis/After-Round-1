@@ -1,0 +1,405 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>After Round 1 launch trailer compositor</title>
+<style>
+  /* The game's own fonts and brand tokens (frontend/src/app/fonts, globals.css). */
+  @font-face { font-family: "Luckiest Guy"; src: url(/frontend/src/app/fonts/luckiest-guy.woff2) format("woff2"); }
+  @font-face { font-family: "Lilita One"; src: url(/frontend/src/app/fonts/lilita-one.woff2) format("woff2"); }
+  @font-face { font-family: "Nunito"; src: url(/frontend/src/app/fonts/nunito.woff2) format("woff2"); font-weight: 200 1000; }
+  @font-face { font-family: "Permanent Marker"; src: url(/frontend/src/app/fonts/permanent-marker.woff2) format("woff2"); }
+  :root {
+    --ink-deep: #0a0e22; --ink: #11162e; --green: #0e9f6e; --green-glow: #2ed38f; --yellow: #f6c744; --coral: #f05d4e;
+    --cream: #f4ebd0; --gold: #d9a441; --soft: #fff9ee;
+  }
+  html, body { margin: 0; background: var(--ink-deep); overflow: hidden; }
+  #stage { position: relative; overflow: hidden; background: var(--ink-deep); }
+  .layer { position: absolute; inset: 0; }
+  .adire {
+    background-color: #10163a;
+    background-image:
+      radial-gradient(ellipse 120% 60% at 50% -10%, rgba(56, 120, 255, 0.25), transparent 60%),
+      radial-gradient(circle at 12% 85%, rgba(14, 159, 110, 0.2), transparent 40%),
+      radial-gradient(circle at 90% 70%, rgba(246, 199, 68, 0.12), transparent 40%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='none' stroke='%23a8c4ff' stroke-opacity='0.075' stroke-width='2'%3E%3Cpath d='M36 4 68 36 36 68 4 36z'/%3E%3Cpath d='M36 18 54 36 36 54 18 36z'/%3E%3Ccircle cx='36' cy='36' r='4'/%3E%3Cpath d='M0 0l10 10M72 0 62 10M0 72l10-10M72 72 62 62'/%3E%3C/g%3E%3Cg fill='%23a8c4ff' fill-opacity='0.06'%3E%3Ccircle cx='36' cy='8' r='2'/%3E%3Ccircle cx='36' cy='64' r='2'/%3E%3Ccircle cx='8' cy='36' r='2'/%3E%3Ccircle cx='64' cy='36' r='2'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: auto, auto, auto, 180px 180px;
+  }
+  .kente { position: absolute; left: 0; right: 0; height: 16px;
+    background: repeating-linear-gradient(90deg, #0e9f6e 0 27px, #f6c744 27px 39px, #f05d4e 39px 51px, #11162e 51px 60px, #f6c744 60px 72px);
+    box-shadow: 0 3px 0 rgba(0, 0, 0, 0.4); }
+  .kente.big { height: auto; box-shadow: 0 0 40px rgba(0,0,0,.6);
+    background: repeating-linear-gradient(90deg, #0e9f6e 0 54px, #f6c744 54px 78px, #f05d4e 78px 102px, #11162e 102px 120px, #f6c744 120px 144px); }
+  .title-3d {
+    font-family: "Luckiest Guy", "Lilita One", sans-serif; color: #fff7e0; white-space: nowrap; letter-spacing: 0.01em;
+    text-shadow: 0 2px 0 #d9c39a, 0 4px 0 #c9ad7c, 0 6px 0 #b8975f, 0 8px 0 #a07e45, 0 10px 0 #7d5f30, 0 14px 18px rgba(0, 0, 0, 0.65), 0 0 2px #000;
+    -webkit-text-stroke: 2px rgba(40, 20, 0, 0.35);
+  }
+  .title-3d.gold {
+    color: #ffd34d;
+    text-shadow: 0 2px 0 #f0b52b, 0 4px 0 #d99a1b, 0 6px 0 #b97d10, 0 8px 0 #0b7d57, 0 10px 0 #075c40, 0 12px 0 #054330, 0 18px 22px rgba(0, 0, 0, 0.65);
+    -webkit-text-stroke: 3px #0b5b3f;
+  }
+  .title-3d.coral { color: #ff8a7a; text-shadow: 0 3px 0 #f05d4e, 0 6px 0 #c9463a, 0 9px 0 #8f2f26, 0 14px 20px rgba(0,0,0,.6); -webkit-text-stroke: 3px #5c1a14; }
+  .title-3d.green { color: #4cf0a8; text-shadow: 0 3px 0 #0e9f6e, 0 6px 0 #0b7d57, 0 9px 0 #075c40, 0 14px 20px rgba(0,0,0,.6); -webkit-text-stroke: 3px #053d2b; }
+  #caption { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
+  #caption .line { display: block; line-height: 0.98; transform-origin: 50% 60%; will-change: transform, opacity; }
+  /* The phone window */
+  #win { position: absolute; overflow: hidden; border-radius: 46px; background: #0a0e22;
+    box-shadow: 0 0 0 3px #3a2a12, 0 0 0 8px #d9a441, 0 0 0 10px #6b4a17, 0 30px 60px rgba(0, 0, 0, 0.6), 0 0 80px rgba(246, 199, 68, 0.12); }
+  #win img.shot { position: absolute; left: 0; top: 0; transform-origin: 0 0; image-rendering: auto; }
+  #flash { position: absolute; inset: 0; background: #fff3c8; opacity: 0; mix-blend-mode: screen; }
+  .tap { position: absolute; width: 0; height: 0; }
+  .tap i { position: absolute; left: 0; top: 0; border-radius: 50%; transform: translate(-50%, -50%); }
+  #rays { position: absolute; border-radius: 50%; background: repeating-conic-gradient(from 0deg, rgba(255, 220, 120, 0.2) 0 10deg, transparent 10deg 20deg);
+    -webkit-mask-image: radial-gradient(circle, #000 22%, transparent 68%); }
+  .hand { position: absolute; filter: drop-shadow(0 18px 18px rgba(0, 0, 0, 0.55)); transform-origin: 50% 90%; }
+  .dust { position: absolute; border-radius: 50%; background: radial-gradient(closest-side, rgba(244, 235, 208, 0.6), rgba(244, 235, 208, 0)); }
+  .logo { position: absolute; display: flex; flex-direction: column; align-items: center; line-height: 0.85; }
+  .logo .tag { margin-top: 0.5em; display: flex; gap: 0.5em; align-items: center; font: 900 0.2em "Nunito", sans-serif; letter-spacing: 0.35em; color: rgba(244, 235, 208, 0.9); text-transform: uppercase; }
+  .logo .tag b { display: inline-block; width: 2.2em; height: 0.18em; border-radius: 9px; background: #2ed38f; }
+  .cta { position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 0.36em; font-family: "Lilita One", sans-serif; color: #3a2a00;
+    background: linear-gradient(180deg, #ffe27a, #f6c744); box-shadow: inset 0 0.05em 0 rgba(255,255,255,.5), inset 0 -0.04em 0 rgba(0,0,0,.15), 0 0.12em 0 #b07f12, 0 0.25em 0.4em rgba(0,0,0,.5); overflow: hidden; white-space: nowrap; }
+  .cta::before { content: ""; position: absolute; inset: 0.06em 0.12em 52% 0.12em; border-radius: 0.3em 0.3em 0.6em 0.6em; background: linear-gradient(180deg, rgba(255,255,255,.45), rgba(255,255,255,.04)); }
+  .cta .shine { position: absolute; top: -50%; width: 30%; height: 200%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent); transform: rotate(18deg); }
+  .chip { position: absolute; display: flex; align-items: center; justify-content: center; gap: 0.4em; border-radius: 999px; font: 900 1em "Nunito", sans-serif; letter-spacing: 0.22em; text-transform: uppercase; white-space: nowrap; }
+  .sub { position: absolute; font: 900 1em "Nunito", sans-serif; color: var(--cream); text-align: center; white-space: nowrap; }
+  .marker { font-family: "Permanent Marker", cursive; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <filter id="hblur" x="-20%" y="-5%" width="140%" height="110%"><feGaussianBlur id="hblurAmt" stdDeviation="0 0" /></filter>
+</svg>
+<div id="stage">
+  <div class="layer adire" id="bg"></div>
+  <div id="rays"></div>
+  <div class="kente" id="kTop" style="top:0"></div>
+  <div class="kente" id="kBot" style="bottom:0"></div>
+  <!-- hook -->
+  <div id="hook" class="layer">
+    <img class="hand" id="h0" src="/frontend/public/assets/hands/hand-0.webp" />
+    <img class="hand" id="h2" src="/frontend/public/assets/hands/hand-2.webp" />
+    <img class="hand" id="h5" src="/frontend/public/assets/hands/hand-5.webp" />
+    <div class="dust" id="hdust"></div>
+  </div>
+  <div id="win"><img class="shot" id="shot" /><div id="taps"></div><div id="flash"></div></div>
+  <div id="caption"></div>
+  <!-- end card -->
+  <div id="end" class="layer">
+    <img id="icon" src="/frontend/public/icons/icon-512.png" style="position:absolute" />
+    <div class="logo" id="logo">
+      <span class="title-3d" id="logoA" style="transform: rotate(-2deg)">AFTER</span>
+      <span class="title-3d gold" id="logoB" style="position:relative; margin-top:-0.04em; transform: rotate(1deg)">ROUND 1
+        <svg style="position:absolute; bottom:-0.16em; left:6%; height:0.16em; width:88%" viewBox="0 0 200 12" preserveAspectRatio="none"><path d="M2 8 C 40 2, 90 11, 130 5 S 190 6, 198 4" stroke="#f05d4e" stroke-width="6" fill="none" stroke-linecap="round"/></svg>
+      </span>
+      <span class="tag"><b></b>Nigerian games forever<b></b></span>
+    </div>
+    <div class="chip" id="soon" style="background: linear-gradient(180deg,#1fa874,#0b7d57); color:#fff9ee; box-shadow: 0 0 0 3px #f6c744, 0 8px 0 #053d2b, 0 14px 24px rgba(0,0,0,.45)">Launching soon</div>
+    <div class="cta" id="cta"><span id="ctaText">afterround1.tech</span><i class="shine" id="ctaShine"></i></div>
+    <div class="sub" id="free">Play free · Guests welcome</div>
+  </div>
+  <div class="layer" id="wipe"><div class="kente big" id="wipeBand"></div></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const easeOut = (k) => 1 - Math.pow(1 - clamp(k), 3);
+const easeIn = (k) => Math.pow(clamp(k), 3);
+const easeInOut = (k) => { k = clamp(k); return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
+/** Overshooting "slam" curve: 0 → 1 with a squash past 1 and a settle. */
+const slam = (k) => { k = clamp(k); return k < 0.55 ? easeIn(k / 0.55) : 1 + Math.sin((k - 0.55) / 0.45 * Math.PI) * 0.08 * (1 - (k - 0.55) / 0.45); };
+const backOut = (k) => { k = clamp(k); const c = 2.2; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+
+let T = null; // timeline
+let F = null; // format geometry
+let footageMeta = {};
+const cache = new Map();
+
+window.setup = async (timeline, format, meta) => {
+  T = timeline;
+  footageMeta = meta;
+  const W = format === "landscape" ? 1920 : 1080, H = format === "landscape" ? 1080 : 1920;
+  const vertical = format !== "landscape";
+  F = vertical
+    ? { W, H, vertical, win: { x: 130, y: 512, w: 820, h: 1376, r: 46 }, cap: { x: 60, y: 236, w: 840, h: 266, size: 116 } }
+    : { W, H, vertical, win: { x: 290, y: 44, w: 600, h: 992, r: 42 }, cap: { x: 975, y: 200, w: 880, h: 680, size: 150 } };
+  const st = $("stage");
+  st.style.width = W + "px"; st.style.height = H + "px";
+  const w = $("win");
+  Object.assign(w.style, { left: F.win.x + "px", top: F.win.y + "px", width: F.win.w + "px", height: F.win.h + "px", borderRadius: F.win.r + "px" });
+  Object.assign($("caption").style, { left: F.cap.x + "px", top: F.cap.y + "px", width: F.cap.w + "px", height: F.cap.h + "px" });
+  await document.fonts.load("100px 'Luckiest Guy'");
+  await document.fonts.load("100px 'Lilita One'");
+  await document.fonts.load("900 40px 'Nunito'");
+  await document.fonts.load("40px 'Permanent Marker'");
+  await Promise.all([...document.images].map((i) => i.decode().catch(() => {})));
+  return true;
+};
+
+function sceneAt(t) {
+  return T.scenes.find((s) => t >= s.from - 1e-6 && t < s.to - 1e-6) ?? T.scenes[T.scenes.length - 1];
+}
+function clipAt(t) {
+  for (const s of T.scenes) for (const c of s.clips ?? []) if (t >= c.at - 1e-6 && t < c.at + c.dur - 1e-6) return { s, c };
+  return null;
+}
+function keyed(list, t, key) {
+  list = list?.filter((k) => k[key] !== undefined);
+  if (!list?.length) return undefined;
+  if (t <= list[0].t) return list[0][key];
+  for (let i = 1; i < list.length; i++) {
+    if (t <= list[i].t) {
+      const a = list[i - 1], b = list[i];
+      return lerp(a[key], b[key], easeInOut((t - a.t) / (b.t - a.t)));
+    }
+  }
+  return list[list.length - 1][key];
+}
+
+async function setImg(img, url) {
+  if (img.dataset.src === url) return;
+  img.dataset.src = url;
+  img.src = url;
+  await img.decode().catch(() => {});
+}
+
+// ---------------------------------------------------------------- caption
+let capKey = null;
+function caption(t) {
+  const el = $("caption");
+  const s = sceneAt(t);
+  const lines = s.caption ?? null;
+  if (!lines) { el.innerHTML = ""; capKey = null; return; }
+  const key = s.id;
+  if (capKey !== key) {
+    capKey = key;
+    const box = s.capBox === "hook" ? (F.vertical ? { x: 50, y: 360, w: 860, h: 620, size: 150 } : { x: 160, y: 110, w: 1600, h: 400, size: 168 }) : F.cap;
+    Object.assign(el.style, { left: box.x + "px", top: box.y + "px", width: box.w + "px", height: box.h + "px" });
+    el.dataset.size = box.size;
+    el.dataset.w = box.w;
+    el.innerHTML = "";
+    lines.forEach((l, i) => {
+      const span = document.createElement("span");
+      span.className = "line title-3d" + (l.tone ? " " + l.tone : "");
+      span.textContent = l.text;
+      el.appendChild(span);
+    });
+    // Fit: the longest line fills at most the caption width.
+    const max = Number(el.dataset.size) * (s.capScale ?? 1);
+    [...el.children].forEach((sp) => (sp.style.fontSize = max + "px"));
+    const widest = Math.max(...[...el.children].map((sp) => sp.scrollWidth));
+    const k = Math.min(1, (Number(el.dataset.w) - 30) / widest);
+    [...el.children].forEach((sp) => (sp.style.fontSize = max * k + "px"));
+  }
+  const beat = T.beat;
+  [...el.children].forEach((sp, i) => {
+    const t0 = s.from + (lines[i].at ?? i * beat * 0.5) + 0.02;
+    const k = (t - t0) / 0.2;
+    const outK = clamp((t - (s.to - 0.12)) / 0.12);
+    if (k < 0) { sp.style.opacity = 0; return; }
+    const sc = k < 1 ? lerp(1.45, 1, slam(k)) : 1;
+    const rot = (i % 2 ? 2 : -3) + (k < 1 ? (1 - easeOut(k)) * (i % 2 ? 6 : -8) : 0);
+    const bob = Math.sin((t - t0) * 2 * Math.PI / (beat * 2)) * 3;
+    sp.style.opacity = clamp(k * 3) * (1 - outK);
+    sp.style.transform = `translateY(${bob - outK * 30}px) rotate(${rot}deg) scale(${sc * (1 - outK * 0.15)})`;
+  });
+}
+
+// ---------------------------------------------------------------- phone window
+async function windowAt(t) {
+  const w = $("win"), img = $("shot");
+  const hit = clipAt(t);
+  if (!hit) { w.classList.add("hidden"); return; }
+  w.classList.remove("hidden");
+  const { s, c } = hit;
+  const local = t - c.at;
+  const meta = footageMeta[c.src];
+  const ft = c.in + local * (c.speed ?? 1);
+  const frame = Math.min(meta.frames - 1, Math.max(0, Math.round(ft * 30)));
+  await setImg(img, `/footage/${c.src}/${String(frame).padStart(5, "0")}.jpg`);
+  // Camera: y = CSS px of the screen at the window's top, z = zoom (1 = full screen width), x = horizontal centre in CSS px.
+  const z = keyed(c.cam, local, "z") ?? 1;
+  const y = keyed(c.cam, local, "y") ?? 0;
+  const cx = keyed(c.cam, local, "x") ?? 195;
+  const k = (F.win.w * z) / 390; // output px per CSS px
+  const visW = 390 / z, visH = F.win.h / k;
+  const x0 = clamp(cx - visW / 2, 0, 390 - visW);
+  const y0 = clamp(y, 0, 844 - visH);
+  // footage is 1170 px wide (DPR 3)
+  const sc = k / 3;
+  let tx = -x0 * k, ty = -y0 * k;
+  // Transitions in/out of the clip
+  let blur = 0, wx = 0, ws = 1, flash = 0, wy = 0, rot = 0;
+  const tin = c.inFx ?? null, tout = c.outFx ?? null;
+  const into = local, left = c.dur - local;
+  if (tin === "whip" && into < 0.16) { const q = 1 - easeOut(into / 0.16); wx = q * F.win.w * 0.9; blur = q * 34; }
+  if (tout === "whip" && left < 0.14) { const q = easeIn(1 - left / 0.14); wx = -q * F.win.w * 0.9; blur = q * 34; }
+  if (tin === "slam" && into < 0.24) { const q = into / 0.24; ws = lerp(1.14, 1, slam(q)); flash = (1 - q) * 0.55; rot = (1 - easeOut(q)) * -1.5; }
+  if (tin === "pop" && into < 0.3) { const q = into / 0.3; ws = lerp(0.6, 1, backOut(q)); wy = (1 - easeOut(q)) * 120; }
+  if (tin === "cut" && into < 0.12) flash = (1 - into / 0.12) * 0.35;
+  if (c.shake) for (const sh of c.shake) { const d = local - sh.t; if (d >= 0 && d < 0.35) { const a = (1 - d / 0.35) * (sh.a ?? 14); wx += Math.sin(d * 90) * a; wy += Math.cos(d * 70) * a * 0.6; } }
+  img.style.width = 1170 + "px";
+  img.style.transform = `translate(${tx + wx}px, ${ty}px) scale(${sc})`;
+  img.style.filter = blur > 0.5 ? "url(#hblur)" : "none";
+  $("hblurAmt").setAttribute("stdDeviation", `${blur / sc / 1} 0`);
+  w.style.transform = `translateY(${wy}px) scale(${ws}) rotate(${rot}deg)`;
+  $("flash").style.opacity = flash;
+  // Tap ripples from the recording's events
+  const taps = $("taps");
+  taps.innerHTML = "";
+  for (const e of meta.events ?? []) {
+    if (!e.name.startsWith("tap") && e.name !== "press") continue;
+    if (e.x == null) continue;
+    const dt = (ft - e.f / 30);
+    if (dt < -0.05 || dt > 0.45) continue;
+    const q = clamp((dt + 0.05) / 0.5);
+    const px = (e.x - x0) * k + wx, py = (e.y - y0) * k;
+    const d = document.createElement("div");
+    d.className = "tap";
+    d.style.left = px + "px"; d.style.top = py + "px";
+    const r1 = lerp(20, 120, easeOut(q)) * (F.vertical ? 1 : 0.75);
+    d.innerHTML = `<i style="width:${r1 * 2}px;height:${r1 * 2}px;border:${lerp(10, 2, q)}px solid rgba(255,227,122,${(1 - q) * 0.95});box-shadow:0 0 24px rgba(246,199,68,${(1 - q) * 0.7})"></i>` +
+      `<i style="width:${44 * (1 - q * 0.3)}px;height:${44 * (1 - q * 0.3)}px;background:rgba(255,249,238,${clamp(1 - q * 1.6) * 0.75})"></i>`;
+    taps.appendChild(d);
+  }
+}
+
+// ---------------------------------------------------------------- hook: kente wipe, fists slam, captions
+function hook(t) {
+  const H = $("hook");
+  const s = T.scenes[0];
+  if (t >= s.to) { H.classList.add("hidden"); return; }
+  H.classList.remove("hidden");
+  const beat = T.beat;
+  const hands = ["h0", "h2", "h5"].map($);
+  const size = F.vertical ? 330 : 250;
+  const baseY = F.vertical ? 1420 : 1000;
+  const cx = F.vertical ? 480 : F.W * 0.5;
+  const gap = size * 0.98;
+  // Slam cycle per beat (like the splash: lift on the off-beat, slam on the beat).
+  const hits = T.hookHits;
+  let lift = 0, squash = 0, shake = 0;
+  for (const h of hits) {
+    const d = t - h;
+    if (d > -beat * 0.55 && d < 0) lift = Math.max(lift, easeOut((d + beat * 0.55) / (beat * 0.4)) * (1 - easeIn(clamp((d + beat * 0.15) / (beat * 0.15)))));
+    if (d >= 0 && d < 0.25) { squash = Math.max(squash, 1 - d / 0.25); shake = Math.max(shake, 1 - d / 0.25); }
+  }
+  const handsOut = t > T.hookHandsOut ? easeIn((t - T.hookHandsOut) / 0.2) : 0;
+  hands.forEach((el, i) => {
+    el.style.width = size + "px"; el.style.height = size + "px";
+    const enter = easeOut(clamp((t - 0.1 - i * 0.06) / 0.25));
+    const x = cx + (i - 1) * gap - size / 2;
+    const y = baseY - size - lift * 70 * (1 + i * 0.1) + (1 - enter) * 500 + handsOut * 700;
+    const sx = 1 + squash * 0.1, sy = 1 - squash * 0.12;
+    el.style.left = x + "px"; el.style.top = y + "px";
+    el.style.transform = `rotate(${-lift * 7 + (i - 1) * 2}deg) scale(${sx}, ${sy})`;
+    el.style.opacity = enter;
+  });
+  const dust = $("hdust");
+  Object.assign(dust.style, { left: cx - gap * 1.6 + "px", top: baseY - 26 + "px", width: gap * 3.2 + "px", height: "60px", opacity: squash * 0.9, transform: `scaleX(${1.4 - squash * 0.5})` });
+  $("stage").style.transform = shake ? `translate(${Math.sin(t * 160) * shake * 9}px, ${Math.cos(t * 130) * shake * 7}px)` : "";
+}
+
+// ---------------------------------------------------------------- kente wipe (full-frame band sweeps across on cuts)
+function wipe(t) {
+  const band = $("wipeBand");
+  const w = (T.wipes ?? []).find((x) => t >= x.t - x.d / 2 && t <= x.t + x.d / 2);
+  if (!w) { band.style.display = "none"; return; }
+  band.style.display = "block";
+  const k = (t - (w.t - w.d / 2)) / w.d; // 0..1
+  const D = Math.hypot(F.W, F.H);
+  const thick = D * 0.55;
+  Object.assign(band.style, { position: "absolute", width: D * 1.6 + "px", height: thick + "px", left: F.W / 2 - D * 0.8 + "px", top: F.H / 2 - thick / 2 + "px",
+    transform: `rotate(-24deg) translateY(${lerp(D * 0.95, -D * 0.95, easeInOut(k))}px)` });
+}
+
+// ---------------------------------------------------------------- end card
+function endCard(t) {
+  const E = $("end");
+  const s = T.scenes[T.scenes.length - 1];
+  const rays = $("rays");
+  if (t < s.from) { E.classList.add("hidden"); rays.style.display = "none"; return; }
+  E.classList.remove("hidden");
+  rays.style.display = "block";
+  const L = t - s.from;
+  const beat = T.beat;
+  const V = F.vertical;
+  // Vertical: the column sits left of centre, clear of the platform buttons on the right 15%.
+  const cx = V ? 480 : F.W / 2;
+  // layout
+  const iconS = V ? 250 : 360;
+  const logoSize = V ? 190 : 150;
+  const g = V
+    ? { icon: [cx, 452], logo: [cx, 790], soon: [cx, 1085], cta: [cx, 1252], free: [cx, 1412] }
+    : { icon: [600, 540], logo: [1200, 330], soon: [1200, 610], cta: [1200, 765], free: [1200, 905] };
+  const raySize = V ? 1500 : 1300;
+  Object.assign(rays.style, { width: raySize + "px", height: raySize + "px", left: g.logo[0] - raySize / 2 + "px", top: g.logo[1] - raySize / 2 + "px", transform: `rotate(${L * 14}deg)`, opacity: easeOut(L / 0.4) });
+
+  const icon = $("icon");
+  const ik = (L - 0.0) / 0.32;
+  Object.assign(icon.style, { width: iconS + "px", height: iconS + "px", left: g.icon[0] - iconS / 2 + "px", top: g.icon[1] - iconS / 2 + "px",
+    opacity: clamp(ik * 4), transform: `translateY(${(1 - slam(ik)) * -260}px) rotate(${(1 - easeOut(ik)) * -12 + Math.sin(L * 3) * 2}deg) scale(${ik < 1 ? lerp(1.4, 1, slam(ik)) : 1 + Math.max(0, Math.sin(((L - 0.32) / beat) * Math.PI)) * 0.025})`,
+    filter: "drop-shadow(0 18px 24px rgba(0,0,0,.55))" });
+
+  const logo = $("logo");
+  logo.style.fontSize = logoSize + "px";
+  logo.querySelector(".tag").style.fontSize = V ? "0.17em" : "0.2em";
+  const lk = (L - beat * 0.25) / 0.26;
+  const lb = logo.getBoundingClientRect();
+  Object.assign(logo.style, { left: g.logo[0] - logo.offsetWidth / 2 + "px", top: g.logo[1] - logo.offsetHeight / 2 + "px", opacity: clamp(lk * 4),
+    transform: `scale(${lk < 1 ? lerp(1.6, 1, slam(lk)) : 1 + Math.sin((L / beat) * Math.PI) * 0.012})` });
+
+  const soon = $("soon");
+  soon.style.fontSize = (V ? 40 : 34) + "px";
+  soon.style.padding = V ? "18px 40px" : "14px 34px";
+  const sk = (L - beat * 0.75) / 0.3;
+  Object.assign(soon.style, { left: g.soon[0] - soon.offsetWidth / 2 + "px", top: g.soon[1] - soon.offsetHeight / 2 + "px", opacity: clamp(sk * 3), transform: `scale(${lerp(0.5, 1, backOut(sk))})` });
+
+  const cta = $("cta");
+  cta.style.fontSize = (V ? 84 : 84) + "px";
+  cta.style.padding = V ? "26px 54px 34px" : "22px 52px 30px";
+  const ck = (L - beat * 1.25) / 0.32;
+  const pulse = L > beat * 1.25 + 0.32 ? 1 + Math.pow(Math.max(0, Math.cos(((L - beat * 1.25) / beat) * Math.PI)), 6) * 0.045 : 1;
+  const glow = L > beat * 1.25 + 0.32 ? 0.35 + 0.65 * Math.pow(Math.max(0, Math.cos(((L - beat * 1.25) / beat) * Math.PI)), 4) : 0;
+  Object.assign(cta.style, { left: g.cta[0] - cta.offsetWidth / 2 + "px", top: g.cta[1] - cta.offsetHeight / 2 + "px", opacity: clamp(ck * 3),
+    transform: `scale(${(ck < 1 ? lerp(0.3, 1, backOut(ck)) : 1) * pulse})`,
+    boxShadow: `inset 0 0.05em 0 rgba(255,255,255,.5), inset 0 -0.04em 0 rgba(0,0,0,.15), 0 0.12em 0 #b07f12, 0 0.25em 0.4em rgba(0,0,0,.5), 0 0 ${60 + glow * 60}px rgba(246,199,68,${glow * 0.75})` });
+  const sh = $("ctaShine");
+  const shk = ((L - beat * 2) % (beat * 4)) / (beat * 1.2);
+  sh.style.left = lerp(-40, 140, clamp(shk)) + "%";
+
+  const free = $("free");
+  free.style.fontSize = (V ? 46 : 42) + "px";
+  const fk = (L - beat * 1.75) / 0.3;
+  Object.assign(free.style, { left: g.free[0] - free.offsetWidth / 2 + "px", top: g.free[1] - free.offsetHeight / 2 + "px", opacity: clamp(fk * 2), transform: `translateY(${(1 - easeOut(fk)) * 30}px)` });
+  free.innerHTML = `Play free <span style="color:#f6c744">·</span> Guests welcome`;
+  // Final hit: everything pops once on the last beat.
+  const fin = L - (T.finalHit - s.from);
+  if (fin >= 0) {
+    const q = clamp(fin / 0.3);
+    E.style.transform = `scale(${1 + Math.sin(q * Math.PI) * 0.03})`;
+  } else E.style.transform = "";
+}
+
+// ---------------------------------------------------------------- frame
+window.render = async (t) => {
+  hook(t);
+  caption(t);
+  await windowAt(t);
+  endCard(t);
+  wipe(t);
+  // Background: strips and a slow drift of the adire
+  $("bg").style.backgroundPosition = `0 0, 0 0, 0 0, ${-t * 12}px ${t * 20}px`;
+  const kIn = easeOut(t / 0.3);
+  $("kTop").style.clipPath = `inset(0 ${100 - kIn * 100}% 0 0)`;
+  $("kBot").style.clipPath = `inset(0 0 0 ${100 - kIn * 100}%)`;
+  // Final fade (last 0.12 s) to the end card colour, not black: the loop back to the start stays on brand.
+  return true;
+};
+window.__ready = true;
+</script>
+</body>
+</html>
