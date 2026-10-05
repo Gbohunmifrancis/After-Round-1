@@ -265,6 +265,12 @@ public sealed record CatalogItem(
     /// </summary>
     public bool StoryOnly { get; init; }
 
+    /// <summary>
+    /// Never sold: earned by a feat instead (for example <c>daily-streak-7</c>, the 7-day daily-reward streak, see Economy/StreakRewards.cs).
+    /// The shop shows it locked with how to earn it until the player owns it.
+    /// </summary>
+    public string? Unlock { get; init; }
+
     public bool Enabled { get; init; } = true;
     public int SortOrder { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }

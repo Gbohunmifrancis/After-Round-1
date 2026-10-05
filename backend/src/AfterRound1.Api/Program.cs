@@ -118,6 +118,8 @@ builder.Services.AddSingleton<AccountService>();
 builder.Services.AddSingleton<GuestSweeper>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<GuestSweeper>());
 builder.Services.AddSingleton<DailyRewardService>();
+// Analytics, gifts and take-backs, in-app notices, the calendar day and the 7-day streak reward (Analytics/AdminOpsSetup.cs).
+AfterRound1.Api.Analytics.AdminOpsSetup.AddAdminOps(builder.Services, config);
 builder.Services.AddSingleton<EconomyService>();
 builder.Services.AddSingleton<PricingService>();
 builder.Services.AddSingleton<ShopService>();
@@ -271,6 +273,7 @@ var app = builder.Build();
 
 // Migrate, seed and load the caches from PostgreSQL before anything is served.
 app.Services.GetRequiredService<DataBootstrapper>().Run(app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value.MigrateOnStartup);
+AfterRound1.Api.Analytics.AdminOpsSetup.StartAdminOps(app.Services);
 
 // Live leaderboard and presence refresh whenever a match ends.
 {
@@ -385,6 +388,7 @@ app.MapHub<AuctionHub>("/hubs/auction");
 app.MapApi();
 app.MapGameContent();
 app.MapStory();
+app.MapAdminOps();
 
 app.Run();
 

@@ -176,6 +176,11 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("tier");
 
+                    b.Property<string>("Unlock")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("unlock");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -359,6 +364,9 @@ namespace AfterRound1.Api.Persistence.Migrations
                     b.HasIndex("IdempotencyKey")
                         .IsUnique()
                         .HasDatabaseName("ix_ledger_entries_idempotency_key");
+
+                    b.HasIndex("Timestamp")
+                        .HasDatabaseName("ix_ledger_entries_timestamp");
 
                     b.HasIndex("PlayerId", "Timestamp")
                         .HasDatabaseName("ix_ledger_entries_player_id_timestamp");
@@ -557,11 +565,17 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_payment_orders_checkout_id");
 
+                    b.HasIndex("FulfilledAt")
+                        .HasDatabaseName("ix_payment_orders_fulfilled_at");
+
                     b.HasIndex("RefundId")
                         .HasDatabaseName("ix_payment_orders_refund_id");
 
                     b.HasIndex("RefundReference")
                         .HasDatabaseName("ix_payment_orders_refund_reference");
+
+                    b.HasIndex("RefundedAt")
+                        .HasDatabaseName("ix_payment_orders_refunded_at");
 
                     b.HasIndex("PlayerId", "IdempotencyKey")
                         .IsUnique()
@@ -893,6 +907,37 @@ namespace AfterRound1.Api.Persistence.Migrations
                     b.ToTable("uploaded_assets", (string)null);
                 });
 
+            modelBuilder.Entity("AfterRound1.Api.Persistence.AnalyticsPlayer", b =>
+                {
+                    b.Property<string>("PlayerId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("SignedUpAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("signed_up_at");
+
+                    b.Property<bool>("StartedAsGuest")
+                        .HasColumnType("boolean")
+                        .HasColumnName("started_as_guest");
+
+                    b.HasKey("PlayerId")
+                        .HasName("pk_analytics_players");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_analytics_players_created_at");
+
+                    b.HasIndex("SignedUpAt")
+                        .HasDatabaseName("ix_analytics_players_signed_up_at");
+
+                    b.ToTable("analytics_players", (string)null);
+                });
+
             modelBuilder.Entity("AfterRound1.Api.Persistence.AppSetting", b =>
                 {
                     b.Property<string>("Key")
@@ -945,6 +990,77 @@ namespace AfterRound1.Api.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_balances_non_negative", "round_points >= 0 AND game_coins_available >= 0 AND game_coins_held >= 0");
                         });
+                });
+
+            modelBuilder.Entity("AfterRound1.Api.Persistence.ItemGrant", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("action");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("actor");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("ItemId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("item_id");
+
+                    b.Property<string>("PlayerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("source");
+
+                    b.Property<bool>("Unequipped")
+                        .HasColumnType("boolean")
+                        .HasColumnName("unequipped");
+
+                    b.HasKey("Id")
+                        .HasName("pk_item_grants");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_item_grants_idempotency_key");
+
+                    b.HasIndex("PlayerId", "At")
+                        .HasDatabaseName("ix_item_grants_player_id_at");
+
+                    b.ToTable("item_grants", (string)null);
                 });
 
             modelBuilder.Entity("AfterRound1.Api.Persistence.LeaderboardScore", b =>
@@ -1029,6 +1145,9 @@ namespace AfterRound1.Api.Persistence.Migrations
 
                     b.HasKey("MatchId", "PlayerId")
                         .HasName("pk_match_participants");
+
+                    b.HasIndex("EndedAt")
+                        .HasDatabaseName("ix_match_participants_ended_at");
 
                     b.HasIndex("PlayerId", "EndedAt")
                         .HasDatabaseName("ix_match_participants_player_id_ended_at");
@@ -1141,6 +1260,148 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasDatabaseName("ix_match_records_ended_at");
 
                     b.ToTable("match_records", (string)null);
+                });
+
+            modelBuilder.Entity("AfterRound1.Api.Persistence.OnlineSample", b =>
+                {
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<int>("InMatch")
+                        .HasColumnType("integer")
+                        .HasColumnName("in_match");
+
+                    b.Property<int>("Online")
+                        .HasColumnType("integer")
+                        .HasColumnName("online");
+
+                    b.HasKey("At")
+                        .HasName("pk_online_samples");
+
+                    b.ToTable("online_samples", (string)null);
+                });
+
+            modelBuilder.Entity("AfterRound1.Api.Persistence.PlayerActivityDay", b =>
+                {
+                    b.Property<string>("PlayerId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen_at");
+
+                    b.HasKey("PlayerId", "Day")
+                        .HasName("pk_player_activity_days");
+
+                    b.HasIndex("Day", "PlayerId")
+                        .HasDatabaseName("ix_player_activity_days_day_player_id");
+
+                    b.ToTable("player_activity_days", (string)null);
+                });
+
+            modelBuilder.Entity("AfterRound1.Api.Persistence.PlayerNotice", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Body")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("body");
+
+                    b.Property<long?>("Coins")
+                        .HasColumnType("bigint")
+                        .HasColumnName("coins");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ItemId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("item_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("PlayerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<DateTimeOffset?>("SeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("seen_at");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id")
+                        .HasName("pk_player_notices");
+
+                    b.HasIndex("PlayerId", "CreatedAt")
+                        .HasDatabaseName("ix_player_notices_player_id_created_at")
+                        .HasFilter("seen_at IS NULL");
+
+                    b.ToTable("player_notices", (string)null);
+                });
+
+            modelBuilder.Entity("AfterRound1.Api.Persistence.PlayerSession", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<string>("PlayerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_player_sessions");
+
+                    b.HasIndex("EndedAt")
+                        .HasDatabaseName("ix_player_sessions_ended_at")
+                        .HasFilter("ended_at IS NULL");
+
+                    b.HasIndex("StartedAt")
+                        .HasDatabaseName("ix_player_sessions_started_at");
+
+                    b.HasIndex("PlayerId", "StartedAt")
+                        .HasDatabaseName("ix_player_sessions_player_id_started_at");
+
+                    b.ToTable("player_sessions", (string)null);
                 });
 
             modelBuilder.Entity("AfterRound1.Api.Persistence.RefreshToken", b =>

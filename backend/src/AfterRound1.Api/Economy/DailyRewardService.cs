@@ -1,3 +1,4 @@
+using AfterRound1.Api.Content;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Infrastructure;
 using AfterRound1.Api.Persistence;
@@ -5,29 +6,43 @@ using AfterRound1.Api.Persistence;
 namespace AfterRound1.Api.Economy;
 
 public sealed record DailyRewardDay(int Day, long Coins, bool Claimed, bool Today);
-public sealed record DailyRewardStatus(bool CanClaim, int Streak, int TodayIndex, IReadOnlyList<DailyRewardDay> Track, DateTimeOffset NextResetAt);
-public sealed record DailyClaimResult(long Coins, int Streak, DailyRewardStatus Status, Balance Balance);
 
-/// <summary>Daily check-in: one Game Coin grant per UTC day, growing over a 7-day streak and resetting if a day is missed.</summary>
+/// <summary>
+/// <paramref name="Reward"/>: the character the 7-day streak unlocks and the progress toward it ("Day 4 of 7"). <paramref name="TimeZone"/>:
+/// the calendar the days are counted in.
+/// </summary>
+public sealed record DailyRewardStatus(bool CanClaim, int Streak, int TodayIndex, IReadOnlyList<DailyRewardDay> Track, DateTimeOffset NextResetAt,
+    StreakRewardView? Reward = null, string? TimeZone = null);
+
+/// <summary><paramref name="Unlocked"/>: set when this claim completed the 7-day streak and unlocked the streak character.</summary>
+public sealed record DailyClaimResult(long Coins, int Streak, DailyRewardStatus Status, Balance Balance, CatalogItemView? Unlocked = null);
+
+/// <summary>
+/// Daily check-in: one Game Coin grant per calendar day (in <c>Calendar:TimeZone</c>, default Africa/Lagos), growing over a 7-day streak.
+/// The streak counts consecutive calendar days with a claim: claiming the day after the last claim adds one, missing a day starts again at
+/// 1. Reaching 7 unlocks the streak character once (<see cref="StreakRewards"/>).
+/// </summary>
 public sealed class DailyRewardService
 {
     public static readonly long[] Track = { 20, 30, 40, 50, 60, 80, 150 };
     private readonly InMemoryStore _store;
     private readonly EconomyService _economy;
-    private readonly ISystemClock _clock;
+    private readonly GameCalendar _calendar;
     private readonly Db _db;
     private readonly PlayerRepository _players;
+    private readonly StreakRewards _streak;
 
-    public DailyRewardService(InMemoryStore store, EconomyService economy, ISystemClock clock, Db db, PlayerRepository players)
+    public DailyRewardService(InMemoryStore store, EconomyService economy, GameCalendar calendar, Db db, PlayerRepository players, StreakRewards streak)
     {
         _store = store;
         _economy = economy;
-        _clock = clock;
+        _calendar = calendar;
         _db = db;
         _players = players;
+        _streak = streak;
     }
 
-    private DateOnly Today => DateOnly.FromDateTime(_clock.UtcNow.UtcDateTime);
+    private DateOnly Today => _calendar.Today;
 
     public DailyRewardStatus Status(Player p)
     {
@@ -40,8 +55,8 @@ public sealed class DailyRewardService
     public DailyClaimResult Claim(Player p)
     {
         var today = Today;
-        // Streak and coins in one transaction.
-        var coins = _db.Tx(_ =>
+        // Streak, coins and the streak unlock in one transaction.
+        var (coins, unlocked) = _db.Tx(_ =>
         {
             _db.LockPlayer(p.Id);
             if (p.LastDailyClaim == today)
@@ -56,10 +71,10 @@ public sealed class DailyRewardService
                 return Track[(x.DailyStreak - 1) % Track.Length];
             });
             _economy.Post(p.Id, Currency.GameCoins, granted, "daily_reward", "daily", today.ToString("yyyy-MM-dd"), $"daily:{p.Id}:{today:yyyy-MM-dd}");
-            return granted;
+            return (granted, _streak.TryUnlock(p, p.DailyStreak));
         });
 
-        return new DailyClaimResult(coins, p.DailyStreak, Status(p), _economy.GetBalance(p.Id));
+        return new DailyClaimResult(coins, p.DailyStreak, Status(p), _economy.GetBalance(p.Id), unlocked is null ? null : ContentService.View(unlocked));
     }
 
     private DailyRewardStatus BuildStatus(Player p)
@@ -72,7 +87,6 @@ public sealed class DailyRewardService
         var todayIndex = claimedToday ? (streak - 1) % Track.Length : streak % Track.Length;
         var claimedInCycle = claimedToday ? todayIndex + 1 : todayIndex;
         var track = Track.Select((c, i) => new DailyRewardDay(i + 1, c, i < claimedInCycle, i == todayIndex)).ToList();
-        var reset = new DateTimeOffset(today.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-        return new DailyRewardStatus(!claimedToday, streak, todayIndex, track, reset);
+        return new DailyRewardStatus(!claimedToday, streak, todayIndex, track, _calendar.StartOf(today.AddDays(1)), _streak.View(p, streak), _calendar.ZoneId);
     }
 }

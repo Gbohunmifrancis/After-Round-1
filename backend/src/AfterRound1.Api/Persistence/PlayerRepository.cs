@@ -16,11 +16,13 @@ public sealed class PlayerRepository
     private readonly InMemoryStore _store;
     private readonly ISystemClock _clock;
     private readonly ILogger<PlayerRepository> _log;
+    private readonly AfterRound1.Api.Analytics.ActivityTracker? _activity;
     private readonly ConcurrentDictionary<string, DateTimeOffset> _seenFlushed = new();
     private readonly ConcurrentDictionary<string, byte> _seenPending = new();
 
-    public PlayerRepository(Db db, InMemoryStore store, ISystemClock clock, ILogger<PlayerRepository> log)
+    public PlayerRepository(Db db, InMemoryStore store, ISystemClock clock, ILogger<PlayerRepository> log, AfterRound1.Api.Analytics.ActivityTracker? activity = null)
     {
+        _activity = activity;
         _db = db;
         _store = store;
         _clock = clock;
@@ -33,6 +35,8 @@ public sealed class PlayerRepository
         _db.LockPlayer(player.Id);
         ctx.Players.Add(player);
         ctx.SaveChanges();
+        // Analytics (same transaction): how this person arrived, and today counts as an active day.
+        _activity?.PlayerCreated(ctx, player);
         _store.IndexPlayer(player);
         _db.OnRollback(() => Unindex(player));
     });
@@ -52,9 +56,16 @@ public sealed class PlayerRepository
     /// Like <see cref="Update(Player, Action{Player})"/> for changes to the username or email (a guest signing up): the new values are
     /// indexed once written, and unindexed again if the transaction rolls back.
     /// </summary>
-    public void UpdateIdentity(Player player, Action<Player> change) => _db.Tx(_ =>
+    public void UpdateIdentity(Player player, Action<Player> change) => _db.Tx(ctx =>
     {
+        var wasGuest = player.IsGuest;
         Update(player, change);
+        if (wasGuest && !player.IsGuest)
+        {
+            // Analytics (same transaction): the guest signed up and keeps their id, so they stay one person.
+            _activity?.SignedUp(ctx, player, _clock.UtcNow);
+        }
+
         var added = new Player { Id = player.Id, DisplayName = player.DisplayName, Username = player.Username, UsernameSkeleton = player.UsernameSkeleton, EmailNormalized = player.EmailNormalized };
         _store.IndexPlayer(player);
         _db.OnRollback(() => UnindexKeys(added));
@@ -84,6 +95,7 @@ public sealed class PlayerRepository
     {
         var now = _clock.UtcNow;
         player.LastSeenAt = now;
+        _activity?.Seen(player);
         if (player.IsBot || (_seenFlushed.TryGetValue(player.Id, out var last) && now - last < SeenFlushInterval))
         {
             return;

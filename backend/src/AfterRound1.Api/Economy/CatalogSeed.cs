@@ -71,6 +71,16 @@ public static class CatalogSeed
         Character("char-madam-koi-koi", "Madam Koi-Koi", "/assets/avatars/avatar-7.webp", ItemTier.Legendary, 12000, BotDifficulty.Sharp,
             "Diabolical. Her palm turns the first slap aside, and her slaps leech extra coins.",
             new PowerGrant(PowerKind.IronPalm, 1), new PowerGrant(PowerKind.CoinLeech, 1)),
+        // The 7-day streak reward: never sold, earned by collecting the daily reward seven days in a row (Economy/StreakRewards.cs).
+        // One mild perk, well below the paid characters: Steady Breath, the needle 10% slower in every duel (Slow Needle is 35%).
+        Character("char-mai-gadi", "Mai Gadi Sule", "/assets/characters/mai-gadi.webp", ItemTier.Rare, 0, null,
+            "The gate watchman who never missed a night. Seven days at his post taught him to breathe slow: in slap duels your needle sweeps a little slower.",
+            new PowerGrant(PowerKind.SteadyBreath, 1)) with
+        {
+            Unlock = AfterRound1.Api.Economy.StreakRewards.UnlockCode,
+            Assets = new Dictionary<string, string> { ["portrait"] = "/assets/characters/mai-gadi.webp", ["avatar"] = "/assets/characters/mai-gadi-avatar.webp" },
+            SortOrder = 150,
+        },
 
         new CatalogItem("outfit-lagos-vibes", CatalogCategory.Outfit, "Lagos Vibes", "Everyday Ankara crop top and skirt.", 0, null, null, 0, "lagos-night", true),
         new CatalogItem("outfit-market-queen", CatalogCategory.Outfit, "Market Queen", "Head wrap and off-shoulder Ankara.", 2500, null, null, 0, "yard-game-day", false),
