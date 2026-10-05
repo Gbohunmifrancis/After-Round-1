@@ -9,6 +9,34 @@ jobs:
   backend:
     name: Backend (.NET 10)
     runs-on: ubuntu-latest
+    # The API integration tests run against real PostgreSQL and Redis; each test class creates (and drops) its own database
+    # and uses its own Redis key prefix.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: afterround1
+          POSTGRES_PASSWORD: afterround1
+          POSTGRES_DB: afterround1
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U afterround1 -d afterround1"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      TEST_POSTGRES: Host=localhost;Port=5432;Username=afterround1;Password=afterround1
+      TEST_REDIS: localhost:6379
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -16,6 +44,11 @@ jobs:
           dotnet-version: "10.0.x"
       - run: dotnet restore backend/AfterRound1.slnx
       - run: dotnet build backend/AfterRound1.slnx --no-restore --configuration Release
+      # The checked-in migrations must match the model.
+      - run: dotnet tool restore
+        working-directory: backend
+      - run: dotnet ef migrations has-pending-model-changes --project src/AfterRound1.Api --configuration Release --no-build
+        working-directory: backend
       - run: dotnet test backend/AfterRound1.slnx --no-build --configuration Release --logger "trx;LogFileName=results.trx"
 
   frontend:

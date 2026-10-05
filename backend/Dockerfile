@@ -1,7 +1,10 @@
 # After Round 1 API (.NET 10). Build from the backend/ directory:
 #   docker build -t after-round-1-api backend
-#   docker run -p 8080:8080 -e BACHS_API_KEY=sk_sandbox_... -e BACHS_WEBHOOK_SECRET=... after-round-1-api
-# Secrets are never baked into the image; they are passed as runtime environment variables (see docs/bachs-integration-notes.md).
+#   docker run -p 8080:8080 -e DATABASE_URL=postgres://... -e REDIS_URL=redis://... -e AUTH_SECRET=... \
+#     -e ADMIN_EMAIL=... -e ADMIN_PASSWORD=... -e BACHS_API_KEY=sk_sandbox_... -e BACHS_WEBHOOK_SECRET=... \
+#     -v uploads:/app/data/uploads after-round-1-api
+# Or `docker compose --profile app up -d --build` from the repo root. Migrations are applied at startup.
+# Secrets are never baked into the image; they are passed as runtime environment variables (see .env.example and docs/bachs-integration-notes.md).
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src

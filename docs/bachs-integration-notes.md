@@ -24,7 +24,7 @@ How After Round 1 takes real money through [Bachs.io](https://docs.bachs.io), wh
 | Return page | Bachs redirects to `SuccessUrl?checkout_id=…`. `/checkout/return` calls `GET /api/v1/orders/by-checkout/{checkoutId}`, which re-reads `GET /v1/checkout-sessions/{id}` (throttled to once per 5 s per order) and shows "processing" until the webhook decides. GET never fulfils; it only records status and marks Expired/Cancelled. | `PaymentService.ReconcileAsync`, `frontend/src/app/checkout/return` |
 | Reconciler | Every 2 minutes (real client only), open orders older than 2 minutes are refreshed from GET checkout-session (max 20 per pass, within the 100 req/min sandbox limit). It marks expired checkouts and warns when a checkout completed more than 10 minutes ago without a verified `collection.succeeded` (usually a webhook URL or secret problem). | `BachsReconciler` |
 | Refunds | Admin-only, full refunds only (a Bachs payment takes one refund). Coins are reversed when `refund.paid` arrives, not when the refund is requested. After `refund.failed` a new attempt uses a new reference (`refund_{orderId}_2`). | `PaymentService.RequestRefundAsync` |
-| Admin | `GET /api/v1/admin/orders?status=&flagged=&take=`, `GET /api/v1/admin/orders/{id}` (order + its webhook events), `POST /api/v1/admin/orders/{id}/refund {reason}`, `POST /api/v1/admin/orders/{id}/reconcile`, `GET /api/v1/admin/payments/webhooks?orderId=&take=`. All need the `X-Admin-Key` header. | `Endpoints/ApiEndpoints.cs` |
+| Admin | `GET /api/v1/admin/orders?status=&flagged=&take=`, `GET /api/v1/admin/orders/{id}` (order + its webhook events), `POST /api/v1/admin/orders/{id}/refund {reason}`, `POST /api/v1/admin/orders/{id}/reconcile`, `GET /api/v1/admin/payments/webhooks?orderId=&take=`. All need an admin access token (sign in with an account that has the `admin` role). | `Endpoints/ApiEndpoints.cs` |
 
 ### Event handling
 
@@ -90,8 +90,10 @@ Set these under **Settings → Secrets and variables → Actions** (repository s
 | `BACHS_API_KEY` | yes, for real payments | `BACHS_API_KEY` → `Bachs:ApiKey` | Creating checkouts, reading them back, refunds. `sk_live_…` for production. |
 | `BACHS_WEBHOOK_SECRET` | yes, with a key | `BACHS_WEBHOOK_SECRET` → `Bachs:WebhookSecret` | Verifying webhooks. Copy it from the endpoint page in the Bachs developer portal. |
 | `BACHS_WEBHOOK_SECRET_PREVIOUS` | only during a rotation | `BACHS_WEBHOOK_SECRET_PREVIOUS` → `Bachs:WebhookSecretPrevious` | Keeps old-secret deliveries verifying while you deploy the new one. |
-| `ADMIN_API_KEY` | recommended | `Admin__ApiKey` | `X-Admin-Key` for `/api/v1/admin/*` (orders, refunds). Without it the dev key `dev-admin-key` applies. |
-| `AUTH_SECRET` | recommended | `Auth__Secret` | Signing player JWTs. At least 32 characters. Without it the dev secret applies. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first deploy | `ADMIN_EMAIL`, `ADMIN_PASSWORD` (or `Admin__Email`, `Admin__Password`) | Bootstrap admin account for `/admin` and `/api/v1/admin/*` (orders, refunds). Admins sign in with email + password; `ADMIN_EMAILS` promotes more accounts. |
+| `DATABASE_URL` | required | `DATABASE_URL` (or `ConnectionStrings__Postgres`) | PostgreSQL: orders, the ledger and the webhook log are durable. |
+| `REDIS_URL` | recommended | `REDIS_URL` (or `ConnectionStrings__Redis`) | Leaderboards and the SignalR backplane. |
+| `AUTH_SECRET` | required | `AUTH_SECRET` → `Auth:Secret` | Signing access JWTs (players and admins). At least 32 characters; the API refuses to start outside Development without it. |
 | `BACHS_SANDBOX_API_KEY` | optional | (CI only) | Lets the smoke workflow run with a sandbox key while `BACHS_API_KEY` holds the live key. |
 
 Non-secret settings go under **Variables**: `BACHS_SUCCESS_URL`, `BACHS_CANCEL_URL`, `BACHS_PAYMENT_METHOD_TYPES`. The deploy workflow passes them as `Bachs__SuccessUrl`, `Bachs__CancelUrl` and `Bachs__PaymentMethodTypes`.
@@ -99,14 +101,14 @@ Non-secret settings go under **Variables**: `BACHS_SUCCESS_URL`, `BACHS_CANCEL_U
 **How the values reach the API.** GitHub secrets exist only inside workflow runs. They are never build arguments and never baked into the image. The deploy workflow (`.github/workflows/deploy-api.yml`, manual dispatch):
 
 1. builds `backend/Dockerfile` and pushes `ghcr.io/<owner>/<repo>-api` tagged with the commit SHA and the environment name;
-2. starts that exact image on the runner with the secrets passed as runtime environment variables (`docker run -e BACHS_API_KEY -e BACHS_WEBHOOK_SECRET -e Admin__ApiKey …`). It checks `/health`, fails if the API refused to start, and checks that the key never appears in the logs.
+2. starts that exact image on the runner with the secrets passed as runtime environment variables (`docker run -e BACHS_API_KEY -e BACHS_WEBHOOK_SECRET -e AUTH_SECRET -e ADMIN_EMAIL …`, against throwaway Postgres and Redis containers). It checks `/health`, fails if the API refused to start, and checks that the key never appears in the logs.
 
 It deliberately stops there. **It does not assume a host beyond GHCR.** Point your host at the pushed image and set the same variables in that host's secret store:
 
 ```bash
 docker run -p 8080:8080 \
   -e BACHS_API_KEY=sk_live_... -e BACHS_WEBHOOK_SECRET=... \
-  -e Admin__ApiKey=... -e Auth__Secret=... \
+  -e DATABASE_URL=postgres://... -e REDIS_URL=redis://... -e AUTH_SECRET=... -e ADMIN_EMAIL=... -e ADMIN_PASSWORD=... \
   -e Bachs__SuccessUrl=https://play.example.com/checkout/return \
   -e Bachs__CancelUrl=https://play.example.com/checkout/cancel \
   -e Cors__Origins__0=https://play.example.com \
@@ -141,10 +143,10 @@ Sandbox and production are separate accounts, each with its own keys, webhook en
 
 ## Go-live checklist
 
-- [ ] **Durable storage.** Orders, the ledger and the webhook log live in `InMemoryStore`, so a restart loses them. A restart between checkout and webhook means the webhook finds no order (`order_not_found`, acknowledged) and the player is never credited. Move `Orders`, `OrderIdByCheckoutId`, `ProcessedWebhooks` and the ledger to PostgreSQL first, with a unique constraint on the event id and on the ledger idempotency key. Until then, run a single instance and treat payments as sandbox-only.
+- [x] **Durable storage.** Orders, the ledger and the webhook log are in PostgreSQL (`payment_orders`, `ledger_entries` with a unique idempotency key, `processed_webhooks` keyed by event id). One webhook is one transaction; a restart between checkout and webhook is fine, and redelivery after a restart is a duplicate. See `docs/persistence.md`.
 - [ ] Production business verification approved and an `sk_live_` key issued with the scopes above.
 - [ ] Production webhook endpoint created, the 10 events selected, signing secret stored as `BACHS_WEBHOOK_SECRET` (the API refuses to start with a live key and the dev secret).
-- [ ] `ADMIN_API_KEY` and `AUTH_SECRET` set to strong values.
+- [ ] `AUTH_SECRET` set to a strong value; `ADMIN_EMAIL` / `ADMIN_PASSWORD` set for the first deploy (then rotate the password from a signed-in session or remove `ADMIN_PASSWORD`).
 - [ ] `Bachs__SuccessUrl` / `Bachs__CancelUrl` point at the production frontend over HTTPS, and `Cors__Origins__0` matches it.
 - [ ] Confirm which corridors the account can accept (Payment method support page) and set `Bachs__PaymentMethodTypes` if needed. NGN bank transfers cannot be refunded through the API.
 - [ ] Sandbox end to end: smoke workflow green, then a manual purchase on the sandbox hosted page shows `collection.succeeded` → `fulfilled` in `GET /api/v1/admin/orders/{id}`. Also run a sandbox refund (`simulated_outcome` can force success or failure) and check `refund.paid` reverses the coins.

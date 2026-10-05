@@ -19,27 +19,49 @@ This repository is the first playable vertical slice described in the product do
 | Unique usernames: system names blocked, game words and celebrity names premium | ✅ |
 | Admin dashboard at `/admin` (catalog, uploads, bots, usernames, players, flags, orders, audit), analytics, replay | ✅ |
 | Next.js screens: login/sign-up, home, play, challenge, room, match, shop, leaderboard, profile, checkout | ✅ |
-| Accounts: username + password (PBKDF2), guest play, guest-to-account upgrade that keeps progress, rate-limited auth | ✅ |
+| Accounts for everyone (players and admins): email + password sign-up and sign-in, JWT access tokens (30 min) + rotating refresh tokens with reuse detection, lockout after 5 failed sign-ins, admin role in the token, rate-limited auth. No guest play | ✅ |
 | Gamification: XP levels from lifetime Round Points, level-up celebration, 7-day daily reward chest, confetti, 3D buttons | ✅ |
 | three.js: 3D wooden match table with tappable number tokens and hand-slam reveal, 3D lobby backdrop | ✅ |
 | Sound: synthesized afrobeat/highlife music loops and ~20 game sound effects, no audio files | ✅ |
-| Persistence | In-memory (PostgreSQL + Redis are the next step, see below) |
+| Persistence: PostgreSQL system of record (EF Core migrations, transactional ledger with unique idempotency keys, orders, webhook dedup, match history); Redis sorted-set leaderboards and SignalR backplane. See [`docs/persistence.md`](docs/persistence.md) | ✅ |
 
 ## Run it
 
-Prerequisites: .NET 10 SDK, Node 22+.
+Prerequisites: .NET 10 SDK, Node 22+, Docker.
 
 ```bash
-# backend — http://localhost:5080
+# 1. databases: PostgreSQL 17 (:5432) and Redis 7 (:6379), with named volumes
+docker compose up -d postgres redis
+
+# 2. backend: http://localhost:5080 (applies migrations and seeds on start; Development connects to the compose containers)
 cd backend && dotnet test && cd src/AfterRound1.Api && dotnet run
 
-# frontend — http://localhost:3000
+# 3. frontend: http://localhost:3000
 cd frontend && npm install && npm run dev
 ```
 
-Open http://localhost:3000 on a phone-sized viewport. Sign up, or jump in as a guest, and you start with 300 Game Coins. **Play Now → Play computer** gives a full match against *Baba Byte*; **Create Room** + add computer players gives a group table; **Challenge** lets two browsers play each other (share the link).
+Ports busy? Set `POSTGRES_PORT` / `REDIS_PORT` in `.env` (copy `.env.example`) and point the API at them with `ConnectionStrings__Postgres` / `ConnectionStrings__Redis`. Everything in containers instead: `docker compose --profile app up -d --build` (api on :5080, web on :3000; set `AUTH_SECRET` and the admin variables in `.env` first).
 
-**Admin dashboard:** open http://localhost:3000/admin and sign in with the admin key (`dev-admin-key` by default, `ADMIN_API_KEY` in production) or with a player account whose username is listed in `ADMIN_USERNAMES` (comma-separated). From there admins add and edit hands, characters (a character with a difficulty is a bot), skins, rooms, chants, sounds and coin packs; upload images and audio (type checked from the bytes, no SVG); rename bots; manage reserved and premium usernames; grant coins; flip flags; refund orders; and read the audit log. Every admin route under `/api/v1/admin` accepts the same two credentials.
+Open http://localhost:3000 on a phone-sized viewport and **create an account** (email, password, username, display name); you start with 300 Game Coins. Every page and every API and hub call needs a signed-in account; signed-out visitors (including people opening a challenge link) are sent to `/login?next=…`. **Play Now → Play computer** gives a full match against *Baba Byte*; **Create Room** + add computer players gives a group table; **Challenge** lets two browsers play each other (share the link).
+
+**Admin dashboard:** admins sign in at http://localhost:3000/admin with the same email + password as the game; only accounts with the `admin` role get in. In Development the API creates `admin@afterround1.local` / `change-me-dev-admin` at startup (`appsettings.Development.json`); in production `ADMIN_EMAIL` + `ADMIN_PASSWORD` create (or promote) the bootstrap admin, and accounts listed in `ADMIN_EMAILS` are promoted when they sign up. Admins promote and demote players from **Players** (audited; nobody can demote themself). From there admins also add and edit hands, characters (a character with a difficulty is a bot), skins, rooms, chants, sounds and coin packs; upload images and audio (type checked from the bytes, no SVG); rename bots; manage reserved and premium usernames; grant coins; flip flags; refund orders; and read the audit log. Every route under `/api/v1/admin` requires an access token with `role=admin`.
+
+### Production configuration
+
+Secrets come from the host's secret store as environment variables (never baked into images). See [`.env.example`](.env.example) for every variable.
+
+| Variable | Required | What |
+| --- | --- | --- |
+| `DATABASE_URL` or `ConnectionStrings__Postgres` | yes | PostgreSQL (`postgres://user:pass@host:5432/db?sslmode=require` or an Npgsql connection string). Migrations run at startup unless `Database__MigrateOnStartup=false` |
+| `REDIS_URL` or `ConnectionStrings__Redis` | recommended | Redis for the real-time leaderboards and the SignalR backplane (`redis://`, `rediss://` for TLS). Without it, leaderboards are read from PostgreSQL and SignalR is single-instance |
+| `AUTH_SECRET` | yes | HS256 signing key for access tokens, 32+ random characters (`openssl rand -base64 48`). The API refuses to start outside Development without it |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first deploy | Bootstrap admin account (created if missing; an existing account is promoted and keeps its password). Optional `ADMIN_USERNAME` (default `admin`) |
+| `ADMIN_EMAILS` | optional | Comma-separated emails promoted to admin when they sign up |
+| `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`, `BACHS_WEBHOOK_SECRET_PREVIOUS` | for payments | Bachs.io (fake client when no key); see [the Bachs notes](docs/bachs-integration-notes.md) |
+| `Bachs__SuccessUrl`, `Bachs__CancelUrl`, `Cors__Origins__0` | yes | The web app's URLs |
+| `NEXT_PUBLIC_API_URL` | web build | Where browsers reach the API (build argument of `frontend/Dockerfile`) |
+
+Mount a persistent volume at `/app/data/uploads` for admin uploads.
 
 ## How a round works (the rules we shipped)
 
@@ -99,16 +121,19 @@ Unique, 3–20 characters, case-insensitive, and checked on a look-alike skeleto
 ```
 backend/
   src/AfterRound1.Rules      pure, deterministic rules engine + bot policy (no I/O)
-  src/AfterRound1.Api        minimal API, SignalR hubs (Lobby/Match/Auction), orchestrator, economy, auction, payments, admin
-  tests/                     xunit: rules (57) and API integration (85: bot and elimination matches, slap-duel coins, powers, usernames, admin, Bachs)
+  src/AfterRound1.Api        minimal API, SignalR hubs (Lobby/Match/Auction), orchestrator, economy, auction, payments, admin,
+                             Persistence/ (EF Core context, migrations, unit of work), Leaderboards/ (Redis sorted sets)
+  tests/                     xunit: rules and API integration on real PostgreSQL + Redis (accounts, tokens, persistence across restarts,
+                             ledger idempotency, leaderboards, bot and elimination matches, slap-duel coins, powers, usernames, admin, Bachs)
 frontend/                    Next.js 16 App Router, TypeScript strict, Tailwind v4, @microsoft/signalr, zustand
-docs/                        BRD, TRD, design system, wireframes, game modes & number economy, Bachs notes, concept screens
+docs/                        BRD, TRD, design system, wireframes, game modes & number economy, Bachs notes, persistence, concept screens
+docker-compose.yml           postgres + redis (dev default); api + web behind the "app" profile
 ```
 
-Real-time contract: hubs at `/hubs/lobby`, `/hubs/match`, `/hubs/auction` (JWT via `access_token`). Every event is a `GameEvent { type, sequence, serverTime, matchId, roundIndex, rulesetId, rulesetVersion, payload }`; clients drop stale sequences, and the REST mirror (`/api/v1/rounds/{matchId}:{round}/target|finger|lock`, `/api/v1/auctions/{id}/bids`) keeps polling clients fully functional.
+Real-time contract: hubs at `/hubs/lobby`, `/hubs/match`, `/hubs/auction` (access JWT via `access_token`; the client's `accessTokenFactory` always hands over a fresh one). Every event is a `GameEvent { type, sequence, serverTime, matchId, roundIndex, rulesetId, rulesetVersion, payload }`; clients drop stale sequences, and the REST mirror (`/api/v1/rounds/{matchId}:{round}/target|finger|lock`, `/api/v1/auctions/{id}/bids`) keeps polling clients fully functional.
 
 ## What is deliberately not in this slice
 
-* **Durable storage.** State is in-memory behind one `InMemoryStore` so PostgreSQL (ledger, orders, matches) and Redis (SignalR backplane, presence, locks) can replace it without touching services. Restarting the API clears everything.
-* **Password reset by email** (the email is collected but no mailer is wired), friends lists and the friends leaderboard, moderation tooling, camera gesture mode, 3D hand assets (a rigged 3D hand model (the table uses the clay renders as camera-facing sprites), and a commissioned chant recording (music is synthesized).
+* **Durable live matches.** Accounts, coins, the ledger, orders, inventory, catalog, usernames and match results are in PostgreSQL and survive restarts; a match in progress, lobby rooms, challenges, the matchmaking queue and presence stay in memory, so a restart ends live matches (anything already earned is kept, open auction holds are refunded). See [`docs/persistence.md`](docs/persistence.md).
+* **Password reset and email verification** (accounts sign in by email, but no mailer is wired yet), friends lists and the friends leaderboard, moderation tooling, camera gesture mode, 3D hand assets (a rigged 3D hand model (the table uses the clay renders as camera-facing sprites), and a commissioned chant recording (music is synthesized).
 * **A verified live Bachs purchase.** The real client follows the public docs and OpenAPI spec and is unit-tested against a stub, but no real sandbox checkout has been run from CI yet. The smoke workflow does that once a sandbox key is configured. Open questions are listed in the Bachs notes.

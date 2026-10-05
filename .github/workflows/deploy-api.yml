@@ -2,6 +2,8 @@ name: Deploy API image
 
 # Example deployment: builds backend/Dockerfile, pushes it to GitHub Container Registry (ghcr.io), then starts the pushed image on the
 # runner with the secrets passed as runtime environment variables and checks /health, exactly the way a real host must run it.
+# The on-runner check uses throwaway PostgreSQL and Redis containers (it never connects to your production database); your host
+# provides DATABASE_URL and REDIS_URL.
 # It does not assume any host beyond GHCR: point your host (Fly, Render, ECS, Kubernetes, a VM...) at the pushed image and give it the
 # same environment variables. See docs/bachs-integration-notes.md ("GitHub secrets and runtime configuration").
 
@@ -41,8 +43,11 @@ jobs:
         env:
           BACHS_API_KEY: ${{ secrets.BACHS_API_KEY }}
           BACHS_WEBHOOK_SECRET: ${{ secrets.BACHS_WEBHOOK_SECRET }}
-          ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
           AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
         run: |
           if [ -z "$BACHS_API_KEY" ]; then
             echo "::warning::BACHS_API_KEY is not set: the API will run with the FAKE Bachs client (no real payments)."
@@ -50,9 +55,12 @@ jobs:
             echo "::error::BACHS_API_KEY is set but BACHS_WEBHOOK_SECRET is not. Copy the endpoint's signing secret from the Bachs developer portal."
             exit 1
           fi
-          if [ -z "$ADMIN_API_KEY" ]; then echo "::warning::ADMIN_API_KEY is not set: the admin API keeps its development key."; fi
-          if [ -z "$AUTH_SECRET" ]; then echo "::warning::AUTH_SECRET is not set: player tokens are signed with the development secret."; fi
-          if [ -n "$AUTH_SECRET" ] && [ ${#AUTH_SECRET} -lt 32 ]; then echo "::error::AUTH_SECRET must be at least 32 characters."; exit 1; fi
+          if [ -z "$AUTH_SECRET" ]; then echo "::error::AUTH_SECRET is not set: the API refuses to start outside Development without a signing key (32+ random characters)."; exit 1; fi
+          if [ ${#AUTH_SECRET} -lt 32 ]; then echo "::error::AUTH_SECRET must be at least 32 characters."; exit 1; fi
+          if [ -z "$ADMIN_EMAIL" ]; then echo "::warning::ADMIN_EMAIL is not set: no bootstrap admin is created (admins can still be promoted by an existing admin)."; fi
+          if [ -n "$ADMIN_EMAIL" ] && [ -z "$ADMIN_PASSWORD" ]; then echo "::warning::ADMIN_PASSWORD is not set: ADMIN_EMAIL is only promoted if that account already exists."; fi
+          if [ -z "$DATABASE_URL" ]; then echo "::warning::DATABASE_URL is not stored as a secret here; make sure your host provides it (the check below uses a throwaway database)."; fi
+          if [ -z "$REDIS_URL" ]; then echo "::warning::REDIS_URL is not stored as a secret here; without Redis the leaderboard is read from PostgreSQL and SignalR has no backplane."; fi
 
       - uses: docker/setup-buildx-action@v3
 
@@ -90,18 +98,25 @@ jobs:
           BACHS_API_KEY: ${{ secrets.BACHS_API_KEY }}
           BACHS_WEBHOOK_SECRET: ${{ secrets.BACHS_WEBHOOK_SECRET }}
           BACHS_WEBHOOK_SECRET_PREVIOUS: ${{ secrets.BACHS_WEBHOOK_SECRET_PREVIOUS }}
-          Admin__ApiKey: ${{ secrets.ADMIN_API_KEY }}
-          Auth__Secret: ${{ secrets.AUTH_SECRET }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
           Bachs__SuccessUrl: ${{ vars.BACHS_SUCCESS_URL }}
           Bachs__CancelUrl: ${{ vars.BACHS_CANCEL_URL }}
           Bachs__PaymentMethodTypes: ${{ vars.BACHS_PAYMENT_METHOD_TYPES }}
         run: |
-          args=()
+          # Throwaway PostgreSQL and Redis on a private network: the image must migrate a fresh database and start against them.
+          docker network create smoke
+          docker run -d --name pg --network smoke -e POSTGRES_USER=smoke -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=smoke postgres:17-alpine
+          docker run -d --name redis --network smoke redis:7-alpine
+          for i in $(seq 1 30); do docker exec pg pg_isready -U smoke -d smoke > /dev/null 2>&1 && break; sleep 1; done
+          args=(-e DATABASE_URL=postgres://smoke:smoke@pg:5432/smoke -e REDIS_URL=redis://redis:6379)
           # Only pass variables that are set: an empty value would override the app's defaults with "".
-          for name in BACHS_API_KEY BACHS_WEBHOOK_SECRET BACHS_WEBHOOK_SECRET_PREVIOUS Admin__ApiKey Auth__Secret Bachs__SuccessUrl Bachs__CancelUrl Bachs__PaymentMethodTypes; do
+          for name in BACHS_API_KEY BACHS_WEBHOOK_SECRET BACHS_WEBHOOK_SECRET_PREVIOUS AUTH_SECRET ADMIN_EMAIL ADMIN_PASSWORD ADMIN_EMAILS Bachs__SuccessUrl Bachs__CancelUrl Bachs__PaymentMethodTypes; do
             if [ -n "${!name}" ]; then args+=(-e "$name"); fi
           done
-          docker run -d --name api -p 8080:8080 "${args[@]}" "$IMAGE_REF"
+          docker run -d --name api --network smoke -p 8080:8080 "${args[@]}" "$IMAGE_REF"
           for i in $(seq 1 30); do
             if curl -fsS http://localhost:8080/health > health.json 2>/dev/null; then break; fi
             if [ "$(docker inspect -f '{{.State.Running}}' api)" != "true" ]; then docker logs api; echo "::error::The API exited at startup (see the configuration errors above)."; exit 1; fi
@@ -110,14 +125,19 @@ jobs:
           cat health.json
           mode=$(jq -r .bachs health.json)
           echo "Bachs mode: $mode"
-          if [ -n "$BACHS_API_KEY" ] && docker logs api 2>&1 | grep -qF "$BACHS_API_KEY"; then echo "::error::The API key appeared in the logs."; exit 1; fi
-          docker rm -f api > /dev/null
+          if [ "$(jq -r .database health.json)" != "ok" ] || [ "$(jq -r .redis health.json)" != "ok" ]; then docker logs api; echo "::error::The API is not connected to PostgreSQL and Redis."; exit 1; fi
+          for secret in "$BACHS_API_KEY" "$AUTH_SECRET" "$ADMIN_PASSWORD"; do
+            if [ -n "$secret" ] && docker logs api 2>&1 | grep -qF "$secret"; then echo "::error::A secret appeared in the logs."; exit 1; fi
+          done
+          docker rm -f api pg redis > /dev/null
           {
             echo "### Pushed ${IMAGE_REF}"
             echo "Bachs mode at startup: **${mode}**"
             echo
             echo "Run it on your host with these environment variables set from your secret store:"
-            echo '`BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`, optional `BACHS_WEBHOOK_SECRET_PREVIOUS`, `Admin__ApiKey`, `Auth__Secret`, `Bachs__SuccessUrl`, `Bachs__CancelUrl`, `Cors__Origins__0`.'
+            echo '`DATABASE_URL`, `REDIS_URL`, `AUTH_SECRET`, `ADMIN_EMAIL` + `ADMIN_PASSWORD` (first deploy), optional `ADMIN_EMAILS`, `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`, optional `BACHS_WEBHOOK_SECRET_PREVIOUS`, `Bachs__SuccessUrl`, `Bachs__CancelUrl`, `Cors__Origins__0`.'
+            echo
+            echo "Mount a persistent volume at \`/app/data/uploads\` for admin uploads. Migrations run at startup (\`Database__MigrateOnStartup=false\` to run them yourself)."
             echo
             echo "Register the webhook at \`https://<api-host>/api/v1/webhooks/bachs\`."
           } >> "$GITHUB_STEP_SUMMARY"
