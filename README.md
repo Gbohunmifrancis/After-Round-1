@@ -152,7 +152,7 @@ docs/                        BRD, TRD, design system, wireframes, game modes & n
 docker-compose.yml           postgres + redis (dev default); api + web behind the "app" profile
 ```
 
-Real-time contract: hubs at `/hubs/lobby`, `/hubs/match`, `/hubs/auction` (access JWT via `access_token`; the client's `accessTokenFactory` always hands over a fresh one). Every event is a `GameEvent { type, sequence, serverTime, matchId, roundIndex, rulesetId, rulesetVersion, payload }`; clients drop stale sequences, and the REST mirror (`/api/v1/rounds/{matchId}:{round}/target|finger|lock`, `/api/v1/auctions/{id}/bids`) keeps polling clients fully functional.
+Real-time contract: hubs at `/hubs/lobby`, `/hubs/match`, `/hubs/auction` (access JWT via `access_token`; the client's `accessTokenFactory` always hands over a fresh one). Lobby broadcasts go to topics a page joins while it is open (`Watch`/`Unwatch`: `presence`, `leaderboard:{scope}`, `clanboard`), never to everyone; capacity and tuning for ~10k concurrent players on one server are in [`docs/scaling.md`](docs/scaling.md). Every event is a `GameEvent { type, sequence, serverTime, matchId, roundIndex, rulesetId, rulesetVersion, payload }`; clients drop stale sequences, and the REST mirror (`/api/v1/rounds/{matchId}:{round}/target|finger|lock`, `/api/v1/auctions/{id}/bids`) keeps polling clients fully functional.
 
 ## What is deliberately not in this slice
 

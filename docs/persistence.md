@@ -24,7 +24,7 @@ Connection settings (first one set wins):
 | What | Settings |
 | --- | --- |
 | PostgreSQL | `ConnectionStrings:Postgres` (`ConnectionStrings__Postgres`, key=value or `postgres://` URL), else `DATABASE_URL` (`postgres://user:pass@host:5432/db?sslmode=require`) |
-| Redis | `ConnectionStrings:Redis` (`host:port,...`), else `REDIS_URL` (`redis://[:pass@]host:port[/db]`, `rediss://` for TLS). Optional: without it leaderboards are served from PostgreSQL and SignalR has no backplane |
+| Redis | `ConnectionStrings:Redis` (`host:port,...`), else `REDIS_URL` (`redis://[:pass@]host:port[/db]`, `rediss://` for TLS). Optional: without it leaderboards are served from PostgreSQL. The SignalR backplane over it is opt-in (`SignalR:RedisBackplane=true`, only for several API instances) |
 | Migrations | applied at startup unless `Database:MigrateOnStartup=false` (`Database__MigrateOnStartup`) |
 | Redis key prefix | `Redis:KeyPrefix` (default `ar1:`), also the SignalR channel prefix |
 
@@ -105,8 +105,10 @@ Rooms and challenges are short-lived invitations (minutes); players create a new
 * `db.LockPlayer(id)` takes the in-process player lock and holds it until the transaction ends (multi-player work: `db.LockPlayers(a, b)`, in id
   order). Money writes additionally lock the `balances` row `FOR UPDATE`, which serialises writers on other API instances too.
 * `PlayerRepository.Update(player, p => ...)` is the way to change a player (snapshot, change, write, restore on rollback).
-* Database calls are synchronous (the services were synchronous and run under locks); `Threading:MinThreads` (default 64) keeps the thread pool
-  from starving under bursts.
+* Database calls are synchronous (the services were synchronous and run under locks). On Linux a synchronous socket read is completed
+  through the thread pool, so `Threading:MinThreads` (default max(256, 32 x cores)) keeps enough threads that a burst of blocked calls can't
+  starve the completions they wait for, and the Npgsql pool is capped by `Database:MaxPoolSize` (default 90, below PostgreSQL's 100
+  connections) unless the connection string sets `Maximum Pool Size`. See [`docs/scaling.md`](scaling.md).
 
 ### Money correctness
 
@@ -129,8 +131,8 @@ Rooms and challenges are short-lived invitations (minutes); players create a new
 * A missing set (first start, Redis flushed, new week) is rebuilt from PostgreSQL at startup and on first read. The player board recomputes from
   the ledger itself (Round Point credits in the period). If Redis is down, reads fall back to `leaderboard_scores` and the boards are recomputed
   once it is back.
-* After every match `LeaderboardPublisher` pushes the three boards (the full `LeaderboardView`) to the lobby hub as `LeaderboardUpdated`; with the
-  SignalR Redis backplane every instance's clients get it.
+* After matches `LeaderboardPublisher` pushes a board (the full `LeaderboardView`) as `LeaderboardUpdated` to the lobby-hub topic
+  `leaderboard:{scope}`, i.e. only to clients looking at that tab, at most every `Leaderboard:PushIntervalMs` (2 s) and only when it changed.
 
 ### Adding a board (for example clans)
 
@@ -241,5 +243,5 @@ them when it finishes, so classes run in parallel. CI runs the same tests with P
 * **Uploads:** mount a persistent volume at `Content:UploadsPath` (`/app/data/uploads` in the container).
 * **Several API instances:** money, orders, webhooks, usernames and refresh tokens are safe (row locks, unique constraints, transactions). Live
   matches, rooms and challenges live in the instance that created them, so route a player's requests to one instance (sticky sessions) and enable
-  the Redis backplane (automatic when Redis is configured) for hub messages. The player/order caches are per instance; an order created elsewhere is
+  the Redis backplane (`SignalR__RedisBackplane=true`) for hub messages. The production plan is one instance; see [`docs/scaling.md`](scaling.md). The player/order caches are per instance; an order created elsewhere is
   looked up in the database when a webhook needs it.
