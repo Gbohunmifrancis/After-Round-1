@@ -99,10 +99,13 @@ public class AccountTests : IClassFixture<AccountFactory>
     }
 
     [Fact]
-    public async Task There_is_no_guest_play_and_every_api_needs_a_token()
+    public async Task Every_api_needs_a_token_and_only_auth_endpoints_hand_one_out()
     {
         var anonymous = _factory.CreateClient();
-        Assert.False((await anonymous.PostAsJsonAsync("/api/v1/auth/guest", new { displayName = "Guesty" })).IsSuccessStatusCode);
+        // Guest play is the one anonymous way in, and it hands out a (guest) token like sign-in does (GuestTests covers the rest).
+        var guest = await anonymous.PostAsJsonAsync("/api/v1/auth/guest", new { displayName = "Guesty" });
+        Assert.Equal(HttpStatusCode.OK, guest.StatusCode);
+        Assert.False(string.IsNullOrEmpty((await guest.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString()));
         foreach (var path in new[] { "/api/v1/me", "/api/v1/leaderboards", "/api/v1/shop/catalog", "/api/v1/rooms", "/api/v1/players/directory", "/api/v1/me/matches" })
         {
             Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(path)).StatusCode);
