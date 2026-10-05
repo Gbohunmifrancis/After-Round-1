@@ -15,7 +15,7 @@ startup: migrate ─▶ seed ─▶ load caches ─▶ ensure bot players ─▶
 ## Running it
 
 ```bash
-docker compose up -d postgres redis          # Postgres 17 on :5432, Redis 7 on :6379 (named volumes)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis          # Postgres 17 on :5432, Redis 7 on :6379 (named volumes)
 cd backend/src/AfterRound1.Api && dotnet run # Development: connects to the compose containers, migrates, seeds
 ```
 
@@ -201,7 +201,7 @@ Example: a story-mode progress table.
 ## Tests
 
 ```bash
-docker compose up -d postgres redis
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis
 cd backend && dotnet test
 # other servers: TEST_POSTGRES="Host=...;Port=...;Username=...;Password=..." TEST_REDIS="host:port" dotnet test
 ```

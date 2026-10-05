@@ -1,13 +1,24 @@
-name: Deploy API image
+name: Deploy API
 
-# Example deployment: builds backend/Dockerfile, pushes it to GitHub Container Registry (ghcr.io), then starts the pushed image on the
-# runner with the secrets passed as runtime environment variables and checks /health, exactly the way a real host must run it.
-# The on-runner check uses throwaway PostgreSQL and Redis containers (it never connects to your production database); your host
-# provides DATABASE_URL and REDIS_URL.
-# It does not assume any host beyond GHCR: point your host (Fly, Render, ECS, Kubernetes, a VM...) at the pushed image and give it the
-# same environment variables. See docs/bachs-integration-notes.md ("GitHub secrets and runtime configuration").
+# Builds backend/Dockerfile, pushes it to GitHub Container Registry, checks that the image starts against throwaway
+# PostgreSQL and Redis, then deploys the whole backend stack (docker-compose.yml: Caddy + API + PostgreSQL + Redis) to your
+# server over SSH. PostgreSQL and Redis run as containers inside that stack on its internal network: there is no external
+# database to provision and no DATABASE_URL/REDIS_URL to set.
+#
+# The deploy job runs only when the DEPLOY_HOST secret is set; without it the workflow builds and verifies the image and stops.
+# The web app is not deployed here: Vercel builds frontend/ from the main branch.
+#
+# Server prerequisites (once): Docker with the compose plugin, ports 80 and 443 open, a DNS record for API_DOMAIN pointing at
+# the server, and an SSH user that may run docker (see README "Deploy").
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - backend/**
+      - deploy/**
+      - docker-compose.yml
+      - .github/workflows/deploy-api.yml
   workflow_dispatch:
     inputs:
       environment:
@@ -15,27 +26,26 @@ on:
         type: choice
         options: [production, staging]
         default: production
-      tag:
-        description: Extra image tag (the commit SHA tag is always pushed)
-        required: false
-        default: ""
 
 permissions:
   contents: read
   packages: write
 
 concurrency:
-  group: deploy-api-${{ inputs.environment }}
+  group: deploy-api-${{ inputs.environment || 'production' }}
   cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/after-round-1-api
 
 jobs:
   image:
     name: Build, push and verify
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}
+    environment: ${{ inputs.environment || 'production' }}
     timeout-minutes: 30
-    env:
-      IMAGE: ghcr.io/${{ github.repository }}-api
+    outputs:
+      image: ${{ steps.ref.outputs.image }}
     steps:
       - uses: actions/checkout@v4
 
@@ -46,8 +56,7 @@ jobs:
           AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
           ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          REDIS_URL: ${{ secrets.REDIS_URL }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
         run: |
           if [ -z "$BACHS_API_KEY" ]; then
             echo "::warning::BACHS_API_KEY is not set: the API will run with the FAKE Bachs client (no real payments)."
@@ -59,8 +68,7 @@ jobs:
           if [ ${#AUTH_SECRET} -lt 32 ]; then echo "::error::AUTH_SECRET must be at least 32 characters."; exit 1; fi
           if [ -z "$ADMIN_EMAIL" ]; then echo "::warning::ADMIN_EMAIL is not set: no bootstrap admin is created (admins can still be promoted by an existing admin)."; fi
           if [ -n "$ADMIN_EMAIL" ] && [ -z "$ADMIN_PASSWORD" ]; then echo "::warning::ADMIN_PASSWORD is not set: ADMIN_EMAIL is only promoted if that account already exists."; fi
-          if [ -z "$DATABASE_URL" ]; then echo "::warning::DATABASE_URL is not stored as a secret here; make sure your host provides it (the check below uses a throwaway database)."; fi
-          if [ -z "$REDIS_URL" ]; then echo "::warning::REDIS_URL is not stored as a secret here; without Redis the leaderboard is read from PostgreSQL and SignalR has no backplane."; fi
+          if [ -z "$POSTGRES_PASSWORD" ]; then echo "::warning::POSTGRES_PASSWORD is not set: the stack's database uses the default password (it is unreachable from outside, but set one)."; fi
 
       - uses: docker/setup-buildx-action@v3
 
@@ -70,50 +78,36 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.IMAGE }}
-          tags: |
-            type=sha,format=long
-            type=raw,value=${{ inputs.environment }}
-            type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
-
       - id: build
         uses: docker/build-push-action@v6
         with:
           context: backend
           file: backend/Dockerfile
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:${{ inputs.environment || 'production' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - id: ref
+        run: echo "image=${IMAGE}@${{ steps.build.outputs.digest }}" >> "$GITHUB_OUTPUT"
+
       # Secrets reach the container only as runtime environment variables (never build args, never baked into a layer).
-      # `-e NAME` without a value copies NAME from this step's environment, so secret values never appear on the command line.
-      - name: Start the pushed image with runtime secrets and check /health
+      - name: Start the pushed image against throwaway PostgreSQL and Redis and check /health
         env:
-          IMAGE_REF: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          IMAGE_REF: ${{ steps.ref.outputs.image }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
           BACHS_API_KEY: ${{ secrets.BACHS_API_KEY }}
           BACHS_WEBHOOK_SECRET: ${{ secrets.BACHS_WEBHOOK_SECRET }}
-          BACHS_WEBHOOK_SECRET_PREVIOUS: ${{ secrets.BACHS_WEBHOOK_SECRET_PREVIOUS }}
-          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
-          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
-          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
-          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
-          Bachs__SuccessUrl: ${{ vars.BACHS_SUCCESS_URL }}
-          Bachs__CancelUrl: ${{ vars.BACHS_CANCEL_URL }}
-          Bachs__PaymentMethodTypes: ${{ vars.BACHS_PAYMENT_METHOD_TYPES }}
         run: |
-          # Throwaway PostgreSQL and Redis on a private network: the image must migrate a fresh database and start against them.
           docker network create smoke
           docker run -d --name pg --network smoke -e POSTGRES_USER=smoke -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=smoke postgres:17-alpine
           docker run -d --name redis --network smoke redis:7-alpine
           for i in $(seq 1 30); do docker exec pg pg_isready -U smoke -d smoke > /dev/null 2>&1 && break; sleep 1; done
           args=(-e DATABASE_URL=postgres://smoke:smoke@pg:5432/smoke -e REDIS_URL=redis://redis:6379)
-          # Only pass variables that are set: an empty value would override the app's defaults with "".
-          for name in BACHS_API_KEY BACHS_WEBHOOK_SECRET BACHS_WEBHOOK_SECRET_PREVIOUS AUTH_SECRET ADMIN_EMAIL ADMIN_PASSWORD ADMIN_EMAILS Bachs__SuccessUrl Bachs__CancelUrl Bachs__PaymentMethodTypes; do
+          for name in AUTH_SECRET BACHS_API_KEY BACHS_WEBHOOK_SECRET; do
             if [ -n "${!name}" ]; then args+=(-e "$name"); fi
           done
           docker run -d --name api --network smoke -p 8080:8080 "${args[@]}" "$IMAGE_REF"
@@ -123,21 +117,98 @@ jobs:
             sleep 1
           done
           cat health.json
-          mode=$(jq -r .bachs health.json)
-          echo "Bachs mode: $mode"
           if [ "$(jq -r .database health.json)" != "ok" ] || [ "$(jq -r .redis health.json)" != "ok" ]; then docker logs api; echo "::error::The API is not connected to PostgreSQL and Redis."; exit 1; fi
           for secret in "$BACHS_API_KEY" "$AUTH_SECRET" "$ADMIN_PASSWORD"; do
             if [ -n "$secret" ] && docker logs api 2>&1 | grep -qF "$secret"; then echo "::error::A secret appeared in the logs."; exit 1; fi
           done
           docker rm -f api pg redis > /dev/null
+          echo "### Pushed ${IMAGE_REF}" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy the stack to the server
+    needs: image
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'production' }}
+    timeout-minutes: 20
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+    steps:
+      - name: Skip when no server is configured
+        if: env.DEPLOY_HOST == ''
+        run: echo "::notice::DEPLOY_HOST is not set, so the image was built and verified but not deployed. Set DEPLOY_HOST, DEPLOY_USER and DEPLOY_SSH_KEY to deploy."
+
+      - uses: actions/checkout@v4
+        if: env.DEPLOY_HOST != ''
+
+      - name: Set up SSH
+        if: env.DEPLOY_HOST != ''
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "${DEPLOY_PORT:-22}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          cat > ~/.ssh/config <<EOF
+          Host server
+            HostName $DEPLOY_HOST
+            User ${{ secrets.DEPLOY_USER }}
+            Port ${DEPLOY_PORT:-22}
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+          EOF
+
+      - name: Upload the stack definition and its .env
+        if: env.DEPLOY_HOST != ''
+        env:
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/after-round-1' }}
+          API_IMAGE: ${{ needs.image.outputs.image }}
+          API_DOMAIN: ${{ vars.API_DOMAIN }}
+          WEB_ORIGIN: ${{ vars.WEB_ORIGIN }}
+          WEB_ORIGIN_2: ${{ vars.WEB_ORIGIN_2 }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          BACHS_API_KEY: ${{ secrets.BACHS_API_KEY }}
+          BACHS_WEBHOOK_SECRET: ${{ secrets.BACHS_WEBHOOK_SECRET }}
+          BACHS_WEBHOOK_SECRET_PREVIOUS: ${{ secrets.BACHS_WEBHOOK_SECRET_PREVIOUS }}
+        run: |
+          ssh server "mkdir -p '$DEPLOY_PATH/deploy'"
+          scp docker-compose.yml server:"$DEPLOY_PATH/docker-compose.yml"
+          scp deploy/Caddyfile server:"$DEPLOY_PATH/deploy/Caddyfile"
+          # The .env is written through stdin (never on a command line) and readable only by the deploy user.
           {
-            echo "### Pushed ${IMAGE_REF}"
-            echo "Bachs mode at startup: **${mode}**"
-            echo
-            echo "Run it on your host with these environment variables set from your secret store:"
-            echo '`DATABASE_URL`, `REDIS_URL`, `AUTH_SECRET`, `ADMIN_EMAIL` + `ADMIN_PASSWORD` (first deploy), optional `ADMIN_EMAILS`, `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`, optional `BACHS_WEBHOOK_SECRET_PREVIOUS`, `Bachs__SuccessUrl`, `Bachs__CancelUrl`, `Cors__Origins__0`.'
-            echo
-            echo "Mount a persistent volume at \`/app/data/uploads\` for admin uploads. Migrations run at startup (\`Database__MigrateOnStartup=false\` to run them yourself)."
-            echo
-            echo "Register the webhook at \`https://<api-host>/api/v1/webhooks/bachs\`."
-          } >> "$GITHUB_STEP_SUMMARY"
+            echo "API_IMAGE=$API_IMAGE"
+            for name in API_DOMAIN WEB_ORIGIN WEB_ORIGIN_2 AUTH_SECRET ADMIN_EMAIL ADMIN_PASSWORD ADMIN_EMAILS POSTGRES_PASSWORD BACHS_API_KEY BACHS_WEBHOOK_SECRET BACHS_WEBHOOK_SECRET_PREVIOUS; do
+              if [ -n "${!name}" ]; then printf '%s=%s\n' "$name" "${!name}"; fi
+            done
+          } | ssh server "umask 077 && cat > '$DEPLOY_PATH/.env'"
+
+      - name: Pull and start
+        if: env.DEPLOY_HOST != ''
+        env:
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/after-round-1' }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | ssh server "docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
+          ssh server "cd '$DEPLOY_PATH' && docker compose pull api caddy postgres redis && docker compose up -d --no-build --remove-orphans && docker image prune -f"
+          ssh server "docker logout ghcr.io" || true
+
+      - name: Check the live API
+        if: env.DEPLOY_HOST != ''
+        env:
+          API_DOMAIN: ${{ vars.API_DOMAIN }}
+        run: |
+          url="https://${API_DOMAIN}/health"
+          if [ -z "$API_DOMAIN" ]; then url="http://${DEPLOY_HOST}/health"; fi
+          for i in $(seq 1 40); do
+            if curl -fsS "$url" > health.json 2>/dev/null; then break; fi
+            sleep 3
+          done
+          cat health.json
+          if [ "$(jq -r .database health.json)" != "ok" ] || [ "$(jq -r .redis health.json)" != "ok" ]; then
+            echo "::error::The deployed API is not healthy at $url."; exit 1
+          fi
+          echo "### Deployed to ${url%/health}" >> "$GITHUB_STEP_SUMMARY"

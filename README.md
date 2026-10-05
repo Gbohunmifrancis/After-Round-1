@@ -31,8 +31,8 @@ This repository is the first playable vertical slice described in the product do
 Prerequisites: .NET 10 SDK, Node 22+, Docker.
 
 ```bash
-# 1. databases: PostgreSQL 17 (:5432) and Redis 7 (:6379), with named volumes
-docker compose up -d postgres redis
+# 1. databases: PostgreSQL 17 (:5432) and Redis 7 (:6379) on localhost, with named volumes
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis
 
 # 2. backend: http://localhost:5080 (applies migrations and seeds on start; Development connects to the compose containers)
 cd backend && dotnet test && cd src/AfterRound1.Api && dotnet run
@@ -41,28 +41,43 @@ cd backend && dotnet test && cd src/AfterRound1.Api && dotnet run
 cd frontend && npm install && npm run dev
 ```
 
-Ports busy? Set `POSTGRES_PORT` / `REDIS_PORT` in `.env` (copy `.env.example`) and point the API at them with `ConnectionStrings__Postgres` / `ConnectionStrings__Redis`. Everything in containers instead: `docker compose --profile app up -d --build` (api on :5080, web on :3000; set `AUTH_SECRET` and the admin variables in `.env` first).
+Ports busy? Set `POSTGRES_PORT` / `REDIS_PORT` in `.env` (copy `.env.example`) and point the API at them with `ConnectionStrings__Postgres` / `ConnectionStrings__Redis`. The dev override (`docker-compose.dev.yml`) is what publishes the databases on localhost; the production stack never does.
 
 Open http://localhost:3000 on a phone-sized viewport and **create an account** (email, password, username, display name); you start with 300 Game Coins. Every page and every API and hub call needs a signed-in account; signed-out visitors (including people opening a challenge link) are sent to `/login?next=…`. **Play Now → Play computer** gives a full match against *Baba Byte*; **Create Room** + add computer players gives a group table; **Challenge** lets two browsers play each other (share the link).
 
 **Admin dashboard:** admins sign in at http://localhost:3000/admin with the same email + password as the game; only accounts with the `admin` role get in. In Development the API creates `admin@afterround1.local` / `change-me-dev-admin` at startup (`appsettings.Development.json`); in production `ADMIN_EMAIL` + `ADMIN_PASSWORD` create (or promote) the bootstrap admin, and accounts listed in `ADMIN_EMAILS` are promoted when they sign up. Admins promote and demote players from **Players** (audited; nobody can demote themself). From there admins also add and edit hands, characters (a character with a difficulty is a bot), skins, rooms, chants, sounds and coin packs; upload images and audio (type checked from the bytes, no SVG); rename bots; manage reserved and premium usernames; grant coins; flip flags; refund orders; and read the audit log. Every route under `/api/v1/admin` requires an access token with `role=admin`.
 
-### Production configuration
+## Deploy
 
-Secrets come from the host's secret store as environment variables (never baked into images). See [`.env.example`](.env.example) for every variable.
+The web app is on **Vercel** (it builds `frontend/` from the `main` branch). The backend runs anywhere Docker runs (a VPS such as DigitalOcean, Hetzner, Linode or AWS Lightsail) as one compose stack:
 
-| Variable | Required | What |
+```
+internet ──► Caddy (:80/:443, automatic HTTPS for API_DOMAIN) ──► API ──► PostgreSQL + Redis
+                                                                         (internal network only: no published ports, data in volumes)
+```
+
+PostgreSQL and Redis are containers inside the stack, spun up with it: there is no external database to rent and no connection string to manage. They are reachable only by the API, and their data lives in named Docker volumes (`pgdata`, `redisdata`) that survive restarts, redeploys and image upgrades. Back them up (for example `docker compose exec postgres pg_dump -U afterround1 afterround1 > backup.sql` on a schedule).
+
+**One-time server setup:** install Docker with the compose plugin, open ports 80 and 443, point a DNS record (for example `api.afterround1.com`) at the server, and create an SSH user that can run `docker`.
+
+**Deploying:** every push to `main` that touches the backend runs [`.github/workflows/deploy-api.yml`](.github/workflows/deploy-api.yml): it builds the API image, pushes it to GitHub Container Registry, checks it starts, then over SSH copies `docker-compose.yml` + `deploy/Caddyfile` to the server, writes the server's `.env` from your GitHub secrets, and runs `docker compose up -d`, then checks `https://API_DOMAIN/health`. Without `DEPLOY_HOST` it stops after building the image. By hand on the server: put `docker-compose.yml`, `deploy/Caddyfile` and a `.env` in a folder and run `docker compose up -d` (add `--build` to build from a checkout).
+
+**GitHub secrets** (Settings → Secrets and variables → Actions, in the `production` environment):
+
+| Secret | Required | What |
 | --- | --- | --- |
-| `DATABASE_URL` or `ConnectionStrings__Postgres` | yes | PostgreSQL (`postgres://user:pass@host:5432/db?sslmode=require` or an Npgsql connection string). Migrations run at startup unless `Database__MigrateOnStartup=false` |
-| `REDIS_URL` or `ConnectionStrings__Redis` | recommended | Redis for the real-time leaderboards and the SignalR backplane (`redis://`, `rediss://` for TLS). Without it, leaderboards are read from PostgreSQL and SignalR is single-instance |
-| `AUTH_SECRET` | yes | HS256 signing key for access tokens, 32+ random characters (`openssl rand -base64 48`). The API refuses to start outside Development without it |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first deploy | Bootstrap admin account (created if missing; an existing account is promoted and keeps its password). Optional `ADMIN_USERNAME` (default `admin`) |
+| `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` | to deploy | Server address, SSH user and its private key (optional `DEPLOY_PORT`) |
+| `AUTH_SECRET` | yes | Signing key for login tokens, 32+ random characters (`openssl rand -base64 48`) |
+| `POSTGRES_PASSWORD` | yes | Password of the stack's database. Set it before the first deploy and never change it afterwards (PostgreSQL keeps the password it was created with) |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first deploy | Bootstrap admin account (created if missing; an existing account is promoted and keeps its password) |
 | `ADMIN_EMAILS` | optional | Comma-separated emails promoted to admin when they sign up |
 | `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`, `BACHS_WEBHOOK_SECRET_PREVIOUS` | for payments | Bachs.io (fake client when no key); see [the Bachs notes](docs/bachs-integration-notes.md) |
-| `Bachs__SuccessUrl`, `Bachs__CancelUrl`, `Cors__Origins__0` | yes | The web app's URLs |
-| `NEXT_PUBLIC_API_URL` | web build | Where browsers reach the API (build argument of `frontend/Dockerfile`) |
 
-Mount a persistent volume at `/app/data/uploads` for admin uploads.
+**GitHub variables:** `API_DOMAIN` (e.g. `api.afterround1.com`), `WEB_ORIGIN` (your Vercel URL, e.g. `https://after-round-1.vercel.app`; allowed by CORS and used for the payment return pages), optional `WEB_ORIGIN_2` (a custom domain), optional `DEPLOY_PATH` (default `/opt/after-round-1`).
+
+**Vercel:** set `NEXT_PUBLIC_API_URL=https://<API_DOMAIN>` in the project's environment variables (it is compiled into the browser bundle, so redeploy after changing it).
+
+Running the API somewhere else (Fly, Render, Kubernetes)? The image takes `DATABASE_URL`/`ConnectionStrings__Postgres`, `REDIS_URL`/`ConnectionStrings__Redis`, `AUTH_SECRET`, the admin and Bachs variables above, `Cors__Origins__0` and `Bachs__SuccessUrl`/`Bachs__CancelUrl`; mount a volume at `/app/data/uploads`; migrations run at startup unless `Database__MigrateOnStartup=false`. See [`.env.example`](.env.example).
 
 ## How a round works (the rules we shipped)
 

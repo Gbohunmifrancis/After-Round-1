@@ -1,0 +1,8 @@
+# Public entry point for the After Round 1 API (see docker-compose.yml).
+# With API_DOMAIN set (e.g. api.afterround1.com, DNS pointing at this server) Caddy fetches and renews an HTTPS
+# certificate automatically. Without it, the API is served over plain http on port 80 (testing only).
+{$API_DOMAIN::80} {
+	encode zstd gzip
+	# REST, SignalR WebSockets (/hubs/*), uploads and the Bachs webhook all go to the API.
+	reverse_proxy api:8080
+}
