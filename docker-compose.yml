@@ -72,10 +72,19 @@ services:
       Bachs__CancelUrl: ${WEB_ORIGIN:-http://localhost:3000}/checkout/cancel
       Cors__Origins__0: ${WEB_ORIGIN:-http://localhost:3000}
       Cors__Origins__1: ${WEB_ORIGIN_2:-}
+      # Email (docs/deploy-ec2.md#email): any SMTP provider. Without SMTP_HOST, emails are only written to the outbox and the log.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      # Links and hosted images in emails point at the web app; one-click unsubscribe at https://API_DOMAIN.
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      API_DOMAIN: ${API_DOMAIN:-}
     volumes:
       # Admin uploads (images and audio). Their records are in Postgres; the files live here.
       - uploads:/app/data/uploads
-    # internal: the databases; edge: Caddy, and outbound internet (Bachs.io payments API).
+    # internal: the databases; edge: Caddy, and outbound internet (Bachs.io payments API, the SMTP provider).
     networks: [internal, edge]
 
   caddy:
