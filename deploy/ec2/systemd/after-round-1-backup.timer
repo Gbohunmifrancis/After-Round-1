@@ -1,0 +1,10 @@
+[Unit]
+Description=After Round 1: nightly backup (02:30 UTC)
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

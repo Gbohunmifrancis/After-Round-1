@@ -1,0 +1,12 @@
+[Unit]
+Description=After Round 1: back up PostgreSQL and uploads to S3
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c '/opt/after-round-1/stack/deploy/ec2/backup.sh >> /var/log/after-round-1-backup.log 2>&1'
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
