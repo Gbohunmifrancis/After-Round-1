@@ -1,0 +1,43 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>AR1 badge / app icon</title>
+<link rel="stylesheet" href="/templates/kit.css">
+<style>
+  /* ?v-kind=badge (rounded square, transparent corners, gold ring) | ios (full square, opaque, no ring: iOS masks it)
+     | android-bg / android-fg (adaptive icon layers at 432 px: the launcher shows the middle 288 px, keep the mark in the 264 px circle) */
+  .stage { --W: 100vw; --H: 100vh; background: transparent; } /* 1024 or 512 (badge, ios), 432 (android) */
+  .tile { position: absolute; inset: 0; overflow: hidden; background:
+      radial-gradient(ellipse 75% 60% at 50% 30%, #2a3680 0%, #1a2257 38%, #10163a 70%, #0a0e22 100%); }
+  html[data-kind="badge"] .tile { border-radius: 22.5%; }
+  html[data-kind="android-fg"] .tile { display: none; }
+  .ring { position: absolute; inset: 0; border-radius: 22.5%; padding: 4.6%;
+    background: linear-gradient(160deg, #fff4c2 0%, #f6c744 18%, #b97d10 42%, #ffd34d 58%, #f0b52b 74%, #8a5a06 100%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+  .ring-in { position: absolute; inset: 4.4%; border-radius: 18.6%; box-shadow: 0 0 0 0.35vw #6b4a17, inset 0 0 0 0.3vw rgba(0,0,0,.4), inset 0 1.4vw 2.4vw rgba(0, 0, 0, 0.45); }
+  .ring-out { position: absolute; inset: 0; border-radius: 22.5%; box-shadow: inset 0 0 0 0.3vw #6b4a17; }
+  html:not([data-kind="badge"]) .ring, html:not([data-kind="badge"]) .ring-in, html:not([data-kind="badge"]) .ring-out { display: none; }
+  .rays { left: 50%; top: 44%; width: 120%; height: 120%; transform: translate(-50%, -50%); opacity: 0.55; }
+  .halo { left: 50%; top: 44%; width: 90%; height: 70%; transform: translate(-50%, -50%); --c: rgba(246, 199, 68, 0.22); }
+  .band { position: absolute; left: 0; right: 0; top: 79%; --k: 3.1vw; box-shadow: 0 -0.3vw 0 #d9a441, 0 0.3vw 0 #d9a441, 0 1.2vw 2vw rgba(0,0,0,.5); }
+  html[data-band="stage"] .band { top: 63%; }
+  .floor { left: 0; right: 0; top: 79%; bottom: 0; background: linear-gradient(180deg, rgba(5, 7, 18, 0.0), rgba(5, 7, 18, 0.55)); }
+  html[data-kind^="android"] .band { top: 69%; --k: 2.6vw; left: 17%; right: 17%; }
+  html[data-kind^="android"] .floor { display: none; }
+  .mark { position: absolute; left: 50%; top: 46%; width: 80%; transform: translate(-50%, -50%); filter: drop-shadow(0 1.4vw 1.4vw rgba(0, 0, 0, 0.6)); }
+  html[data-kind="ios"] .mark { width: 82%; }
+  html[data-kind^="android"] .mark { width: 55%; top: 47%; }
+  html[data-kind="android-bg"] .mark { display: none; }
+</style></head>
+<body>
+<div class="stage">
+  <div class="tile">
+    <div class="fill adire" style="--adire: 9vw; opacity: 0.55"></div>
+    <div class="abs floor"></div>
+    <div class="abs rays"></div>
+    <div class="abs glow halo"></div>
+    <div class="kente band"></div>
+  </div>
+  <div class="ring"></div><div class="ring-in"></div><div class="ring-out"></div>
+  <img class="mark" src="/.build/ar1-mark-tight.png" alt="AR1">
+</div>
+<script type="module" src="/templates/kit.js"></script>
+</body></html>

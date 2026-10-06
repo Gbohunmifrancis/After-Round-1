@@ -1,0 +1,40 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Feed 4: heritage hands</title>
+<link rel="stylesheet" href="/templates/kit.css"><link rel="stylesheet" href="/templates/social/social.css">
+<style>
+  .stage { --W: 1080px; --H: 1080px; }
+  .rays { left: 540px; top: 560px; width: 1600px; height: 1600px; transform: translate(-50%, -50%); }
+  .halo { left: 540px; top: 540px; width: 1000px; height: 620px; transform: translate(-50%, -50%); --c: rgba(246, 199, 68, 0.2); }
+  .head { position: absolute; left: 0; right: 0; top: 60px; font-size: 96px; --lg: 0.02em; }
+  .head .cream { font-size: 74px; }
+  .hcard { --cw: 206px; }
+  .hcard .needle { --fs: 15px; }
+  .copy { position: absolute; left: 0; right: 0; top: 806px; text-align: center; --fs: 29px; margin: 0; }
+  .sig { left: 60px; bottom: 70px; width: 190px; }
+  .urlbox { position: absolute; right: 60px; bottom: 70px; display: flex; align-items: center; gap: 22px; }
+  .urlbox .url { --fs: 36px; }
+  .urlbox .free { --fs: 19px; }
+</style></head>
+<body>
+<div class="stage bg-navy">
+  <div class="fill adire" style="--adire: 150px"></div>
+  <div class="abs rays"></div>
+  <div class="abs glow halo"></div>
+  <div class="fill vignette"></div>
+
+  <div class="head lines center"><span class="h3d cream">Collect</span><span class="h3d gold">Heritage hands.</span></div>
+
+  <!-- cheapest (fastest needle) to dearest (calmest needle); speeds from the game's own rule (Rules.HandNeedle) -->
+  <div class="hcard" style="left: 64px; top: 372px; transform: rotate(-11deg)"><img src="/repo/frontend/public/assets/armory/classic/card.webp" alt=""><span class="needle insane"><i data-icon="clock"></i>Insane needle</span></div>
+  <div class="hcard" style="left: 250px; top: 334px; transform: rotate(-5.5deg)"><img src="/repo/frontend/public/assets/armory/ankara/card.webp" alt=""><span class="needle fast"><i data-icon="clock"></i>Fast needle</span></div>
+  <div class="hcard" style="left: 437px; top: 320px;"><img src="/repo/frontend/public/assets/armory/adire-indigo/card.webp" alt=""><span class="needle quick"><i data-icon="clock"></i>Quick needle</span></div>
+  <div class="hcard" style="left: 624px; top: 334px; transform: rotate(5.5deg)"><img src="/repo/frontend/public/assets/armory/durbar-royal/card.webp" alt=""><span class="needle steady"><i data-icon="clock"></i>Steady needle</span></div>
+  <div class="hcard" style="left: 810px; top: 372px; transform: rotate(11deg)"><img src="/repo/frontend/public/assets/armory/benin-bronze/card.webp" alt=""><span class="needle calm"><i data-icon="clock"></i>Calm needle</span></div>
+
+  <p class="copy body">From Lagos to Kano to Benin. <b>Pricier hands sweep slower:</b><br>easier to time in the slap duel.</p>
+  <img class="sig" src="/.build/ar1-mark-tight.png" alt="AR1">
+  <div class="urlbox"><span class="free">Free to play</span><span class="url">afterround1.tech</span></div>
+  <div class="kente bottom" style="--k: 14px"></div>
+</div>
+<script type="module" src="/templates/kit.js"></script>
+</body></html>

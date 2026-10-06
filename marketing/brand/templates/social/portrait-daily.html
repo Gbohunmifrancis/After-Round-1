@@ -1,0 +1,45 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Portrait 2: play every day</title>
+<link rel="stylesheet" href="/templates/kit.css"><link rel="stylesheet" href="/templates/social/social.css">
+<style>
+  .stage { --W: 1080px; --H: 1350px; }
+  .bg-day { background:
+      radial-gradient(ellipse 70% 50% at 30% 52%, rgba(14, 159, 110, 0.32), transparent 70%),
+      radial-gradient(ellipse 90% 60% at 50% -5%, rgba(56, 100, 255, 0.25), transparent 62%),
+      linear-gradient(180deg, #161d4a 0%, #10163a 50%, #0a0e22 100%); }
+  .rays { left: 300px; top: 700px; width: 1400px; height: 1400px; transform: translate(-50%, -50%); }
+  .head { position: absolute; left: 0; right: 0; top: 74px; font-size: 92px; --lg: 0.03em; }
+  .head .cream { font-size: 76px; }
+  .copy { position: absolute; left: 0; right: 0; top: 330px; text-align: center; --fs: 30px; margin: 0; }
+  .mai { position: absolute; left: 24px; top: 452px; width: 560px; filter: drop-shadow(0 26px 30px rgba(0,0,0,.55)); }
+  .phone { --w: 272px; left: 672px; top: 452px; transform: rotate(6deg); }
+  .tag { position: absolute; left: 84px; top: 952px; padding: 12px 22px 10px; border-radius: 14px; transform: rotate(-3deg);
+    font: 400 36px/1 var(--display); color: var(--gold-face); background: linear-gradient(180deg, #0e9f6e, #075c40);
+    box-shadow: 0 0 0 3px #053d2b, 0 0 0 6px #f6c744, 0 14px 24px rgba(0,0,0,.45); text-shadow: 0 3px 0 #054330; }
+  .tag small { display: block; margin-bottom: 6px; font: 900 15px/1 var(--body); letter-spacing: 0.24em; color: #c9ffe6; text-shadow: none; }
+  .perks { position: absolute; left: 40px; right: 40px; top: 1102px; justify-content: center; flex-wrap: nowrap; gap: 12px; --fs: 21px; }
+  .foot { left: 0; right: 0; bottom: 76px; justify-content: center; }
+  .foot .url { --fs: 42px; }
+</style></head>
+<body>
+<div class="stage bg-day">
+  <div class="fill adire" style="--adire: 150px"></div>
+  <div class="abs rays"></div>
+  <div class="fill vignette"></div>
+
+  <div class="head lines center"><span class="h3d cream">Show up daily.</span><span class="h3d gold">Meet Mai Gadi Sule.</span></div>
+  <p class="copy body">Open the daily chest every day. <b>Seven days in a row</b><br>unlocks Mai Gadi Sule, a character no coins can buy.</p>
+  <div class="phone"><div class="cam"></div><div class="screen"><img src="/assets/screens/streak.jpg" alt=""></div></div>
+  <img class="mai" src="/repo/frontend/public/assets/characters/mai-gadi.webp" alt="Mai Gadi Sule">
+  <div class="tag"><small>7 days in a row</small>Mai Gadi Sule</div>
+  <div class="perks">
+    <span class="perk"><i data-icon="check"></i>Free to play</span>
+    <span class="perk"><i data-icon="users"></i>Guests welcome</span>
+    <span class="perk"><span class="coin" style="--s: 1.1em"></span>300 coins to start</span>
+    <span class="perk"><i data-icon="gift"></i>Daily chest</span>
+  </div>
+  <div class="foot"><span class="url">afterround1.tech</span></div>
+  <div class="kente bottom" style="--k: 14px"></div>
+</div>
+<script type="module" src="/templates/kit.js"></script>
+</body></html>

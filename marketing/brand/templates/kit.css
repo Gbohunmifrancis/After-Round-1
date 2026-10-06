@@ -1,0 +1,206 @@
+/* After Round 1 brand kit: shared type, colour and components for every template.
+   The fonts are the game's own (frontend/src/app/fonts, SIL OFL); colours are the app's tokens (globals.css). */
+@font-face { font-family: "Luckiest Guy"; src: url(/repo/frontend/src/app/fonts/luckiest-guy.woff2) format("woff2"); font-display: block; }
+@font-face { font-family: "Lilita One"; src: url(/repo/frontend/src/app/fonts/lilita-one.woff2) format("woff2"); font-display: block; }
+@font-face { font-family: "Nunito"; src: url(/repo/frontend/src/app/fonts/nunito.woff2) format("woff2"); font-weight: 200 1000; font-display: block; }
+@font-face { font-family: "Permanent Marker"; src: url(/repo/frontend/src/app/fonts/permanent-marker.woff2) format("woff2"); font-display: block; }
+
+:root {
+  --ink-deep: #0a0e22; --ink: #11162e; --ink-soft: #1a2142; --ink-card: #161c3a; --navy-hi: #1f2860;
+  --green: #0e9f6e; --green-deep: #0b7d57; --green-glow: #2ed38f; --emerald: #0b5b3f;
+  --yellow: #f6c744; --yellow-deep: #d9a92a; --gold: #d9a441; --gold-face: #ffd34d;
+  --coral: #f05d4e; --coral-deep: #c9463a; --cream: #f4ebd0; --soft: #fff9ee; --muted: #9aa3c7; --sky: #38bdf8;
+  --display: "Luckiest Guy", "Lilita One", sans-serif;
+  --heading: "Lilita One", sans-serif;
+  --body: "Nunito", sans-serif;
+  --marker: "Permanent Marker", cursive;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: var(--body); color: var(--soft); -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }
+img { display: block; }
+
+/* ---------- The canvas ---------- */
+.stage { position: relative; overflow: hidden; width: var(--W); height: var(--H); background: var(--ink-deep); isolation: isolate; }
+.abs { position: absolute; }
+.fill { position: absolute; inset: 0; }
+.bg-navy {
+  background:
+    radial-gradient(ellipse 90% 60% at 50% -5%, rgba(56, 100, 255, 0.28), transparent 62%),
+    radial-gradient(ellipse 70% 55% at 0% 100%, rgba(14, 159, 110, 0.22), transparent 60%),
+    radial-gradient(ellipse 60% 50% at 100% 85%, rgba(246, 199, 68, 0.12), transparent 60%),
+    linear-gradient(180deg, #161d4a 0%, #10163a 45%, #0a0e22 100%);
+}
+.adire {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='none' stroke='%23a8c4ff' stroke-opacity='0.085' stroke-width='2'%3E%3Cpath d='M36 4 68 36 36 68 4 36z'/%3E%3Cpath d='M36 18 54 36 36 54 18 36z'/%3E%3Ccircle cx='36' cy='36' r='4'/%3E%3Cpath d='M0 0l10 10M72 0 62 10M0 72l10-10M72 72 62 62'/%3E%3C/g%3E%3Cg fill='%23a8c4ff' fill-opacity='0.07'%3E%3Ccircle cx='36' cy='8' r='2'/%3E%3Ccircle cx='36' cy='64' r='2'/%3E%3Ccircle cx='8' cy='36' r='2'/%3E%3Ccircle cx='64' cy='36' r='2'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: var(--adire, 150px) var(--adire, 150px);
+}
+.vignette { background: radial-gradient(ellipse 85% 75% at 50% 45%, transparent 55%, rgba(5, 7, 18, 0.55) 100%); }
+.rays {
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 214, 110, 0.13) 0 7deg, transparent 7deg 15deg);
+  -webkit-mask-image: radial-gradient(circle, #000 15%, transparent 68%);
+  mask-image: radial-gradient(circle, #000 15%, transparent 68%);
+}
+.glow { border-radius: 50%; background: radial-gradient(closest-side, var(--c, rgba(246, 199, 68, 0.35)), transparent); }
+
+/* Kente strip: green, yellow, coral, ink, yellow (the app's .kente-strip, scaled by its height). */
+.kente {
+  --k: 14px; height: var(--k);
+  background: repeating-linear-gradient(90deg, #0e9f6e 0 calc(var(--k) * 1.8), #f6c744 calc(var(--k) * 1.8) calc(var(--k) * 2.6),
+    #f05d4e calc(var(--k) * 2.6) calc(var(--k) * 3.4), #11162e calc(var(--k) * 3.4) calc(var(--k) * 4), #f6c744 calc(var(--k) * 4) calc(var(--k) * 4.8));
+  box-shadow: 0 calc(var(--k) * 0.2) 0 rgba(0, 0, 0, 0.35);
+}
+.kente.top { position: absolute; left: 0; right: 0; top: 0; z-index: 20; }
+.kente.bottom { position: absolute; left: 0; right: 0; bottom: 0; z-index: 20; box-shadow: 0 calc(var(--k) * -0.2) 0 rgba(0, 0, 0, 0.35); }
+
+/* ---------- Type ---------- */
+/* 3D display type: an extruded base (the app's .title-3d layers, scaled in em) with a metallic face laid over it by
+   kit.js (a copy of the text in ::after, painted with a gradient). */
+.h3d {
+  position: relative; display: inline-block; white-space: nowrap; font-family: var(--display); font-weight: 400;
+  line-height: 1; letter-spacing: 0.01em; color: var(--side, #b97d10);
+  -webkit-text-stroke: var(--sw, 0.075em) var(--stroke, #0b5b3f); paint-order: stroke fill;
+  text-shadow: var(--extrude);
+}
+.h3d::after {
+  content: attr(data-text); position: absolute; left: 0; top: 0; white-space: nowrap;
+  color: transparent; -webkit-text-stroke: 0; text-shadow: none;
+  background: var(--face); -webkit-background-clip: text; background-clip: text;
+}
+.h3d.gold {
+  --face: linear-gradient(180deg, #fff6cf 0%, #ffe07a 22%, #ffc93a 46%, #e6a01a 62%, #f7bd36 80%, #ffd65e 100%);
+  --side: #f0b52b; --stroke: #0b5b3f;
+  --extrude: 0 0.018em 0 #f0b52b, 0 0.036em 0 #d99a1b, 0 0.054em 0 #b97d10, 0 0.072em 0 #0b7d57, 0 0.09em 0 #075c40,
+    0 0.108em 0 #054330, 0 0.16em 0.14em rgba(0, 0, 0, 0.55);
+}
+.h3d.cream {
+  --face: linear-gradient(180deg, #ffffff 0%, #fff7e2 40%, #f4e3b6 75%, #ead29a 100%);
+  --side: #d9c39a; --stroke: rgba(48, 26, 4, 0.55); --sw: 0.05em;
+  --extrude: 0 0.018em 0 #d9c39a, 0 0.036em 0 #c9ad7c, 0 0.054em 0 #b8975f, 0 0.072em 0 #a07e45, 0 0.09em 0 #7d5f30,
+    0 0.15em 0.14em rgba(0, 0, 0, 0.55);
+}
+.h3d.coral {
+  --face: linear-gradient(180deg, #ffd2c9 0%, #ff9d8e 35%, #f2604f 72%, #ff8574 100%);
+  --side: #f05d4e; --stroke: #5c1a14;
+  --extrude: 0 0.024em 0 #f05d4e, 0 0.048em 0 #c9463a, 0 0.072em 0 #8f2f26, 0 0.096em 0 #6e221b, 0 0.15em 0.14em rgba(0, 0, 0, 0.55);
+}
+.h3d.green {
+  --face: linear-gradient(180deg, #c8ffe6 0%, #6ff5b8 35%, #2ed38f 72%, #5ff0ae 100%);
+  --side: #0e9f6e; --stroke: #053d2b;
+  --extrude: 0 0.024em 0 #0e9f6e, 0 0.048em 0 #0b7d57, 0 0.072em 0 #075c40, 0 0.096em 0 #054330, 0 0.15em 0.14em rgba(0, 0, 0, 0.55);
+}
+.lines { display: flex; flex-direction: column; }
+.lines.center { align-items: center; text-align: center; }
+.lines > * + * { margin-top: var(--lg, 0.04em); }
+
+.eyebrow { font: 900 var(--fs, 18px) / 1.2 var(--body); letter-spacing: 0.3em; text-transform: uppercase; color: var(--cream); }
+.body { font: 800 var(--fs, 30px) / 1.32 var(--body); color: var(--cream); }
+.body b, .gold-t { color: var(--yellow); font-weight: 900; }
+b[data-cta] { white-space: nowrap; }
+.heading { font-family: var(--heading); font-weight: 400; letter-spacing: 0.01em; }
+.marker { font-family: var(--marker); }
+.tagline { display: inline-flex; align-items: center; gap: 0.7em; font: 900 var(--fs, 20px) / 1 var(--body); letter-spacing: 0.32em; text-transform: uppercase; color: rgba(244, 235, 208, 0.92); }
+.tagline::before, .tagline::after { content: ""; width: 2.2em; height: 0.16em; border-radius: 9px; background: var(--green-glow); }
+
+/* ---------- Components ---------- */
+.mark { display: block; width: var(--mw, 400px); height: auto; filter: drop-shadow(0 0.04em 0 rgba(0,0,0,0)) ; }
+
+/* CTA: green "Launching soon" chip, yellow URL/plate button (the app's 3D buttons). */
+.chip-soon, .chip-now {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.55em; padding: 0.55em 1.35em 0.5em; border-radius: 999px;
+  font: 900 var(--fs, 22px) / 1 var(--body); letter-spacing: 0.26em; text-transform: uppercase; white-space: nowrap; color: #fff;
+  background: linear-gradient(180deg, #2bd391 0%, #0e9f6e 55%, #0b7d57 100%);
+  box-shadow: inset 0 0.08em 0 rgba(255, 255, 255, 0.35), 0 0 0 0.09em #f6c744, 0 0.2em 0 0.09em #6b4a17, 0 0.5em 1.1em rgba(0, 0, 0, 0.45);
+  text-shadow: 0 0.06em 0 rgba(0, 40, 20, 0.5);
+}
+.chip-now { background: linear-gradient(180deg, #ff8f80 0%, #f05d4e 55%, #c9463a 100%); text-shadow: 0 0.06em 0 rgba(80, 10, 0, 0.45); }
+.chip-soon::before, .chip-now::before { content: ""; width: 0.55em; height: 0.55em; border-radius: 50%; background: #fff7c2; box-shadow: 0 0 0.6em #fff2a8; }
+.url {
+  display: inline-flex; align-items: center; justify-content: center; padding: 0.24em 0.85em 0.3em; border-radius: 0.42em; white-space: nowrap;
+  font: 400 var(--fs, 44px) / 1 var(--heading); letter-spacing: 0.01em; color: #3d2400;
+  background: linear-gradient(180deg, #fff1b0 0%, #ffd965 30%, #f6c744 70%, #e7b02c 100%);
+  box-shadow: inset 0 0.06em 0 rgba(255, 255, 255, 0.7), inset 0 -0.06em 0 rgba(160, 100, 0, 0.35), 0 0.12em 0 #b57d12, 0 0.14em 0 0.03em #6b4a17,
+    0 0.45em 0.9em rgba(0, 0, 0, 0.45);
+}
+.url.small { padding: 0.22em 0.7em 0.27em; }
+.perks { display: flex; flex-wrap: wrap; gap: 0.5em 0.6em; font: 900 var(--fs, 20px) / 1 var(--body); color: var(--cream); }
+.perk { display: inline-flex; align-items: center; gap: 0.45em; padding: 0.5em 0.85em; border-radius: 999px; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.12); white-space: nowrap; }
+.perk svg { width: 1.15em; height: 1.15em; color: var(--green-glow); flex: none; }
+.dot { display: inline-block; width: 0.32em; height: 0.32em; border-radius: 50%; background: var(--green-glow); vertical-align: middle; margin: 0 0.5em; }
+
+.coin { display: inline-block; width: var(--s, 1em); height: var(--s, 1em); border-radius: 50%; vertical-align: -0.12em;
+  background: radial-gradient(circle at 35% 30%, #fff3b0, #f6c744 35%, #d99a1b 70%, #9a6a0c);
+  box-shadow: inset 0 0 0 0.07em #b07f12, inset 0 0 0 0.14em #ffe27a, 0 0.07em 0 #7a5208; }
+
+/* Game-style plank and panel (the app's wood plank title and indigo panel with a gold bevel). */
+.panel {
+  position: relative; border-radius: var(--r, 26px);
+  background: linear-gradient(180deg, rgba(40, 54, 120, 0.9), rgba(17, 22, 50, 0.95)), #141a3d;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -3px 0 rgba(0, 0, 0, 0.35), 0 0 0 2px #3a2a12, 0 0 0 5px #d9a441, 0 0 0 7px #6b4a17, 0 18px 40px rgba(0, 0, 0, 0.5);
+}
+.needle { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.38em 0.75em 0.36em; border-radius: 999px; white-space: nowrap;
+  font: 900 var(--fs, 15px) / 1 var(--body); letter-spacing: 0.08em; text-transform: uppercase; }
+.needle svg { width: 1em; height: 1em; }
+.needle.calm { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; box-shadow: inset 0 0 0 1.5px rgba(56, 189, 248, 0.45); }
+.needle.steady { background: rgba(14, 159, 110, 0.28); color: #2ed38f; box-shadow: inset 0 0 0 1.5px rgba(46, 211, 143, 0.45); }
+.needle.quick { background: rgba(246, 199, 68, 0.2); color: #f6c744; box-shadow: inset 0 0 0 1.5px rgba(246, 199, 68, 0.45); }
+.needle.fast { background: rgba(255, 154, 60, 0.2); color: #ffb15e; box-shadow: inset 0 0 0 1.5px rgba(255, 154, 60, 0.45); }
+.needle.insane { background: rgba(240, 93, 78, 0.22); color: #ff8a7a; box-shadow: inset 0 0 0 1.5px rgba(240, 93, 78, 0.5); }
+
+/* ---------- Phone mockup (a generic modern phone, drawn here; no maker's marks) ---------- */
+.phone {
+  --w: 360px; --b: calc(var(--w) * 0.034);
+  position: absolute; width: calc(var(--w) + var(--b) * 2); height: calc(var(--w) * 844 / 390 + var(--b) * 2);
+  padding: var(--b); border-radius: calc(var(--w) * 0.155);
+  background: linear-gradient(150deg, #4a5068 0%, #1c2033 18%, #0c0e1a 50%, #1c2033 82%, #464c64 100%);
+  box-shadow:
+    inset 0 0 0 calc(var(--w) * 0.004) rgba(255, 255, 255, 0.35),
+    inset 0 0 0 calc(var(--w) * 0.011) #05060c,
+    0 calc(var(--w) * 0.06) calc(var(--w) * 0.12) calc(var(--w) * -0.02) rgba(0, 0, 0, 0.6),
+    0 calc(var(--w) * 0.15) calc(var(--w) * 0.3) calc(var(--w) * -0.05) rgba(0, 0, 0, 0.55);
+}
+.phone::before { /* side keys */
+  content: ""; position: absolute; right: calc(var(--w) * -0.009); top: 24%; width: calc(var(--w) * 0.012); height: 11%; border-radius: 4px;
+  background: linear-gradient(90deg, #2a2f45, #555c78); box-shadow: calc(var(--w) * -1.0951) calc(var(--w) * -0.12) 0 0 #3a4058, calc(var(--w) * -1.0951) calc(var(--w) * 0.05) 0 0 #3a4058;
+}
+.phone .screen { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: calc(var(--w) * 0.125); background: #000; }
+.phone .screen > img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.phone .screen::after { /* glass */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(118deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.04) 26%, transparent 27%, transparent 100%);
+}
+.phone .cam { position: absolute; z-index: 2; left: 50%; top: calc(var(--b) * 0.5 - var(--w) * 0.009); width: calc(var(--w) * 0.018); height: calc(var(--w) * 0.018);
+  transform: translateX(-50%); border-radius: 50%; background: radial-gradient(circle at 35% 35%, #2a3a66 0 18%, #05060c 40%); box-shadow: 0 0 0 calc(var(--w) * 0.004) rgba(255,255,255,0.08); }
+
+/* Small helpers */
+.shadow-lg { filter: drop-shadow(0 22px 26px rgba(0, 0, 0, 0.55)); }
+.shadow-md { filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.5)); }
+.center-x { left: 50%; transform: translateX(-50%); }
+.row { display: flex; align-items: center; }
+.col { display: flex; flex-direction: column; }
+
+/* QR card: the code (tools/qr.py) on white with a 4-module quiet zone and the AR1 vector in the middle (error correction H). */
+.qr-card { display: inline-flex; flex-direction: column; align-items: center; padding: calc(var(--qs) / 29 * 4) calc(var(--qs) / 29 * 4) calc(var(--qs) / 29 * 2.2);
+  border-radius: calc(var(--qs) * 0.09); background: #ffffff; box-shadow: 0 0 0 calc(var(--qs) * 0.012) #d9a441, 0 calc(var(--qs) * 0.05) calc(var(--qs) * 0.12) rgba(0, 0, 0, 0.45); }
+.qr-card .code { position: relative; width: var(--qs); height: var(--qs); }
+.qr-card .code svg { display: block; width: 100%; height: 100%; shape-rendering: crispEdges; }
+.qr-card .code .badge { position: absolute; left: 50%; top: 50%; width: calc(var(--qs) * 0.24); height: calc(var(--qs) * 0.17); transform: translate(-50%, -50%);
+  background: #fff; border-radius: calc(var(--qs) * 0.03); display: flex; align-items: center; justify-content: center; }
+.qr-card .code .badge img { width: 88%; }
+.qr-card .lbl { margin-top: calc(var(--qs) / 29 * 1.4); font: 900 calc(var(--qs) * 0.062) / 1 var(--body); letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink); white-space: nowrap; }
+
+/* PDF output (print media): Chromium rasterises gradient-clipped text into patches with visible seams, so print uses
+   flat faces (exactly the in-app .title-3d approach); the PNG/JPEG renders keep the metallic gradient. */
+.rays-vec, .kente-vec { display: none; }
+@media print {
+  .kente { background: none !important; overflow: hidden; }
+  .kente-vec { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+  .rays { background: none !important; -webkit-mask-image: none !important; mask-image: none !important; }
+  .rays-vec { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+  .h3d::after { display: none; }
+  .h3d.gold { color: #ffd34d; }
+  .h3d.cream { color: #fff7e0; }
+  .h3d.coral { color: #ff8a7a; }
+  .h3d.green { color: #4cf0a8; }
+}

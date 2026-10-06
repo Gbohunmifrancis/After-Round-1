@@ -1,0 +1,41 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Portrait 1: how to play</title>
+<link rel="stylesheet" href="/templates/kit.css"><link rel="stylesheet" href="/templates/social/social.css">
+<style>
+  .stage { --W: 1080px; --H: 1350px; }
+  .rays { left: 800px; top: 640px; width: 1500px; height: 1500px; transform: translate(-50%, -50%); }
+  .halo { left: 800px; top: 640px; width: 800px; height: 900px; transform: translate(-50%, -50%); --c: rgba(246, 199, 68, 0.18); }
+  .sig { left: 64px; top: 70px; width: 250px; }
+  .eyebrow { position: absolute; left: 340px; top: 112px; --fs: 22px; color: var(--yellow); }
+  .steps { position: absolute; left: 64px; top: 300px; width: 580px; display: flex; flex-direction: column; gap: 70px; }
+  .step { display: grid; grid-template-columns: 74px 1fr; gap: 22px; align-items: start; }
+  .num { width: 74px; height: 74px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 400 44px/1 var(--display); color: #4a2c00; padding-top: 6px;
+    background: radial-gradient(circle at 35% 30%, #fff3b0, #f6c744 40%, #d99a1b 75%, #9a6a0c); box-shadow: inset 0 0 0 4px #b07f12, inset 0 0 0 8px #ffe27a, 0 5px 0 #7a5208, 0 12px 20px rgba(0,0,0,.45); }
+  .step .h3d { font-size: 50px; }
+  .step .t { display: flex; flex-direction: column; gap: 6px; }
+  .step p { margin: 12px 0 0; --fs: 27px; }
+  .phone { --w: 340px; left: 648px; top: 286px; transform: rotate(5deg); }
+  .foot { left: 64px; bottom: 82px; right: 64px; justify-content: space-between; }
+  .foot .url { --fs: 42px; }
+  .perks { --fs: 21px; }
+</style></head>
+<body>
+<div class="stage bg-navy">
+  <div class="fill adire" style="--adire: 150px"></div>
+  <div class="abs rays"></div>
+  <div class="abs glow halo"></div>
+  <div class="fill vignette"></div>
+  <div class="phone"><div class="cam"></div><div class="screen"><img src="/assets/screens/choose-number.jpg" alt=""></div></div>
+
+  <img class="sig" src="/.build/ar1-mark-tight.png" alt="AR1">
+  <span class="eyebrow">How to play</span>
+  <div class="steps">
+    <div class="step"><div class="num">1</div><div class="t"><span class="h3d cream">Call your number.</span><p class="body">Pick the total you think the hands<br>will make. <b>Nobody else can take it.</b></p></div></div>
+    <div class="step"><div class="num">2</div><div class="t"><span class="h3d cream">Count what</span><span class="h3d cream">they can't play.</span><p class="body">Lay 0 to 5 fingers. No one can<br>repeat last round's count. <b>Do the maths.</b></p></div></div>
+    <div class="step"><div class="num">3</div><div class="t"><span class="h3d gold">Take the slap.</span><p class="body">Every match ends in a slap duel. <b>Winner slaps, loser guards.</b></p></div></div>
+  </div>
+  <div class="foot"><span class="url">afterround1.tech</span><div class="perks"><span class="perk"><i data-icon="check"></i>Free to play</span><span class="perk"><i data-icon="users"></i>Guests welcome</span></div></div>
+  <div class="kente bottom" style="--k: 14px"></div>
+</div>
+<script type="module" src="/templates/kit.js"></script>
+</body></html>

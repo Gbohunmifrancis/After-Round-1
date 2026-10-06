@@ -38,3 +38,8 @@ backend/src/AfterRound1.Api/data/
 # Launch trailer tooling (marketing/launch-video): dependencies and the intermediate footage/audio
 marketing/launch-video/node_modules/
 marketing/launch-video/.work/
+
+# Brand kit tooling (marketing/brand): dependencies and build intermediates
+marketing/brand/node_modules/
+marketing/brand/.build/
+marketing/brand/tools/__pycache__/

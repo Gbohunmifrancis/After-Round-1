@@ -1,0 +1,118 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>After Round 1 flyer</title>
+<link rel="stylesheet" href="/templates/kit.css"><link rel="stylesheet" href="/templates/social/social.css">
+<style>
+  /* ?v-kind=a4 | a5 | digital, ?cta=soon|now.
+     Print: the page is the trim plus 3 mm bleed on every side; everything is laid out in A4 millimetres (--u), so A5 is
+     the same design at 148/210 scale while the bleed stays a true 3 mm. Words stay 9 mm inside the trim.
+     Colours are the brand palette, all inside the CMYK (coated) gamut except Glow Green, used only for small accents. */
+  html[data-kind="a4"] { --u: 1mm; --bleed: 3mm; --tw: 210mm; --th: 297mm; }
+  html[data-kind="a5"] { --u: 0.70476mm; --bleed: 3mm; --tw: 148mm; --th: 210mm; }
+  html[data-kind="digital"] { --u: calc(1080px / 210); --bleed: 0px; --tw: 1080px; --th: 1350px; }
+  @page { margin: 0; }
+  .stage { --W: calc(var(--tw) + 2 * var(--bleed)); --H: calc(var(--th) + 2 * var(--bleed)); }
+  .trim { position: absolute; left: var(--bleed); top: var(--bleed); width: var(--tw); height: var(--th);
+    display: flex; flex-direction: column; align-items: center; padding: calc(12 * var(--u)) calc(11 * var(--u)) calc(11 * var(--u)); }
+  .kente { --k: calc(4.2 * var(--u)); }
+  .kente.top { height: calc(var(--k) + var(--bleed)); background-position: 0 var(--bleed); }
+  .kente.bottom { height: calc(var(--k) + var(--bleed)); }
+  .rays { left: 50%; top: 52%; width: calc(330 * var(--u)); height: calc(330 * var(--u)); transform: translate(-50%, -50%); }
+
+  .mark { width: calc(100 * var(--u)); filter: drop-shadow(0 calc(2.4 * var(--u)) calc(2.6 * var(--u)) rgba(0,0,0,.55)); }
+  .tag { margin-top: calc(4 * var(--u)); --fs: calc(4.1 * var(--u)); }
+  .head { margin-top: calc(6 * var(--u)); font-size: calc(10 * var(--u)); --lg: 0.1em; }
+  .sub { margin: calc(4 * var(--u)) 0 0; text-align: center; --fs: calc(4.7 * var(--u)); max-width: calc(170 * var(--u)); }
+  .visual { position: relative; flex: 1; align-self: stretch; margin: calc(2 * var(--u)) calc(-11 * var(--u)) 0; container-type: size; min-height: 0; }
+  .visual .phone { --w: 41cqh; top: 50%; }
+  .visual .p1 { left: calc(50% - 70cqh); transform: translateY(-47%) rotate(-9deg); }
+  .visual .p2 { left: calc(50% - 22.5cqh); transform: translateY(-50%); z-index: 2; }
+  .visual .p3 { left: calc(50% + 25cqh); transform: translateY(-47%) rotate(9deg); }
+  .visual .hand { position: absolute; z-index: 3; filter: drop-shadow(0 1.6cqh 1.6cqh rgba(0,0,0,.55)); }
+  .visual .h1 { width: 34cqh; left: calc(50% - 98cqh); top: 50%; transform: rotate(-16deg); }
+  .visual .h2 { width: 36cqh; left: calc(50% + 62cqh); top: 42%; transform: rotate(16deg); }
+
+  .features { margin-top: calc(3 * var(--u)); display: grid; grid-template-columns: 1fr 1fr; gap: calc(3 * var(--u)); width: 100%; }
+  .f { display: grid; grid-template-columns: calc(17 * var(--u)) 1fr; gap: calc(3.2 * var(--u)); align-items: center; padding: calc(3 * var(--u)) calc(3.6 * var(--u));
+    border-radius: calc(3.4 * var(--u)); background: linear-gradient(180deg, rgba(40, 54, 120, 0.85), rgba(17, 22, 50, 0.92));
+    box-shadow: inset 0 calc(0.25 * var(--u)) 0 rgba(255,255,255,.14), 0 0 0 calc(0.4 * var(--u)) #3a2a12, 0 0 0 calc(0.85 * var(--u)) #d9a441; }
+  .f .art { width: calc(17 * var(--u)); height: calc(17 * var(--u)); display: flex; align-items: center; justify-content: center; }
+  .f .art img { max-width: 100%; max-height: 100%; filter: drop-shadow(0 calc(0.8 * var(--u)) calc(0.8 * var(--u)) rgba(0,0,0,.5)); }
+  .f .art img.round { border-radius: 50%; box-shadow: 0 0 0 calc(0.5 * var(--u)) #f6c744; }
+  .f h3 { margin: 0; font: 400 calc(5.2 * var(--u)) / 1 var(--heading); color: var(--gold-face); letter-spacing: 0.01em; }
+  .f p { margin: calc(1.2 * var(--u)) 0 0; font: 800 calc(3.55 * var(--u)) / 1.3 var(--body); color: var(--cream); }
+
+  .perks { margin-top: calc(4.2 * var(--u)); justify-content: center; flex-wrap: nowrap; gap: calc(2 * var(--u)); --fs: calc(3.7 * var(--u)); }
+  .perk { padding: calc(1.8 * var(--u)) calc(3 * var(--u)); }
+
+  .cta { margin-top: calc(5 * var(--u)); width: 100%; display: flex; align-items: center; justify-content: space-between; }
+  .cta .left { display: flex; flex-direction: column; align-items: flex-start; gap: calc(4 * var(--u)); }
+  .cta .chip-soon, .cta .chip-now { --fs: calc(4.4 * var(--u)); }
+  .cta .url { --fs: calc(10 * var(--u)); }
+  .cta .scan { font: 800 calc(3.6 * var(--u)) / 1.35 var(--body); color: var(--cream); }
+  .cta .scan b { color: var(--yellow); }
+  .qr-card { --qs: calc(29 * var(--u)); }
+
+  /* digital (1080×1350): less height than A4, so a tighter stack */
+  html[data-kind="digital"] .trim { padding: calc(11 * var(--u)) calc(10 * var(--u)) calc(10 * var(--u)); }
+  html[data-kind="digital"] .mark { width: calc(96 * var(--u)); }
+  html[data-kind="digital"] .head { margin-top: calc(5 * var(--u)); font-size: calc(9.6 * var(--u)); }
+  html[data-kind="digital"] .sub { display: none; }
+  html[data-kind="digital"] .features { margin-top: calc(2 * var(--u)); }
+  .f .short { display: none; }
+  html[data-kind="digital"] .f .long { display: none; }
+  html[data-kind="digital"] .f .short { display: block; font-size: calc(3.8 * var(--u)); }
+  html[data-kind="digital"] .f { padding: calc(2.2 * var(--u)) calc(3.2 * var(--u)); grid-template-columns: calc(13 * var(--u)) 1fr; }
+  html[data-kind="digital"] .f .art { width: calc(13 * var(--u)); height: calc(13 * var(--u)); }
+  html[data-kind="digital"] .tag { display: none; }
+  html[data-kind="digital"] .cta { margin-top: calc(4 * var(--u)); }
+  html[data-kind="digital"] .qr-card { --qs: calc(25 * var(--u)); }
+</style></head>
+<body>
+<div class="stage bg-navy">
+  <div class="fill adire" style="--adire: calc(36 * var(--u))"></div>
+  <div class="abs rays"></div>
+  <div class="fill vignette"></div>
+  <div class="kente top"></div>
+  <div class="kente bottom"></div>
+
+  <div class="trim">
+    <img class="mark" src="/.build/ar1-mark-print.png" alt="AR1">
+    <div class="tagline tag">Same games. Bigger vibes.</div>
+    <div class="head lines center"><span class="h3d cream">Call your number.</span><span class="h3d cream">Count what they can't play.</span><span class="h3d gold">Take the slap.</span></div>
+    <p class="sub body">The finger-count game every Naija child grew up playing, <b data-cta="now">now online.</b><b data-cta="soon">coming online.</b></p>
+
+    <div class="visual">
+      <div class="phone p1"><div class="cam"></div><div class="screen"><img src="/assets/screens/journey.jpg" alt=""></div></div>
+      <div class="phone p2"><div class="cam"></div><div class="screen"><img src="/assets/screens/table-win.jpg" alt=""></div></div>
+      <div class="phone p3"><div class="cam"></div><div class="screen"><img src="/assets/screens/duel.jpg" alt=""></div></div>
+      <img class="hand h1" src="/repo/frontend/public/assets/hands/hand-0.webp" alt="">
+      <img class="hand h2" src="/repo/frontend/public/assets/hands/hand-5.webp" alt="">
+    </div>
+
+    <div class="features">
+      <div class="f"><div class="art"><img src="/repo/frontend/public/assets/armory/benin-bronze/slap.webp" alt=""></div><div><h3>Slap Duel</h3><p class="long">Every match ends in one. Winner slaps, loser guards: time the needle.</p><p class="short">Winner slaps, loser guards.</p></div></div>
+      <div class="f"><div class="art"><img class="round" src="/repo/frontend/public/assets/story/portraits/god-kpata-avatar.webp" alt=""></div><div><h3>Count of the Gods</h3><p class="long">Story mode: 5 gods, 6 clans, 16 levels. Save your clan.</p><p class="short">5 gods, 6 clans, 16 levels.</p></div></div>
+      <div class="f"><div class="art"><img src="/repo/frontend/public/assets/armory/durbar-royal/fingers-5.webp" alt=""></div><div><h3>Heritage hands</h3><p class="long">Benin Bronze, Durbar Royal and more: each with its own needle.</p><p class="short">Benin Bronze, Durbar Royal, more.</p></div></div>
+      <div class="f"><div class="art"><img class="round" src="/repo/frontend/public/assets/avatars/avatar-2.webp" alt=""></div><div><h3>Your people</h3><p class="long">Play friends, bots or the gods. Climb the live leaderboards.</p><p class="short">Friends, bots, live leaderboards.</p></div></div>
+    </div>
+
+    <div class="perks">
+      <span class="perk"><i data-icon="check"></i>Free to play</span>
+      <span class="perk"><i data-icon="users"></i>Guests welcome</span>
+      <span class="perk"><span class="coin" style="--s: 1.1em"></span>300 coins to start</span>
+      <span class="perk"><i data-icon="gift"></i>Daily chest</span>
+    </div>
+
+    <div class="cta">
+      <div class="left">
+        <span class="chip-soon" data-cta="soon">Launching soon</span>
+        <span class="chip-now" data-cta="now">Play free now</span>
+        <span class="url">afterround1.tech</span>
+        <span class="scan txt">Scan the code or type the address.<br><b>Play right in your phone's browser.</b></span>
+      </div>
+      <div class="qr-card"><div class="code" data-qr><div class="badge"><img src="/logo/vector/ar1-2colour.svg" alt=""></div></div><div class="lbl txt">Scan to visit</div></div>
+    </div>
+  </div>
+</div>
+<script type="module" src="/templates/kit.js"></script>
+</body></html>
