@@ -297,15 +297,24 @@ a {
   animation: shine 3.6s ease-in-out infinite;
   pointer-events: none;
 }
-.btn3d:hover:not(:disabled) {
-  filter: brightness(1.06) saturate(1.05);
+/* Mouse only: on phones a hover style can swallow the first tap. */
+@media (hover: hover) {
+  .btn3d:hover:not(:disabled) {
+    filter: brightness(1.06) saturate(1.05);
+  }
 }
+/* Pressed: the button itself stays where it is (moving it out from under the finger cancels the tap on phones); only its edge
+   shadow shrinks and its contents sink. */
 .btn3d:active:not(:disabled) {
-  transform: translateY(5px);
   box-shadow:
     inset 0 2px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.15),
     0 1px 0 var(--edge),
     0 4px 8px rgba(0, 0, 0, 0.45);
+  filter: brightness(0.96);
+}
+.btn3d:active:not(:disabled) > * {
+  transform: translateY(3px);
 }
 .btn3d:disabled {
   filter: grayscale(0.7) brightness(0.7);
@@ -389,7 +398,7 @@ a {
   transition: transform 120ms ease, filter 120ms ease, opacity 120ms ease;
 }
 .btn:active:not(:disabled) {
-  transform: scale(0.97);
+  filter: brightness(0.9);
 }
 .btn:disabled {
   opacity: 0.45;
@@ -428,8 +437,12 @@ a {
     0 6px 12px rgba(0, 0, 0, 0.4);
   transition: transform 90ms ease;
 }
+/* The button stays put under the finger (moving it cancels the tap on phones); its icon sinks instead. */
 .icon-btn:active {
-  transform: translateY(3px);
+  filter: brightness(0.9);
+}
+.icon-btn:active > * {
+  transform: translateY(2px);
 }
 
 /* Pill counters in the HUD. */
@@ -785,4 +798,27 @@ a {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* Lite mode (Settings → Lite mode; automatic with Data Saver, slow data or small phones): nothing moves, and the costly blur
+   effects are dropped (backdrop blur is the heaviest thing to draw on older iPhones). */
+.lite *,
+.lite *::before,
+.lite *::after {
+  animation: none !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+/* The splash stands still: hands down, the total and the last word ("Drop!") shown. */
+.lite .splash-hand,
+.lite .splash-total,
+.lite .splash-words span:nth-child(3) {
+  opacity: 1 !important;
+}
+.lite .splash-dust {
+  display: none;
+}
+.lite .splash-total {
+  transform: translateX(-50%) !important;
 }

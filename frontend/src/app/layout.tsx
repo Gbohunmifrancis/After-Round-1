@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { BootSplash } from "@/components/Splash";
 import { CookieConsent } from "@/components/CookieConsent";
+import { ServiceWorkerRegistration } from "@/components/InstallPrompt";
 
 const luckiest = localFont({ src: "./fonts/luckiest-guy.woff2", variable: "--font-luckiest", display: "swap" });
 const lilita = localFont({ src: "./fonts/lilita-one.woff2", variable: "--font-lilita", display: "swap" });
@@ -27,10 +28,15 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${luckiest.variable} ${lilita.variable} ${nunito.variable} ${marker.variable} h-full antialiased`}>
+      <head>
+        {/* Google AdSense (site verification and ads). A plain async tag in the server HTML so Google's crawler sees it on every page. */}
+        <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4167159170101513" crossOrigin="anonymous" />
+      </head>
       <body className="min-h-full flex flex-col">
         <BootSplash />
         {children}
         <CookieConsent />
+        <ServiceWorkerRegistration />
       </body>
     </html>
   );

@@ -56,11 +56,33 @@ public sealed class AdminOptions
         || (Email is { Length: > 0 } boot && string.Equals(boot.Trim(), normalizedEmail, StringComparison.OrdinalIgnoreCase));
 }
 
+/// <summary>Request limits outside sign-in (section "RateLimits").</summary>
+public sealed class RateLimitOptions
+{
+    public const string Section = "RateLimits";
+
+    /// <summary>API requests per player (or per address when signed out) per minute.</summary>
+    public int PerMinute { get; set; } = 600;
+
+    /// <summary>Challenges, rooms, matches, friend requests, invites and queue joins per player per minute.</summary>
+    public int CreatePerMinute { get; set; } = 30;
+
+    /// <summary>Real-time hub calls per connection per second (picks, drops, presses, bids, watches).</summary>
+    public int HubCallsPerSecond { get; set; } = 15;
+}
+
 public sealed class GameOptions
 {
     public const string Section = "Game";
     public int LobbyCountdownSeconds { get; set; } = 4;
-    public int RevealSeconds { get; set; } = 7;
+    /// <summary>How long the reveal stays on the table before the next drop (fractions allowed).</summary>
+    public double RevealSeconds { get; set; } = 1.5;
+
+    /// <summary>
+    /// When nobody hits the total, everyone keeps their number and the table drops again straight away (back to finger selection),
+    /// instead of starting a new round with a new number pick. Story levels keep the classic flow.
+    /// </summary>
+    public bool RedropOnMiss { get; set; } = true;
     public int ReconnectGraceSeconds { get; set; } = 30;
     public int StarterGameCoins { get; set; } = 300;
     public int MatchmakingBotSuggestSeconds { get; set; } = 8;
@@ -142,6 +164,10 @@ public sealed class RewardOptions
     public int MatchEntryGameCoins { get; set; } = 5;
     public int RoundHitGameCoins { get; set; } = 10;
     public int MatchWinGameCoins { get; set; } = 50;
+
+    /// <summary>Daily caps on what matches against the computer pay (0 = no cap): bots can't be farmed by script for coins or rank.</summary>
+    public int ComputerDailyGameCoins { get; set; } = 300;
+    public int ComputerDailyRoundPoints { get; set; } = 1500;
     public string EconomyVersion { get; set; } = "economy-v1";
 }
 

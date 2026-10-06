@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { Confetti } from "@/components/Confetti";
 import { Shell, TopBar } from "@/components/Shell";
 import { api, refreshBalance, type PaymentOrderState, type PaymentOrderView } from "@/lib/api";
+import { sound, sfx } from "@/lib/sound";
 
 const MAX_POLLS = 40;
 
@@ -47,6 +50,9 @@ function CheckoutReturn() {
   const [order, setOrder] = useState<PaymentOrderView | null>(null);
   const [polls, setPolls] = useState(0);
   const [lookupFailed, setLookupFailed] = useState(false);
+  const [celebrated, setCelebrated] = useState<number | null>(null);
+  const rang = useRef(false);
+  const router = useRouter();
 
   // The redirect is not proof of payment: poll until the verified webhook has decided the order.
   useEffect(() => {
@@ -67,6 +73,13 @@ function CheckoutReturn() {
         setLookupFailed(false);
         if (stateOf(next) === "fulfilled") {
           await refreshBalance();
+          // Ka-ching once the payment is confirmed (browsers may hold the sound until the first tap: "Collect coins" plays it too).
+          if (!rang.current) {
+            rang.current = true;
+            sound.unlock();
+            sfx("checkout");
+            setCelebrated(Date.now());
+          }
           return;
         }
 
@@ -130,10 +143,25 @@ function CheckoutReturn() {
             {order.currency} {order.amount} · {order.id}
           </p>
         )}
-        <Link href="/shop" className="btn3d mt-4 w-full">
-          Back to shop
-        </Link>
+        {state === "fulfilled" ? (
+          <button
+            className="btn3d yellow mt-4 w-full"
+            data-sfx="none"
+            onClick={() => {
+              sound.unlock();
+              sfx("checkout");
+              setTimeout(() => router.push("/shop"), 900);
+            }}
+          >
+            🪙 Collect coins
+          </button>
+        ) : (
+          <Link href="/shop" className="btn3d mt-4 w-full">
+            Back to shop
+          </Link>
+        )}
       </section>
+      <Confetti fireKey={celebrated} />
     </Shell>
   );
 }

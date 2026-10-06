@@ -25,6 +25,8 @@ public sealed record PolicyRequest(bool? Enabled, int? MaxAccountsPerDevice, int
 /// Account security for players (verify email, forgot / reset password, email preferences, unsubscribe) and the admin Emails and
 /// Moderation tabs. See docs/accounts-email.md.
 /// </summary>
+public sealed record DeletePlayersRequest(IReadOnlyList<string>? PlayerIds, string? Reason);
+
 public static class AccountEndpoints
 {
     /// <summary>Runs <paramref name="work"/> and answers no sooner than <paramref name="minMs"/> (plus jitter), success or failure.</summary>
@@ -303,6 +305,26 @@ public static class AccountEndpoints
             return Results.Ok(Summary(p, clock));
         });
         admin.MapGet("/moderation/suspended", (ModerationService moderation, ISystemClock clock) => Results.Ok(moderation.SuspendedPlayers().Select(p => Summary(p, clock))));
+        // Deleting players (test accounts): one, or a reviewed list. Refused for admins, bots, live matches and accounts with payments.
+        admin.MapGet("/moderation/test-accounts", (PlayerDeletionService deletion) => Results.Ok(deletion.TestAccounts()));
+        admin.MapPost("/moderation/players/delete", (DeletePlayersRequest req, HttpContext http, PlayerDeletionService deletion, ContentService content) =>
+        {
+            var results = (req.PlayerIds ?? []).Distinct().Take(200).Select(deletion.Delete).ToList();
+            foreach (var r in results.Where(r => r.Deleted))
+            {
+                content.Audit(Actor(http), "player.delete", r.PlayerId, string.IsNullOrWhiteSpace(req.Reason) ? null : req.Reason);
+            }
+
+            return Results.Ok(results);
+        });
+        // Permanent address / device bans (admin-area probes). Lifting one does not reinstate the account: do that separately.
+        admin.MapGet("/moderation/bans", (BanService bans) => Results.Ok(bans.List()));
+        admin.MapDelete("/moderation/bans/{id}", (string id, HttpContext http, BanService bans, ContentService content) =>
+        {
+            bans.Lift(id);
+            content.Audit(Actor(http), "ban.lift", id, null);
+            return Results.NoContent();
+        });
         admin.MapGet("/moderation/clusters", (string? by, int? days, int? min, AccountGuard guard) => Results.Ok(guard.Clusters(by ?? "device", days ?? 30, min ?? 2)));
         admin.MapGet("/moderation/policy", (AccountGuard guard) => Results.Ok(guard.Policy()));
         admin.MapPut("/moderation/policy", (PolicyRequest req, HttpContext http, AccountGuard guard, ContentService content) =>

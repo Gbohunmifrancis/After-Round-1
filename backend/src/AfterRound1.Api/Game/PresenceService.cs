@@ -66,11 +66,17 @@ public sealed class PresenceService
         _options = options.Value;
     }
 
+    /// <summary>Whether the player has the game open right now (at least one lobby connection).</summary>
+    public bool IsConnected(string playerId) => _connections.ContainsKey(playerId);
+
     /// <summary>Players with at least one lobby connection.</summary>
     public int ConnectedPlayers => _connections.Count;
 
     /// <summary>The players with at least one lobby connection right now (analytics samples them once a minute).</summary>
     public IEnumerable<string> ConnectedIds => _connections.Keys;
+
+    /// <summary>Raised with the player id when a player opens their first lobby connection (FriendService tells their friends).</summary>
+    public event Action<string>? CameOnline;
 
     public void Connected(string playerId)
     {
@@ -79,6 +85,7 @@ public sealed class PresenceService
         if (n == 1)
         {
             Changed(playerId);
+            CameOnline?.Invoke(playerId);
             // Analytics: the first connection (any tab or device) opens, or continues, the player's session.
             if (_activity is not null && _store.Players.TryGetValue(playerId, out var p))
             {
@@ -143,10 +150,10 @@ public sealed class PresenceService
     /// Everyone (people and bots), online first, then by most recently seen. Filter by status or name. Story bots (gods and heralds) are
     /// only met in Story Mode, so they are left out unless <paramref name="includeStoryBots"/> (admin).
     /// </summary>
-    public PlayerDirectoryView Directory(string? query, string? status, int skip, int take, string? exceptId, bool includeStoryBots = false)
+    public PlayerDirectoryView Directory(string? query, string? status, int skip, int take, string? exceptId, bool includeStoryBots = false, bool includeBots = true)
     {
         var entries = includeStoryBots ? Build(includeStoryBots: true).Entries : Current().Entries;
-        IEnumerable<Entry> all = entries.Where(e => e.Player.Id != exceptId);
+        IEnumerable<Entry> all = entries.Where(e => e.Player.Id != exceptId && (includeBots || !e.Player.IsBot));
         if (!string.IsNullOrWhiteSpace(query))
         {
             var q = query.Trim().TrimStart('@');
@@ -213,12 +220,12 @@ public sealed class PresenceService
         return new AdminDirectoryView(page, matching.Count, snap.Online, counts, DateTimeOffset.UtcNow - Stopwatch.GetElapsedTime(snap.BuiltAt));
     }
 
-    /// <summary>Everyone the directory counts as online right now (people and bots, story bots excluded).</summary>
+    /// <summary>People online right now (bots are never counted).</summary>
     public int OnlineCount() => Current().Online;
 
-    /// <summary>Builds the views for a batch: the given players, story bots left out.</summary>
+    /// <summary>Builds the views for a batch: the given people (bots are never sent as online users).</summary>
     internal IReadOnlyList<PresenceView> Views(IEnumerable<string> playerIds) =>
-        playerIds.Select(id => _store.Players.GetValueOrDefault(id)).OfType<Player>().Where(p => !IsStoryBot(p)).Select(View).ToList();
+        playerIds.Select(id => _store.Players.GetValueOrDefault(id)).OfType<Player>().Where(p => !p.IsBot).Select(View).ToList();
 
     /// <summary>Takes the changes since the last call, most recent first, at most <paramref name="max"/> (older ones are superseded anyway).</summary>
     internal IReadOnlyList<string> TakeChanges(int max)
@@ -311,7 +318,8 @@ public sealed class PresenceService
             c = (a.Player.IsBot ? 1 : 0).CompareTo(b.Player.IsBot ? 1 : 0);
             return c != 0 ? c : b.SeenAt.CompareTo(a.SeenAt);
         });
-        return new Snapshot(Stopwatch.GetTimestamp(), entries, entries.Count(e => e.Status != PresenceStatus.Offline));
+        // "Online" counts people only: computer players are always available and never shown as online users.
+        return new Snapshot(Stopwatch.GetTimestamp(), entries, entries.Count(e => !e.Player.IsBot && e.Status != PresenceStatus.Offline));
     }
 
     private readonly record struct Entry(Player Player, PresenceStatus Status, string? MatchId, DateTimeOffset SeenAt);

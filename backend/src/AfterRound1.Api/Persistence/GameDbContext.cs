@@ -53,6 +53,10 @@ public sealed class GameDbContext : DbContext
     public DbSet<AuthThrottle> AuthThrottles => Set<AuthThrottle>();
     public DbSet<DeviceSighting> DeviceSightings => Set<DeviceSighting>();
 
+    // Bans and friends (Persistence/SocialRows.cs).
+    public DbSet<BanRow> Bans => Set<BanRow>();
+    public DbSet<Friendship> Friendships => Set<Friendship>();
+
     /// <summary>Provider settings shared by the app and the design-time factory (dotnet ef).</summary>
     public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder o, string connectionString) => o
         .UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history"))
@@ -360,6 +364,7 @@ public sealed class GameDbContext : DbContext
         MapAnalytics(m);
 
         AccountModel.Configure(m);
+        SocialModel.Configure(m);
     }
 
     /// <summary>jsonb conversion (and comparer) for a mutable value type, for mappings outside this file.</summary>

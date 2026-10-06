@@ -137,6 +137,53 @@ public class GameFeatureTests : IClassFixture<FastFactory>
     }
 
     [Fact]
+    public async Task A_miss_drops_again_at_once_with_the_same_numbers()
+    {
+        var (a, _) = await PlayerAsync("Redrop A");
+        var (b, bId) = await PlayerAsync("Redrop B");
+        var ch = await (await a.PostAsJsonAsync("/api/v1/challenges", new { challengedPlayerId = bId, scoreTarget = 3, useAuction = false })).Content.ReadFromJsonAsync<JsonElement>();
+        var accept = await b.PostAsync($"/api/v1/challenges/{ch.GetProperty("id").GetString()}/accept", null);
+        accept.EnsureSuccessStatusCode();
+        var matchId = (await accept.Content.ReadFromJsonAsync<MatchEnvelope>(Json))!.Match.MatchId;
+
+        async Task<MatchEnvelope> WaitFor(Func<MatchEnvelope, bool> done)
+        {
+            for (var i = 0; i < 200; i++)
+            {
+                var e = await Env(a, matchId);
+                if (done(e))
+                {
+                    return e;
+                }
+
+                await Task.Delay(25);
+            }
+
+            throw new TimeoutException("Phase never came");
+        }
+
+        // Round 1: A calls 5, B calls 9; both show a fist → total 0, nobody hits.
+        var first = await WaitFor(e => e.Match.Phase == "TargetSelection");
+        var round1 = first.Match.RoundId;
+        await a.PostAsJsonAsync($"/api/v1/rounds/{round1}/target", new { target = 5 });
+        await b.PostAsJsonAsync($"/api/v1/rounds/{round1}/target", new { target = 9 });
+        await a.PostAsJsonAsync($"/api/v1/rounds/{round1}/lock", new { });
+        await b.PostAsJsonAsync($"/api/v1/rounds/{round1}/lock", new { });
+        await WaitFor(e => e.Match.Phase == "FingerSelection");
+        await a.PostAsJsonAsync($"/api/v1/rounds/{round1}/finger", new { value = 0 });
+        await b.PostAsJsonAsync($"/api/v1/rounds/{round1}/finger", new { value = 0 });
+        await a.PostAsJsonAsync($"/api/v1/rounds/{round1}/lock", new { });
+        await b.PostAsJsonAsync($"/api/v1/rounds/{round1}/lock", new { });
+
+        // Round 2 skips the number pick: straight to the drop, everyone keeps their number.
+        var next = await WaitFor(e => e.Match.RoundIndex == 2);
+        Assert.Equal("FingerSelection", next.Match.Phase);
+        Assert.Equal(5, next.Match.SelectedTargets.Values.Min());
+        Assert.Equal(9, next.Match.SelectedTargets.Values.Max());
+        Assert.Empty(next.Match.History.Single().Winners);
+    }
+
+    [Fact]
     public async Task Stakes_duel_moves_coins_from_the_loser_to_the_slapper()
     {
         var (a, aId) = await PlayerAsync("Slapper");
@@ -286,8 +333,9 @@ public class GameFeatureTests : IClassFixture<FastFactory>
         // Seat bots until "Oga Juju" is among them, via the room's add-bot path.
         (await c.PostAsJsonAsync($"/api/v1/rooms/{code}/bots", new { difficulty = "Oga" })).EnsureSuccessStatusCode();
         (await c.PostAsJsonAsync($"/api/v1/rooms/{code}/bots", new { difficulty = "Oga" })).EnsureSuccessStatusCode();
-        var dir = await c.GetFromJsonAsync<JsonElement>("/api/v1/players/directory?status=online&take=100");
-        Assert.Contains(dir.GetProperty("players").EnumerateArray(), p => p.GetProperty("isBot").GetBoolean() && p.GetProperty("status").GetString() == "Online");
+        // Bots are never in the player directory (people only).
+        var dir = await c.GetFromJsonAsync<JsonElement>("/api/v1/players/directory?take=100");
+        Assert.DoesNotContain(dir.GetProperty("players").EnumerateArray(), p => p.GetProperty("isBot").GetBoolean());
         var bots = await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/bots");
         var juju = bots.EnumerateArray().First(b => b.GetProperty("character").GetProperty("id").GetString() == id);
         var botPlayer = juju.GetProperty("botPlayer");
@@ -319,26 +367,21 @@ public class GameFeatureTests : IClassFixture<FastFactory>
         (await boss.PutAsJsonAsync("/api/v1/admin/feature-flags", new { auctionEnabled = true, reason = "audit check" })).EnsureSuccessStatusCode();
         var audit = await boss.GetFromJsonAsync<JsonElement>("/api/v1/admin/audit");
         Assert.Contains(audit.EnumerateArray(), a => a.GetProperty("action").GetString() == "flags.update" && a.GetProperty("actor").GetString() == "@boss_lady");
+        // A non-admin probing the dashboard is refused, suspended on the spot, and its session no longer works.
         var (notBoss, _) = await AccountAsync("not_the_boss");
-        Assert.Equal(HttpStatusCode.Forbidden, (await notBoss.GetAsync("/api/v1/admin/whoami")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await notBoss.GetAsync("/api/v1/admin/orders")).StatusCode);
+        var probe = await notBoss.GetAsync("/api/v1/admin/whoami");
+        Assert.Equal(HttpStatusCode.Forbidden, probe.StatusCode);
+        Assert.Equal("BANNED", await Code(probe));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await notBoss.GetAsync("/api/v1/admin/orders")).StatusCode);
     }
 
     [Fact]
     public async Task Inviting_a_bot_starts_a_match_with_that_character()
     {
         var (c, me) = await PlayerAsync("Chidi");
-        var dir = await c.GetFromJsonAsync<JsonElement>("/api/v1/players/directory?take=100");
-        var bot = dir.GetProperty("players").EnumerateArray().First(p => p.GetProperty("isBot").GetBoolean() || true);
-        // Make sure at least one bot exists by asking for a computer match first.
-        if (!bot.GetProperty("isBot").GetBoolean())
-        {
-            (await c.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Chill", scoreTarget = 1 })).EnsureSuccessStatusCode();
-            dir = await c.GetFromJsonAsync<JsonElement>("/api/v1/players/directory?take=100");
-            bot = dir.GetProperty("players").EnumerateArray().First(p => p.GetProperty("isBot").GetBoolean());
-        }
-
-        var botId = bot.GetProperty("playerId").GetString()!;
+        // Bots aren't in the player directory (people only); every bot character has a fixed id.
+        var botId = "bot_char-kechi";
+        Assert.True((await c.GetFromJsonAsync<JsonElement>($"/api/v1/players/{botId}")).GetProperty("isBot").GetBoolean());
         var res = await c.PostAsJsonAsync("/api/v1/invites", new { toPlayerId = botId, scoreTarget = 1 });
         res.EnsureSuccessStatusCode();
         var matchId = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("matchId").GetString()!;
@@ -409,8 +452,11 @@ public class GameFeatureTests : IClassFixture<FastFactory>
     public async Task Bot_characters_are_listed_from_the_start_and_can_be_seated_by_character()
     {
         var (c, _) = await PlayerAsync("Host");
+        // The directory lists people only; bot characters come from the content catalogue.
         var dir = await c.GetFromJsonAsync<JsonElement>("/api/v1/players/directory?take=100");
-        var botChars = dir.GetProperty("players").EnumerateArray().Where(p => p.GetProperty("isBot").GetBoolean()).Select(p => p.GetProperty("characterId").GetString()).ToList();
+        Assert.DoesNotContain(dir.GetProperty("players").EnumerateArray(), p => p.GetProperty("isBot").GetBoolean());
+        var characters = await c.GetFromJsonAsync<JsonElement>("/api/v1/content/characters");
+        var botChars = characters.EnumerateArray().Where(i => i.TryGetProperty("botDifficulty", out var d) && d.ValueKind == JsonValueKind.String).Select(i => i.GetProperty("id").GetString()).ToList();
         Assert.Contains("char-madam-koi-koi", botChars);
         Assert.Contains("char-kechi", botChars);
 

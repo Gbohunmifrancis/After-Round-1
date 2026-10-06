@@ -1,0 +1,10 @@
+# Vercel builds only frontend/ (the project's root directory); skip everything else on CLI deploys.
+backend/
+docs/
+tools/
+deploy/
+scripts/
+.claude/
+.github/
+frontend/node_modules/
+frontend/.next/

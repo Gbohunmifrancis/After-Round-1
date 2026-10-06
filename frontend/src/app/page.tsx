@@ -5,22 +5,21 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Avatar } from "@/components/Avatar";
 import { DailyChest } from "@/components/DailyChest";
+import { InstallPrompt } from "@/components/InstallPrompt";
 import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { Modal } from "@/components/Modal";
 import { PlayerRow, mergePresence, useChallenge } from "@/components/Players";
 import { Shell } from "@/components/Shell";
-import { StoryHomeCard } from "@/components/story/StoryHomeCard";
-import { Tilt } from "@/components/Tilt";
 import { api } from "@/lib/api";
 import { gameApi } from "@/lib/game-api";
-import { characters, featuredRoomArt, games } from "@/lib/assets";
+import { characters } from "@/lib/assets";
 import { useLobbyEvents, type LobbyTopic, type PresenceBatch } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
+import { useLite } from "@/lib/lite";
 import { usePrefs, useSession } from "@/lib/session";
-import type { ChallengeView, PresenceView, RoomView } from "@/lib/types";
+import type { ChallengeView, PresenceView } from "@/lib/types";
 
 const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
 /** The "who's around" panel follows presence live while the home page is open. */
@@ -30,27 +29,65 @@ export default function HomePage() {
   const router = useRouter();
   const player = useSession((s) => s.player);
   const reduced = usePrefs((s) => s.reducedMotion);
-  const [rooms, setRooms] = useState<RoomView[]>([]);
+  const lite = useLite();
   const [joinOpen, setJoinOpen] = useState(false);
   const [code, setCode] = useState("");
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [incoming, setIncoming] = useState<ChallengeView[]>([]);
   const [toast, setToast] = useState<string | null>(null);
-  const [around, setAround] = useState<{ players: PresenceView[]; online: number } | null>(null);
+  // Every friend (any status): the strip shows whoever is online right now, so a friend who comes online appears by themself.
+  const [friends, setFriends] = useState<PresenceView[] | null>(null);
+  const friendsOnline = friends?.filter((p) => p.status !== "Offline") ?? null;
+  // Friend requests waiting for me: a friend only shows here once the request is accepted.
+  const [requests, setRequests] = useState(0);
   const [roomInvite, setRoomInvite] = useState<{ fromName: string; roomCode: string; roomName: string } | null>(null);
   const { challenge, sent, busy } = useChallenge();
 
   useEffect(() => {
     if (!player) return;
-    api.rooms().then(setRooms).catch(() => undefined);
     api.incomingChallenges().then(setIncoming).catch(() => undefined);
-    gameApi
-      .directory({ status: "online", take: 12 })
-      .then((d) => setAround({ players: d.players, online: d.online }))
-      .catch(() => undefined);
   }, [player]);
-  const aroundBots = around?.players.filter((p) => p.isBot) ?? [];
+
+  // Friends: loaded on open, kept live by presence pushes, and re-read every 30 s and when the app comes back to the foreground
+  // (a push can be missed while the phone sleeps).
+  useEffect(() => {
+    if (!player) return;
+    let alive = true;
+    const load = () =>
+      gameApi
+        .friends()
+        .then((f) => {
+          if (!alive) return;
+          setFriends(f.friends);
+          setRequests(f.incoming.length);
+        })
+        .catch(() => alive && setFriends((cur) => cur ?? []));
+    load();
+    const timer = setInterval(load, 30_000);
+    const onVisible = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [player]);
+
+  // The side menu's "Join with code" lands here with ?join=1 (also when already on home: it listens for the URL change).
+  useEffect(() => {
+    const check = () => {
+      if (new URLSearchParams(window.location.search).get("join") !== "1") return;
+      window.history.replaceState(null, "", "/");
+      setJoinOpen(true);
+    };
+    const t = setTimeout(check, 0);
+    window.addEventListener("popstate", check);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("popstate", check);
+    };
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -66,16 +103,24 @@ export default function HomePage() {
     if (type === "ChallengeAccepted" || type === "MatchFound") router.push(`/match/${(payload as { matchId: string }).matchId}`);
     if (type === "PresenceBatch") {
       const batch = payload as PresenceBatch;
-      setAround((cur) => {
+      // A friend coming online, going into a match or leaving: update their row (the strip shows the online ones).
+      setFriends((cur) => {
         if (!cur) return cur;
-        // Oldest change first, so the most recent ends up on top.
-        let players = cur.players;
-        for (const p of [...batch.players].reverse()) {
-          if (p.playerId !== player?.id) players = mergePresence(players, p, false);
+        let list = cur;
+        for (const p of batch.players) {
+          if (list.some((f) => f.playerId === p.playerId)) list = mergePresence(list, p, true);
         }
-        // The server's count includes this player (online while connected); the directory leaves them out.
-        return { players, online: Math.max(0, batch.online - 1) };
+        return list;
       });
+    }
+    if (type === "FriendOnline" || type === "FriendAccepted" || type === "FriendRequest") {
+      gameApi
+        .friends()
+        .then((f) => {
+          setFriends(f.friends);
+          setRequests(f.incoming.length);
+        })
+        .catch(() => undefined);
     }
     if (type === "RoomInvite") {
       sfx("notify");
@@ -109,13 +154,13 @@ export default function HomePage() {
     }
   }
 
-  const featured = rooms.find((r) => r.status === "Open" && r.players.length < r.maxPlayers);
 
   return (
     <Shell hud>
       {/* Hero with live 3D backdrop */}
       <section className="relative -mx-4 h-[300px] overflow-hidden">
-        <LobbyScene className="absolute inset-0" reducedMotion={reduced} board={false} hands={4} />
+        {/* Lite mode: no 3D backdrop (its engine is never downloaded). */}
+        {!lite && <LobbyScene className="absolute inset-0" reducedMotion={reduced} board={false} hands={4} />}
         <img src={characters.conductor} alt="Danfo conductor waving you in" className="absolute -right-4 bottom-0 h-[290px] w-auto object-contain" style={{ maskImage: "radial-gradient(ellipse 70% 75% at 60% 45%, #000 55%, transparent 80%)" }} />
         <div className="absolute left-4 top-6">
           <p className="marker mb-2 -rotate-6 text-sm leading-tight text-cream/85">
@@ -156,7 +201,7 @@ export default function HomePage() {
         </button>
       </div>
 
-      <StoryHomeCard />
+      <InstallPrompt />
 
       <DailyChest />
 
@@ -205,89 +250,45 @@ export default function HomePage() {
         </section>
       )}
 
-      <section className="mt-5" aria-label="Who's around">
+      <section className="mt-5" aria-label="Friends online">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="heading flex items-center gap-2 text-lg tracking-wide">
-            WHO&apos;S AROUND
+            FRIENDS ONLINE
             <span className="chip !py-0.5 !text-green-glow">
-              <span className="h-2 w-2 rounded-full bg-green-glow shadow-[0_0_6px_#2ed38f]" aria-hidden /> {around?.online ?? "…"} online
+              <span className="h-2 w-2 rounded-full bg-green-glow shadow-[0_0_6px_#2ed38f]" aria-hidden /> {friendsOnline?.length ?? "…"}
             </span>
           </h2>
-          <Link href="/players" className="text-xs font-black text-green-glow">
-            See all ›
-          </Link>
-        </div>
-        <ul className="space-y-2">
-          {[...(around?.players.filter((p) => !p.isBot) ?? []).slice(0, 3), ...aroundBots.slice(0, 2)].map((p) => (
-            <PlayerRow key={p.playerId} p={p} me={player?.id} onChallenge={challenge} note={sent[p.playerId]} busy={busy === p.playerId} />
-          ))}
-          {around && around.players.length === 0 && aroundBots.length === 0 && (
-            <li className="panel flat p-3 text-center text-sm text-muted">
-              Nobody else online right now. <Link href="/players" className="font-black text-green-glow">Find players ›</Link>
-            </li>
-          )}
-        </ul>
-      </section>
-
-      <section className="mt-5">
-        <div className="panel overflow-hidden">
-          <div className="relative p-4 pr-36">
-            <span className="chip !border-0 !bg-green !text-ink">{featured ? "Featured room" : "No open rooms"}</span>
-            <h3 className="heading mt-2 text-[1.4rem] leading-tight">{featured ? featured.name : "Be the first host tonight"}</h3>
-            <p className="text-sm text-muted">{featured ? `${featured.mode === "Group" ? `Group · ${featured.rounds} rounds` : `1v1 · first to ${featured.scoreTarget}`} · ${featured.players.length}/${featured.maxPlayers} players` : "Create a room and share the code with your people."}</p>
-            {featured && (
-              <div className="mt-2 flex -space-x-2">
-                {featured.players.slice(0, 4).map((p) => (
-                  <Avatar key={p.playerId} id={p.avatarId} name={p.displayName} size={34} bot={p.isBot} />
-                ))}
-                {featured.players.length > 4 && <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-ink-soft text-xs font-black">+{featured.players.length - 4}</span>}
-              </div>
+          <span className="flex items-center gap-2">
+            {requests > 0 && (
+              <Link href="/players?tab=friends" className="chip !border-0 !bg-coral !py-0.5 !text-ink">
+                {requests} request{requests === 1 ? "" : "s"}
+              </Link>
             )}
-            <img src={featuredRoomArt} alt="" className="absolute -right-3 bottom-0 w-44" style={{ maskImage: "radial-gradient(ellipse at 55% 55%, #000 50%, transparent 75%)" }} />
-          </div>
-          <button
-            className="btn3d coral w-full !rounded-none !rounded-b-[1.4rem]"
-            onClick={() => (featured ? api.joinRoom(featured.code).then((r) => router.push(`/room/${r.code}`)).catch((e) => setError(e.message)) : router.push("/room/new"))}
-          >
-            {featured ? "Join Room" : "Host a Room"}
-          </button>
+            <Link href="/players" className="text-xs font-black text-green-glow">
+              All players ›
+            </Link>
+          </span>
         </div>
-      </section>
-
-      <section className="mt-6">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="heading text-lg tracking-wide">OUR GAMES</h2>
-          <span className="text-xs font-black text-green-glow">More coming ›</span>
-        </div>
-        <ul className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pb-3 pt-1">
-          {games.map((g) => (
-            <li key={g.id} className="shrink-0">
-              <Tilt>
-                <button
-                  className={`relative block h-40 w-32 overflow-hidden rounded-2xl text-left shadow-[0_6px_0_rgba(0,0,0,.35)] ${g.live ? "ring-2 ring-yellow" : ""}`}
-                  data-sfx={g.live ? "select" : "error"}
-                  onClick={() => (g.live ? router.push("/play") : setToast(`${g.name} is coming soon!`))}
-                >
-                  {g.live ? (
-                    <span className="absolute inset-0 bg-gradient-to-b from-green to-green-deep">
-                      <img src={g.src} alt="" className="anim-float absolute left-1/2 top-2 w-28 -translate-x-1/2" />
-                      <span className="heading absolute inset-x-0 bottom-2 text-center text-base text-soft drop-shadow">{g.name}</span>
-                    </span>
-                  ) : (
-                    <>
-                      <img src={g.src} alt={g.name} className="h-full w-full object-cover" />
-                      <span className="absolute inset-0 bg-ink-deep/35" />
-                      <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-ink-deep/80">
-                        <Icon name="lock" size={14} />
-                      </span>
-                    </>
-                  )}
-                  {g.live && <span className="absolute left-2 top-2 rounded-full bg-coral px-2 text-[10px] font-black text-ink">LIVE</span>}
-                </button>
-              </Tilt>
-            </li>
-          ))}
-        </ul>
+        {friendsOnline && friendsOnline.length > 0 ? (
+          <ul className="space-y-2">
+            {friendsOnline.slice(0, 4).map((p) => (
+              <PlayerRow key={p.playerId} p={p} me={player?.id} onChallenge={challenge} note={sent[p.playerId]} busy={busy === p.playerId} />
+            ))}
+          </ul>
+        ) : (
+          friendsOnline && (
+            <Link href="/players?tab=find" className="panel flat flex items-center gap-3 p-3 text-sm">
+              <span className="text-2xl" aria-hidden>
+                🤝
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-black">No friends online</span>
+                <span className="block text-xs text-muted">Find people by @username and add them</span>
+              </span>
+              <Icon name="plus" size={18} className="text-green-glow" />
+            </Link>
+          )
+        )}
       </section>
       <p className="marker mt-4 text-center text-sm text-cream/60">Nigerian childhood lives on</p>
 

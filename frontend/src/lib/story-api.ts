@@ -45,6 +45,8 @@ export const storyApi = {
   story: () => call<StoryView>("/story"),
   script: () => call<StoryScriptView>("/story/script"),
   prologueSeen: () => call<void>("/story/prologue-seen", post()),
+  /** Scenes watched (lvl:<id>, ch:<id>, res:<id>:win|loss): played only once per account. */
+  scenesSeen: (keys: string[]) => call<void>("/story/scenes-seen", post({ keys })),
   /** CLAN_UNKNOWN, CLAN_LOCKED (after level 3 is cleared). */
   chooseClan: (clanId: string) => call<StoryView>("/story/clan", post({ clanId })),
   /** CLAN_REQUIRED, LEVEL_LOCKED, LEVEL_UNKNOWN, ALREADY_IN_MATCH. */

@@ -198,6 +198,36 @@ public sealed class ModerationService
         return target;
     }
 
+    /// <summary>
+    /// Automatic, indefinite suspension by the server (no admin actor): a signed-in non-admin probed the admin area. Admins and bots are
+    /// never suspended this way; an already-suspended account is left as it is.
+    /// </summary>
+    public void SuspendBySystem(Player target, string reason)
+    {
+        if (target.IsBot || target.IsAdmin || target.SuspendedAt is not null)
+        {
+            return;
+        }
+
+        var now = _clock.UtcNow;
+        _db.Tx(_ =>
+        {
+            _players.Update(target, p =>
+            {
+                p.SuspendedAt = now;
+                p.SuspendedUntil = null;
+                p.SuspensionReason = reason;
+                p.SuspendedBy = "system";
+            });
+            _email.Send(target, EmailTemplates.AccountSuspended, new Dictionary<string, string> { ["until"] = UntilText(null), ["reason"] = reason },
+                $"suspend:{target.Id}:{now.ToUnixTimeMilliseconds()}");
+        });
+        _tokens.RevokeAllFor(target.Id, "suspended");
+        _connections.Abort(target.Id);
+        _ = RemoveFromPlayAsync(target.Id);
+        _log.LogWarning("System suspended {PlayerId} indefinitely: {Reason}", target.Id, reason);
+    }
+
     private async Task RemoveFromPlayAsync(string playerId)
     {
         try

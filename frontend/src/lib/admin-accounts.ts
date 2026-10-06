@@ -233,7 +233,41 @@ export interface SuspendInput {
   indefinite?: boolean;
 }
 
+/** A permanent server ban on an address or device (written when a non-admin probes the admin area). */
+export interface BanView {
+  id: string;
+  kind: "ip" | "device";
+  value: string;
+  reason: string;
+  playerId?: string | null;
+  createdBy?: string | null;
+  createdAt: string;
+}
+
+/** An account that looks like a test account (test email domain, test name), for review before deleting. */
+export interface TestAccountView {
+  playerId: string;
+  displayName: string;
+  username?: string | null;
+  email?: string | null;
+  role: string;
+  createdAt: string;
+  lastSeenAt: string;
+  why: string;
+}
+
+export interface DeletionResult {
+  playerId: string;
+  deleted: boolean;
+  reason?: string | null;
+}
+
 export const adminAccounts = {
+  testAccounts: () => request<TestAccountView[]>("/moderation/test-accounts"),
+  /** Deletes players and all their data. Refused (per player, with a reason) for admins, bots, live matches and payment history. */
+  deletePlayers: (playerIds: string[], reason?: string) => request<DeletionResult[]>("/moderation/players/delete", json("POST", { playerIds, reason })),
+  bans: () => request<BanView[]>("/moderation/bans"),
+  liftBan: (id: string) => request<void>(`/moderation/bans/${encodeURIComponent(id)}`, { method: "DELETE" }),
   emailStatus: () => request<EmailStatusView>("/emails/status"),
   templates: () => request<EmailTemplateView[]>("/emails/templates"),
   saveTemplate: (key: string, draft: TemplateDraft) => request<EmailTemplateView>(`/emails/templates/${encodeURIComponent(key)}`, json("PUT", draft)),

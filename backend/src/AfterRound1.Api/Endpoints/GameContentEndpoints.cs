@@ -14,6 +14,7 @@ namespace AfterRound1.Api.Endpoints;
 
 public sealed record InviteRequest(string ToPlayerId, string? Kind, string? RoomCode, int? ScoreTarget, bool? Ranked, bool? UseAuction, string? Difficulty);
 public sealed record PressRequest(string? DuelId, string? ClientActionId);
+public sealed record FriendRequestBody(string? PlayerId);
 public sealed record PowerRequest(string Power, string? TargetPlayerId, string? ClientActionId);
 public sealed record PremiumUsernameRequest(string Username);
 public sealed record ReservedUsernameInput(string Name, string? Class, long? PriceGameCoins, bool? ForSale);
@@ -53,16 +54,21 @@ public static class GameContentEndpoints
         }
 
         var actor = AdminActor(http);
-        if (actor is null && http.User.IsInRole(Roles.Guest))
+        var bans = http.RequestServices.GetRequiredService<AfterRound1.Api.Moderation.BanService>();
+        if (actor is null && http.User.IsInRole(Roles.Admin))
         {
-            return Results.Json(new { code = GuestPolicy.AccountRequiredCode, message = "Sign up and sign in with an admin account to open the dashboard." }, statusCode: 403);
+            // The token still says admin but the account was demoted since: refused, nothing more (a former admin, not an intruder).
+            return Results.Json(new { code = "ADMIN_REQUIRED", message = "This account is not an admin any more." }, statusCode: 403);
         }
 
         if (actor is null)
         {
-            return Results.Json(new { code = "ADMIN_REQUIRED", message = "This account is not an admin." }, statusCode: 403);
+            // A signed-in player or guest probing the admin area: suspended, and their address and device banned for good.
+            bans.BanAdminProbe(http, AuthClaims.PlayerId(http.User));
+            return Results.Json(new { code = AfterRound1.Api.Moderation.BanService.BannedCode, message = "This device has been banned from After Round 1." }, statusCode: 403);
         }
 
+        bans.AdminSeen(AfterRound1.Api.Auth.ClientInfo.From(http));
         http.Items["admin"] = actor;
         return await next(ctx);
     }
@@ -72,8 +78,23 @@ public static class GameContentEndpoints
         var api = app.MapGroup("/api/v1");
 
         // ---- Players, presence, invites -------------------------------------------------
-        api.MapGet("/players/directory", (string? q, string? status, int? skip, int? take, ClaimsPrincipal user, PresenceService presence) =>
-            Results.Ok(presence.Directory(q, status, skip ?? 0, take ?? 50, user.PlayerId()))).RequireAuthorization();
+        // Who's around: people only (computer players are picked from "Play computer" / "Add computer"), only those online, and only a
+        // handful at a time (enough to pick an opponent; nobody can list everyone). Finding someone by name is /friends/search.
+        api.MapGet("/players/directory", (string? q, int? skip, int? take, ClaimsPrincipal user, PresenceService presence) =>
+            Results.Ok(presence.Directory(q, "online", skip ?? 0, Math.Clamp(take ?? 20, 1, 24), user.PlayerId(), includeBots: false))).RequireAuthorization();
+
+        // ---- Friends ----------------------------------------------------------------------
+        api.MapGet("/friends", (ClaimsPrincipal user, AfterRound1.Api.Social.FriendService friends) => Results.Ok(friends.Overview(user.PlayerId()))).RequireAuthorization();
+        api.MapGet("/friends/search", (string? q, ClaimsPrincipal user, AfterRound1.Api.Social.FriendService friends) =>
+            Results.Ok(friends.Search(user.PlayerId(), q))).RequireAuthorization();
+        api.MapPost("/friends/requests", async (FriendRequestBody req, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Social.FriendService friends) =>
+            Results.Ok(await friends.RequestAsync(players.Require(user.PlayerId()), req.PlayerId ?? ""))).RequireAuthorization().RequireRateLimiting("create");
+        api.MapPost("/friends/requests/{id}/accept", async (string id, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Social.FriendService friends) =>
+            Results.Ok(await friends.RespondAsync(players.Require(user.PlayerId()), id, accept: true))).RequireAuthorization();
+        api.MapPost("/friends/requests/{id}/decline", async (string id, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Social.FriendService friends) =>
+            Results.Ok(await friends.RespondAsync(players.Require(user.PlayerId()), id, accept: false))).RequireAuthorization();
+        api.MapDelete("/friends/{playerId}", (string playerId, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Social.FriendService friends) =>
+            Results.Ok(friends.Remove(players.Require(user.PlayerId()), playerId))).RequireAuthorization();
 
         api.MapPost("/invites", async (InviteRequest req, ClaimsPrincipal user, PlayerService players, ChallengeService challenges, MatchmakingService mm,
             RoomService rooms, IGameEventPublisher publisher, MatchOrchestrator orchestrator) =>
@@ -112,7 +133,7 @@ public static class GameContentEndpoints
 
             var challenge = await challenges.CreateAsync(me, new CreateChallengeRequest(target.Id, req.ScoreTarget, req.Ranked, req.UseAuction));
             return Results.Ok(new { kind = "duel", challenge = challenges.View(challenge, true) });
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("create");
 
         api.MapGet("/invites", (ClaimsPrincipal user, ChallengeService challenges, InMemoryStore store) =>
         {

@@ -1,5 +1,6 @@
 "use client";
 
+import { deviceId } from "./device";
 import { useSession, type AuthResult } from "./session";
 
 /**
@@ -109,12 +110,27 @@ export async function getAccessToken(): Promise<string | null> {
   return useSession.getState().token;
 }
 
-/** fetch with the bearer token; on a 401 the session is refreshed once and the request retried. */
+/** Give up on a request after this long: a stalled mobile connection must not leave a button "busy" forever. */
+const REQUEST_TIMEOUT_MS = 20_000;
+
+/** fetch with the bearer token; on a 401 the session is refreshed once and the request retried. Times out after 20 s. */
 export async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
   const send = async (token: string | null) => {
     const headers = new Headers(init.headers);
     if (token) headers.set("authorization", `Bearer ${token}`);
-    return fetch(url, { ...init, headers });
+    // The device id on every call: it lets the server recognise an admin's device (trusted, never banned), not just sign-ins.
+    if (!headers.has("x-device-id")) {
+      const id = deviceId();
+      if (id) headers.set("x-device-id", id);
+    }
+    if (init.signal) return fetch(url, { ...init, headers });
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      return await fetch(url, { ...init, headers, signal: ctrl.signal });
+    } finally {
+      clearTimeout(timer);
+    }
   };
   const token = await getAccessToken();
   const res = await send(token);
@@ -129,6 +145,8 @@ export function errorFrom(status: number, body: unknown, fallback = "Something w
   const err = new ApiError(b.code ?? b.title ?? `HTTP_${status}`, b.detail ?? b.message ?? fallback, status, b);
   // "Verify your email to …": the verify-email sheet (components/VerifyEmail.tsx) opens wherever the action was tried.
   if (err.code === "EMAIL_NOT_VERIFIED" && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("ar1:verify-email"));
+  // Banned address or device (admin-area probe): nothing else will work, so show the banned page.
+  if (err.code === "BANNED" && typeof window !== "undefined" && !window.location.pathname.startsWith("/banned")) window.location.replace("/banned");
   return err;
 }
 

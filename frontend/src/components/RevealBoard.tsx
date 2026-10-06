@@ -13,23 +13,20 @@ interface Props {
   me: string;
 }
 
-/** The signature moment: hands land on the board, the total counts up, the beat meter fills, winners glow. */
+/** The signature moment: hands slam on the board, the total shows at once, winners glow. Quick, so the next drop follows. */
 export function RevealBoard({ result, players, me }: Props) {
   const reducedMotion = usePrefs((s) => s.reducedMotion);
   const [stage, setStage] = useState(reducedMotion ? 3 : 0); // 0 ready, 1 set, 2 drop, 3 counted
-  const [shown, setShown] = useState(reducedMotion ? result.rawTotal : 0);
+  const shown = result.rawTotal;
 
   useEffect(() => {
     if (reducedMotion) return;
-    const t1 = setTimeout(() => {
-      setStage(1);
-      sfx("ready");
-    }, 500);
+    const t1 = setTimeout(() => setStage(1), 80);
     const t2 = setTimeout(() => {
       setStage(2);
       sfx("slam");
-    }, 1050);
-    const t3 = setTimeout(() => setStage(3), 1500);
+    }, 200);
+    const t3 = setTimeout(() => setStage(3), 450);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
@@ -38,20 +35,13 @@ export function RevealBoard({ result, players, me }: Props) {
   }, [result.resultHash, result.rawTotal, reducedMotion]);
 
   useEffect(() => {
-    if (stage < 3) return;
-    if (shown >= result.rawTotal) return;
-    const id = setTimeout(() => setShown((s) => Math.min(result.rawTotal, s + 1)), 90);
-    return () => clearTimeout(id);
-  }, [stage, shown, result.rawTotal]);
-
-  useEffect(() => {
-    if (stage === 3 && shown === result.rawTotal) {
+    if (stage === 3) {
       if (result.winners.includes(me)) sfx("win");
       else if (result.winners.length > 0) sfx("lose");
     }
-  }, [stage, shown, result.rawTotal, result.winners, me]);
+  }, [stage, result.winners, me]);
 
-  const counted = stage === 3 && shown === result.rawTotal;
+  const counted = stage === 3;
   const n = result.players.length;
 
   return (
@@ -61,7 +51,7 @@ export function RevealBoard({ result, players, me }: Props) {
         <div className="absolute inset-[96px] flex flex-col items-center justify-center rounded-full border-4 border-wood-dark/80 bg-ink-deep/85 text-center">
           <span className="text-[10px] uppercase tracking-[0.3em] text-muted">Total</span>
           <span className={`display text-5xl text-yellow ${counted ? "anim-pop" : ""}`} aria-live="polite">
-            {stage >= 2 ? shown : "–"}
+            {stage >= 3 ? shown : "–"}
           </span>
           {counted && (
             <span className="text-[11px] uppercase tracking-widest text-green-glow">

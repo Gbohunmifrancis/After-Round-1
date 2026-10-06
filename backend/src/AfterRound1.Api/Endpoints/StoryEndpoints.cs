@@ -7,6 +7,8 @@ using AfterRound1.Api.Story;
 namespace AfterRound1.Api.Endpoints;
 
 public sealed record ChooseClanRequest(string? ClanId);
+
+public sealed record ScenesSeenRequest(IReadOnlyList<string>? Keys);
 public sealed record WhisperRequest(bool? On, string? ClientActionId);
 public sealed record StoryResetRequest(string? Reason);
 
@@ -24,6 +26,11 @@ public static class StoryEndpoints
         api.MapPost("/story/prologue-seen", (ClaimsPrincipal user, PlayerService players, StoryService story) =>
         {
             story.MarkPrologueSeen(players.Require(user.PlayerId()));
+            return Results.NoContent();
+        }).RequireAuthorization();
+        api.MapPost("/story/scenes-seen", (ScenesSeenRequest? req, ClaimsPrincipal user, PlayerService players, StoryService story) =>
+        {
+            story.MarkScenesSeen(players.Require(user.PlayerId()), req?.Keys);
             return Results.NoContent();
         }).RequireAuthorization();
         api.MapPost("/story/clan", (ChooseClanRequest? req, ClaimsPrincipal user, PlayerService players, StoryService story) =>

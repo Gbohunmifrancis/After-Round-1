@@ -25,14 +25,24 @@ public static class AccountsSetup
             if (bool.TryParse(cfg["SMTP_STARTTLS"], out var startTls)) o.Smtp.UseStartTls = startTls;
             if (cfg["EMAIL_FROM"] is { Length: > 0 } from) o.From = from;
             if (cfg["EMAIL_REPLY_TO"] is { Length: > 0 } replyTo) o.ReplyTo = replyTo;
+            if (cfg["RESEND_API_KEY"] is { Length: > 0 } resendKey) o.Resend.ApiKey = resendKey;
         });
         services.AddOptions<AccountOptions>().Bind(builder.Configuration.GetSection(AccountOptions.Section));
 
         services.AddSingleton<SmtpEmailTransport>();
         services.AddSingleton<LogEmailTransport>();
-        services.AddSingleton<IEmailTransport>(sp => sp.GetRequiredService<IOptions<EmailOptions>>().Value.SmtpConfigured
-            ? sp.GetRequiredService<SmtpEmailTransport>()
-            : sp.GetRequiredService<LogEmailTransport>());
+        services.AddHttpClient<ResendEmailTransport>((sp, http) =>
+                http.Timeout = TimeSpan.FromSeconds(Math.Max(5, sp.GetRequiredService<IOptions<EmailOptions>>().Value.Resend.TimeoutSeconds)))
+            // The transport lives in a singleton, so recycle pooled connections to pick up DNS changes.
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
+        // Resend's HTTPS API when RESEND_API_KEY is set, else SMTP when SMTP_HOST is set, else the log.
+        services.AddSingleton<IEmailTransport>(sp =>
+        {
+            var email = sp.GetRequiredService<IOptions<EmailOptions>>().Value;
+            return email.ResendConfigured ? sp.GetRequiredService<ResendEmailTransport>()
+                : email.SmtpConfigured ? sp.GetRequiredService<SmtpEmailTransport>()
+                : sp.GetRequiredService<LogEmailTransport>();
+        });
         services.AddSingleton<EmailOutbox>();
         services.AddSingleton<EmailService>();
         services.AddSingleton<FeatureUpdateService>();

@@ -22,6 +22,7 @@ export type SfxName =
   | "coin"
   | "coins"
   | "purchase"
+  | "checkout"
   | "tick"
   | "tickUrgent"
   | "ready"
@@ -396,6 +397,19 @@ class SoundEngine {
       case "purchase":
         this.play("coins");
         [76, 79, 84, 88].forEach((n, i) => this.marimba(t + 0.3 + i * 0.07, n, out, 0.22));
+        break;
+      case "checkout":
+        // Cash register: the drawer clunk, a bright "ka-ching" bell pair, a shower of coins, then a rising flourish.
+        this.noiseHit(t, 0.09, out, 0.35, "bandpass", 420, 1.2);
+        this.osc("triangle", 180, t, 0.08, out, 0.25, 0.001);
+        this.bell(t + 0.06, out, true, 0.24);
+        this.bell(t + 0.16, out, true, 0.28);
+        this.osc("sine", midi(96), t + 0.16, 0.6, out, 0.08, 0.002);
+        for (let i = 0; i < 10; i++) {
+          this.osc("square", midi(84 + (i % 4) * 2), t + 0.26 + i * 0.045, 0.05, out, 0.05, 0.001);
+          this.osc("square", midi(91 + (i % 3) * 2), t + 0.26 + i * 0.045 + 0.03, 0.1, out, 0.045, 0.001);
+        }
+        [72, 76, 79, 84, 88].forEach((n, i) => this.marimba(t + 0.75 + i * 0.07, n, out, 0.24));
         break;
       case "tick":
         this.rim(t, out, 0.22);

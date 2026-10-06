@@ -49,9 +49,6 @@ public sealed partial class MatchOrchestrator
         return MindBrain.ChooseTarget(mind, round.Snapshot!, MindViewFor(s, round, bot.PlayerId, roster, locked), HistoriesOf(s, bot.PlayerId), s.Rng);
     }
 
-    private static int MindFinger(MatchState s, RoundState round, MatchPlayer bot, MindProfile mind, IReadOnlyList<PlayerRoundState> roster) =>
-        MindBrain.ChooseFinger(mind, MindViewFor(s, round, bot.PlayerId, roster, round.Targets), HistoriesOf(s, bot.PlayerId), s.Rng);
-
     /// <summary>After the reveal, before last fingers move on: every mind seat learns from every revealed finger (after any Shapeshift).</summary>
     private void ObserveStoryRound(MatchState s, RoundState round, RoundResult result)
     {

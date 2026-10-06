@@ -8,6 +8,7 @@ import { handleAccountRequired, promptSignUp } from "@/components/Guest";
 import { NeedleSpeed } from "@/components/NeedleSpeed";
 import { Hand } from "@/components/Hand";
 import { Icon, type IconName } from "@/components/Icon";
+import { Modal } from "@/components/Modal";
 import { Shell } from "@/components/Shell";
 import { Tilt } from "@/components/Tilt";
 import { api, refreshBalance } from "@/lib/api";
@@ -46,6 +47,15 @@ function Shop() {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [burst, setBurst] = useState<number | null>(null);
+  const [short, setShort] = useState<{ item: ShopItemView; need: number } | null>(null);
+  const coins = useSession((s) => s.balance?.gameCoinsAvailable ?? null);
+
+  // Messages pop up at the bottom of the screen (an inline one at the top was off screen when you tapped an item further down).
+  useEffect(() => {
+    if (!msg) return;
+    const t = setTimeout(() => setMsg(null), 3200);
+    return () => clearTimeout(t);
+  }, [msg]);
 
   const load = () => api.catalog().then(setItems).catch(() => undefined);
   useEffect(() => {
@@ -56,6 +66,12 @@ function Shop() {
     const reason = item.category === "CoinPack" ? "buy coins" : `buy ${item.name}`;
     // Guests can't buy: a friendly sign-up prompt instead of an error (the server answers ACCOUNT_REQUIRED anyway).
     if (guest) return promptSignUp(reason);
+    // Not enough coins: say so right away, with the ways to get more (instead of a server error you might not see).
+    if (item.category !== "CoinPack" && coins !== null && coins < item.priceGameCoins) {
+      sfx("error");
+      setShort({ item, need: item.priceGameCoins - coins });
+      return;
+    }
     setBusy(item.id);
     setMsg(null);
     try {
@@ -74,7 +90,14 @@ function Shop() {
     } catch (e) {
       if (handleAccountRequired(e, reason)) return;
       sfx("error");
-      setMsg({ ok: false, text: e instanceof Error ? e.message : "Purchase failed." });
+      const code = (e as { code?: string }).code;
+      if (code === "INSUFFICIENT_CREDITS") {
+        await refreshBalance().catch(() => undefined);
+        setShort({ item, need: Math.max(1, item.priceGameCoins - (useSession.getState().balance?.gameCoinsAvailable ?? 0)) });
+        return;
+      }
+      // EMAIL_NOT_VERIFIED opens the verify-email sheet by itself (lib/http.ts); still say why nothing was bought.
+      setMsg({ ok: false, text: code === "EMAIL_NOT_VERIFIED" ? "Verify your email first: enter the 6-digit code we sent you." : e instanceof Error ? e.message : "Purchase failed." });
     } finally {
       setBusy(null);
     }
@@ -149,7 +172,6 @@ function Shop() {
             <Icon name="lock" size={14} className="shrink-0" /> Guests can look around and equip what they own. Sign up to buy; your coins come with you.
           </p>
         )}
-        {msg && <p className={`anim-pop mt-2 rounded-xl px-3 py-2 text-sm font-bold ${msg.ok ? "bg-green/20 text-green-glow" : "bg-coral/20 text-coral"}`}>{msg.text}</p>}
 
         <ul className="stagger mt-3 grid grid-cols-2 gap-3">
           {list.map((item) => (
@@ -217,11 +239,11 @@ function Shop() {
                       <p className="rounded-xl bg-ink-soft px-2 py-1.5 text-center text-[10px] font-black leading-tight text-yellow">{item.unlockHint ?? "Earn it in the game"}</p>
                     ) : item.category === "CoinPack" ? (
                       <button className="btn3d sm yellow w-full" data-sfx="none" disabled={busy === item.id} onClick={() => buy(item)}>
-                        {item.moneyCurrency === "NGN" ? "₦" : item.moneyCurrency} {Number(item.priceMoney).toLocaleString()}
+                        {busy === item.id ? "Opening checkout…" : `${item.moneyCurrency === "NGN" ? "₦" : item.moneyCurrency} ${Number(item.priceMoney).toLocaleString()}`}
                       </button>
                     ) : (
-                      <button className="btn3d sm w-full" data-sfx="none" disabled={busy === item.id} onClick={() => buy(item)}>
-                        <i className="coin" style={{ ["--s" as string]: "1.1rem" }} /> {item.priceGameCoins.toLocaleString()}
+                      <button className={`btn3d sm w-full ${coins !== null && !guest && coins < item.priceGameCoins ? "dark" : ""}`} data-sfx="none" disabled={busy === item.id} onClick={() => buy(item)}>
+                        <i className="coin" style={{ ["--s" as string]: "1.1rem" }} /> {busy === item.id ? "Buying…" : item.priceGameCoins.toLocaleString()}
                       </button>
                     )}
                   </div>
@@ -232,6 +254,49 @@ function Shop() {
         </ul>
         <p className="mt-4 text-[11px] text-muted">Game Coins buy cosmetics and optional reservations only. They never buy leaderboard rank or extra fingers. Pricier hands hit harder, guard better and slow the slap-duel needle, which makes the green easier to time. Prices and stats are shown up front; no paid randomness.</p>
       </section>
+      <Modal open={!!short} onClose={() => setShort(null)} title={<h2 className="title-3d text-3xl">Not enough coins</h2>}>
+        {short && (
+          <div className="text-center">
+            <div className="flex justify-center -space-x-3" aria-hidden>
+              <i className="coin" style={{ ["--s" as string]: "2.6rem" }} />
+              <i className="coin" style={{ ["--s" as string]: "2.6rem" }} />
+            </div>
+            <p className="heading mt-2 text-lg">
+              {short.item.name} costs {short.item.priceGameCoins.toLocaleString()} coins
+            </p>
+            <p className="text-sm font-bold text-cream/80">
+              You have {(coins ?? 0).toLocaleString()}. You need <span className="text-yellow">{short.need.toLocaleString()} more</span>.
+            </p>
+            <div className="mt-4 grid gap-2">
+              <button
+                className="btn3d yellow w-full"
+                onClick={() => {
+                  setShort(null);
+                  setTab("CoinPack");
+                  window.scrollTo({ top: 0 });
+                }}
+              >
+                <i className="coin" style={{ ["--s" as string]: "1.2rem" }} /> Buy coins
+              </button>
+              <button
+                className="btn3d dark w-full"
+                onClick={() => {
+                  setShort(null);
+                  router.push("/play");
+                }}
+              >
+                Earn coins by playing
+              </button>
+            </div>
+            <p className="mt-2 text-[11px] text-muted">Every match pays coins: +5 to play, +10 a round, +50 for a win, plus the daily chest.</p>
+          </div>
+        )}
+      </Modal>
+      {msg && (
+        <div role="status" className={`anim-pop fixed inset-x-0 bottom-28 z-50 mx-auto w-fit max-w-[90%] rounded-xl px-4 py-2 text-center text-sm font-black shadow-lg ${msg.ok ? "bg-green text-ink" : "bg-coral text-ink"}`}>
+          {msg.text}
+        </div>
+      )}
     </Shell>
   );
 }

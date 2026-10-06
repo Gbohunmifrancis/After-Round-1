@@ -324,6 +324,8 @@ export interface RoomPlayerView {
   isHost: boolean;
   /** Bots play as a character (content catalogue id). */
   characterId?: string | null;
+  /** Has the game open right now. Only online people are seated when the match starts. */
+  online?: boolean;
 }
 
 export interface RoomView {

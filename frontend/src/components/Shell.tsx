@@ -13,10 +13,18 @@ import { Modal } from "./Modal";
 import { refreshBalance } from "@/lib/api";
 import { startSessionKeeper } from "@/lib/http";
 import { sound, sfx, type SfxName } from "@/lib/sound";
+import { useAutoLite, useLite } from "@/lib/lite";
 import { usePrefs, useSession } from "@/lib/session";
 import { useConsent } from "@/lib/consent";
 import { SplashScene } from "./Splash";
 import { ChinChin } from "./CookieConsent";
+import { HowToPlay, openHowToPlay } from "./HowToPlay";
+import { InstallPrompt } from "./InstallPrompt";
+import { SideMenu, openSideMenu } from "./SideMenu";
+import { SocialToasts } from "./SocialToasts";
+import { BackButton, MenuGlyph, RefreshButton } from "./NavButtons";
+
+export { BackButton, RefreshButton };
 
 const tabs: { href: string; label: string; icon: IconName }[] = [
   { href: "/", label: "Home", icon: "home" },
@@ -26,7 +34,7 @@ const tabs: { href: string; label: string; icon: IconName }[] = [
   { href: "/profile", label: "Profile", icon: "user" },
 ];
 
-const PUBLIC_ROUTES = ["/login", "/terms", "/privacy", "/reset-password", "/unsubscribe"];
+const PUBLIC_ROUTES = ["/login", "/terms", "/privacy", "/reset-password", "/unsubscribe", "/banned"];
 
 /** Rehydrates persisted stores once per page load, then reports readiness. */
 function useHydrated() {
@@ -35,8 +43,18 @@ function useHydrated() {
   useEffect(() => {
     if (hydrated) return;
     let active = true;
-    Promise.all([useSession.persist?.rehydrate(), usePrefs.persist?.rehydrate()]).then(() => active && setHydrated(true));
+    const done = () => active && setHydrated(true);
+    // Storage can throw or hang (private browsing, storage full or blocked, old WebViews): never leave the player on the loading
+    // screen; go on with whatever was read (or signed out) after a short wait.
+    const fallback = window.setTimeout(done, 3000);
+    Promise.all([useSession.persist?.rehydrate(), usePrefs.persist?.rehydrate()])
+      .catch(() => undefined)
+      .then(() => {
+        window.clearTimeout(fallback);
+        done();
+      });
     return () => {
+      window.clearTimeout(fallback);
       active = false;
     };
   }, [hydrated]);
@@ -46,9 +64,11 @@ function useHydrated() {
 /** Wires prefs → sound engine, route → music track, and every button/link tap → a sound. */
 function useSoundWiring(pathname: string) {
   const { muted, music, volume } = usePrefs();
+  const lite = useLite();
+  // Lite mode keeps the sound effects but drops the background music loop (battery).
   useEffect(() => {
-    sound.configure({ sfx: !muted, music, volume });
-  }, [muted, music, volume]);
+    sound.configure({ sfx: !muted, music: music && !lite, volume });
+  }, [muted, music, volume, lite]);
   useEffect(() => {
     sound.setTrack(pathname.startsWith("/match") ? "match" : "lobby");
   }, [pathname]);
@@ -116,7 +136,9 @@ function LevelUpWatcher({ defer }: { defer: boolean }) {
 }
 
 export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { muted, music, reducedMotion, volume, toggleMuted, toggleMusic, toggleReducedMotion, setVolume } = usePrefs();
+  const { muted, music, reducedMotion, volume, lite, toggleMuted, toggleMusic, toggleReducedMotion, setVolume, setLite } = usePrefs();
+  const autoLite = useAutoLite();
+  const liteOn = lite ?? autoLite;
   const row = "flex items-center justify-between rounded-2xl bg-ink-deep/60 px-4 py-3";
   const toggle = (on: boolean) => (
     <span className={`relative inline-block h-7 w-12 rounded-full transition ${on ? "bg-green" : "bg-white/15"}`}>
@@ -126,6 +148,27 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
   return (
     <Modal open={open} onClose={onClose} title={<h2 className="title-3d text-3xl">Settings</h2>}>
       <div className="space-y-2">
+        <div className="rounded-2xl bg-ink-deep/60 px-4 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <span className="font-extrabold">
+              🪶 Lite mode <span className={`text-xs ${liteOn ? "text-green-glow" : "text-muted"}`}>{liteOn ? "on" : "off"}</span>
+            </span>
+            <div className="flex rounded-xl bg-black/30 p-0.5 text-xs font-black" role="radiogroup" aria-label="Lite mode">
+              {([
+                [null, "Auto"],
+                [true, "On"],
+                [false, "Off"],
+              ] as const).map(([v, label]) => (
+                <button key={label} role="radio" aria-checked={(lite ?? null) === v} onClick={() => setLite(v)} className={`rounded-lg px-2.5 py-1 ${(lite ?? null) === v ? "bg-green text-ink" : "text-cream/80"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="mt-1 text-[11px] font-bold text-muted">
+            Saves data and battery: no 3D table, animations, confetti or music (sound effects stay). Auto turns it on only with Data Saver or a 2G connection{autoLite ? " (it's on for this phone)" : ""}.
+          </p>
+        </div>
         <button className={`${row} w-full`} onClick={toggleMusic} role="switch" aria-checked={music}>
           <span className="flex items-center gap-3 font-extrabold">
             <Icon name="music" /> Music
@@ -177,6 +220,20 @@ interface ShellProps {
   deferCelebrations?: boolean;
 }
 
+/** Back (or home), the menu and a refresh: on every page, since an installed app has no browser buttons. */
+export function PageControls({ back = true }: { back?: boolean }) {
+  return (
+    <div className="mb-2 flex items-center gap-2 pt-1">
+      {back && <BackButton />}
+      <button className="icon-btn" onClick={openSideMenu} aria-label="Open menu" data-sfx="open">
+        <MenuGlyph />
+      </button>
+      <span className="flex-1" />
+      <RefreshButton />
+    </div>
+  );
+}
+
 export function Shell({ children, nav = true, hud = false, className = "", publicPage = false, deferCelebrations = false }: ShellProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -184,14 +241,24 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
   // Signed in = holds a refresh token (the short-lived access token is renewed in the background).
   const token = useSession((s) => s.refreshToken);
   const reducedMotion = usePrefs((s) => s.reducedMotion);
+  const lite = useLite();
   const [settings, setSettings] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [install, setInstall] = useState(false);
   const isPublic = publicPage || PUBLIC_ROUTES.some((r) => pathname.startsWith(r));
 
   useSoundWiring(pathname);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("reduced-motion", reducedMotion);
-  }, [reducedMotion]);
+    const open = () => setMenu(true);
+    window.addEventListener("ar1:menu", open);
+    return () => window.removeEventListener("ar1:menu", open);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("reduced-motion", reducedMotion || lite);
+    document.documentElement.classList.toggle("lite", lite);
+  }, [reducedMotion, lite]);
 
   // Keep the access token fresh while the app is open (and follow sign-in / sign-out in other tabs).
   useEffect(() => (hydrated ? startSessionKeeper() : undefined), [hydrated]);
@@ -215,7 +282,8 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
           </div>
         ) : (
           <>
-            {hud && <Hud onSettings={() => setSettings(true)} />}
+            {hud && <Hud onMenu={() => setMenu(true)} back={pathname !== "/"} />}
+            {!hud && nav && !isPublic && <PageControls />}
             {hud && <GuestChip />}
             {/* Unverified accounts: a banner on the main tabs; the code sheet opens anywhere a purchase needs a verified email. */}
             {!isPublic && <VerifyEmail banner={nav} />}
@@ -248,6 +316,16 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
         </nav>
       )}
       <SettingsSheet open={settings} onClose={() => setSettings(false)} />
+      {!blocked && !isPublic && (
+        <>
+          <SideMenu open={menu} onClose={() => setMenu(false)} onSettings={() => setSettings(true)} onHowTo={openHowToPlay} onInstall={() => setInstall(true)} />
+          <HowToPlay />
+          <SocialToasts />
+          <Modal open={install} onClose={() => setInstall(false)} title={<h2 className="title-3d text-3xl">Install the app</h2>}>
+            <InstallPrompt force onDone={() => setInstall(false)} />
+          </Modal>
+        </>
+      )}
       {!blocked && <LevelUpWatcher defer={deferCelebrations} />}
       {/* Gifts, take-backs and the streak unlock: shown once when the app opens (not over a live match). */}
       {!blocked && !isPublic && !deferCelebrations && <Notices />}
@@ -259,12 +337,7 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
 export function TopBar({ title, back, right, eyebrow }: { title?: string; back?: string; right?: ReactNode; eyebrow?: string }) {
   return (
     <header className="mb-3 flex items-center justify-between gap-3 pt-1">
-      <div className="flex min-w-0 items-center gap-3">
-        {back && (
-          <Link href={back} className="icon-btn shrink-0 !bg-gradient-to-b !from-green !to-green-deep" aria-label="Back" data-sfx="close">
-            <Icon name="back" size={18} />
-          </Link>
-        )}
+      <div className="flex min-w-0 items-center gap-3" data-back={back}>
         <div className="min-w-0">
           {eyebrow && <div className="eyebrow">{eyebrow}</div>}
           {title && <h1 className="title-3d truncate text-[1.9rem] leading-tight">{title}</h1>}

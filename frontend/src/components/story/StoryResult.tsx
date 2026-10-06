@@ -8,7 +8,7 @@ import { Confetti } from "@/components/Confetti";
 import { Icon } from "@/components/Icon";
 import { mediaUrl } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
-import { STORY_ART, opponentName, rewardHandName, type DialogueLine, type StoryScriptView, type StoryView } from "@/lib/story";
+import { STORY_ART, hasSeen, markSeen, opponentName, rewardHandName, type DialogueLine, type StoryScriptView, type StoryView } from "@/lib/story";
 import { loadStory, storyApi } from "@/lib/story-api";
 import type { MatchView } from "@/lib/types";
 import { Credits } from "./Credits";
@@ -56,6 +56,10 @@ export function StoryResult({ match, me, story, script, onSettled }: Props) {
   const chapterBg = story?.chapters.find((c) => c.id === (sr.chapterCompleted ?? level?.chapterId))?.backgroundUrl;
   const background = finale ? STORY_ART.council : chapterBg ? mediaUrl(chapterBg) : null;
   const speech: DialogueLine[] = won ? [...(lines?.playerWins ?? []), ...(lines?.bow ?? [])] : (lines?.playerLoses ?? []);
+  // Story scenes play only the first time (per account); afterwards "Hear … again" replays them on demand.
+  const resultScene = `res:${sr.levelId}:${won ? "win" : "loss"}`;
+  const outroScene = `out:${sr.chapterCompleted ?? ""}`;
+  const [firstSpeech] = useState(() => !hasSeen(resultScene));
 
   useEffect(() => {
     const t = setTimeout(() => sfx(won ? "win" : "lose"), 250);
@@ -65,9 +69,10 @@ export function StoryResult({ match, me, story, script, onSettled }: Props) {
   // Stars first, then the opponent speaks.
   useEffect(() => {
     if (step !== "stars" || !script) return;
-    const t = setTimeout(() => setStep(speech.length ? "dialogue" : "done"), 1500 + sr.stars * 450);
+    const t = setTimeout(() => (speech.length && firstSpeech ? setStep("dialogue") : afterDialogue()), 1500 + sr.stars * 450);
     return () => clearTimeout(t);
-  }, [step, script, speech.length, sr.stars]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, script, speech.length, sr.stars, firstSpeech]);
 
   useEffect(() => {
     if (step === "done") onSettled?.();
@@ -79,8 +84,14 @@ export function StoryResult({ match, me, story, script, onSettled }: Props) {
   }, []);
 
   function afterDialogue() {
-    if (won && chapterOutro.length) setStep("outro");
-    else if (won && sr.storyCompleted && sr.clanSaved && script?.epilogue.length) setStep("epilogue");
+    if (speech.length) markSeen(resultScene);
+    if (won && chapterOutro.length && !hasSeen(outroScene)) setStep("outro");
+    else afterOutro();
+  }
+
+  function afterOutro() {
+    if (won && chapterOutro.length) markSeen(outroScene);
+    if (won && sr.storyCompleted && sr.clanSaved && script?.epilogue.length && !hasSeen("epilogue")) setStep("epilogue");
     else setStep("done");
   }
 
@@ -285,10 +296,13 @@ export function StoryResult({ match, me, story, script, onSettled }: Props) {
           story={story}
           background={background}
           caption="Chapter complete"
-          onDone={() => setStep(sr.storyCompleted && sr.clanSaved && script?.epilogue.length ? "epilogue" : "done")}
+          onDone={afterOutro}
         />
       )}
-      {step === "epilogue" && script && <DialoguePlayer lines={script.epilogue} story={story} background={STORY_ART.council} caption="Epilogue" onDone={() => setStep("credits")} />}
+      {step === "epilogue" && script && <DialoguePlayer lines={script.epilogue} story={story} background={STORY_ART.council} caption="Epilogue" onDone={() => {
+            markSeen("epilogue");
+            setStep("credits");
+          }} />}
       {step === "credits" && story && <Credits story={story} onClose={() => setStep("done")} />}
     </div>
   );

@@ -17,6 +17,7 @@ import { SUSPENDED_NOTICE_KEY } from "@/lib/http";
 import { useUsernameCheck, usernameHint } from "@/components/Username";
 import { avatars, characters } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
+import { useLite } from "@/lib/lite";
 import { isGuestSession, usePrefs, useSession } from "@/lib/session";
 
 const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
@@ -39,9 +40,12 @@ type Mode = "create" | "login";
 function Login() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next") && params.get("next")!.startsWith("/") && !params.get("next")!.startsWith("/login") ? params.get("next")! : "/";
+  // Only paths on this site: "//host" and "/\\host" would leave the site (an open redirect a phishing link could use).
+  const rawNext = params.get("next");
+  const next = rawNext && /^\/(?![\/\\])/.test(rawNext) && !rawNext.startsWith("/login") ? rawNext : "/";
   const session = useSession();
-  const reduced = usePrefs((s) => s.reducedMotion);
+  const lite = useLite();
+  const reduced = usePrefs((s) => s.reducedMotion) || lite;
   const [mode, setMode] = useState<Mode>(params.get("mode") === "login" ? "login" : "create");
   const [celebrate, setCelebrate] = useState<number | null>(null);
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
@@ -154,7 +158,7 @@ function Login() {
 
   return (
     <Shell nav={false} publicPage className="!px-0 !pt-0">
-      <LobbyScene className="fixed inset-0 z-0" reducedMotion={reduced} celebrateKey={celebrate} />
+      {!lite && <LobbyScene className="fixed inset-0 z-0" reducedMotion={reduced} celebrateKey={celebrate} />}
       <div className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(ellipse_at_50%_35%,transparent_30%,rgba(5,8,25,0.75)_85%)]" />
 
       <div className="relative z-10 flex min-h-dvh flex-col px-4 pb-8 pt-3">

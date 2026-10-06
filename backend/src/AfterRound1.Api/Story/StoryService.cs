@@ -161,13 +161,30 @@ public sealed class StoryService
             levelViews.Sum(l => l.Stars),
             progress.Player?.Completed ?? false,
             progress.Player?.ClanSaved ?? false,
-            levelViews.FirstOrDefault(l => l.Status == "open")?.Id);
+            levelViews.FirstOrDefault(l => l.Status == "open")?.Id,
+            progress.Player?.SeenScenes ?? []);
     }
 
     public StoryScriptView ScriptView(Player player) =>
         StoryContentService.ScriptView(new StoryReader(player.DisplayName, StoryContentService.Clan(Load(player.Id).Player?.ClanId)));
 
     public void MarkPrologueSeen(Player player) => UpdatePlayerRow(player.Id, row => row.PrologueSeen = true);
+
+    private const int MaxSeenScenes = 300;
+
+    /// <summary>Records watched story scenes (keys like <c>lvl:c1-l1</c>, <c>res:c1-l1:win</c>) so they play only once per account.</summary>
+    public void MarkScenesSeen(Player player, IEnumerable<string>? keys)
+    {
+        var valid = (keys ?? []).Select(k => k?.Trim() ?? "")
+            .Where(k => k.Length is > 0 and <= 64 && k.All(c => char.IsAsciiLetterOrDigit(c) || c is ':' or '-' or '_' or '.'))
+            .Distinct().Take(20).ToList();
+        if (valid.Count == 0)
+        {
+            return;
+        }
+
+        UpdatePlayerRow(player.Id, row => row.SeenScenes = row.SeenScenes.Concat(valid).Distinct().TakeLast(MaxSeenScenes).ToList());
+    }
 
     public StoryView ChooseClan(Player player, string? clanId)
     {

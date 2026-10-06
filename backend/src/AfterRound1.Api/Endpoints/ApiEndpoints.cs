@@ -180,14 +180,14 @@ public static class ApiEndpoints
         // ---- Rooms ----------------------------------------------------------
         api.MapGet("/rooms", (RoomService rooms) => Results.Ok(rooms.PublicRooms())).RequireAuthorization();
         api.MapPost("/rooms", (CreateRoomRequest? req, ClaimsPrincipal user, PlayerService players, RoomService rooms) =>
-            Results.Ok(rooms.View(rooms.Create(players.Require(user.PlayerId()), req ?? new CreateRoomRequest(null, null, null, null, null, null, null, null))))).RequireAuthorization();
+            Results.Ok(rooms.View(rooms.Create(players.Require(user.PlayerId()), req ?? new CreateRoomRequest(null, null, null, null, null, null, null, null))))).RequireAuthorization().RequireRateLimiting("create");
         api.MapGet("/rooms/{code}", (string code, RoomService rooms) => Results.Ok(rooms.View(rooms.RequireByCode(code)))).RequireAuthorization();
         api.MapPost("/rooms/{code}/join", (string code, ClaimsPrincipal user, PlayerService players, RoomService rooms) =>
             Results.Ok(rooms.View(rooms.Join(players.Require(user.PlayerId()), code)))).RequireAuthorization();
         api.MapPost("/rooms/{code}/leave", (string code, ClaimsPrincipal user, PlayerService players, RoomService rooms) =>
             Results.Ok(rooms.View(rooms.Leave(players.Require(user.PlayerId()), code)))).RequireAuthorization();
         api.MapPost("/rooms/{code}/bots", (string code, AddBotRequest? req, ClaimsPrincipal user, PlayerService players, RoomService rooms) =>
-            Results.Ok(rooms.View(rooms.AddBot(players.Require(user.PlayerId()), code, ParseDifficulty(req?.Difficulty), req?.CharacterId)))).RequireAuthorization();
+            Results.Ok(rooms.View(rooms.AddBot(players.Require(user.PlayerId()), code, ParseDifficulty(req?.Difficulty), req?.CharacterId)))).RequireAuthorization().RequireRateLimiting("create");
         api.MapPost("/rooms/{code}/start", async (string code, ClaimsPrincipal user, PlayerService players, RoomService rooms, MatchOrchestrator orchestrator) =>
         {
             var match = await rooms.StartAsync(players.Require(user.PlayerId()), code);
@@ -196,7 +196,7 @@ public static class ApiEndpoints
 
         // ---- Matchmaking, computer matches, challenges -----------------------
         api.MapPost("/matchmaking/queue", async (QueueRequest? req, ClaimsPrincipal user, PlayerService players, MatchmakingService mm) =>
-            Results.Ok(await mm.EnqueueAsync(players.Require(user.PlayerId()), req?.ScoreTarget ?? 5, req?.Ranked ?? false))).RequireAuthorization();
+            Results.Ok(await mm.EnqueueAsync(players.Require(user.PlayerId()), req?.ScoreTarget ?? 5, req?.Ranked ?? false))).RequireAuthorization().RequireRateLimiting("create");
         api.MapGet("/matchmaking/status", (ClaimsPrincipal user, MatchmakingService mm, PlayerService players) =>
         {
             players.Touch(user.PlayerId());
@@ -211,13 +211,13 @@ public static class ApiEndpoints
         {
             var match = await mm.StartComputerMatchAsync(players.Require(user.PlayerId()), ParseDifficulty(req?.Difficulty), req?.ScoreTarget ?? 5, req?.Auction ?? true);
             return Results.Ok(orchestrator.GetEnvelope(match.MatchId, user.PlayerId()));
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("create");
 
         api.MapPost("/challenges", async (CreateChallengeRequest? req, ClaimsPrincipal user, PlayerService players, ChallengeService challenges) =>
         {
             var c = await challenges.CreateAsync(players.Require(user.PlayerId()), req ?? new CreateChallengeRequest(null, null, null, null));
             return Results.Ok(challenges.View(c, includeToken: true));
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("create");
         api.MapGet("/challenges/incoming", (ClaimsPrincipal user, ChallengeService challenges) => Results.Ok(challenges.Incoming(user.PlayerId()))).RequireAuthorization();
         api.MapGet("/challenges/by-token/{token}", (string token, ChallengeService challenges) => Results.Ok(challenges.View(challenges.RequireByToken(token), false))).RequireAuthorization();
         api.MapGet("/challenges/{id}", (string id, ClaimsPrincipal user, ChallengeService challenges) =>

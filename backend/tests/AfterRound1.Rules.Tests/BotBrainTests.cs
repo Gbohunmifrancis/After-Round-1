@@ -51,16 +51,36 @@ public class BotBrainTests
         Assert.Equal(a, b);
     }
 
-    [Fact]
-    public void Oga_picks_the_finger_that_maximises_hit_probability()
+    [Theory]
+    [InlineData(BotDifficulty.Chill)]
+    [InlineData(BotDifficulty.Sharp)]
+    [InlineData(BotDifficulty.Oga)]
+    public void Bot_fingers_are_random_and_never_above_the_number_it_called(BotDifficulty difficulty)
     {
         var rs = Rulesets.OneVsOne();
         var roster = new List<PlayerRoundState> { new("bot", null, true, true), new("h", null) };
-        // Raw totals: target 10 is only hit when both hands show 5, so the bot must lay 5.
-        var finger = BotBrain.ChooseFinger(roster[0], 10, roster, rs, BotDifficulty.Oga, new Random(1));
-        Assert.Equal(5, finger);
-        // Target 1 is hit by 0+1 or 1+0, so the bot lays 0 or 1.
-        var finger1 = BotBrain.ChooseFinger(roster[0], 1, roster, rs, BotDifficulty.Oga, new Random(1));
-        Assert.Contains(finger1, new[] { 0, 1 });
+        var rng = new Random(7);
+        foreach (var target in new[] { 0, 1, 2, 3, 4, 7, 10 })
+        {
+            var seen = new HashSet<int>();
+            for (var i = 0; i < 300; i++)
+            {
+                var finger = BotBrain.ChooseFinger(roster[0], target, roster, rs, difficulty, rng);
+                Assert.InRange(finger, 0, Math.Min(5, target));
+                seen.Add(finger);
+            }
+
+            // Random, not a fixed "best" move: every allowed value turns up.
+            Assert.Equal(Math.Min(5, target) + 1, seen.Count);
+        }
+    }
+
+    [Fact]
+    public void A_bot_that_called_zero_after_showing_a_fist_shows_the_smallest_legal_hand()
+    {
+        var rs = Rulesets.OneVsOne();
+        var bot = new PlayerRoundState("bot", 0, true, true);
+        var roster = new List<PlayerRoundState> { bot, new("h", null) };
+        Assert.Equal(1, BotBrain.ChooseFinger(bot, 0, roster, rs, BotDifficulty.Oga, new Random(1)));
     }
 }

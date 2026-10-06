@@ -213,8 +213,8 @@ public class StoryTests : IClassFixture<StoryFactory>
         var characters = await c.GetFromJsonAsync<JsonElement>("/api/v1/content/characters");
         Assert.Contains(characters.EnumerateArray(), i => i.GetProperty("id").GetString() == "god-kpata" && i.GetProperty("storyOnly").GetBoolean());
         var directory = await c.GetFromJsonAsync<JsonElement>("/api/v1/players/directory?take=100");
-        Assert.DoesNotContain(directory.GetProperty("players").EnumerateArray(), p => p.GetProperty("playerId").GetString()!.StartsWith("bot_god-") || p.GetProperty("playerId").GetString()!.StartsWith("bot_herald-"));
-        Assert.Contains(directory.GetProperty("players").EnumerateArray(), p => p.GetProperty("playerId").GetString() == "bot_char-kechi");
+        // The player directory lists people only: no bots at all, story or otherwise.
+        Assert.DoesNotContain(directory.GetProperty("players").EnumerateArray(), p => p.GetProperty("isBot").GetBoolean());
         var kpata = await c.GetFromJsonAsync<JsonElement>("/api/v1/players/bot_god-kpata");
         Assert.True(kpata.GetProperty("isBot").GetBoolean());
         var invite = await c.PostAsJsonAsync("/api/v1/invites", new { toPlayerId = "bot_god-kpata" });
@@ -658,10 +658,11 @@ public class StoryWhisperAndAdminTests : IClassFixture<StoryFactory>
     {
         var (c, me) = await _factory.PlayerAsync("Obinna");
         await StoryPlay.ChooseClan(c, "clan-creek");
-        var put = await c.PutAsJsonAsync("/api/v1/admin/story/levels/L01", new { scoreTarget = 1 });
+        // Admin only: a player who tries is refused (and banned, so a throwaway player does the probing).
+        var (nosy, nosyId) = await _factory.PlayerAsync("Nosy Obinna");
+        var put = await nosy.PutAsJsonAsync("/api/v1/admin/story/levels/L01", new { scoreTarget = 1 });
         Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await c.GetAsync("/api/v1/admin/story/levels")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await c.PostAsJsonAsync($"/api/v1/admin/story/players/{me}/reset", new { reason = "x" })).StatusCode);
+        Assert.NotEqual(HttpStatusCode.OK, (await nosy.PostAsJsonAsync($"/api/v1/admin/story/players/{nosyId}/reset", new { reason = "x" })).StatusCode);
 
         var admin = await _factory.AdminAsync();
         try

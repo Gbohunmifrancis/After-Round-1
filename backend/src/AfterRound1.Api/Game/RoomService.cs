@@ -7,7 +7,8 @@ using Microsoft.Extensions.Options;
 namespace AfterRound1.Api.Game;
 
 public sealed record CreateRoomRequest(string? Name, string? Mode, int? MaxPlayers, int? Rounds, int? ScoreTarget, bool? Auction, bool? Ranked, bool? IsPublic, string? Format = null, string? SlapDuel = null, bool? Powers = null);
-public sealed record RoomPlayerView(string PlayerId, string DisplayName, string AvatarId, bool IsBot, string? Difficulty, bool IsHost, string? CharacterId = null);
+/// <summary><paramref name="Online"/>: has the game open right now (always true for bots); only online people are seated when the match starts.</summary>
+public sealed record RoomPlayerView(string PlayerId, string DisplayName, string AvatarId, bool IsBot, string? Difficulty, bool IsHost, string? CharacterId = null, bool Online = true);
 public sealed record RoomView(string Id, string Code, string Name, string HostId, string Mode, int MaxPlayers, int? Rounds, int ScoreTarget, bool AuctionEnabled, bool Ranked, bool IsPublic, string Status, string? MatchId, IReadOnlyList<RoomPlayerView> Players, DateTimeOffset ExpiresAt, IReadOnlyList<string> RuleChips,
     string Format = "Elimination", string SlapDuel = "Stakes", bool Powers = true, int TargetMin = 0, int TargetMax = 10);
 
@@ -19,9 +20,12 @@ public sealed class RoomService
     private readonly FeatureFlags _flags;
     private readonly ISystemClock _clock;
     private readonly GameOptions _game;
+    private readonly PresenceService? _presence;
 
-    public RoomService(InMemoryStore store, PlayerService players, MatchOrchestrator orchestrator, FeatureFlags flags, ISystemClock clock, IOptions<GameOptions> game)
+    public RoomService(InMemoryStore store, PlayerService players, MatchOrchestrator orchestrator, FeatureFlags flags, ISystemClock clock, IOptions<GameOptions> game,
+        PresenceService? presence = null)
     {
+        _presence = presence;
         _store = store;
         _players = players;
         _orchestrator = orchestrator;
@@ -38,7 +42,7 @@ public sealed class RoomService
             ? Rulesets.OneVsOne(Math.Clamp(req.ScoreTarget ?? 5, 1, 10), ranked)
             : string.Equals(req.Format, "rounds", StringComparison.OrdinalIgnoreCase)
                 ? Rulesets.Group(Math.Clamp(req.MaxPlayers ?? 6, 2, 8), Math.Clamp(req.Rounds ?? 5, 1, 10), ranked, GroupFormat.FixedRounds)
-                : Rulesets.Group(Math.Clamp(req.MaxPlayers ?? 6, 2, 8), Math.Clamp(req.Rounds ?? 40, 5, 60), ranked);
+                : Rulesets.Group(Math.Clamp(req.MaxPlayers ?? 6, 2, 8), Math.Clamp(req.Rounds ?? 120, 5, 200), ranked);
         if (req.SlapDuel is { } slap && Enum.TryParse<SlapDuelMode>(slap, true, out var slapMode))
         {
             ruleset = ruleset with { SlapDuel = slapMode };
@@ -178,9 +182,20 @@ public sealed class RoomService
                 return _orchestrator.Require(room.MatchId);
             }
 
+            // Only people who have the game open right now are seated: anyone who joined and went away is taken off the table, so
+            // nobody is auto-played (and slapped) while they're not there.
+            var away = _presence is null ? [] : room.PlayerIds.Where(id => id != host.Id && !room.Bots.ContainsKey(id) && !_presence.IsConnected(id)).ToList();
+            foreach (var id in away)
+            {
+                room.PlayerIds.Remove(id);
+            }
+
             if (room.PlayerIds.Count < room.Ruleset.MinPlayers)
             {
-                throw new ApiException("NOT_ENOUGH_PLAYERS", $"You need at least {room.Ruleset.MinPlayers} players.");
+                var names = string.Join(", ", away.Select(id => _store.Players.TryGetValue(id, out var p) ? p.DisplayName : id));
+                throw new ApiException("NOT_ENOUGH_PLAYERS", away.Count > 0
+                    ? $"{names} {(away.Count == 1 ? "isn't" : "aren't")} online, so they left the table. You need at least {room.Ruleset.MinPlayers} players."
+                    : $"You need at least {room.Ruleset.MinPlayers} players.");
             }
 
             var players = room.PlayerIds.Select(id =>
@@ -211,7 +226,8 @@ public sealed class RoomService
         r.PlayerIds.Select(id =>
         {
             var p = _store.Players[id];
-            return new RoomPlayerView(p.Id, p.DisplayName, p.AvatarId, p.IsBot, r.Bots.TryGetValue(id, out var d) ? d.ToString() : null, id == r.HostId, p.CharacterId ?? p.EquippedCharacter);
+            return new RoomPlayerView(p.Id, p.DisplayName, p.AvatarId, p.IsBot, r.Bots.TryGetValue(id, out var d) ? d.ToString() : null, id == r.HostId, p.CharacterId ?? p.EquippedCharacter,
+                p.IsBot || _presence is null || _presence.IsConnected(p.Id));
         }).ToList(),
         r.ExpiresAt,
         new[]

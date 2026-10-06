@@ -86,11 +86,12 @@ export function boardLayout(n: number): { x: number; z: number; s: number }[] {
 }
 const ELEV = THREE.MathUtils.degToRad(54);
 const LOOK = new THREE.Vector3(0, 0, 0.35);
-const T_SET = 450;
-const T_DROP = 900;
-const T_IMPACT = 1040;
-const T_COUNT = 1380;
-const STEP = 380;
+// Quick reveal: hands lift and slam within ~0.3 s and the result shows right after (no hand-by-hand count-up), so the
+// next drop can follow at once (the server's reveal is 1.5 s).
+const T_SET = 120;
+const T_DROP = 220;
+const T_IMPACT = 320;
+const T_DONE = T_IMPACT + 200;
 
 interface TokenObj {
   target: number;
@@ -426,10 +427,13 @@ export class TableWorld {
     };
     const onUp = (e: PointerEvent) => {
       toNdc(e);
-      const d = this.down;
+    };
+    // Picks on "click": phones deliver it for every real tap (a tiny finger slide can turn the pointer stream into a cancelled scroll,
+    // which used to swallow the tap), and never for a scroll or drag.
+    const onClick = (e: MouseEvent) => {
       this.down = null;
-      if (!d || !this.state?.interactive) return;
-      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14 || performance.now() - d.t > 700) return;
+      if (!this.state?.interactive) return;
+      toNdc(e as PointerEvent);
       const hit = this.pick();
       if (hit !== null) this.cb.onPick(hit);
     };
@@ -440,6 +444,7 @@ export class TableWorld {
     c.addEventListener("pointermove", onMove);
     c.addEventListener("pointerdown", onDown);
     c.addEventListener("pointerup", onUp);
+    c.addEventListener("click", onClick);
     c.addEventListener("pointerleave", onLeave);
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(this.container);
@@ -457,6 +462,7 @@ export class TableWorld {
         c.removeEventListener("pointermove", onMove);
         c.removeEventListener("pointerdown", onDown);
         c.removeEventListener("pointerup", onUp);
+        c.removeEventListener("click", onClick);
         c.removeEventListener("pointerleave", onLeave);
       },
     });
@@ -575,16 +581,15 @@ export class TableWorld {
     const rv = s.reveal;
     if (!rv || this.revealKey !== rv.key) return idle;
     const el = now - this.revealStart;
-    const n = s.seats.length;
     const fingers = rv.fingers[seat.spec.playerId] ?? 0;
-    const doneAt = T_COUNT + n * STEP + 200;
+    const doneAt = T_DONE;
     const pose = { ...idle, glow: 0 };
     if (el < T_SET) {
-      const k = easeOut(clamp01(el / 350));
+      const k = easeOut(clamp01(el / T_SET));
       pose.r = lerp(3.95, 4.15, k);
       pose.y = lerp(1.45, 2.0, k);
     } else if (el < T_DROP) {
-      const k = easeOut(clamp01((el - T_SET) / 220));
+      const k = easeOut(clamp01((el - T_SET) / (T_DROP - T_SET)));
       pose.r = 4.15;
       pose.y = lerp(2.0, 2.35, k);
       pose.rot = Math.sin(el / 30) * 0.05;
@@ -601,15 +606,6 @@ export class TableWorld {
       const spring = Math.exp(-sq * 5) * Math.cos(sq * 14);
       pose.sx = 1 + spring * 0.22;
       pose.sy = 1 - spring * 0.2;
-      const myCount = T_COUNT + index * STEP;
-      if (el >= myCount && el < myCount + 320) {
-        const k = (el - myCount) / 320;
-        const pulse = Math.sin(k * Math.PI);
-        pose.sx *= 1 + pulse * 0.22;
-        pose.sy *= 1 + pulse * 0.22;
-        pose.glow = pulse * 0.95;
-        pose.glowColor = "#ffffff";
-      }
       if (el >= doneAt) {
         const won = rv.winners.includes(seat.spec.playerId);
         const anyWinner = rv.winners.length > 0;
@@ -639,30 +635,15 @@ export class TableWorld {
           if (!s.reducedMotion || k === "done") fn();
         }
       };
-      fire("ready", 0, () => {
-        sfx("ready");
-        this.cb.onStage("ready", { running: 0, index: -1 });
-      });
-      fire("set", T_SET, () => {
-        sfx("set");
-        this.cb.onStage("set", { running: 0, index: -1 });
-      });
+      fire("ready", 0, () => this.cb.onStage("ready", { running: 0, index: -1 }));
+      fire("set", T_SET, () => this.cb.onStage("set", { running: 0, index: -1 }));
       fire("drop", T_IMPACT, () => {
         sfx("slam");
         this.shake = 1;
         for (const seat of this.seats.values()) this.burst(seat.group.position, seat.spec.color, 16);
         this.cb.onStage("drop", { running: 0, index: -1 });
       });
-      let running = 0;
-      s.seats.forEach((spec, k) => {
-        running += rv.fingers[spec.playerId] ?? 0;
-        const value = running;
-        fire(`count:${k}`, T_COUNT + k * STEP, () => {
-          sfx("count", value);
-          this.cb.onStage("count", { running: value, index: k, playerId: spec.playerId });
-        });
-      });
-      fire("done", T_COUNT + n * STEP + 200, () => {
+      fire("done", T_DONE, () => {
         const me = s.seats.find((x) => x.isMe);
         if (!s.reducedMotion) {
           if (me && rv.winners.includes(me.playerId)) {

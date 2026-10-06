@@ -163,6 +163,9 @@ public sealed class MatchState
     public int SnapshotVersion;
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? StartedAt { get; set; }
+
+    /// <summary>The entry reward went out (after the first round was played).</summary>
+    public bool EntryRewardsPaid { get; set; }
     public DateTimeOffset? EndedAt { get; set; }
     public string? AbandonedBy { get; set; }
     public bool AuctionEnabled { get; set; }

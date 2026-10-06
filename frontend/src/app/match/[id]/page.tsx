@@ -10,10 +10,11 @@ import { Avatar } from "@/components/Avatar";
 import { Countdown } from "@/components/Countdown";
 import { FingerPicker } from "@/components/FingerPicker";
 import { Icon } from "@/components/Icon";
-import { NumberWheel } from "@/components/NumberWheel";
+import { NumberPad, padColumns } from "@/components/NumberPad";
 import { PowerBadges, ThirdEyePanel, powerLook } from "@/components/Powers";
 import { ResultScreen } from "@/components/ResultScreen";
 import { RevealBoard } from "@/components/RevealBoard";
+import { RefreshButton } from "@/components/NavButtons";
 import { Shell, SoundToggles } from "@/components/Shell";
 import { SlapDuel, preloadDuelArt } from "@/components/SlapDuel";
 import { OracleToggle, StoryMatchHeader, tauntFor, useOracle, useStoryContext } from "@/components/story/MatchStory";
@@ -25,6 +26,7 @@ import { playerColors } from "@/lib/assets";
 import { copy } from "@/lib/copy";
 import { useMatch, type PlayerEscapedPayload, type PowerUsedPayload } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
+import { useLite } from "@/lib/lite";
 import { useIsGuest, usePrefs, useSession } from "@/lib/session";
 import type { GameEvent, MatchPlayerView, MatchView, PowerUseView } from "@/lib/types";
 import type { TableReveal, TableSeat } from "@/three/TableScene";
@@ -35,7 +37,7 @@ const TableScene = dynamic(() => import("@/three/TableScene").then((m) => m.Tabl
   loading: () => <div className="mx-auto aspect-[1/1.02] w-full max-w-[460px] animate-pulse rounded-full bg-wood/20" />,
 });
 
-const phaseSeconds: Record<string, number> = { Lobby: 4, TargetSelection: 20, FingerSelection: 15, Reveal: 7, SlapDuel: 4 };
+const phaseSeconds: Record<string, number> = { Lobby: 4, TargetSelection: 5, FingerSelection: 3, Reveal: 1.5, SlapDuel: 4 };
 
 interface TableNote {
   id: number;
@@ -133,14 +135,14 @@ function useTableNotes(match: MatchView | null, me: string, subscribe: (fn: (evt
   return notes;
 }
 
-/** Plays a tick each second in the last five seconds of a selection phase. */
+/** Plays a tick each second in the last three seconds of a selection phase. */
 function useCountdownTicks(deadline: string | null | undefined, serverOffset: number, active: boolean) {
   const last = useRef<number | null>(null);
   useEffect(() => {
     if (!deadline || !active) return;
     const id = setInterval(() => {
       const left = Math.ceil((Date.parse(deadline) - (Date.now() + serverOffset)) / 1000);
-      if (left !== last.current && left > 0 && left <= 5) sfx(left <= 3 ? "tickUrgent" : "tick");
+      if (left !== last.current && left > 0 && left <= 3) sfx(left <= 2 ? "tickUrgent" : "tick");
       last.current = left;
     }, 200);
     return () => clearInterval(id);
@@ -154,6 +156,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const balance = useSession((s) => s.balance);
   const guest = useIsGuest();
   const reducedMotion = usePrefs((s) => s.reducedMotion);
+  const lite = useLite();
   const ctl = useMatch(me ? id : null);
   const { match, mine } = ctl;
   const [toast, setToast] = useState<string | null>(null);
@@ -239,6 +242,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
     };
   }, [match?.lastResult, match?.phase]);
 
+  // One tap picks and locks: rounds are short, so there is no separate lock step.
   async function pickTarget(t: number) {
     if (targetLocked || watching) return;
     sfx("select", t);
@@ -248,9 +252,12 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       sfx("error");
       patch({ target: null });
       setToast(r.message ?? "That number is not available.");
+      return;
     }
+    await lock();
   }
   async function pickFinger(v: number) {
+    if (fingerLocked || watching) return;
     sfx("select", v + 3);
     patch({ finger: v });
     const r = await ctl.selectFinger(v);
@@ -258,7 +265,9 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       sfx("error");
       patch({ finger: null });
       setToast(r.message ?? copy.noRepeat);
+      return;
     }
+    await lock();
   }
   async function lock() {
     const r = await ctl.lock();
@@ -299,9 +308,12 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const finished = (phase === "Completed" || phase === "Abandoned") && !showDuel;
   const tablePhase: TablePhase = phase === "Lobby" ? "lobby" : phase === "TargetSelection" ? "targets" : phase === "FingerSelection" ? "fingers" : phase === "Reveal" ? "reveal" : "done";
   const opponents = match.players.filter((p) => p.playerId !== myId);
+  const opponentPicks = opponents
+    .filter((p) => p.active && !p.escaped && match.selectedTargets[p.playerId] != null)
+    .map((p) => ({ name: p.displayName, target: match.selectedTargets[p.playerId] }));
   const activeCount = match.players.filter((p) => p.active).length;
-  const stage = revealUi.key === reveal?.key ? revealUi.stage : null;
-  const running = revealUi.key === reveal?.key ? revealUi.running : 0;
+  // The 3D table reports the reveal stages; the flat board (lite mode) shows the result at once.
+  const stage: RevealStage | null = lite && reveal ? "done" : revealUi.key === reveal?.key ? revealUi.stage : null;
   const iWon = !!reveal && reveal.winners.includes(myId);
   const names = Object.fromEntries(match.players.map((p) => [p.playerId, p.displayName]));
   // Story taunts: after the count lands, the opponent has something to say.
@@ -311,18 +323,44 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const thirdEye = myPowers.find((p) => p.kind === "ThirdEye");
   const boardMin = match.snapshot?.targetMin ?? match.targetMin ?? 1;
   const boardMax = match.snapshot?.targetMax ?? match.targetMax ?? 10;
-  const rawBoard = boardMin === 0 || boardMax > 10;
 
+  // After a miss everyone keeps their number and drops again straight away (the server skips the number pick).
+  const previous = match.history?.at(-1);
+  const redrop = phase === "FingerSelection" && !!previous && previous.winners.length === 0 && previous.roundIndex === match.roundIndex - 1;
   const banner =
     escaped && !finished
       ? { title: "You don escape!", sub: "You hit your number. Watch the rest fight for the last seat." }
       : phase === "Lobby"
       ? { title: "Get Ready!", sub: "Everybody gathers. Everybody chooses. Everybody drops." }
       : phase === "TargetSelection"
-        ? { title: "Choose Your Number", sub: copy.pickHint }
+        ? { title: "Choose Your Number", sub: "Tap a number below (or on the table) to lock it." }
         : phase === "FingerSelection"
-          ? { title: "Lay Your Fingers", sub: "Choose 0 – 5. Your hand stays hidden until the drop." }
+          ? redrop
+            ? { title: "Drop Again!", sub: "Nobody hit am. Same numbers, new hands." }
+            : { title: "Lay Your Fingers", sub: "Tap 0 – 5 to drop. Hidden until everyone drops." }
           : { title: "Otungbede!", sub: "All hands down!" };
+
+  // Room under the table: the finger row, or the number pad's rows (+ its hint and "Picked" line) while numbers are being picked.
+  const padRows = match.snapshot ? Math.ceil(match.snapshot.targets.length / padColumns(match.snapshot.targets.length)) : 2;
+  const tableReserve = watching ? 250 : phase === "FingerSelection" ? 400 : phase === "TargetSelection" ? 345 + padRows * 52 : 250;
+
+  // Each player's number this round: the pad's owner marks while picking, then the locked numbers.
+  const targetOf = (id: string): number | null => {
+    if (phase === "TargetSelection") {
+      if (id === myId) return selectedTarget;
+      return match.snapshot?.targets.find((t) => t.heldBy === id && (t.status === "Selected" || t.status === "Reserved"))?.target ?? null;
+    }
+    if (phase === "Lobby" || finished) return null;
+    return match.selectedTargets[id] ?? null;
+  };
+
+  // The 2D board: shown when the 3D table can't run (no WebGL) and always in lite mode.
+  const flat =
+    phase === "TargetSelection" ? null : phase === "Reveal" && match.lastResult ? (
+      <RevealBoard key={match.lastResult.resultHash} result={match.lastResult} players={match.players} me={myId} />
+    ) : (
+      phase === "FingerSelection" ? null : <div className="py-16 text-center text-sm text-muted">Waiting for the table…</div>
+    );
 
   const center =
     phase === "TargetSelection" ? (
@@ -338,8 +376,8 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
     ) : phase === "Reveal" && reveal ? (
       <div className="flex flex-col items-center text-center">
         <span className="heading text-sm tracking-[0.2em] text-cream">TOTAL</span>
-        <span key={running} className={`title-3d digits gold text-6xl leading-none ${stage && stage !== "done" ? "anim-pop" : ""}`}>
-          {stage === null || stage === "ready" || stage === "set" ? "–" : stage === "done" ? reveal.rawTotal : running}
+        <span key={stage === "done" ? "done" : "wait"} className="title-3d digits gold anim-pop text-6xl leading-none">
+          {stage === null || stage === "ready" || stage === "set" ? "–" : reveal.rawTotal}
         </span>
         {stage === "done" && (
           <>
@@ -376,18 +414,19 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             {ctl.status === "live" ? "Live" : "Syncing"}
           </span>
           <SoundToggles />
+          <RefreshButton />
         </div>
       </header>
 
       {/* Scoreboard */}
       <section className="relative mt-3 flex items-center justify-between gap-2" aria-label="Scores">
-        <ScoreCard player={myPlayer} label="You" me scoreTarget={match.scoreTarget} elimination={elimination} />
+        <ScoreCard player={myPlayer} label="You" me scoreTarget={match.scoreTarget} elimination={elimination} target={targetOf(myId)} />
         <div className="flex shrink-0 flex-col items-center">
           {!finished && phase !== "Lobby" ? <Countdown deadline={match.phaseDeadline} serverOffset={ctl.serverOffset} total={phaseSeconds[phase] ?? 20} size={64} label={phase === "Reveal" ? "next" : "secs"} /> : <span className="heading text-xl text-muted">VS</span>}
         </div>
         <div className="flex min-w-0 flex-1 justify-end gap-1.5 overflow-x-auto px-1 pb-2 pt-2.5 scrollbar-none">
           {opponents.map((o) => (
-            <ScoreCard key={o.playerId} player={o} label={o.displayName} scoreTarget={match.scoreTarget} compact={opponents.length > 1} elimination={elimination} powers={match.powersEnabled} />
+            <ScoreCard key={o.playerId} player={o} label={o.displayName} scoreTarget={match.scoreTarget} compact={opponents.length > 1} elimination={elimination} powers={match.powersEnabled} target={targetOf(o.playerId)} />
           ))}
         </div>
         {taunt && (
@@ -426,39 +465,38 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       ) : (
         <main className="mt-3 flex flex-1 flex-col">
           <div className="text-center">
-            <h1 key={banner.title} className={`plank anim-pop title-3d ${phase === "Reveal" ? "gold" : ""} text-[1.65rem] leading-none`}>
+            <h1 key={banner.title} className={`plank anim-pop title-3d ${phase === "Reveal" ? "gold" : ""} text-[1.4rem] leading-none`}>
               {banner.title}
             </h1>
-            <p className="mt-2 text-xs font-bold text-cream/80">{banner.sub}</p>
+            <p className="mt-1 text-[11px] font-bold text-cream/80">{banner.sub}</p>
           </div>
 
           {elimination && (escaped || (match.escapeOrder?.length ?? 0) > 0) && <Standings match={match} me={myId} escaped={escaped} />}
 
           <div className="relative -mx-3 mt-1">
-            <TableScene
-              phase={tablePhase}
-              targets={match.snapshot?.targets ?? null}
-              range={{ min: boardMin, max: boardMax }}
-              me={myId}
-              selected={phase === "TargetSelection" ? selectedTarget : phase === "FingerSelection" ? (mine?.target ?? null) : null}
-              interactive={phase === "TargetSelection" && !targetLocked && !watching}
-              inAuction={inAuction}
-              seats={seats}
-              reveal={reveal}
-              reducedMotion={reducedMotion}
-              onPick={pickTarget}
-              onStage={(s, info) => setRevealUi({ key: reveal?.key ?? null, stage: s, running: info.running })}
-              center={center}
-              fallback={
-                phase === "TargetSelection" && match.snapshot ? (
-                  <NumberWheel snapshot={match.snapshot} selected={selectedTarget} locked={!!targetLocked || watching} players={match.players} me={myId} onPick={pickTarget} inAuction={inAuction} />
-                ) : phase === "Reveal" && match.lastResult ? (
-                  <RevealBoard key={match.lastResult.resultHash} result={match.lastResult} players={match.players} me={myId} />
-                ) : (
-                  <div className="py-16 text-center text-sm text-muted">Waiting for the table…</div>
-                )
-              }
-            />
+            <div className="mx-auto" style={{ width: `min(100%, max(160px, calc(100svh - ${tableReserve}px)))` }}>
+            {/* Lite mode (or no WebGL): the flat 2D board, and the 3D engine is never downloaded. */}
+            {lite ? (
+              flat
+            ) : (
+              <TableScene
+                phase={tablePhase}
+                targets={match.snapshot?.targets ?? null}
+                range={{ min: boardMin, max: boardMax }}
+                me={myId}
+                selected={phase === "TargetSelection" ? selectedTarget : phase === "FingerSelection" ? (mine?.target ?? null) : null}
+                interactive={phase === "TargetSelection" && !targetLocked && !watching}
+                inAuction={inAuction}
+                seats={seats}
+                reveal={reveal}
+                reducedMotion={reducedMotion}
+                onPick={pickTarget}
+                onStage={(s, info) => setRevealUi({ key: reveal?.key ?? null, stage: s, running: info.running })}
+                center={center}
+                fallback={flat}
+              />
+            )}
+            </div>
           </div>
 
           {phase === "Lobby" && (
@@ -473,45 +511,27 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 
           {phase === "TargetSelection" && match.snapshot && !watching && (
             <div className="mt-1">
-              <div className="panel flat flex items-center gap-3 px-3 py-2 text-xs">
-                <span className="title-3d gold text-3xl">Σ</span>
-                <div className="min-w-0">
-                  <div className="heading text-sm">Possible totals this round</div>
-                  <div className="font-black text-yellow">{match.snapshot.feasibleTargets.join(", ")}</div>
-                  <div className="text-muted">
-                    {rawBoard
-                      ? `Board ${boardMin}–${boardMax}: 5 per player at the table (${match.snapshot.playerCount}). The exact total counts.`
-                      : `Raw ${match.snapshot.reachableRawTotals[0]}–${match.snapshot.reachableRawTotals.at(-1)} with ${match.snapshot.playerCount} players. Last digit counts; 0 is 10.`}
-                  </div>
-                </div>
-              </div>
               {oracle.optional && (
-                <div className="mt-2 flex justify-end">
+                <div className="flex justify-end">
                   <OracleToggle on={oracle.on} onToggle={oracle.toggle} />
                 </div>
               )}
               {oracle.hints && (
                 <OracleWhisper whisper={oracle.whisper} hints={oracle.hints} whispersLeft={oracle.whispersLeft} phase="TargetSelection" roundIndex={match.roundIndex} myTarget={selectedTarget} names={names} />
               )}
-              <div className="mt-3 grid grid-cols-[1fr_auto] gap-3">
-                <button className="btn3d !h-auto flex-col !py-2.5" data-sfx="none" onClick={lock} disabled={selectedTarget == null || !!targetLocked || watching}>
-                  <span className="flex items-center gap-2">
-                    <Icon name="lock" size={20} /> {targetLocked ? "Locked!" : copy.lockNumber}
+              <NumberPad snapshot={match.snapshot} selected={selectedTarget} locked={!!targetLocked} players={match.players} me={myId} onPick={pickTarget} inAuction={inAuction} />
+              <div className="mt-1.5 flex items-center justify-center gap-2">
+                {targetLocked && (
+                  <span className="chip !text-green-glow">
+                    <Icon name="lock" size={14} /> Locked {selectedTarget ?? ""} · {match.targetLocked.length}/{activeCount}
                   </span>
-                  <span className="sub">{targetLocked ? `Waiting · ${match.targetLocked.length}/${activeCount} locked` : "Tap a number on the board, then lock am"}</span>
-                </button>
-                {match.auctionEnabled && (
-                  <button className="btn3d yellow !h-auto flex-col !py-2.5" data-sfx="open" disabled={!!targetLocked || watching} onClick={() => (guest ? promptSignUp("bid in the auction") : patch({ auctionOpen: true, auctionTarget: selectedTarget ?? null }))}>
-                    <span className="flex items-center gap-1.5">
-                      <i className="coin" style={{ ["--s" as string]: "1.2rem" }} /> {copy.reserve}
-                    </span>
-                    <span className="sub">{guest ? "Sign up to bid" : mine?.myBids.length ? `${mine.myBids.length} bid live` : "Bid coins"}</span>
+                )}
+                {match.auctionEnabled && !targetLocked && (
+                  <button className="chip !text-yellow" data-sfx="open" onClick={() => (guest ? promptSignUp("bid in the auction") : patch({ auctionOpen: true, auctionTarget: selectedTarget ?? null }))}>
+                    <i className="coin" style={{ ["--s" as string]: "0.9rem" }} /> {copy.reserve}
                   </button>
                 )}
               </div>
-              <p className="mt-2 text-center text-[11px] text-muted">
-                {match.auctionEnabled ? `🪙 ${balance?.gameCoinsAvailable ?? "—"} spendable${mine?.heldCredits ? ` (+${mine.heldCredits} held)` : ""}. Reservation is optional; lost bids are refunded.` : match.ranked ? "Auction disabled in ranked matches." : "Reservation auction is off for this table."}
-              </p>
             </div>
           )}
 
@@ -523,7 +543,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
                 </div>
               )}
               {oracle.hints && (
-                <div className="mb-3">
+                <div className="mb-2">
                   <OracleWhisper
                     whisper={oracle.whisper}
                     hints={oracle.hints}
@@ -537,13 +557,13 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
                   />
                 </div>
               )}
-              <FingerPicker feasibility={match.snapshot.playerFingers[myId]} selected={selectedFinger} locked={!!fingerLocked} skin={myPlayer.handSkin} onPick={pickFinger} notes={oracle.hints ? whisperNotes(oracle.whisper) : undefined} />
-              <div className="wood-tile mt-3 flex items-center justify-center gap-2 px-3 py-2 text-sm font-bold text-cream">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-yellow font-black text-ink">!</span> {copy.noRepeat}
-              </div>
-              <button className="btn3d xl mt-3 w-full" data-sfx="none" onClick={lock} disabled={selectedFinger == null || !!fingerLocked}>
-                <Icon name="lock" size={24} /> {fingerLocked ? `Locked · ${match.fingerLocked.length}/${activeCount}` : `${copy.lockFingers} ›`}
-              </button>
+              {lite && (
+                <p className="mb-1.5 text-center text-sm font-black text-cream">
+                  Your number: <span className="digits text-lg text-yellow">{mine?.target ?? match.selectedTargets[myId] ?? "?"}</span>
+                </p>
+              )}
+              <FingerPicker compact feasibility={match.snapshot.playerFingers[myId]} selected={selectedFinger} locked={!!fingerLocked} skin={myPlayer.handSkin} onPick={pickFinger} notes={oracle.hints ? whisperNotes(oracle.whisper) : undefined} />
+              {fingerLocked && <p className="mt-1.5 text-center text-xs font-black text-green-glow">Dropped · {match.fingerLocked.length}/{activeCount} hands in</p>}
               {thirdEye && (
                 <ThirdEyePanel
                   usesLeft={thirdEye.usesLeft}
@@ -563,34 +583,17 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
           )}
 
           {phase === "Reveal" && (
-            <div className="mt-1">
-              <div className="grid grid-cols-3 gap-2">
-                {(["ready", "set", "drop"] as const).map((s, i) => {
-                  const order = ["ready", "set", "drop", "count", "done"];
-                  const on = stage !== null && order.indexOf(stage) >= i;
-                  const tone = ["bg-gradient-to-b from-[#1fa874] to-green-deep shadow-[0_5px_0_#053d2b]", "bg-gradient-to-b from-[#ffe27a] to-yellow-deep shadow-[0_5px_0_#7a5208] text-ink", "bg-gradient-to-b from-[#ff8f80] to-coral-deep shadow-[0_5px_0_#5c1a14] text-ink"][i];
-                  return (
-                    <div key={s} className={`flex flex-col items-center rounded-2xl py-2 transition-all duration-200 ${on ? `${tone} scale-105` : "bg-ink-soft/70 opacity-50"}`}>
-                      <span className="text-2xl" aria-hidden>
-                        {["🙌", "👏", "✋"][i]}
-                      </span>
-                      <span className="font-[family-name:var(--font-display)] text-lg tracking-wider">{[copy.ready, copy.set, copy.drop][i]}</span>
-                    </div>
-                  );
-                })}
-              </div>
-              <p className="heading mt-3 text-center text-lg">
-                {stage !== "done" ? (
-                  <span className="text-cream/80">Counting hands…</span>
-                ) : iWon ? (
-                  <span className="text-green-glow">You called {reveal?.transformedTotal}! Round is yours 🎉</span>
-                ) : reveal && reveal.winners.length ? (
-                  <span className="text-coral">{match.players.find((p) => p.playerId === reveal.winners[0])?.displayName} called it this round.</span>
-                ) : (
-                  <span className="text-muted">Nobody hit am. The chant continues.</span>
-                )}
-              </p>
-            </div>
+            <p className="heading mt-1 text-center text-lg">
+              {stage !== "done" ? (
+                <span className="text-cream/80">{copy.drop}</span>
+              ) : iWon ? (
+                <span className="text-green-glow">You called {reveal?.transformedTotal}! Round is yours 🎉</span>
+              ) : reveal && reveal.winners.length ? (
+                <span className="text-coral">{match.players.find((p) => p.playerId === reveal.winners[0])?.displayName} called it this round.</span>
+              ) : (
+                <span className="text-muted">Nobody hit am. Drop again!</span>
+              )}
+            </p>
           )}
 
           {!watching && (
@@ -607,6 +610,17 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             </button>
           )}
         </main>
+      )}
+
+      {/* The numbers the others called, every drop: you know what you're up against. */}
+      {phase === "FingerSelection" && !finished && opponentPicks.length > 0 && (
+        <div key={`picks-${match.roundIndex}`} role="status" className="anim-bounce-in pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] z-[75] mx-auto flex w-fit max-w-[94%] flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-b from-[#ffe27a] to-yellow-deep px-3 py-1.5 text-sm font-black text-ink shadow-[0_6px_0_#7a5208,0_10px_24px_rgba(0,0,0,.5)]">
+          {opponentPicks.map((o) => (
+            <span key={o.name}>
+              {o.name} picked <span className="digits text-base">{o.target}</span>
+            </span>
+          ))}
+        </div>
       )}
 
       {toast && (
@@ -652,6 +666,7 @@ function ScoreCard({
   compact = false,
   elimination = false,
   powers = false,
+  target = null,
 }: {
   player?: MatchPlayerView;
   label: string;
@@ -660,6 +675,8 @@ function ScoreCard({
   compact?: boolean;
   elimination?: boolean;
   powers?: boolean;
+  /** This player's number this round (shown on the card so everyone always sees who called what). */
+  target?: number | null;
 }) {
   if (!player) return null;
   const dots = elimination ? 0 : Math.min(10, scoreTarget || 0);
@@ -671,6 +688,15 @@ function ScoreCard({
       title={out ? `${player.displayName} escaped${player.placement ? ` · place ${player.placement}` : ""}` : player.displayName}
     >
       <Avatar id={player.avatarId} name={player.displayName} size={compact ? 34 : 44} bot={player.isBot} ring={out ? "#2ed38f" : player.connected ? (me ? "#2ed38f" : "#f6c744") : "#f05d4e"} />
+      {target != null && !out && (
+        <span
+          className={`anim-pop absolute -bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-full px-2 py-0.5 font-[family-name:var(--font-heading)] text-sm leading-none shadow-[0_2px_0_rgba(0,0,0,.45)] ${me ? "bg-green-glow text-ink" : "bg-yellow text-ink"}`}
+          title={`${me ? "Your" : `${player.displayName}'s`} number: ${target}`}
+          aria-label={`${me ? "Your" : `${player.displayName}'s`} number ${target}`}
+        >
+          🎯 {target}
+        </span>
+      )}
       {out && (
         <span className="absolute -left-1 -top-2 rounded-full bg-green-glow px-1.5 text-[9px] font-black uppercase leading-4 text-ink shadow-[0_2px_0_#075c40]">
           {player.placement ? `#${player.placement}` : "Out"}

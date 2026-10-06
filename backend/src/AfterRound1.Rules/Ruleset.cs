@@ -137,8 +137,8 @@ public static class Rulesets
         TieHandling: TieHandling.NoScore,
         Reservation: ranked ? ReservationPolicy.Disabled : ReservationPolicy.Auction,
         Ranked: ranked,
-        TargetSelectionSeconds: 20,
-        FingerSelectionSeconds: 15,
+        TargetSelectionSeconds: 5,
+        FingerSelectionSeconds: 3,
         AuctionSeconds: 30)
     {
         PowersEnabled = !ranked,
@@ -148,7 +148,7 @@ public static class Rulesets
     /// Group room, elimination by default: whoever hits the total leaves and spectates until one player is left.
     /// <paramref name="rounds"/> caps the match (and is the round count for <see cref="GroupFormat.FixedRounds"/>).
     /// </summary>
-    public static Ruleset Group(int maxPlayers = 8, int rounds = 40, bool ranked = false, GroupFormat format = GroupFormat.Elimination) => new(
+    public static Ruleset Group(int maxPlayers = 8, int rounds = 120, bool ranked = false, GroupFormat format = GroupFormat.Elimination) => new(
         RulesetId: GroupCasualId,
         Version: 2,
         Mode: GameMode.Group,
@@ -167,8 +167,8 @@ public static class Rulesets
         TieHandling: TieHandling.SharedWin,
         Reservation: ranked ? ReservationPolicy.Disabled : ReservationPolicy.Auction,
         Ranked: ranked,
-        TargetSelectionSeconds: 20,
-        FingerSelectionSeconds: 15,
+        TargetSelectionSeconds: 5,
+        FingerSelectionSeconds: 3,
         AuctionSeconds: 30)
     {
         GroupFormat = format,

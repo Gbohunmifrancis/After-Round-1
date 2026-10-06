@@ -34,3 +34,6 @@ docs/slap-duel/preview/plans/critic-*
 
 # Admin uploads written by a local API run
 backend/src/AfterRound1.Api/data/
+
+# Vercel CLI link
+.vercel

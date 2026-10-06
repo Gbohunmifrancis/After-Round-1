@@ -76,6 +76,9 @@ interface PrefsState {
   muted: boolean;
   music: boolean;
   volume: number;
+  /** Lite mode: null = automatic (lib/lite.ts decides from the device and connection), true = always on, false = always off. */
+  lite: boolean | null;
+  setLite: (lite: boolean | null) => void;
   toggleReducedMotion: () => void;
   toggleMuted: () => void;
   toggleMusic: () => void;
@@ -89,6 +92,8 @@ export const usePrefs = create<PrefsState>()(
       muted: false,
       music: true,
       volume: 0.8,
+      lite: null,
+      setLite: (lite) => set({ lite }),
       toggleReducedMotion: () => set((s) => ({ reducedMotion: !s.reducedMotion })),
       toggleMuted: () => set((s) => ({ muted: !s.muted })),
       toggleMusic: () => set((s) => ({ music: !s.music })),

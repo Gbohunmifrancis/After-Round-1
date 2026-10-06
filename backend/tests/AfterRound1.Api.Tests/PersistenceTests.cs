@@ -152,7 +152,7 @@ public class PersistenceTests
 
             var ledger = await Get(client, "/api/v1/me/ledger");
             Assert.Equal(ledgerCount, ledger.GetArrayLength());
-            foreach (var reason in new[] { "starter_grant", "daily_reward", "admin_adjustment", "shop_purchase", "premium_username", "coin_purchase", "reward_match_win" })
+            foreach (var reason in new[] { "starter_grant", "daily_reward", "admin_adjustment", "shop_purchase", "premium_username", "coin_purchase", "reward_cpu_match_win" })
             {
                 Assert.Contains(ledger.EnumerateArray(), e => e.GetProperty("reasonCode").GetString() == reason);
             }

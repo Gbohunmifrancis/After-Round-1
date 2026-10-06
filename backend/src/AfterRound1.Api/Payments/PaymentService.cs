@@ -276,6 +276,18 @@ public sealed class PaymentService
         }
 
         var open = order.Status is OrderStatus.Created or OrderStatus.CheckoutOpen;
+        if (open && !_options.IsFake && order.CheckoutId.StartsWith("chk_fake_", StringComparison.Ordinal))
+        {
+            // Opened by the fake client before the real key was set: Bachs has never heard of it, so it can only expire (nothing was paid).
+            Mutate(order, o =>
+            {
+                o.Status = OrderStatus.Expired;
+                o.LastReconciledAt = _clock.UtcNow;
+            });
+            _log.LogInformation("Order {OrderId} was a fake-mode checkout; marked expired now that live payments are on", order.Id);
+            return order;
+        }
+
         if (!force && (!open || (order.LastReconciledAt is { } last && _clock.UtcNow - last < TimeSpan.FromSeconds(_options.ReconcileMinGapSeconds))))
         {
             return order;

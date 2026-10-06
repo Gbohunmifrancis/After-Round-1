@@ -194,12 +194,8 @@ public sealed partial class MatchOrchestrator
 
         s.StartedAt = _clock.UtcNow;
         s.PhaseDeadline = _clock.UtcNow.AddSeconds(_game.LobbyCountdownSeconds);
-        foreach (var p in s.Players.Where(p => !p.IsBot))
-        {
-            Reward(s, p.PlayerId, "Match entry", Currency.RoundPoints, _rewards.MatchEntryRoundPoints, "reward_match_entry", $"{s.MatchId}:entry:rp");
-            Reward(s, p.PlayerId, "Match entry", Currency.GameCoins, _rewards.MatchEntryGameCoins, "reward_match_entry", $"{s.MatchId}:entry:gc");
-        }
-
+        // The entry reward waits for the first round to be played (PayEntryRewards): paying it at the start let a script farm coins
+        // and Round Points by starting matches and leaving at once.
         EmitState(s, events);
         return 0;
     });
@@ -641,7 +637,7 @@ public sealed partial class MatchOrchestrator
                 {
                     BeginSlapPhaseOrComplete(s, events);
                 }
-                else
+                else if (!TryBeginRedrop(s, events))
                 {
                     BeginRound(s, events, s.RoundIndex + 1);
                 }
@@ -740,11 +736,9 @@ public sealed partial class MatchOrchestrator
             }
             else if (action.Phase == MatchPhase.FingerSelection && !round.FingerLocked.Contains(bot.PlayerId))
             {
+                // Every bot (story characters included) lays a random hand, never above the number it called, and never peeks.
                 var ownTarget = round.Targets[bot.PlayerId];
-                var finger = BotThirdEyeFinger(s, round, bot, events)
-                             ?? (MindFor(s, bot) is { } mind
-                                 ? MindFinger(s, round, bot, mind, roster)
-                                 : BotBrain.ChooseFinger(ToRoundState(bot), ownTarget, roster, s.Ruleset, bot.Difficulty ?? BotDifficulty.Sharp, s.Rng));
+                var finger = BotBrain.ChooseFinger(ToRoundState(bot), ownTarget, roster, s.Ruleset, bot.Difficulty ?? BotDifficulty.Sharp, s.Rng);
                 var check = RulesEngine.ValidateFingerSelection(new FingerSelection(bot.PlayerId, finger), ToRoundState(bot), s.Ruleset);
                 if (!check.IsValid)
                 {
@@ -815,6 +809,58 @@ public sealed partial class MatchOrchestrator
         }
 
         EmitState(s, events);
+    }
+
+    /// <summary>
+    /// After a miss (nobody hit the total) the table drops again at once: a new round that keeps every player's number and goes straight to
+    /// finger selection. Falls back to a normal round when the roster changed (someone left) or for story levels.
+    /// </summary>
+    private bool TryBeginRedrop(MatchState s, List<GameEvent> events)
+    {
+        var previous = s.Round;
+        if (!_game.RedropOnMiss || s.Story is not null || previous?.Result is not { Winners.Count: 0 })
+        {
+            return false;
+        }
+
+        var active = s.ActivePlayers.ToList();
+        if (active.Count == 0 || active.Any(p => !previous.Targets.ContainsKey(p.PlayerId)))
+        {
+            return false;
+        }
+
+        // No-repeat can make a kept number impossible (0 after someone showed a fist, the top after someone showed 5): then
+        // everyone picks again, as in a normal round.
+        var feasible = RulesEngine.GetFeasibleTargets(active.Select(ToRoundState).ToList(), s.Ruleset).ToHashSet();
+        if (active.Any(p => !feasible.Contains(previous.Targets[p.PlayerId])))
+        {
+            return false;
+        }
+
+        var now = _clock.UtcNow;
+        var round = new RoundState { Index = s.RoundIndex + 1, StartedAt = now, LockClosedAt = now };
+        foreach (var p in active)
+        {
+            round.Targets[p.PlayerId] = previous.Targets[p.PlayerId];
+            round.TargetLocked.Add(p.PlayerId);
+        }
+
+        foreach (var (target, owner) in previous.Reserved.Where(r => round.Targets.GetValueOrDefault(r.Value, -1) == r.Key))
+        {
+            round.Reserved[target] = owner;
+        }
+
+        s.RoundIndex = round.Index;
+        s.Round = round;
+        s.Rounds.Add(round);
+        s.Phase = MatchPhase.FingerSelection;
+        s.PhaseDeadline = now.AddSeconds(s.Ruleset.FingerSelectionSeconds);
+        RefreshSnapshot(s, round);
+        ScheduleBots(s);
+        Emit(s, events, EventTypes.RuleSnapshotPublished, round.Snapshot!);
+        Emit(s, events, EventTypes.RoundLockClosed, new { phase = "TargetSelection", targets = round.Targets, redrop = true });
+        EmitState(s, events);
+        return true;
     }
 
     private void OpenAuctions(MatchState s, RoundState round)
@@ -931,8 +977,11 @@ public sealed partial class MatchOrchestrator
         {
             if (!round.Fingers.ContainsKey(p.PlayerId))
             {
+                // Out of time: a bot follows its own rule (random, at most its number); a person gets any legal value.
                 var legal = RulesEngine.GetFeasibleFingerValues(ToRoundState(p), s.Ruleset).LegalValues;
-                round.Fingers[p.PlayerId] = legal[s.Rng.Next(legal.Count)];
+                round.Fingers[p.PlayerId] = p.IsBot && round.Targets.TryGetValue(p.PlayerId, out var botTarget)
+                    ? BotBrain.ChooseFinger(ToRoundState(p), botTarget, s.ActivePlayers.Select(ToRoundState).ToList(), s.Ruleset, p.Difficulty ?? BotDifficulty.Sharp, s.Rng)
+                    : legal[s.Rng.Next(legal.Count)];
                 round.AutoFinger.Add(p.PlayerId);
             }
 
@@ -963,6 +1012,7 @@ public sealed partial class MatchOrchestrator
             p.LastFingerValue = round.Fingers[p.PlayerId];
         }
 
+        PayEntryRewards(s);
         ApplyEscapes(s, result, events);
 
         foreach (var winner in result.Winners)
@@ -1057,6 +1107,25 @@ public sealed partial class MatchOrchestrator
                 EscapeOrder = order,
                 LastLoser = playerId,
                 Standings = standings,
+            };
+            s.AbandonedBy = playerId;
+            AssignPlacements(s);
+            BeginSlapPhaseOrComplete(s, events);
+            return;
+        }
+
+        if (remaining.Count == 1 && s.Phase != MatchPhase.SlapDuel && s.Rounds.Any(r => r.Result is not null))
+        {
+            // Leaving early is losing: the one still seated wins and the slap duel runs as usual (a quitter used to keep their stake
+            // coins by leaving before the end).
+            var winner = remaining[0].PlayerId;
+            s.Score = s.Score with
+            {
+                IsComplete = true,
+                Outcome = MatchOutcome.Won,
+                Winners = new[] { winner },
+                LastLoser = playerId,
+                Standings = new[] { winner }.Concat(s.Players.Where(p => p.PlayerId != winner).Select(p => p.PlayerId)).ToList(),
             };
             s.AbandonedBy = playerId;
             AssignPlacements(s);
@@ -1255,11 +1324,48 @@ public sealed partial class MatchOrchestrator
         round.Snapshot = RulesEngine.BuildRuleSnapshot(BuildContext(s, round)) with { AuctionEnabled = s.AuctionEnabled && _flags.AuctionEnabled };
     }
 
+    /// <summary>The match entry reward, once per match, to every person who played the first round (keyed per player).</summary>
+    private void PayEntryRewards(MatchState s)
+    {
+        if (s.EntryRewardsPaid)
+        {
+            return;
+        }
+
+        s.EntryRewardsPaid = true;
+        foreach (var p in s.Players.Where(p => !p.IsBot && !p.Abandoned))
+        {
+            Reward(s, p.PlayerId, "Match entry", Currency.RoundPoints, _rewards.MatchEntryRoundPoints, "reward_match_entry", $"{s.MatchId}:entry:rp:{p.PlayerId}");
+            Reward(s, p.PlayerId, "Match entry", Currency.GameCoins, _rewards.MatchEntryGameCoins, "reward_match_entry", $"{s.MatchId}:entry:gc:{p.PlayerId}");
+        }
+    }
+
+    /// <summary>Set at startup: whether two accounts share a device or browser (stakes between them move no coins).</summary>
+    public Func<string, string, bool>? AccountsLinked { get; set; }
+
     private void Reward(MatchState s, string playerId, string label, Currency currency, long amount, string reason, string idempotencyKey)
     {
         if (amount <= 0)
         {
             return;
+        }
+
+        if (s.VsComputer && reason.StartsWith("reward_", StringComparison.Ordinal))
+        {
+            // Matches against the computer pay up to a daily cap (coins and Round Points separately), so scripted bot matches can't
+            // farm the economy or the leaderboard. Their ledger codes are reward_cpu_* (still counted as rewards everywhere).
+            reason = "reward_cpu_" + reason["reward_".Length..];
+            var cap = currency == Currency.GameCoins ? _rewards.ComputerDailyGameCoins : _rewards.ComputerDailyRoundPoints;
+            if (cap > 0)
+            {
+                var dayStart = new DateTimeOffset(_clock.UtcNow.UtcDateTime.Date, TimeSpan.Zero);
+                var used = _economy.CreditedSince(playerId, currency, "reward_cpu_", dayStart);
+                amount = Math.Min(amount, cap - used);
+                if (amount <= 0)
+                {
+                    return;
+                }
+            }
         }
 
         try

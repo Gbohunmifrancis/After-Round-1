@@ -349,7 +349,8 @@ public class AccountSecurityTests : IClassFixture<AccountSecurityFactory>
         Assert.Equal("CANNOT_SUSPEND_SELF", await TestAuth.CodeOf(await admin.PostAsJsonAsync($"/api/v1/admin/moderation/players/{adminId}/suspend", new { reason = "x", days = 1 })));
         var bot = _f.Services.GetRequiredService<InMemoryStore>().Players.Values.First(p => p.IsBot);
         Assert.Equal("BOT_SUSPEND", await TestAuth.CodeOf(await admin.PostAsJsonAsync($"/api/v1/admin/moderation/players/{bot.Id}/suspend", new { reason = "x", days = 1 })));
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync($"/api/v1/admin/moderation/players/{id}/suspend", new { reason = "x", days = 1 })).StatusCode);
+        var (nosy, _) = await _f.PlayerAsync("Nosy Neighbour");
+        Assert.Equal(HttpStatusCode.Forbidden, (await nosy.PostAsJsonAsync($"/api/v1/admin/moderation/players/{id}/suspend", new { reason = "x", days = 1 })).StatusCode);
 
         var suspend = await admin.PostAsJsonAsync($"/api/v1/admin/moderation/players/{id}/suspend", new { reason = "Farming duel coins with alt accounts", days = 3 });
         Assert.Equal(HttpStatusCode.OK, suspend.StatusCode);

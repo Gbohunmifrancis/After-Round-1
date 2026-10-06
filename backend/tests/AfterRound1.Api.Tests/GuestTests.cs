@@ -167,10 +167,11 @@ public class GuestTests : IClassFixture<GuestFactory>
         await Blocked(await client.PostAsJsonAsync("/api/v1/orders", new { productId = pack.GetProperty("id").GetString() }), "coins");
         await Blocked(await client.PostAsJsonAsync("/api/v1/usernames/premium", new { username = "oga" }), "premium username");
         await Blocked(await client.PutAsJsonAsync("/api/v1/me/username", new { username = Unique("free") }), "username");
-        var admin = await client.GetAsync("/api/v1/admin/whoami");
+        // A guest probing the admin area is banned (and its session revoked): use a throwaway guest so this one keeps playing.
+        var (prober, _, _) = await GuestAsync();
+        var admin = await prober.GetAsync("/api/v1/admin/whoami");
         Assert.Equal(HttpStatusCode.Forbidden, admin.StatusCode);
-        Assert.Equal("ACCOUNT_REQUIRED", await TestAuth.CodeOf(admin));
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/admin/story/levels")).StatusCode);
+        Assert.Equal("BANNED", await TestAuth.CodeOf(admin));
 
         // Auction bids spend coins: blocked with the same code (REST and hub share the orchestrator check).
         var env = await (await client.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Chill", scoreTarget = 5, auction = true })).Content.ReadFromJsonAsync<MatchEnvelope>(Json);

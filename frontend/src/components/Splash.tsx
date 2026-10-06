@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useSession, usePrefs } from "@/lib/session";
 import { Logo } from "./Logo";
+import { autoLite } from "@/lib/lite";
 
 const TIPS = [
   "Count what they cannot play.",
@@ -81,7 +82,8 @@ export function BootSplash() {
       // storage blocked: treat as a first visit
     }
     const started = performance.now();
-    const minimum = seen ? 400 : 1500;
+    // Lite devices (Data Saver, slow data, small phones) skip the show and open as soon as they're ready.
+    const minimum = autoLite() ? 0 : seen ? 400 : 1500;
     const fonts = document.fonts?.ready.then(() => undefined).catch(() => undefined) ?? Promise.resolve();
     const cap = new Promise<void>((resolve) => window.setTimeout(resolve, 5000));
     let timer: number | undefined;

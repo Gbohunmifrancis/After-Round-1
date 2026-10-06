@@ -466,7 +466,8 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
         var admin = _factory.CreateClient();
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await admin.PostAsJsonAsync($"/api/v1/admin/orders/{orderId}/refund", new { reason = "x" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync($"/api/v1/admin/orders/{orderId}/refund", new { reason = "x" })).StatusCode);
+        var (nosy, _) = await _factory.PlayerAsync("Nosy Buyer");
+        Assert.Equal(HttpStatusCode.Forbidden, (await nosy.PostAsJsonAsync($"/api/v1/admin/orders/{orderId}/refund", new { reason = "x" })).StatusCode);
         admin = await _factory.AdminAsync();
         var res = await admin.PostAsJsonAsync($"/api/v1/admin/orders/{orderId}/refund", new { reason = "Player asked" });
         res.EnsureSuccessStatusCode();

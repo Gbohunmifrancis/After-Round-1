@@ -3,6 +3,8 @@
  * JSON is camelCase, enums are strings, null fields are omitted by the server.
  */
 
+import { storyApi } from "./story-api";
+
 export type HintLevel = "Full" | "Partial" | "Whisper" | "None";
 export type LevelStatus = "locked" | "open" | "cleared";
 
@@ -83,6 +85,8 @@ export interface StoryView {
   clan?: ClanView;
   canChangeClan: boolean;
   prologueSeen: boolean;
+  /** Story scenes this account has watched (any device): each plays only the first time. */
+  seenScenes?: string[];
   clans: ClanView[];
   chapters: ChapterView[];
   levels: LevelView[];
@@ -342,7 +346,7 @@ export function opponentName(level: LevelView): string {
   return level.group?.length ? "The Council of the Count" : "Unknown";
 }
 
-/* ---------------------------------------------------------------- seen dialogue (per browser, a convenience only) */
+/* ---------------------------------------------------------------- seen dialogue (per account on the server, cached in this browser) */
 
 const SEEN_KEY = "ar1-story-seen";
 
@@ -359,12 +363,23 @@ export function hasSeen(key: string): boolean {
   return readSeen().has(key);
 }
 
-export function markSeen(key: string) {
+function writeSeen(keys: Iterable<string>) {
   try {
     const s = readSeen();
-    s.add(key);
-    localStorage.setItem(SEEN_KEY, JSON.stringify([...s].slice(-200)));
+    for (const k of keys) s.add(k);
+    localStorage.setItem(SEEN_KEY, JSON.stringify([...s].slice(-300)));
   } catch {
-    /* storage blocked: scenes simply replay */
+    /* storage blocked: the server copy still counts once synced */
   }
+}
+
+/** Merge the account's watched scenes (StoryView.seenScenes) into this browser, so a scene seen on another device stays skipped. */
+export function syncSeen(story: Pick<StoryView, "seenScenes"> | null | undefined) {
+  if (story?.seenScenes?.length) writeSeen(story.seenScenes);
+}
+
+/** Marks scenes watched here and on the account, so they play only the first time. */
+export function markSeen(...keys: string[]) {
+  writeSeen(keys);
+  storyApi.scenesSeen(keys).catch(() => undefined);
 }

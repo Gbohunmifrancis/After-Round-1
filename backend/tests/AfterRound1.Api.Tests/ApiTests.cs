@@ -148,7 +148,8 @@ public class ApiTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
         var balance = await client.GetFromJsonAsync<JsonElement>($"/api/v1/players/{me}/balances");
         Assert.Equal(auction.MinNextBid, balance.GetProperty("gameCoinsHeld").GetInt64());
-        Assert.Equal(300 + 5 - auction.MinNextBid, balance.GetProperty("gameCoinsAvailable").GetInt64());
+        // No entry reward yet: it is paid once the first round has been played.
+        Assert.Equal(300 - auction.MinNextBid, balance.GetProperty("gameCoinsAvailable").GetInt64());
 
         var tooLow = await client.PostAsJsonAsync($"/api/v1/auctions/{auction.AuctionId}/bids", new { amount = 1 });
         Assert.Equal(HttpStatusCode.Conflict, tooLow.StatusCode);
@@ -158,7 +159,7 @@ public class ApiTests : IClassFixture<ApiFactory>
         (await client.PostAsync($"/api/v1/matches/{matchId}/leave", null)).EnsureSuccessStatusCode();
         var after = await client.GetFromJsonAsync<JsonElement>($"/api/v1/players/{me}/balances");
         Assert.Equal(0, after.GetProperty("gameCoinsHeld").GetInt64());
-        Assert.Equal(305, after.GetProperty("gameCoinsAvailable").GetInt64());
+        Assert.Equal(300, after.GetProperty("gameCoinsAvailable").GetInt64()); // left before a round was played: no entry reward
         var final = (await client.GetFromJsonAsync<MatchEnvelope>($"/api/v1/matches/{matchId}", Json))!;
         Assert.Equal("Abandoned", final.Match.Phase);
         Assert.Equal(me, final.Match.Result!.AbandonedBy);

@@ -323,7 +323,11 @@ export function loadTexture(url: string): Promise<THREE.Texture> {
           resolve(t);
         },
         undefined,
-        reject,
+        (err) => {
+          // Don't remember a failure: a dropped connection must not break the 3D table for the rest of the visit.
+          imageCache.delete(url);
+          reject(err);
+        },
       ),
     );
     imageCache.set(url, p);
@@ -331,16 +335,37 @@ export function loadTexture(url: string): Promise<THREE.Texture> {
   return p;
 }
 
+/** The six hand images, retried on a patchy connection; a hand that still won't load is drawn blank rather than losing the 3D table. */
 export async function loadHands(): Promise<THREE.Texture[]> {
-  return Promise.all([0, 1, 2, 3, 4, 5].map((n) => loadTexture(`/assets/hands/hand-${n}.webp`)));
+  const load = async (url: string) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await loadTexture(url);
+      } catch {
+        await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+      }
+    }
+    return new THREE.Texture();
+  };
+  return Promise.all([0, 1, 2, 3, 4, 5].map((n) => load(`/assets/hands/hand-${n}.webp`)));
 }
 
+let webglSupport: boolean | null = null;
+
+/**
+ * Whether WebGL works here. Checked once per page and the probe context is released at once: browsers allow only a few live WebGL
+ * contexts (iPhone Safari especially), and leaked probes used to crowd out the real 3D table so it fell back to 2D.
+ */
 export function canUseWebGL(): boolean {
   if (typeof document === "undefined") return false;
+  if (webglSupport !== null) return webglSupport;
   try {
     const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+    const gl = (c.getContext("webgl2") || c.getContext("webgl")) as WebGLRenderingContext | null;
+    webglSupport = !!gl;
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
   } catch {
-    return false;
+    webglSupport = false;
   }
+  return webglSupport;
 }
