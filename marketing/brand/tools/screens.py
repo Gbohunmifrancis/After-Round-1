@@ -28,6 +28,12 @@ PICKS = {
     "win": ("match-fingers", 185),  # You called 5! Round is yours (the table, WIN, confetti, Kpàtá's excuse)
     "duel-perfect": ("duel", 158),  # the slap duel: PERFECT, PAH!, LOCKED! Perfect · 100%
     "leaderboard": ("leaderboard", 0),  # the weekly podium and the ranks
+    # The overlapping panorama's seam screens
+    "players": ("players", 56),  # Who's around: online players, Watch / Challenge
+    "clans": ("clans", 84),  # Choose your clan (Palm-Wine)
+    "outfits": ("shop", 0),  # Wardrobe: outfits
+    "ranks": ("leaderboard", 112),  # the ranks below the podium
+    "duel-aim": ("duel", 110),  # Oya, slap am! The needle sweeping toward the green
 }
 
 

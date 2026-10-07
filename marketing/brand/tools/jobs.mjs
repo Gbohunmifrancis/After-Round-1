@@ -46,6 +46,9 @@ export const JOBS = [
   ...["home", "call-your-number", "count-what-they-cant-play", "take-the-slap", "face-the-gods", "heritage-hands", "seven-day-streak", "leaderboard"]
     .map((name, i) => ({ template: "playstore/panorama.html", query: `v-panel=${i}`, w: 1080, h: 1920, fmt: "jpg", quality: 95,
       out: `../play-store/screenshots/phone/0${i + 1}-${name}.jpg` })),
+  ...["home", "call-your-number", "count-what-they-cant-play", "take-the-slap", "face-the-gods", "heritage-hands", "seven-day-streak", "leaderboard"]
+    .map((name, i) => ({ template: "playstore/panorama.html", query: `v-panel=${i}&v-layout=overlap`, w: 1080, h: 1920, fmt: "jpg", quality: 95,
+      out: `../play-store/screenshots/phone-overlap/0${i + 1}-${name}.jpg` })),
   // Preview of the four flat vectors for the contact sheet (not a deliverable)
   { template: "logo/vectors.html", w: 2000, h: 560, out: ".build/vectors-preview.png" },
   // One-page brand sheet: PNG (3200×2262) and an A3 landscape PDF.

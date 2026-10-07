@@ -1,17 +1,20 @@
 """Joins the eight Play Store phone screenshots into one preview of how the panorama reads in the store's carousel.
 
-    python3 tools/playstore_preview.py
+    python3 tools/playstore_preview.py            # screenshots/phone → preview-panorama.jpg
+    python3 tools/playstore_preview.py overlap    # screenshots/phone-overlap → preview-panorama-overlap.jpg
 
-→ marketing/play-store/preview-panorama.jpg: the eight panels in order with the store's small gaps and rounded corners,
+→ marketing/play-store/preview-panorama[-overlap].jpg: the eight panels in order with the store's small gaps and rounded corners,
 on the Play Store's dark background. A review image only; upload the files in screenshots/phone.
 """
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 KIT = Path(__file__).resolve().parents[1]
 PLAY = KIT.parent / "play-store"
-SHOTS = sorted((PLAY / "screenshots/phone").glob("0*.jpg"))
+VARIANT = sys.argv[1] if len(sys.argv) > 1 else ""
+SHOTS = sorted((PLAY / f"screenshots/phone{'-' + VARIANT if VARIANT else ''}").glob("0*.jpg"))
 
 H = 960  # each panel at half size
 GAP, PAD, R = 18, 48, 26
@@ -28,7 +31,7 @@ def main() -> None:
     for i, f in enumerate(SHOTS):
         im = Image.open(f).convert("RGB").resize((w, H), Image.LANCZOS)
         out.paste(im, (PAD + i * (w + GAP), PAD), mask)
-    dest = PLAY / "preview-panorama.jpg"
+    dest = PLAY / f"preview-panorama{'-' + VARIANT if VARIANT else ''}.jpg"
     out.save(dest, quality=88, optimize=True, progressive=True)
     print("preview:", dest, out.size)
 

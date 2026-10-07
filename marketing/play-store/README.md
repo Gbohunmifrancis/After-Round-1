@@ -33,6 +33,26 @@ also works alone, since every caption and screen sits wholly inside its own slic
 | 07 | Show up 7 days in a row. | Day 7: Mai Gadi Sule unlocked |
 | 08 | Climb the leaderboard. | The weekly podium |
 
+### Alternative set: overlapping screens (`screenshots/phone-overlap/`)
+
+![The overlapping panorama](preview-panorama-overlap.jpg)
+
+The same eight slices and captions, plus a second row of seven real screens tilted across every join, tucked behind the
+main screens. Neighbouring screenshots overlap screen-to-screen and the strip reads as one fan of phones:
+
+| Join | Screen |
+| --- | --- |
+| 01–02 | Who's around |
+| 02–03 | Choose your number |
+| 03–04 | Oya, slap am (the needle) |
+| 04–05 | Choose your clan |
+| 05–06 | The journey map |
+| 06–07 | Outfits |
+| 07–08 | The ranks |
+
+Each join screen is split between two images on purpose, so this set only makes sense uploaded **in order, 01 → 08**.
+Upload one set or the other, not both: Play takes eight phone screenshots at most.
+
 ### Checked against Play's preview-asset rules
 
 - **Screenshots:** they show the real in-game experience, with no device frames and no hands tapping a device. Captions cover 9–14 % of each image (the limit is 20 %).
@@ -77,11 +97,12 @@ cd marketing/brand
 python3 tools/screens.py                  # only after re-recording the trailer: re-pick the real screens
 node tools/render.mjs play-store          # icon, feature graphic and the 8 screenshots (about 1.5 minutes)
 python3 tools/playstore_preview.py        # preview-panorama.jpg
+python3 tools/playstore_preview.py overlap   # preview-panorama-overlap.jpg
 ```
 
 | Piece | Where |
 | --- | --- |
-| Panorama template | `marketing/brand/templates/playstore/panorama.html`: captions and screens in `PANELS`, ribbon heights in `Y`, seam art below them. `?v-panel=N` shows slice N. |
+| Panorama template | `marketing/brand/templates/playstore/panorama.html`: captions and screens in `PANELS`, ribbon heights in `Y`, seam art below them. `?v-panel=N` shows slice N; `&v-layout=overlap` adds the screens on the joins (`SEAMS`). |
 | Layout check | The template reports any caption or screen that leaves its slice, and any caption block over 20 % (`--strict` fails the run). |
 | Feature graphic | `templates/playstore/feature.html` |
 | Icon | `templates/logo/badge.html?v-kind=play` |
