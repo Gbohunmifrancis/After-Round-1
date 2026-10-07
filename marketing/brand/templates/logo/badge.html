@@ -3,7 +3,9 @@
 <link rel="stylesheet" href="/templates/kit.css">
 <style>
   /* ?v-kind=badge (rounded square, transparent corners, gold ring) | ios (full square, opaque, no ring: iOS masks it)
-     | android-bg / android-fg (adaptive icon layers at 432 px: the launcher shows the middle 288 px, keep the mark in the 264 px circle) */
+     | android-bg / android-fg (adaptive icon layers at 432 px: the launcher shows the middle 288 px, keep the mark in the 264 px circle)
+     | play (Google Play's 512 px listing icon: full square, opaque, no shadow outside the art; Play rounds the corners with a
+       30 % radius, so the mark sits inside the keylines and the kente band runs off both edges) */
   .stage { --W: 100vw; --H: 100vh; background: transparent; } /* 1024 or 512 (badge, ios), 432 (android) */
   .tile { position: absolute; inset: 0; overflow: hidden; background:
       radial-gradient(ellipse 75% 60% at 50% 30%, #2a3680 0%, #1a2257 38%, #10163a 70%, #0a0e22 100%); }
@@ -24,6 +26,8 @@
   html[data-kind^="android"] .floor { display: none; }
   .mark { position: absolute; left: 50%; top: 46%; width: 80%; transform: translate(-50%, -50%); filter: drop-shadow(0 1.4vw 1.4vw rgba(0, 0, 0, 0.6)); }
   html[data-kind="ios"] .mark { width: 82%; }
+  html[data-kind="play"] .mark { width: 76%; top: 45%; }
+  html[data-kind="play"] .band { top: 76%; }
   html[data-kind^="android"] .mark { width: 55%; top: 47%; }
   html[data-kind="android-bg"] .mark { display: none; }
 </style></head>

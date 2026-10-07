@@ -40,6 +40,12 @@ export const JOBS = [
   })),
   ...["soon", "now"].map((c) => ({ template: "flyers/flyer.html", query: `v-kind=digital&cta=${c}`, w: 1080, h: 1350, fmt: "jpg", quality: 90,
     out: `flyers/after-round-1-flyer-digital-1080x1350-${c === "soon" ? "launching-soon" : "play-free-now"}.jpg` })),
+  // ---- Google Play store listing (→ marketing/play-store): icon, feature graphic, 8 panoramic phone screenshots ----
+  { template: "logo/badge.html", query: "v-kind=play", w: 512, h: 512, transparent: true, out: "../play-store/icon/after-round-1-play-icon-512.png" },
+  { template: "playstore/feature.html", w: 1024, h: 500, out: "../play-store/feature-graphic/after-round-1-feature-graphic-1024x500.png" },
+  ...["home", "call-your-number", "count-what-they-cant-play", "take-the-slap", "face-the-gods", "heritage-hands", "seven-day-streak", "leaderboard"]
+    .map((name, i) => ({ template: "playstore/panorama.html", query: `v-panel=${i}`, w: 1080, h: 1920, fmt: "jpg", quality: 95,
+      out: `../play-store/screenshots/phone/0${i + 1}-${name}.jpg` })),
   // Preview of the four flat vectors for the contact sheet (not a deliverable)
   { template: "logo/vectors.html", w: 2000, h: 560, out: ".build/vectors-preview.png" },
   // One-page brand sheet: PNG (3200×2262) and an A3 landscape PDF.

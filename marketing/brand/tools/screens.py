@@ -23,6 +23,11 @@ PICKS = {
     "kpata": ("story", 180),  # Kpàtá, the gecko of small lies
     "shop": ("shop", 160),  # heritage hand skins with needle chips
     "streak": ("streak", 150),  # day 7: Mai Gadi Sule unlocked
+    # Play Store screenshots (marketing/play-store)
+    "fingers": ("match-fingers", 40),  # Lay your fingers: the Oracle's odds, the finger picker, "You cannot repeat your last value"
+    "win": ("match-fingers", 185),  # You called 5! Round is yours (the table, WIN, confetti, Kpàtá's excuse)
+    "duel-perfect": ("duel", 158),  # the slap duel: PERFECT, PAH!, LOCKED! Perfect · 100%
+    "leaderboard": ("leaderboard", 0),  # the weekly podium and the ranks
 }
 
 

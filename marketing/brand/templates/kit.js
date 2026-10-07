@@ -114,6 +114,8 @@ function check() {
     else if (!el.closest("[data-safe-exempt]") && (y0 < top - 0.5 || y1 > bottom + 0.5)) issues.push(`outside safe zone: ${name} [y ${y0.toFixed(0)} → ${y1.toFixed(0)}, safe ${top.toFixed(0)} → ${bottom.toFixed(0)}]`);
     if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== "visible") issues.push(`clipped text: ${name}`);
   }
+  // A template can add its own checks (the Play Store panorama keeps each caption and screen inside its own panel).
+  if (window.extraChecks) issues.push(...window.extraChecks());
   return issues;
 }
 
