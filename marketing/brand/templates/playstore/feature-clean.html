@@ -1,0 +1,46 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Play Store: feature graphic (clean)</title>
+<link rel="stylesheet" href="/templates/kit.css">
+<style>
+  /* 1024×500, opaque, the clean style of the clean icon: a smooth navy gradient, one soft gold light, no pattern.
+     The picture is the game in one beat: three hands drop (0, 2 and 5 fingers) and the total, 7, pops above them.
+     Play rules: no AR1 mark (it would repeat the icon), no price, ranking or "new/free" words, focal point near the centre. */
+  .stage { --W: 1024px; --H: 500px; background:
+      radial-gradient(ellipse 42% 70% at 70% 48%, rgba(246, 199, 68, 0.20), transparent 70%),
+      radial-gradient(ellipse 60% 90% at 70% 40%, #26357f 0%, transparent 70%),
+      linear-gradient(100deg, #0b1030 0%, #121944 45%, #1a2460 100%); }
+  .rays { left: 712px; top: 250px; width: 1000px; height: 1000px; transform: translate(-50%, -50%); opacity: 0.55; }
+  .copy { position: absolute; left: 56px; top: 104px; width: 390px; }
+  .copy .eyebrow { --fs: 16px; display: flex; align-items: center; gap: 12px; }
+  .copy .eyebrow::before { content: ""; width: 34px; height: 4px; border-radius: 4px; background: var(--green-glow); }
+  .copy .lines { margin-top: 18px; font-size: 60px; --lg: 0.1em; align-items: flex-start; }
+  .copy .body { --fs: 21px; margin: 24px 0 0; width: 360px; }
+  .floor { left: 520px; top: 400px; width: 400px; height: 44px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), transparent); }
+  .hand { position: absolute; display: block; filter: drop-shadow(0 16px 16px rgba(0, 0, 0, 0.5)); }
+  .h0 { left: 486px; top: 222px; width: 190px; transform: rotate(-8deg); }
+  .h2 { left: 616px; top: 168px; width: 210px; }
+  .h5 { left: 762px; top: 196px; width: 220px; transform: rotate(8deg); }
+  .tot { position: absolute; left: 676px; top: 40px; width: 104px; height: 104px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font: 400 60px / 1 var(--display); color: #4a2c05; padding-top: 8px;
+    background: radial-gradient(circle at 36% 30%, #fff3b8 0%, #f9d057 30%, #e2a524 62%, #a86d0c 100%);
+    box-shadow: inset 0 0 0 5px #b07f12, inset 0 0 0 10px #ffe27a, 0 6px 0 #6b4a17, 0 18px 30px rgba(0, 0, 0, 0.5), 0 0 60px rgba(255, 214, 110, 0.45); }
+  .kente.bottom { --k: 8px; }
+</style></head>
+<body>
+<div class="stage">
+  <div class="abs rays"></div>
+  <div class="abs floor"></div>
+  <img class="hand h0" src="/repo/frontend/public/assets/hands/hand-0.webp" alt="">
+  <img class="hand h2" src="/repo/frontend/public/assets/hands/hand-2.webp" alt="">
+  <img class="hand h5" src="/repo/frontend/public/assets/hands/hand-5.webp" alt="">
+  <div class="tot">7</div>
+
+  <div class="copy">
+    <div class="eyebrow">After Round 1</div>
+    <div class="lines"><span class="h3d cream" data-fit="380">Same games.</span><span class="h3d gold" data-fit="380">Bigger vibes.</span></div>
+    <p class="body">Call the total. Count what they can't play. <b>Lose? Take the slap.</b></p>
+  </div>
+  <div class="kente bottom"></div>
+</div>
+<script type="module" src="/templates/kit.js"></script>
+</body></html>

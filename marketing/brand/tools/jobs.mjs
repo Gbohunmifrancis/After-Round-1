@@ -46,6 +46,7 @@ export const JOBS = [
   { template: "logo/badge.html", query: "v-kind=clean", w: 1024, h: 1024, transparent: true, out: "../play-store/icon/after-round-1-icon-clean-1024.png" },
   { template: "logo/badge.html", query: "v-kind=mark", w: 512, h: 512, transparent: true, out: "../play-store/icon/after-round-1-mark-transparent-512.png" },
   { template: "playstore/feature.html", w: 1024, h: 500, out: "../play-store/feature-graphic/after-round-1-feature-graphic-1024x500.png" },
+  { template: "playstore/feature-clean.html", w: 1024, h: 500, out: "../play-store/feature-graphic/after-round-1-feature-graphic-clean-1024x500.png" },
   ...["home", "call-your-number", "count-what-they-cant-play", "take-the-slap", "face-the-gods", "heritage-hands", "seven-day-streak", "leaderboard"]
     .map((name, i) => ({ template: "playstore/panorama.html", query: `v-panel=${i}`, w: 1080, h: 1920, fmt: "jpg", quality: 95,
       out: `../play-store/screenshots/phone/0${i + 1}-${name}.jpg` })),
