@@ -5,7 +5,9 @@
   /* ?v-kind=badge (rounded square, transparent corners, gold ring) | ios (full square, opaque, no ring: iOS masks it)
      | android-bg / android-fg (adaptive icon layers at 432 px: the launcher shows the middle 288 px, keep the mark in the 264 px circle)
      | play (Google Play's 512 px listing icon: full square, opaque, no shadow outside the art; Play rounds the corners with a
-       30 % radius, so the mark sits inside the keylines and the kente band runs off both edges) */
+       30 % radius, so the mark sits inside the keylines and the kente band runs off both edges)
+     | clean (the same full square with nothing but the mark: a smooth navy gradient and a soft gold light, no pattern,
+       rays or band) | mark (the mark alone, centred on transparency) */
   .stage { --W: 100vw; --H: 100vh; background: transparent; } /* 1024 or 512 (badge, ios), 432 (android) */
   .tile { position: absolute; inset: 0; overflow: hidden; background:
       radial-gradient(ellipse 75% 60% at 50% 30%, #2a3680 0%, #1a2257 38%, #10163a 70%, #0a0e22 100%); }
@@ -30,6 +32,12 @@
   html[data-kind="play"] .band { top: 76%; }
   html[data-kind^="android"] .mark { width: 55%; top: 47%; }
   html[data-kind="android-bg"] .mark { display: none; }
+  html[data-kind="clean"] .tile { background:
+      radial-gradient(circle at 50% 42%, #2b3a8f 0%, #1c2563 34%, #121944 64%, #0a0e26 100%); }
+  html[data-kind="clean"] .tile > :not(.halo), html[data-kind="mark"] .tile { display: none; }
+  html[data-kind="clean"] .halo { width: 86%; height: 56%; top: 47%; --c: rgba(246, 199, 68, 0.2); }
+  html[data-kind="clean"] .mark { width: 80%; top: 48%; filter: drop-shadow(0 1.6vw 1.8vw rgba(0, 0, 0, 0.55)); }
+  html[data-kind="mark"] .mark { width: 90%; top: 50%; filter: drop-shadow(0 1vw 1.2vw rgba(0, 0, 0, 0.35)); }
 </style></head>
 <body>
 <div class="stage">
