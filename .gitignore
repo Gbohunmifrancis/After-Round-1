@@ -43,3 +43,6 @@ marketing/launch-video/.work/
 marketing/brand/node_modules/
 marketing/brand/.build/
 marketing/brand/tools/__pycache__/
+
+# Coin pack icon tooling (marketing/play-store/in-app-products): render intermediates
+marketing/play-store/in-app-products/.work/
