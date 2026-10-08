@@ -16,6 +16,8 @@ namespace AfterRound1.Api.Endpoints;
 public sealed record RefreshRequest(string? RefreshToken);
 public sealed record UpdateProfileRequest(string? DisplayName, string? AvatarId, string? City, string? Tagline);
 public sealed record QueueRequest(int? ScoreTarget, bool? Ranked);
+public sealed record IdentityCheckRequest(string? Email, string? Password, string? Answer);
+public sealed record SecretQuestionRequest(string? Question, string? Answer, string? Password);
 public sealed record ComputerMatchRequest(string? Difficulty, int? ScoreTarget, bool? Auction);
 public sealed record AddBotRequest(string? Difficulty, string? CharacterId = null);
 public sealed record TargetRequest(int Target, string? ClientActionId);
@@ -44,6 +46,8 @@ public static class ApiEndpoints
         lastLoginAt = p.LastLoginAt,
         emailVerified = p.EmailVerified,
         featureUpdates = p.EmailFeatureUpdates,
+        hasSecretQuestion = p.SecretAnswerHash is not null,
+        secretQuestion = p.SecretQuestion,
     };
 
     internal static object Session(Player p, TokenPair t, PlayerService players, EconomyService economy) => new
@@ -121,6 +125,49 @@ public static class ApiEndpoints
             return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
         }).AllowAnonymous().RequireRateLimiting("auth");
 
+        // Sign in with Google (web button and Android app): a Google ID token; a new Google account also sends a username and the terms.
+        api.MapPost("/auth/google", async (GoogleSignInRequest req, HttpContext http, ClaimsPrincipal user, IGoogleTokenValidator google, AccountService accounts,
+            PlayerService players, TokenService tokens, EconomyService economy) =>
+        {
+            if (google.ClientIds.Count == 0)
+            {
+                throw new ApiException("GOOGLE_DISABLED", "Google sign-in isn't available right now.", 503);
+            }
+
+            var identity = await google.ValidateAsync(req.Credential ?? "", http.RequestAborted)
+                ?? throw new ApiException("GOOGLE_TOKEN_INVALID", "Google sign-in didn't go through. Try again.", 401);
+            var currentId = user.Identity?.IsAuthenticated == true ? AuthClaims.PlayerId(user) : null;
+            var wasGuest = currentId is not null && players.Find(currentId) is { IsGuest: true };
+            var player = accounts.GoogleSignIn(identity, req, currentId, ClientInfo.From(http));
+            if (wasGuest && player.Id == currentId)
+            {
+                tokens.RevokeAllFor(player.Id, "signed_up");
+            }
+
+            return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
+        }).AllowAnonymous().RequireRateLimiting("auth");
+
+        // Which sign-in methods are on, for the login screens (the web client id is public by design).
+        api.MapGet("/auth/providers", (IGoogleTokenValidator google) =>
+            Results.Ok(new { google = google.ClientIds.Count > 0 ? new { webClientId = google.ClientIds[0] } : null })).AllowAnonymous();
+
+        // The identity check after unusual activity: email + password again, plus the answer to the secret question.
+        api.MapPost("/auth/identity-check", (IdentityCheckRequest req, HttpContext http, AccountService accounts, AfterRound1.Api.Moderation.FraudService fraud,
+            PlayerService players, TokenService tokens, EconomyService economy) =>
+        {
+            var player = accounts.Login(new LoginRequest(req.Email, req.Password), ClientInfo.From(http), identityCheck: false);
+            fraud.Answer(player, req.Answer);
+            return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
+        }).AllowAnonymous().RequireRateLimiting("auth");
+
+        // Set or change the secret question (the current password is required on accounts that have one).
+        api.MapPut("/me/secret-question", (SecretQuestionRequest req, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Moderation.FraudService fraud) =>
+        {
+            var p = players.Require(user.PlayerId());
+            fraud.SetSecretQuestion(p, req.Question, req.Answer, req.Password);
+            return Results.Ok(new { account = Account(p) });
+        }).RequireAuthorization().RequireRateLimiting("auth");
+
         api.MapPost("/auth/refresh", (RefreshRequest req, HttpContext http, PlayerService players, TokenService tokens, EconomyService economy) =>
         {
             var (player, pair) = tokens.Refresh(req.RefreshToken, UserAgent(http));
@@ -179,8 +226,8 @@ public static class ApiEndpoints
 
         // ---- Rooms ----------------------------------------------------------
         api.MapGet("/rooms", (RoomService rooms) => Results.Ok(rooms.PublicRooms())).RequireAuthorization();
-        api.MapPost("/rooms", (CreateRoomRequest? req, ClaimsPrincipal user, PlayerService players, RoomService rooms) =>
-            Results.Ok(rooms.View(rooms.Create(players.Require(user.PlayerId()), req ?? new CreateRoomRequest(null, null, null, null, null, null, null, null))))).RequireAuthorization().RequireRateLimiting("create");
+        api.MapPost("/rooms", (CreateRoomRequest? req, HttpContext http, ClaimsPrincipal user, PlayerService players, RoomService rooms) =>
+            Results.Ok(rooms.View(rooms.Create(players.Require(user.PlayerId()), req ?? new CreateRoomRequest(null, null, null, null, null, null, null, null), MatchPace.FromRequest(http))))).RequireAuthorization().RequireRateLimiting("create");
         api.MapGet("/rooms/{code}", (string code, RoomService rooms) => Results.Ok(rooms.View(rooms.RequireByCode(code)))).RequireAuthorization();
         api.MapPost("/rooms/{code}/join", (string code, ClaimsPrincipal user, PlayerService players, RoomService rooms) =>
             Results.Ok(rooms.View(rooms.Join(players.Require(user.PlayerId()), code)))).RequireAuthorization();
@@ -195,8 +242,8 @@ public static class ApiEndpoints
         }).RequireAuthorization();
 
         // ---- Matchmaking, computer matches, challenges -----------------------
-        api.MapPost("/matchmaking/queue", async (QueueRequest? req, ClaimsPrincipal user, PlayerService players, MatchmakingService mm) =>
-            Results.Ok(await mm.EnqueueAsync(players.Require(user.PlayerId()), req?.ScoreTarget ?? 5, req?.Ranked ?? false))).RequireAuthorization().RequireRateLimiting("create");
+        api.MapPost("/matchmaking/queue", async (QueueRequest? req, HttpContext http, ClaimsPrincipal user, PlayerService players, MatchmakingService mm) =>
+            Results.Ok(await mm.EnqueueAsync(players.Require(user.PlayerId()), req?.ScoreTarget ?? 5, req?.Ranked ?? false, MatchPace.FromRequest(http)))).RequireAuthorization().RequireRateLimiting("create");
         api.MapGet("/matchmaking/status", (ClaimsPrincipal user, MatchmakingService mm, PlayerService players) =>
         {
             players.Touch(user.PlayerId());
@@ -207,15 +254,15 @@ public static class ApiEndpoints
             mm.Leave(user.PlayerId());
             return Results.NoContent();
         }).RequireAuthorization();
-        api.MapPost("/matches/computer", async (ComputerMatchRequest? req, ClaimsPrincipal user, PlayerService players, MatchmakingService mm, MatchOrchestrator orchestrator) =>
+        api.MapPost("/matches/computer", async (ComputerMatchRequest? req, HttpContext http, ClaimsPrincipal user, PlayerService players, MatchmakingService mm, MatchOrchestrator orchestrator) =>
         {
-            var match = await mm.StartComputerMatchAsync(players.Require(user.PlayerId()), ParseDifficulty(req?.Difficulty), req?.ScoreTarget ?? 5, req?.Auction ?? true);
+            var match = await mm.StartComputerMatchAsync(players.Require(user.PlayerId()), ParseDifficulty(req?.Difficulty), req?.ScoreTarget ?? 5, req?.Auction ?? true, speed: MatchPace.FromRequest(http));
             return Results.Ok(orchestrator.GetEnvelope(match.MatchId, user.PlayerId()));
         }).RequireAuthorization().RequireRateLimiting("create");
 
-        api.MapPost("/challenges", async (CreateChallengeRequest? req, ClaimsPrincipal user, PlayerService players, ChallengeService challenges) =>
+        api.MapPost("/challenges", async (CreateChallengeRequest? req, HttpContext http, ClaimsPrincipal user, PlayerService players, ChallengeService challenges) =>
         {
-            var c = await challenges.CreateAsync(players.Require(user.PlayerId()), req ?? new CreateChallengeRequest(null, null, null, null));
+            var c = await challenges.CreateAsync(players.Require(user.PlayerId()), req ?? new CreateChallengeRequest(null, null, null, null), MatchPace.FromRequest(http));
             return Results.Ok(challenges.View(c, includeToken: true));
         }).RequireAuthorization().RequireRateLimiting("create");
         api.MapGet("/challenges/incoming", (ClaimsPrincipal user, ChallengeService challenges) => Results.Ok(challenges.Incoming(user.PlayerId()))).RequireAuthorization();
@@ -225,14 +272,14 @@ public static class ApiEndpoints
             var c = challenges.Require(id);
             return Results.Ok(challenges.View(c, includeToken: c.ChallengerId == user.PlayerId()));
         }).RequireAuthorization();
-        api.MapPost("/challenges/{id}/accept", async (string id, ClaimsPrincipal user, PlayerService players, ChallengeService challenges, MatchOrchestrator orchestrator) =>
+        api.MapPost("/challenges/{id}/accept", async (string id, HttpContext http, ClaimsPrincipal user, PlayerService players, ChallengeService challenges, MatchOrchestrator orchestrator) =>
         {
-            var match = await challenges.AcceptAsync(players.Require(user.PlayerId()), challenges.Require(id));
+            var match = await challenges.AcceptAsync(players.Require(user.PlayerId()), challenges.Require(id), MatchPace.FromRequest(http));
             return Results.Ok(orchestrator.GetEnvelope(match.MatchId, user.PlayerId()));
         }).RequireAuthorization();
-        api.MapPost("/challenges/by-token/{token}/accept", async (string token, ClaimsPrincipal user, PlayerService players, ChallengeService challenges, MatchOrchestrator orchestrator) =>
+        api.MapPost("/challenges/by-token/{token}/accept", async (string token, HttpContext http, ClaimsPrincipal user, PlayerService players, ChallengeService challenges, MatchOrchestrator orchestrator) =>
         {
-            var match = await challenges.AcceptAsync(players.Require(user.PlayerId()), challenges.RequireByToken(token));
+            var match = await challenges.AcceptAsync(players.Require(user.PlayerId()), challenges.RequireByToken(token), MatchPace.FromRequest(http));
             return Results.Ok(orchestrator.GetEnvelope(match.MatchId, user.PlayerId()));
         }).RequireAuthorization();
         api.MapPost("/challenges/{id}/decline", async (string id, ClaimsPrincipal user, PlayerService players, ChallengeService challenges) =>
@@ -290,8 +337,42 @@ public static class ApiEndpoints
         }).RequireAuthorization();
         api.MapPost("/shop/equip", (EquipRequest req, ClaimsPrincipal user, PlayerService players, ShopService shop) =>
             Results.Ok(shop.Equip(players.Require(user.PlayerId()), req.ItemId))).RequireAuthorization();
-        api.MapGet("/leaderboards", (string? scope, ClaimsPrincipal user, LeaderboardService leaderboards) =>
-            Results.Ok(leaderboards.Get(scope ?? "weekly", user.PlayerId()))).RequireAuthorization();
+        // Offline matches against the computer from the mobile app, replayed and rewarded when the phone is back online.
+        api.MapPost("/me/offline-matches", (AfterRound1.Api.Game.OfflineSyncRequest req, ClaimsPrincipal user, PlayerService players, EconomyService economy,
+            AfterRound1.Api.Game.OfflineMatchService offline) =>
+        {
+            var p = players.Require(user.PlayerId());
+            var results = offline.Sync(p, req);
+            return Results.Ok(new { results, balance = economy.GetBalance(p.Id), player = players.View(p) });
+        }).RequireAuthorization().RequireRateLimiting("create");
+
+        // Push notifications (mobile app): register this phone's Expo push token and which kinds it wants; forget it on sign-out.
+        api.MapPost("/me/push-devices", (AfterRound1.Api.Social.PushDeviceRequest req, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Social.PushService push) =>
+        {
+            push.Register(players.Require(user.PlayerId()), req);
+            return Results.NoContent();
+        }).RequireAuthorization().RequireRateLimiting("create");
+        api.MapDelete("/me/push-devices", (string token, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Social.PushService push) =>
+        {
+            push.Unregister(players.Require(user.PlayerId()), token);
+            return Results.NoContent();
+        }).RequireAuthorization();
+
+        // Google Play Billing (Android app): the coin packs as Play products, and redeeming a purchase token for the coins.
+        api.MapGet("/purchases/google/products", (ClaimsPrincipal user, InMemoryStore store, AfterRound1.Api.Payments.IGooglePlayVerifier google) =>
+            Results.Ok(new
+            {
+                enabled = google.Enabled,
+                accountTag = AfterRound1.Api.Payments.GooglePlayBilling.AccountTag(user.PlayerId()),
+                products = store.Catalog.Values.Where(i => i.Category == CatalogCategory.CoinPack && i.Enabled).OrderBy(i => i.SortOrder)
+                    .Select(i => new { productId = AfterRound1.Api.Payments.GooglePlayBilling.ProductId(i.Id), catalogId = i.Id, i.Name, coins = i.GrantsGameCoins, i.Description }),
+            })).RequireAuthorization();
+
+        api.MapPost("/purchases/google", async (AfterRound1.Api.Payments.GooglePurchaseRequest req, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Payments.GooglePlayBilling billing, HttpContext http) =>
+            Results.Ok(await billing.RedeemAsync(players.Require(user.PlayerId()), req, http.RequestAborted))).RequireAuthorization().RequireRateLimiting("create");
+
+        api.MapGet("/leaderboards", (string? scope, int? skip, int? take, ClaimsPrincipal user, LeaderboardService leaderboards) =>
+            Results.Ok(leaderboards.Get(scope ?? "weekly", user.PlayerId(), Math.Clamp(take ?? 50, 1, 100), Math.Max(skip ?? 0, 0)))).RequireAuthorization();
 
         // ---- Payments -------------------------------------------------------
         api.MapPost("/orders", async (OrderRequest req, ClaimsPrincipal user, PlayerService players, PaymentService payments, AccountSecurity security, CancellationToken ct) =>

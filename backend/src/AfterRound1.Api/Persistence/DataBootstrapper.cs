@@ -71,6 +71,7 @@ public sealed class DataBootstrapper
         }
 
         SeedCatalog(db, clock);
+        ReviseCatalog(db, clock, settings);
         SeedReservedUsernames(db, settings);
         settings.LoadFlags(_services.GetRequiredService<FeatureFlags>());
         LoadCaches(db, store);
@@ -106,6 +107,54 @@ public sealed class DataBootstrapper
         {
             // Another instance seeded at the same time.
         }
+    }
+
+    private const string CharacterRevisionMarker = "seed:catalog:character-powers:v6";
+
+    /// <summary>The items the current revision rewrites: every character's duel power, and the repriced characters and coin packs.</summary>
+    private static readonly string[] Revised =
+        ["char-the-conductor", "char-kechi", "char-tunde-rockz", "char-baba-byte", "char-madam-koi-koi", "char-mai-gadi", "coins-500", "coins-1200", "coins-3000",
+         "room-lagos-night", "room-yard-game-day", "room-owambe-gold",
+         // The pack hands got their full pose sets (tools/armory/extend_pack.py).
+         "hand-carnival-flare", "hand-whisper-palm", "hand-solar-palm", "hand-mirror-palm", "hand-cocoa-clutch", "hand-iron-palm", "hand-anchor-palm",
+         "hand-echo-palm", "hand-river-glass", "hand-echo-bronze", "hand-plateau-frost", "hand-thunderclap-palm", "hand-gold-thread-palm"];
+
+    /// <summary>
+    /// Once per revision: characters' powers moved out of the number round (The Conductor's Third Eye and Shapeshift became slap-duel
+    /// powers), every character got a duel power, and characters and coin packs were repriced to line up with each other. The stored
+    /// rows of the <see cref="Revised"/> items take the seed's name, description, powers and prices; everything else an admin edited is kept.
+    /// </summary>
+    private static void ReviseCatalog(Db db, ISystemClock clock, SettingsRepository settings)
+    {
+        if (settings.Get(CharacterRevisionMarker) is not null)
+        {
+            return;
+        }
+
+        var revised = CatalogSeed.Items.Where(i => Revised.Contains(i.Id)).ToDictionary(i => i.Id);
+        db.Tx(ctx =>
+        {
+            foreach (var row in ctx.Catalog.AsTracking().Where(i => revised.Keys.Contains(i.Id)).ToList())
+            {
+                var seed = revised[row.Id];
+                ctx.Entry(row).CurrentValues.SetValues(row with
+                {
+                    Name = seed.Name,
+                    Powers = seed.Powers,
+                    Description = seed.Description,
+                    PriceGameCoins = seed.PriceGameCoins,
+                    PriceMoney = seed.PriceMoney,
+                    GrantsGameCoins = seed.GrantsGameCoins,
+                    SortOrder = seed.SortOrder,
+                    AssetUrl = seed.AssetUrl,
+                    Assets = seed.Assets,
+                    UpdatedAt = clock.UtcNow,
+                });
+            }
+
+            ctx.SaveChanges();
+        });
+        settings.Set(CharacterRevisionMarker, DateTimeOffset.UtcNow.ToString("O"));
     }
 
     /// <summary>The built-in reserved names, written once (admins can release or reprice them afterwards).</summary>

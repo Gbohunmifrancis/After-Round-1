@@ -9,7 +9,7 @@ namespace AfterRound1.Api.Realtime;
 /// Caps hub calls per connection (RateLimits:HubCallsPerSecond, a one-second window): a modified client can't flood the API process with
 /// picks, presses, bids or topic changes. Real play is a few calls a second at most.
 /// </summary>
-public sealed class HubRateLimitFilter(IOptions<RateLimitOptions> options) : IHubFilter
+public sealed class HubRateLimitFilter(IOptions<RateLimitOptions> options, AfterRound1.Api.Moderation.FraudService fraud) : IHubFilter
 {
     private const string Key = "ar1:rate";
 
@@ -29,6 +29,7 @@ public sealed class HubRateLimitFilter(IOptions<RateLimitOptions> options) : IHu
             if (++count > limit)
             {
                 items[Key] = (start, count);
+                fraud.FlagThrottled(ctx.Context.UserIdentifier, AfterRound1.Api.Moderation.FraudService.RateLimited, "hub_flood", ctx.HubMethodName);
                 throw new HubException("Too many actions. Slow down a little.");
             }
 

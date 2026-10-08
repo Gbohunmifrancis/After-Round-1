@@ -1341,6 +1341,1150 @@
           }
         }
       }
+    },
+    {
+      "key": "iron-palm",
+      "name": "Iron Palm",
+      "region": "Jos",
+      "zone": "North-Central",
+      "tier": "Epic",
+      "power": 1.16,
+      "guard": 1.3,
+      "price": 4800,
+      "blurb": "An iron-blue shield cuff.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/iron-palm/fingers-0.webp",
+          "/assets/armory/iron-palm/fingers-1.webp",
+          "/assets/armory/iron-palm/fingers-2.webp",
+          "/assets/armory/iron-palm/fingers-3.webp",
+          "/assets/armory/iron-palm/fingers-4.webp",
+          "/assets/armory/iron-palm/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/iron-palm/slap.webp",
+        "guard": "/assets/armory/iron-palm/guard.webp",
+        "card": "/assets/armory/iron-palm/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/iron-palm/guard-one.webp",
+          "guardTwo": "/assets/armory/iron-palm/guard-two.webp",
+          "slapSide": "/assets/armory/iron-palm/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.748,
+                0.499
+              ],
+              "strike": [
+                0.4695,
+                0.469
+              ],
+              "top": [
+                0.4182,
+                0.0677
+              ],
+              "tips": [
+                0.0152,
+                0.499
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.7764,
+              "wrist": [
+                0.7503,
+                0.5474
+              ],
+              "strike": [
+                0.4743,
+                0.5203
+              ],
+              "top": [
+                0.4235,
+                0.1578
+              ],
+              "tips": [
+                0.0242,
+                0.5474
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.252,
+                0.499
+              ],
+              "top": [
+                0.5818,
+                0.0677
+              ],
+              "tips": [
+                0.9848,
+                0.499
+              ],
+              "palm": [
+                0.5305,
+                0.469
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "carnival-flare",
+      "name": "Carnival Flare",
+      "region": "Calabar",
+      "zone": "South-South",
+      "tier": "Rare",
+      "power": 1.14,
+      "guard": 1.1,
+      "price": 2400,
+      "blurb": "Streamers and drums of the Calabar carnival.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/carnival-flare/fingers-0.webp",
+          "/assets/armory/carnival-flare/fingers-1.webp",
+          "/assets/armory/carnival-flare/fingers-2.webp",
+          "/assets/armory/carnival-flare/fingers-3.webp",
+          "/assets/armory/carnival-flare/fingers-4.webp",
+          "/assets/armory/carnival-flare/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/carnival-flare/slap.webp",
+        "guard": "/assets/armory/carnival-flare/guard.webp",
+        "card": "/assets/armory/carnival-flare/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/carnival-flare/guard-one.webp",
+          "guardTwo": "/assets/armory/carnival-flare/guard-two.webp",
+          "slapSide": "/assets/armory/carnival-flare/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.748,
+                0.499
+              ],
+              "strike": [
+                0.4695,
+                0.469
+              ],
+              "top": [
+                0.4182,
+                0.0677
+              ],
+              "tips": [
+                0.0152,
+                0.499
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.7764,
+              "wrist": [
+                0.7503,
+                0.5474
+              ],
+              "strike": [
+                0.4743,
+                0.5203
+              ],
+              "top": [
+                0.4235,
+                0.1578
+              ],
+              "tips": [
+                0.0242,
+                0.5474
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.252,
+                0.499
+              ],
+              "top": [
+                0.5818,
+                0.0677
+              ],
+              "tips": [
+                0.9848,
+                0.499
+              ],
+              "palm": [
+                0.5305,
+                0.469
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "whisper-palm",
+      "name": "Whisper Palm",
+      "region": "Lagos",
+      "zone": "South-West",
+      "tier": "Rare",
+      "power": 1.1,
+      "guard": 1.14,
+      "price": 2800,
+      "blurb": "Concentric waves on the cuff.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/whisper-palm/fingers-0.webp",
+          "/assets/armory/whisper-palm/fingers-1.webp",
+          "/assets/armory/whisper-palm/fingers-2.webp",
+          "/assets/armory/whisper-palm/fingers-3.webp",
+          "/assets/armory/whisper-palm/fingers-4.webp",
+          "/assets/armory/whisper-palm/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/whisper-palm/slap.webp",
+        "guard": "/assets/armory/whisper-palm/guard.webp",
+        "card": "/assets/armory/whisper-palm/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/whisper-palm/guard-one.webp",
+          "guardTwo": "/assets/armory/whisper-palm/guard-two.webp",
+          "slapSide": "/assets/armory/whisper-palm/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.748,
+                0.499
+              ],
+              "strike": [
+                0.4695,
+                0.469
+              ],
+              "top": [
+                0.4182,
+                0.0677
+              ],
+              "tips": [
+                0.0152,
+                0.499
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.7764,
+              "wrist": [
+                0.7503,
+                0.5474
+              ],
+              "strike": [
+                0.4743,
+                0.5203
+              ],
+              "top": [
+                0.4235,
+                0.1578
+              ],
+              "tips": [
+                0.0242,
+                0.5474
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.252,
+                0.499
+              ],
+              "top": [
+                0.5818,
+                0.0677
+              ],
+              "tips": [
+                0.9848,
+                0.499
+              ],
+              "palm": [
+                0.5305,
+                0.469
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "solar-palm",
+      "name": "Solar Palm",
+      "region": "Kano",
+      "zone": "North-West",
+      "tier": "Rare",
+      "power": 1.12,
+      "guard": 1.14,
+      "price": 3000,
+      "blurb": "A gold sunburst for calm timing.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/solar-palm/fingers-0.webp",
+          "/assets/armory/solar-palm/fingers-1.webp",
+          "/assets/armory/solar-palm/fingers-2.webp",
+          "/assets/armory/solar-palm/fingers-3.webp",
+          "/assets/armory/solar-palm/fingers-4.webp",
+          "/assets/armory/solar-palm/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/solar-palm/slap.webp",
+        "guard": "/assets/armory/solar-palm/guard.webp",
+        "card": "/assets/armory/solar-palm/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/solar-palm/guard-one.webp",
+          "guardTwo": "/assets/armory/solar-palm/guard-two.webp",
+          "slapSide": "/assets/armory/solar-palm/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.748,
+                0.499
+              ],
+              "strike": [
+                0.4695,
+                0.469
+              ],
+              "top": [
+                0.4182,
+                0.0677
+              ],
+              "tips": [
+                0.0152,
+                0.499
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.7764,
+              "wrist": [
+                0.7503,
+                0.5474
+              ],
+              "strike": [
+                0.4743,
+                0.5203
+              ],
+              "top": [
+                0.4235,
+                0.1578
+              ],
+              "tips": [
+                0.0242,
+                0.5474
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.252,
+                0.499
+              ],
+              "top": [
+                0.5818,
+                0.0677
+              ],
+              "tips": [
+                0.9848,
+                0.499
+              ],
+              "palm": [
+                0.5305,
+                0.469
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "mirror-palm",
+      "name": "Mirror Palm",
+      "region": "Abeokuta",
+      "zone": "South-West",
+      "tier": "Rare",
+      "power": 1.12,
+      "guard": 1.12,
+      "price": 3200,
+      "blurb": "An indigo mirror cuff.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/mirror-palm/fingers-0.webp",
+          "/assets/armory/mirror-palm/fingers-1.webp",
+          "/assets/armory/mirror-palm/fingers-2.webp",
+          "/assets/armory/mirror-palm/fingers-3.webp",
+          "/assets/armory/mirror-palm/fingers-4.webp",
+          "/assets/armory/mirror-palm/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/mirror-palm/slap.webp",
+        "guard": "/assets/armory/mirror-palm/guard.webp",
+        "card": "/assets/armory/mirror-palm/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/mirror-palm/guard-one.webp",
+          "guardTwo": "/assets/armory/mirror-palm/guard-two.webp",
+          "slapSide": "/assets/armory/mirror-palm/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.748,
+                0.499
+              ],
+              "strike": [
+                0.4695,
+                0.469
+              ],
+              "top": [
+                0.4182,
+                0.0677
+              ],
+              "tips": [
+                0.0152,
+                0.499
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.7764,
+              "wrist": [
+                0.7503,
+                0.5474
+              ],
+              "strike": [
+                0.4743,
+                0.5203
+              ],
+              "top": [
+                0.4235,
+                0.1578
+              ],
+              "tips": [
+                0.0242,
+                0.5474
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.252,
+                0.499
+              ],
+              "top": [
+                0.5818,
+                0.0677
+              ],
+              "tips": [
+                0.9848,
+                0.499
+              ],
+              "palm": [
+                0.5305,
+                0.469
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "cocoa-clutch",
+      "name": "Cocoa Clutch",
+      "region": "Ibadan",
+      "zone": "South-West",
+      "tier": "Rare",
+      "power": 1.1,
+      "guard": 1.3,
+      "price": 3400,
+      "blurb": "A tight cocoa-farm grip.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/cocoa-clutch/fingers-0.webp",
+          "/assets/armory/cocoa-clutch/fingers-1.webp",
+          "/assets/armory/cocoa-clutch/fingers-2.webp",
+          "/assets/armory/cocoa-clutch/fingers-3.webp",
+          "/assets/armory/cocoa-clutch/fingers-4.webp",
+          "/assets/armory/cocoa-clutch/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/cocoa-clutch/slap.webp",
+        "guard": "/assets/armory/cocoa-clutch/guard.webp",
+        "card": "/assets/armory/cocoa-clutch/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/cocoa-clutch/guard-one.webp",
+          "guardTwo": "/assets/armory/cocoa-clutch/guard-two.webp",
+          "slapSide": "/assets/armory/cocoa-clutch/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.748,
+                0.499
+              ],
+              "strike": [
+                0.4695,
+                0.469
+              ],
+              "top": [
+                0.4182,
+                0.0677
+              ],
+              "tips": [
+                0.0152,
+                0.499
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.7764,
+              "wrist": [
+                0.7503,
+                0.5474
+              ],
+              "strike": [
+                0.4743,
+                0.5203
+              ],
+              "top": [
+                0.4235,
+                0.1578
+              ],
+              "tips": [
+                0.0242,
+                0.5474
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.252,
+                0.499
+              ],
+              "top": [
+                0.5818,
+                0.0677
+              ],
+              "tips": [
+                0.9848,
+                0.499
+              ],
+              "palm": [
+                0.5305,
+                0.469
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "anchor-palm",
+      "name": "Anchor Palm",
+      "region": "Port Harcourt",
+      "zone": "South-South",
+      "tier": "Epic",
+      "power": 1.14,
+      "guard": 1.36,
+      "price": 5000,
+      "blurb": "Rust and iron from the wharf.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/anchor-palm/fingers-0.webp",
+          "/assets/armory/anchor-palm/fingers-1.webp",
+          "/assets/armory/anchor-palm/fingers-2.webp",
+          "/assets/armory/anchor-palm/fingers-3.webp",
+          "/assets/armory/anchor-palm/fingers-4.webp",
+          "/assets/armory/anchor-palm/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/anchor-palm/slap.webp",
+        "guard": "/assets/armory/anchor-palm/guard.webp",
+        "card": "/assets/armory/anchor-palm/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/anchor-palm/guard-one.webp",
+          "guardTwo": "/assets/armory/anchor-palm/guard-two.webp",
+          "slapSide": "/assets/armory/anchor-palm/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.748,
+                0.499
+              ],
+              "strike": [
+                0.4695,
+                0.469
+              ],
+              "top": [
+                0.4182,
+                0.0677
+              ],
+              "tips": [
+                0.0152,
+                0.499
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.7764,
+              "wrist": [
+                0.7503,
+                0.5474
+              ],
+              "strike": [
+                0.4743,
+                0.5203
+              ],
+              "top": [
+                0.4235,
+                0.1578
+              ],
+              "tips": [
+                0.0242,
+                0.5474
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.252,
+                0.499
+              ],
+              "top": [
+                0.5818,
+                0.0677
+              ],
+              "tips": [
+                0.9848,
+                0.499
+              ],
+              "palm": [
+                0.5305,
+                0.469
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "echo-palm",
+      "name": "Echo Palm",
+      "region": "Lagos",
+      "zone": "South-West",
+      "tier": "Epic",
+      "power": 1.28,
+      "guard": 1.14,
+      "price": 5200,
+      "blurb": "Rings around the fingertips.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/echo-palm/fingers-0.webp",
+          "/assets/armory/echo-palm/fingers-1.webp",
+          "/assets/armory/echo-palm/fingers-2.webp",
+          "/assets/armory/echo-palm/fingers-3.webp",
+          "/assets/armory/echo-palm/fingers-4.webp",
+          "/assets/armory/echo-palm/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/echo-palm/slap.webp",
+        "guard": "/assets/armory/echo-palm/guard.webp",
+        "card": "/assets/armory/echo-palm/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/echo-palm/guard-one.webp",
+          "guardTwo": "/assets/armory/echo-palm/guard-two.webp",
+          "slapSide": "/assets/armory/echo-palm/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.748,
+                0.499
+              ],
+              "strike": [
+                0.4695,
+                0.469
+              ],
+              "top": [
+                0.4182,
+                0.0677
+              ],
+              "tips": [
+                0.0152,
+                0.499
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.7764,
+              "wrist": [
+                0.7503,
+                0.5474
+              ],
+              "strike": [
+                0.4743,
+                0.5203
+              ],
+              "top": [
+                0.4235,
+                0.1578
+              ],
+              "tips": [
+                0.0242,
+                0.5474
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.252,
+                0.499
+              ],
+              "top": [
+                0.5818,
+                0.0677
+              ],
+              "tips": [
+                0.9848,
+                0.499
+              ],
+              "palm": [
+                0.5305,
+                0.469
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "river-glass",
+      "name": "River Glass",
+      "region": "Bayelsa",
+      "zone": "South-South",
+      "tier": "Epic",
+      "power": 1.18,
+      "guard": 1.24,
+      "price": 5400,
+      "blurb": "Water-glass ripples.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/river-glass/fingers-0.webp",
+          "/assets/armory/river-glass/fingers-1.webp",
+          "/assets/armory/river-glass/fingers-2.webp",
+          "/assets/armory/river-glass/fingers-3.webp",
+          "/assets/armory/river-glass/fingers-4.webp",
+          "/assets/armory/river-glass/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/river-glass/slap.webp",
+        "guard": "/assets/armory/river-glass/guard.webp",
+        "card": "/assets/armory/river-glass/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/river-glass/guard-one.webp",
+          "guardTwo": "/assets/armory/river-glass/guard-two.webp",
+          "slapSide": "/assets/armory/river-glass/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.748,
+                0.499
+              ],
+              "strike": [
+                0.4695,
+                0.469
+              ],
+              "top": [
+                0.4182,
+                0.0677
+              ],
+              "tips": [
+                0.0152,
+                0.499
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.7764,
+              "wrist": [
+                0.7503,
+                0.5474
+              ],
+              "strike": [
+                0.4743,
+                0.5203
+              ],
+              "top": [
+                0.4235,
+                0.1578
+              ],
+              "tips": [
+                0.0242,
+                0.5474
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.252,
+                0.499
+              ],
+              "top": [
+                0.5818,
+                0.0677
+              ],
+              "tips": [
+                0.9848,
+                0.499
+              ],
+              "palm": [
+                0.5305,
+                0.469
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "echo-bronze",
+      "name": "Echo Bronze",
+      "region": "Benin City",
+      "zone": "South-South",
+      "tier": "Epic",
+      "power": 1.3,
+      "guard": 1.2,
+      "price": 5600,
+      "blurb": "Bronze ripple engravings.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/echo-bronze/fingers-0.webp",
+          "/assets/armory/echo-bronze/fingers-1.webp",
+          "/assets/armory/echo-bronze/fingers-2.webp",
+          "/assets/armory/echo-bronze/fingers-3.webp",
+          "/assets/armory/echo-bronze/fingers-4.webp",
+          "/assets/armory/echo-bronze/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/echo-bronze/slap.webp",
+        "guard": "/assets/armory/echo-bronze/guard.webp",
+        "card": "/assets/armory/echo-bronze/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/echo-bronze/guard-one.webp",
+          "guardTwo": "/assets/armory/echo-bronze/guard-two.webp",
+          "slapSide": "/assets/armory/echo-bronze/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.748,
+                0.499
+              ],
+              "strike": [
+                0.4695,
+                0.469
+              ],
+              "top": [
+                0.4182,
+                0.0677
+              ],
+              "tips": [
+                0.0152,
+                0.499
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.7764,
+              "wrist": [
+                0.7503,
+                0.5474
+              ],
+              "strike": [
+                0.4743,
+                0.5203
+              ],
+              "top": [
+                0.4235,
+                0.1578
+              ],
+              "tips": [
+                0.0242,
+                0.5474
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.252,
+                0.499
+              ],
+              "top": [
+                0.5818,
+                0.0677
+              ],
+              "tips": [
+                0.9848,
+                0.499
+              ],
+              "palm": [
+                0.5305,
+                0.469
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "plateau-frost",
+      "name": "Plateau Frost",
+      "region": "Jos Plateau",
+      "zone": "North-Central",
+      "tier": "Legendary",
+      "power": 1.24,
+      "guard": 1.34,
+      "price": 9000,
+      "blurb": "Highland frost.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/plateau-frost/fingers-0.webp",
+          "/assets/armory/plateau-frost/fingers-1.webp",
+          "/assets/armory/plateau-frost/fingers-2.webp",
+          "/assets/armory/plateau-frost/fingers-3.webp",
+          "/assets/armory/plateau-frost/fingers-4.webp",
+          "/assets/armory/plateau-frost/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/plateau-frost/slap.webp",
+        "guard": "/assets/armory/plateau-frost/guard.webp",
+        "card": "/assets/armory/plateau-frost/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/plateau-frost/guard-one.webp",
+          "guardTwo": "/assets/armory/plateau-frost/guard-two.webp",
+          "slapSide": "/assets/armory/plateau-frost/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.748,
+                0.499
+              ],
+              "strike": [
+                0.4695,
+                0.469
+              ],
+              "top": [
+                0.4182,
+                0.0677
+              ],
+              "tips": [
+                0.0152,
+                0.499
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.7764,
+              "wrist": [
+                0.7503,
+                0.5474
+              ],
+              "strike": [
+                0.4743,
+                0.5203
+              ],
+              "top": [
+                0.4235,
+                0.1578
+              ],
+              "tips": [
+                0.0242,
+                0.5474
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.252,
+                0.499
+              ],
+              "top": [
+                0.5818,
+                0.0677
+              ],
+              "tips": [
+                0.9848,
+                0.499
+              ],
+              "palm": [
+                0.5305,
+                0.469
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "thunderclap-palm",
+      "name": "Thunderclap Palm",
+      "region": "Abuja",
+      "zone": "North-Central",
+      "tier": "Legendary",
+      "power": 1.4,
+      "guard": 1.22,
+      "price": 9500,
+      "blurb": "Cobalt and lightning.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/thunderclap-palm/fingers-0.webp",
+          "/assets/armory/thunderclap-palm/fingers-1.webp",
+          "/assets/armory/thunderclap-palm/fingers-2.webp",
+          "/assets/armory/thunderclap-palm/fingers-3.webp",
+          "/assets/armory/thunderclap-palm/fingers-4.webp",
+          "/assets/armory/thunderclap-palm/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/thunderclap-palm/slap.webp",
+        "guard": "/assets/armory/thunderclap-palm/guard.webp",
+        "card": "/assets/armory/thunderclap-palm/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/thunderclap-palm/guard-one.webp",
+          "guardTwo": "/assets/armory/thunderclap-palm/guard-two.webp",
+          "slapSide": "/assets/armory/thunderclap-palm/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.748,
+                0.499
+              ],
+              "strike": [
+                0.4695,
+                0.469
+              ],
+              "top": [
+                0.4182,
+                0.0677
+              ],
+              "tips": [
+                0.0152,
+                0.499
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.7764,
+              "wrist": [
+                0.7503,
+                0.5474
+              ],
+              "strike": [
+                0.4743,
+                0.5203
+              ],
+              "top": [
+                0.4235,
+                0.1578
+              ],
+              "tips": [
+                0.0242,
+                0.5474
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.252,
+                0.499
+              ],
+              "top": [
+                0.5818,
+                0.0677
+              ],
+              "tips": [
+                0.9848,
+                0.499
+              ],
+              "palm": [
+                0.5305,
+                0.469
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "gold-thread-palm",
+      "name": "Gold Thread Palm",
+      "region": "Akwete, Abia",
+      "zone": "South-East",
+      "tier": "Legendary",
+      "power": 1.3,
+      "guard": 1.26,
+      "price": 10000,
+      "blurb": "Emerald cloth woven with gold.",
+      "assets": {
+        "fingers": [
+          "/assets/armory/gold-thread-palm/fingers-0.webp",
+          "/assets/armory/gold-thread-palm/fingers-1.webp",
+          "/assets/armory/gold-thread-palm/fingers-2.webp",
+          "/assets/armory/gold-thread-palm/fingers-3.webp",
+          "/assets/armory/gold-thread-palm/fingers-4.webp",
+          "/assets/armory/gold-thread-palm/fingers-5.webp"
+        ],
+        "slap": "/assets/armory/gold-thread-palm/slap.webp",
+        "guard": "/assets/armory/gold-thread-palm/guard.webp",
+        "card": "/assets/armory/gold-thread-palm/card.webp",
+        "duel": {
+          "guardOne": "/assets/armory/gold-thread-palm/guard-one.webp",
+          "guardTwo": "/assets/armory/gold-thread-palm/guard-two.webp",
+          "slapSide": "/assets/armory/gold-thread-palm/slap-side.webp",
+          "anchors": {
+            "guardOne": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.748,
+                0.499
+              ],
+              "strike": [
+                0.4695,
+                0.469
+              ],
+              "top": [
+                0.4182,
+                0.0677
+              ],
+              "tips": [
+                0.0152,
+                0.499
+              ]
+            },
+            "guardTwo": {
+              "aspect": 1.7764,
+              "wrist": [
+                0.7503,
+                0.5474
+              ],
+              "strike": [
+                0.4743,
+                0.5203
+              ],
+              "top": [
+                0.4235,
+                0.1578
+              ],
+              "tips": [
+                0.0242,
+                0.5474
+              ]
+            },
+            "slapSide": {
+              "aspect": 1.9485,
+              "wrist": [
+                0.252,
+                0.499
+              ],
+              "top": [
+                0.5818,
+                0.0677
+              ],
+              "tips": [
+                0.9848,
+                0.499
+              ],
+              "palm": [
+                0.5305,
+                0.469
+              ]
+            }
+          }
+        }
+      }
     }
   ]
 }

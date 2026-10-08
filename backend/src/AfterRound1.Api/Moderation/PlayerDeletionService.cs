@@ -121,6 +121,8 @@ public sealed class PlayerDeletionService
             ctx.Sessions.Where(x => x.PlayerId == playerId).ExecuteDelete();
             ctx.LeaderboardScores.Where(x => x.Member == playerId).ExecuteDelete();
             ctx.Friendships.Where(f => f.RequesterId == playerId || f.AddresseeId == playerId).ExecuteDelete();
+            ctx.PuzzleDays.Where(x => x.PlayerId == playerId).ExecuteDelete();
+            ctx.OfflineMatches.Where(x => x.PlayerId == playerId).ExecuteDelete();
             ctx.Players.Where(x => x.Id == playerId).ExecuteDelete();
             _db.AfterCommit(() => Forget(playerId));
             return null;

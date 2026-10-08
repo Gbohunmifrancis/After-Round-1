@@ -17,6 +17,9 @@ export interface AccountInfo {
   emailVerified?: boolean;
   /** Feature-update emails (account emails are always sent). */
   featureUpdates?: boolean;
+  /** A secret question is set: it is asked to confirm it's you after unusual activity on the account. */
+  hasSecretQuestion?: boolean;
+  secretQuestion?: string | null;
 }
 
 /** POST /auth/guest | /auth/register | /auth/login | /auth/refresh. */
@@ -71,7 +74,16 @@ export const isGuestSession = (s: { account: AccountInfo | null; player: PlayerV
 /** Reactive guest flag for components. */
 export const useIsGuest = () => useSession(isGuestSession);
 
+/** How fast a table plays (picked while onboarding; sent with every match request as X-Game-Speed). */
+export type GameSpeed = "Relaxed" | "Normal" | "Quick";
+
 interface PrefsState {
+  /** Null until the player picks one (the how-to-play guide asks). Matches play at the slowest speed of the people at the table. */
+  speed: GameSpeed | null;
+  setSpeed: (speed: GameSpeed) => void;
+  /** "Someone came online" popups for everybody (friends always pop up). */
+  arrivals: boolean;
+  toggleArrivals: () => void;
   reducedMotion: boolean;
   muted: boolean;
   music: boolean;
@@ -88,6 +100,10 @@ interface PrefsState {
 export const usePrefs = create<PrefsState>()(
   persist(
     (set) => ({
+      speed: null,
+      setSpeed: (speed) => set({ speed }),
+      arrivals: true,
+      toggleArrivals: () => set((x) => ({ arrivals: !x.arrivals })),
       reducedMotion: false,
       muted: false,
       music: true,

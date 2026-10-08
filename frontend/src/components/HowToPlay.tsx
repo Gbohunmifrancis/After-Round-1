@@ -7,7 +7,8 @@ import { FingerPicker } from "./FingerPicker";
 import { Hand } from "./Hand";
 import { Modal } from "./Modal";
 import { NumberPad } from "./NumberPad";
-import { useSession } from "@/lib/session";
+import { SpeedPicker } from "./SpeedPicker";
+import { usePrefs, useSession } from "@/lib/session";
 import type { MatchPlayerView, RuleSnapshot } from "@/lib/types";
 
 const SEEN_KEY = "ar1-howto-seen";
@@ -133,7 +134,7 @@ function DropScene({ mine, theirs, myNumber }: { mine: number; theirs: number; m
 const STEPS: { title: string; text: string; scene: () => ReactNode }[] = [
   {
     title: "1. Pick your number",
-    text: "Every round, tap a number on the number pad (or on the table). It's the total you think all the hands will add up to. A number someone already took shows their face.",
+    text: "Every round, tap a number on the number pad (or on the table). It's the total you think all the hands will add up to. A number someone already took shows their face. Nobody plays for you: the table waits until everyone has picked.",
     scene: () => <PickScene />,
   },
   {
@@ -142,8 +143,8 @@ const STEPS: { title: string; text: string; scene: () => ReactNode }[] = [
     scene: () => <FingerScene />,
   },
   {
-    title: "3. Everybody drops",
-    text: "All hands come down at once and are added up. If the total is your number, you win the round.",
+    title: "3. Gbede ooh: everybody drops",
+    text: "The table sings \"after round one, original Panadol Extra, otungbede ooh\" and on every \"gbede ooh\" all hands come down at once. If the total is your number, you win the round.",
     scene: () => <DropScene mine={4} theirs={3} myNumber={7} />,
   },
   {
@@ -156,17 +157,14 @@ const STEPS: { title: string; text: string; scene: () => ReactNode }[] = [
     text: "1v1: first to the target score wins. Group rooms: whoever hits escapes, the last one left loses. At the end the winner slaps the losers in a timing duel: tap at the right moment to dodge.",
     scene: () => (
       <Stage>
-        <div className="flex items-center justify-center gap-3 py-2 text-5xl">
-          <span className="anim-float">✋</span>
-          <span>💥</span>
-          <span>😵</span>
-        </div>
+        {/* The real thing: a slap that lands (the duel's own hands, from the brand pack). */}
+        <video src="/assets/generated/video/realistic-slap-hit.mp4" className="aspect-video w-full rounded-xl object-cover" autoPlay muted loop playsInline preload="metadata" aria-label="A slap landing in the slap duel" />
       </Stage>
     ),
   },
   {
-    title: "6. Points and coins",
-    text: "Round Points rank you on the leaderboard and can't be bought. Game Coins buy hands and characters. Add friends to see when they're online and challenge them.",
+    title: "6. Points, coins and characters",
+    text: "Round Points rank you on the leaderboard and can't be bought. Game Coins buy hands and characters: every character brings a slap-duel power and perks like extra coins. Hunt the hidden cowries every day for free prizes.",
     scene: () => (
       <Stage>
         <div className="flex items-center justify-center gap-4 py-2">
@@ -178,6 +176,15 @@ const STEPS: { title: string; text: string; scene: () => ReactNode }[] = [
           </span>
         </div>
       </Stage>
+    ),
+  },
+  {
+    title: "7. Pick your pace",
+    text: "How fast should your tables play? You can change it any time in Settings. A table always plays at the slowest pace of the people at it.",
+    scene: () => (
+      <div className="pointer-events-auto mx-auto w-full max-w-[340px]">
+        <SpeedPicker />
+      </div>
     ),
   },
 ];
@@ -197,6 +204,7 @@ export function HowToPlay() {
   const inMatch = usePathname().startsWith("/match");
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(0);
+  const speed = usePrefs((s) => s.speed);
 
   useEffect(() => {
     if (!playerId || inMatch) return;
@@ -206,9 +214,10 @@ export function HowToPlay() {
     } catch {
       seen = false;
     }
-    if (seen) return;
+    // Players who saw the guide before speeds existed are only asked for their pace (the last step).
+    if (seen && usePrefs.getState().speed !== null) return;
     const t = setTimeout(() => {
-      setStep(0);
+      setStep(seen ? STEPS.length - 1 : 0);
       setOpen(true);
     }, 900);
     return () => clearTimeout(t);
@@ -252,8 +261,8 @@ export function HowToPlay() {
           <button className="btn3d dark px-4" onClick={() => (step === 0 ? close() : setStep(step - 1))}>
             {step === 0 ? "Skip" : "Back"}
           </button>
-          <button className="btn3d w-full" onClick={() => (last ? close() : setStep(step + 1))}>
-            {last ? "Let's play!" : "Next ›"}
+          <button className="btn3d w-full" disabled={last && speed === null} onClick={() => (last ? close() : setStep(step + 1))}>
+            {last ? (speed === null ? "Pick a pace" : "Let's play!") : "Next ›"}
           </button>
         </div>
       </div>

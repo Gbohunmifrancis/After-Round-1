@@ -35,6 +35,23 @@ public sealed class Friendship
     public DateTimeOffset? RespondedAt { get; set; }
 }
 
+/// <summary>
+/// One player's progress in one day's hidden-clue hunt (Social/PuzzleService): which cowries they found (a bit per clue), whether they
+/// solved the riddle and the code, and the prize the code gave.
+/// </summary>
+public sealed class PuzzleDayRow
+{
+    public required string PlayerId { get; init; }
+    public required DateOnly Day { get; init; }
+    public int Found { get; set; }
+    public bool RiddleSolved { get; set; }
+    public bool CodeSolved { get; set; }
+    public int WrongCodes { get; set; }
+    public int WrongRiddles { get; set; }
+    public string? PrizeItemId { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
 public static class SocialModel
 {
     public static void Configure(ModelBuilder m)
@@ -62,6 +79,33 @@ public static class SocialModel
             b.Property(x => x.Status).HasMaxLength(16);
             b.HasIndex(x => new { x.RequesterId, x.AddresseeId }).IsUnique();
             b.HasIndex(x => x.AddresseeId);
+        });
+
+        m.Entity<PuzzleDayRow>(b =>
+        {
+            b.ToTable("puzzle_days");
+            b.HasKey(x => new { x.PlayerId, x.Day });
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.PrizeItemId).HasMaxLength(64);
+        });
+
+        m.Entity<AfterRound1.Api.Game.OfflineMatchRow>(b =>
+        {
+            b.ToTable("offline_matches");
+            b.HasKey(x => new { x.PlayerId, x.ClientMatchId });
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.ClientMatchId).HasMaxLength(64);
+            b.Property(x => x.Difficulty).HasMaxLength(16);
+        });
+
+        m.Entity<AfterRound1.Api.Social.PushDeviceRow>(b =>
+        {
+            b.ToTable("push_devices");
+            b.HasKey(x => x.Token);
+            b.Property(x => x.Token).HasMaxLength(256);
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.Platform).HasMaxLength(16);
+            b.HasIndex(x => x.PlayerId);
         });
     }
 }

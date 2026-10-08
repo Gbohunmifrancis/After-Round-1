@@ -2,8 +2,8 @@
 // (backend Rules/SlapDuel.cs); the client only draws the gauge and plays the choreography on these beats.
 
 export const CONFIG = Object.freeze({
-  periodMs: 900, // one sweep left→right
-  windowMs: 2500, // how long the gauge is live
+  periodMs: 1100, // one sweep left→right (fallback; each hand has its own speed)
+  windowMs: 4000, // how long the gauge is live: a test of precision, not reflexes
   perfectBand: 0.05,
   greatBand: 0.14,
   goodBand: 0.26,

@@ -56,6 +56,13 @@ public sealed class GameDbContext : DbContext
     // Bans and friends (Persistence/SocialRows.cs).
     public DbSet<BanRow> Bans => Set<BanRow>();
     public DbSet<Friendship> Friendships => Set<Friendship>();
+    public DbSet<PuzzleDayRow> PuzzleDays => Set<PuzzleDayRow>();
+
+    /// <summary>Offline matches against the computer synced from the mobile app (Game/OfflineMatchService).</summary>
+    public DbSet<AfterRound1.Api.Game.OfflineMatchRow> OfflineMatches => Set<AfterRound1.Api.Game.OfflineMatchRow>();
+
+    /// <summary>Phones registered for push notifications (Social/PushService).</summary>
+    public DbSet<AfterRound1.Api.Social.PushDeviceRow> PushDevices => Set<AfterRound1.Api.Social.PushDeviceRow>();
 
     /// <summary>Provider settings shared by the app and the design-time factory (dotnet ef).</summary>
     public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder o, string connectionString) => o
@@ -108,11 +115,15 @@ public sealed class GameDbContext : DbContext
             b.Ignore(p => p.EmailVerified);
             b.Property(p => p.SuspensionReason).HasMaxLength(500);
             b.Property(p => p.SuspendedBy).HasMaxLength(120);
+            b.Property(p => p.SecretQuestion).HasMaxLength(160);
+            b.Property(p => p.SecretAnswerHash).HasMaxLength(200);
+            b.Property(p => p.GoogleSub).HasMaxLength(64);
             // The guest sweeper looks for inactive guests.
             b.HasIndex(p => new { p.Role, p.LastSeenAt });
             b.HasIndex(p => p.Username).IsUnique();
             b.HasIndex(p => p.UsernameSkeleton).IsUnique();
             b.HasIndex(p => p.EmailNormalized).IsUnique();
+            b.HasIndex(p => p.GoogleSub).IsUnique();
             b.HasIndex(p => p.CharacterId).IsUnique().HasFilter("is_bot");
         });
 

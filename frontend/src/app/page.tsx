@@ -1,11 +1,13 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element */
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { DailyChest } from "@/components/DailyChest";
+import { GetTheApp } from "@/components/GetTheApp";
+import { DailyHunt } from "@/components/DailyHunt";
+import { Spotlight } from "@/components/Spotlight";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
@@ -14,7 +16,6 @@ import { PlayerRow, mergePresence, useChallenge } from "@/components/Players";
 import { Shell } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { gameApi } from "@/lib/game-api";
-import { characters } from "@/lib/assets";
 import { useLobbyEvents, type LobbyTopic, type PresenceBatch } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { useLite } from "@/lib/lite";
@@ -42,6 +43,10 @@ export default function HomePage() {
   // Friend requests waiting for me: a friend only shows here once the request is accepted.
   const [requests, setRequests] = useState(0);
   const [roomInvite, setRoomInvite] = useState<{ fromName: string; roomCode: string; roomName: string } | null>(null);
+  // Everybody online right now (people only), a page at a time, kept live by presence pushes.
+  const [online, setOnline] = useState<PresenceView[] | null>(null);
+  const [onlineTotal, setOnlineTotal] = useState(0);
+  const [onlinePage, setOnlinePage] = useState(1);
   const { challenge, sent, busy } = useChallenge();
 
   useEffect(() => {
@@ -74,6 +79,26 @@ export default function HomePage() {
     };
   }, [player]);
 
+  useEffect(() => {
+    if (!player) return;
+    let alive = true;
+    const load = () =>
+      gameApi
+        .directory({ status: "online", take: 24 * onlinePage })
+        .then((d) => {
+          if (!alive) return;
+          setOnline(d.players.filter((p) => !p.isBot && p.playerId !== player.id));
+          setOnlineTotal(d.online);
+        })
+        .catch(() => alive && setOnline((cur) => cur ?? []));
+    load();
+    const timer = setInterval(load, 30_000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [player, onlinePage]);
+
   // The side menu's "Join with code" lands here with ?join=1 (also when already on home: it listens for the URL change).
   useEffect(() => {
     const check = () => {
@@ -103,6 +128,17 @@ export default function HomePage() {
     if (type === "ChallengeAccepted" || type === "MatchFound") router.push(`/match/${(payload as { matchId: string }).matchId}`);
     if (type === "PresenceBatch") {
       const batch = payload as PresenceBatch;
+      // Somebody coming online, going into a match or leaving: update the online list.
+      setOnline((cur) => {
+        if (!cur) return cur;
+        let list = cur;
+        for (const p of batch.players) {
+          if (p.isBot || p.playerId === player?.id) continue;
+          if (p.status === "Offline") list = list.filter((x) => x.playerId !== p.playerId);
+          else list = mergePresence(list, p, true);
+        }
+        return list;
+      });
       // A friend coming online, going into a match or leaving: update their row (the strip shows the online ones).
       setFriends((cur) => {
         if (!cur) return cur;
@@ -158,16 +194,11 @@ export default function HomePage() {
   return (
     <Shell hud>
       {/* Hero with live 3D backdrop */}
-      <section className="relative -mx-4 h-[300px] overflow-hidden">
+      <section className="relative -mx-4 h-[330px] overflow-hidden">
         {/* Lite mode: no 3D backdrop (its engine is never downloaded). */}
         {!lite && <LobbyScene className="absolute inset-0" reducedMotion={reduced} board={false} hands={4} />}
-        <img src={characters.conductor} alt="Danfo conductor waving you in" className="absolute -right-4 bottom-0 h-[290px] w-auto object-contain" style={{ maskImage: "radial-gradient(ellipse 70% 75% at 60% 45%, #000 55%, transparent 80%)" }} />
-        <div className="absolute left-4 top-6">
-          <p className="marker mb-2 -rotate-6 text-sm leading-tight text-cream/85">
-            Same games.
-            <br />
-            Bigger vibes.
-          </p>
+        <Spotlight />
+        <div className="absolute left-2 top-4">
           <Logo size="md" />
         </div>
         <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#10163a] to-transparent" />
@@ -290,7 +321,44 @@ export default function HomePage() {
           )
         )}
       </section>
+      <section className="mt-5" aria-label="Everyone online">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="heading flex items-center gap-2 text-lg tracking-wide">
+            ONLINE NOW
+            <span className="chip !py-0.5 !text-green-glow">
+              <span className="h-2 w-2 rounded-full bg-green-glow shadow-[0_0_6px_#2ed38f]" aria-hidden /> {online ? Math.max(onlineTotal - 1, online.length) : "…"}
+            </span>
+          </h2>
+          <Link href="/players" className="text-xs font-black text-green-glow">
+            Find players ›
+          </Link>
+        </div>
+        {online && online.length > 0 ? (
+          <>
+            <ul className="space-y-2">
+              {online.map((p) => (
+                <PlayerRow key={p.playerId} p={p} me={player?.id} onChallenge={challenge} note={sent[p.playerId]} busy={busy === p.playerId} />
+              ))}
+            </ul>
+            {online.length >= 24 * onlinePage && (
+              <button className="btn3d sm dark mt-2 w-full" onClick={() => setOnlinePage((n) => n + 1)}>
+                Show more players
+              </button>
+            )}
+          </>
+        ) : (
+          online && (
+            <p className="panel flat p-3 text-sm font-bold text-cream/70">
+              Nobody else is online right now. Play the computer, or invite a friend with a room code.
+            </p>
+          )
+        )}
+      </section>
+
+      <DailyHunt />
       <p className="marker mt-4 text-center text-sm text-cream/60">Nigerian childhood lives on</p>
+
+      <GetTheApp className="mt-6" />
 
       <Modal open={joinOpen} onClose={() => setJoinOpen(false)} title={<h2 className="title-3d text-3xl">Join with Code</h2>}>
         <form onSubmit={join}>

@@ -23,7 +23,7 @@ export function SplashScene({ compact = false }: { compact?: boolean }) {
   }, []);
   return (
     <div className="flex flex-col items-center justify-center text-center">
-      <Logo size={compact ? "md" : "lg"} tagline={!compact} />
+      <Logo size={compact ? "md" : "lg"} tagline={!compact} text />
       <div className={`relative ${compact ? "mt-7 h-24" : "mt-10 h-32"} flex items-end justify-center gap-1`} aria-hidden>
         {["hand-0", "hand-2", "hand-5"].map((h, i) => (
           <img
@@ -49,6 +49,19 @@ export function SplashScene({ compact = false }: { compact?: boolean }) {
       <p key={tip} className="anim-pop mt-4 min-h-[2.6rem] max-w-[17rem] text-sm font-bold leading-snug text-cream/80">
         {TIPS[tip]}
       </p>
+    </div>
+  );
+}
+
+/** The AR1 lockup rising out of the dark with a gold glint, over the loading bar. */
+function BrandSplash() {
+  return (
+    <div className="splash-brand flex-col items-center justify-center text-center">
+      <img src="/assets/brand/ar1-lockup.webp" alt="AR1: After Round 1. Same games, bigger vibes." width={720} height={496} className="splash-lockup w-[min(84vw,22rem)]" draggable={false} />
+      <div className="mt-6 h-2.5 w-52 overflow-hidden rounded-full bg-white/10 shadow-[inset_0_1px_3px_rgba(0,0,0,.5)]">
+        <div className="splash-bar h-full rounded-full" />
+      </div>
+      <p className="mt-4 text-xs font-black uppercase tracking-[0.3em] text-cream/70">Nigerian games forever</p>
     </div>
   );
 }
@@ -83,7 +96,9 @@ export function BootSplash() {
     }
     const started = performance.now();
     // Lite devices (Data Saver, slow data, small phones) skip the show and open as soon as they're ready.
-    const minimum = autoLite() ? 0 : seen ? 400 : 1500;
+    // The brand lockup gets long enough to be seen even on a reload.
+    const brand = document.documentElement.dataset.splash === "brand";
+    const minimum = autoLite() ? 0 : brand ? 1300 : seen ? 400 : 1500;
     const fonts = document.fonts?.ready.then(() => undefined).catch(() => undefined) ?? Promise.resolve();
     const cap = new Promise<void>((resolve) => window.setTimeout(resolve, 5000));
     let timer: number | undefined;
@@ -108,7 +123,11 @@ export function BootSplash() {
   return (
     <div className={`splash-overlay adire ${phase === "leaving" ? "splash-leave" : ""}`} role="status" aria-live="polite" aria-label="Loading After Round 1">
       <div className="kente-strip absolute inset-x-0 top-0" />
-      <SplashScene />
+      {/* Which one shows is picked before first paint by the script in app/layout.tsx (html[data-splash]). */}
+      <div className="splash-hands">
+        <SplashScene />
+      </div>
+      <BrandSplash />
     </div>
   );
 }

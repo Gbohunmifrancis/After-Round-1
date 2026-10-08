@@ -336,6 +336,15 @@ export function loadTexture(url: string): Promise<THREE.Texture> {
 }
 
 /** The six hand images, retried on a patchy connection; a hand that still won't load is drawn blank rather than losing the 3D table. */
+/** A hand skin's own renders (fingers 0..5 with its cuff and bracelets), or null when that skin has no armory art. */
+export async function loadArmoryHands(key: string): Promise<THREE.Texture[] | null> {
+  try {
+    return await Promise.all([0, 1, 2, 3, 4, 5].map((n) => loadTexture(`/assets/armory/${key}/fingers-${n}.webp`)));
+  } catch {
+    return null;
+  }
+}
+
 export async function loadHands(): Promise<THREE.Texture[]> {
   const load = async (url: string) => {
     for (let attempt = 0; attempt < 3; attempt++) {

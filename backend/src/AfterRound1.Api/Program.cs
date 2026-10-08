@@ -47,6 +47,11 @@ builder.Services.AddOptions<AuthOptions>().Configure<IConfiguration>((o, cfg) =>
     {
         o.Secret = secret;
     }
+
+    if (cfg["GOOGLE_CLIENT_IDS"] is { Length: > 0 } google)
+    {
+        o.GoogleClientIds = [.. google.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+    }
 });
 builder.Services.AddOptions<AdminOptions>().Configure<IConfiguration>((o, cfg) =>
 {
@@ -114,6 +119,7 @@ builder.Services.AddSingleton<FeatureFlags>();
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<AuthRateLimits>();
 builder.Services.AddSingleton<AccountService>();
+builder.Services.AddSingleton<IGoogleTokenValidator, GoogleTokenValidator>();
 // Deletes guests inactive for Auth:GuestRetentionDays (default 30) unless they signed up.
 builder.Services.AddSingleton<GuestSweeper>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<GuestSweeper>());
@@ -142,8 +148,35 @@ builder.Services.AddSingleton<AfterRound1.Api.Story.StoryContentService>();
 builder.Services.AddSingleton<AfterRound1.Api.Story.StoryService>();
 builder.Services.AddSingleton<IGameEventPublisher, SignalRGameEventPublisher>();
 builder.Services.AddSingleton<AfterRound1.Api.Moderation.BanService>();
+builder.Services.AddSingleton<AfterRound1.Api.Moderation.FraudService>();
 builder.Services.AddSingleton<AfterRound1.Api.Moderation.PlayerDeletionService>();
 builder.Services.AddSingleton<AfterRound1.Api.Social.FriendService>();
+builder.Services.AddSingleton<AfterRound1.Api.Social.ArrivalsService>();
+builder.Services.AddSingleton<AfterRound1.Api.Social.PuzzleService>();
+// Coin packs bought in the Android app through Google Play Billing (Payments/GooglePlayBilling.cs); off until a service account is set.
+builder.Services.AddOptions<AfterRound1.Api.Payments.GooglePlayOptions>().Configure<IConfiguration>((o, cfg) =>
+{
+    cfg.GetSection(AfterRound1.Api.Payments.GooglePlayOptions.Section).Bind(o);
+    if (cfg["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"] is { Length: > 0 } json)
+    {
+        o.ServiceAccountJson = json;
+    }
+});
+builder.Services.AddHttpClient("google-play", c => c.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddSingleton<AfterRound1.Api.Payments.IGooglePlayVerifier, AfterRound1.Api.Payments.GooglePlayVerifier>();
+builder.Services.AddSingleton<AfterRound1.Api.Payments.GooglePlayBilling>();
+builder.Services.AddSingleton<AfterRound1.Api.Game.OfflineMatchService>();
+// Push notifications to the mobile app through Expo's push service (Social/PushService.cs).
+builder.Services.AddOptions<AfterRound1.Api.Social.PushOptions>().Configure<IConfiguration>((o, cfg) =>
+{
+    cfg.GetSection("Push").Bind(o);
+    if (cfg["EXPO_ACCESS_TOKEN"] is { Length: > 0 } token)
+    {
+        o.AccessToken = token;
+    }
+});
+builder.Services.AddHttpClient("expo-push", c => c.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddSingleton<AfterRound1.Api.Social.PushService>();
 builder.Services.AddHostedService<MatchTickerService>();
 builder.Services.AddHttpClient("self");
 
@@ -282,6 +315,13 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, ctx.RequestServices.GetRequiredService<IOptions<RateLimitOptions>>().Value.CreatePerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     o.OnRejected = async (ctx, ct) =>
     {
+        // A signed-in account hammering the API earns fraud points (a few a minute at most; nothing for anonymous sign-in attempts).
+        if (AfterRound1.Api.Auth.AuthClaims.PlayerId(ctx.HttpContext.User) is { } who)
+        {
+            ctx.HttpContext.RequestServices.GetRequiredService<AfterRound1.Api.Moderation.FraudService>()
+                .FlagThrottled(who, AfterRound1.Api.Moderation.FraudService.RateLimited, "rate_limited", ctx.HttpContext.Request.Path.Value);
+        }
+
         ctx.HttpContext.Response.ContentType = "application/problem+json";
         await ctx.HttpContext.Response.WriteAsync("{\"code\":\"TOO_MANY_ATTEMPTS\",\"detail\":\"Too many attempts. Wait a minute and try again.\",\"status\":429}", ct);
     };
@@ -291,6 +331,7 @@ builder.Services.Configure<RateLimitOptions>(builder.Configuration.GetSection(Ra
 var app = builder.Build();
 // Created up front: it listens for players coming online (friend popups).
 app.Services.GetRequiredService<AfterRound1.Api.Social.FriendService>();
+app.Services.GetRequiredService<AfterRound1.Api.Social.ArrivalsService>();
 // Stakes duels between accounts on the same device or browser move no coins (alt accounts throwing duels to a main one).
 {
     var guard = app.Services.GetRequiredService<AfterRound1.Api.Moderation.AccountGuard>();

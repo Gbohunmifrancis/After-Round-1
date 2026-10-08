@@ -24,7 +24,27 @@ export default function LeaderboardPage() {
   const [scope, setScope] = useState<string>("weekly");
   const [boards, setBoards] = useState<Record<string, LeaderboardView>>({});
   const [pulse, setPulse] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const board = boards[scope] ?? null;
+
+  // The board comes 50 at a time; ranks are global, so the next page starts after the last rank shown.
+  const loadMore = () => {
+    if (!board || loadingMore) return;
+    const at = board.rows.at(-1)?.rank ?? 0;
+    setLoadingMore(true);
+    gameApi
+      .leaderboard(scope, at)
+      .then((b) =>
+        setBoards((all) => {
+          const prev = all[b.scope];
+          if (!prev) return all;
+          const seen = new Set(prev.rows.map((r) => r.playerId));
+          return { ...all, [b.scope]: { ...prev, rows: [...prev.rows, ...b.rows.filter((r) => !seen.has(r.playerId))], hasMore: b.hasMore } };
+        }),
+      )
+      .catch(() => undefined)
+      .finally(() => setLoadingMore(false));
+  };
 
   useEffect(() => {
     if (!player) return;
@@ -42,7 +62,11 @@ export default function LeaderboardPage() {
     setBoards((all) => {
       const prev = all[b.scope];
       const me = b.rows.find((r) => r.playerId === player?.id) ?? (prev?.me && !b.rows.some((r) => r.playerId === prev.me!.playerId) ? prev.me : null);
-      return { ...all, [b.scope]: { ...b, me } };
+      // A push carries only the first page: keep the extra pages already loaded below it.
+      const seen = new Set(b.rows.map((r) => r.playerId));
+      const lastRank = b.rows.at(-1)?.rank ?? 0;
+      const extra = (prev?.rows ?? []).filter((r) => r.rank > lastRank && !seen.has(r.playerId));
+      return { ...all, [b.scope]: { ...b, rows: [...b.rows, ...extra], hasMore: extra.length ? prev?.hasMore : b.hasMore, me } };
     });
     if (b.scope === scope) setPulse((n) => n + 1);
   }, topics);
@@ -124,6 +148,11 @@ export default function LeaderboardPage() {
           </li>
         ))}
       </ol>
+      {board?.hasMore && (
+        <button onClick={loadMore} disabled={loadingMore} className="btn3d dark sm mx-auto mt-4 flex">
+          {loadingMore ? "Loading…" : "Show more"}
+        </button>
+      )}
       {board && board.rows.length === 0 && (
         <div className="panel mt-6 p-6 text-center">
           <div className="text-5xl">🏆</div>

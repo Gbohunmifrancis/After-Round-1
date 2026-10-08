@@ -2,6 +2,7 @@
 backend/
 docs/
 tools/
+mobile/
 deploy/
 scripts/
 .claude/

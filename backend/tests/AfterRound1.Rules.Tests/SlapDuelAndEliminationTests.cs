@@ -171,8 +171,8 @@ public class SlapDuelAndEliminationTests
     public void Slow_needle_slows_only_its_owner()
     {
         var spec = Spec(1m, 1m, sp: new[] { PowerKind.SlowNeedle });
-        Assert.Equal(1215, spec.PeriodFor(spec.Slapper));
-        Assert.Equal(900, spec.PeriodFor(spec.Defender));
+        Assert.Equal(1485, spec.PeriodFor(spec.Slapper));
+        Assert.Equal(1100, spec.PeriodFor(spec.Defender));
     }
 
     [Theory]

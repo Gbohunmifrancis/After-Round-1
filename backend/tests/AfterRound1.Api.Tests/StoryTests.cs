@@ -683,7 +683,8 @@ public class StoryWhisperAndAdminTests : IClassFixture<StoryFactory>
             Assert.Equal(3, match.Match.ScoreTarget);
             var state = _factory.Services.GetRequiredService<MatchOrchestrator>().Find(match.Match.MatchId)!;
             Assert.Equal("M7", state.Story!.Minds["bot_herald-dimeji"].Id);
-            Assert.Equal((12, 8), (state.Ruleset.TargetSelectionSeconds, state.Ruleset.FingerSelectionSeconds));
+            // The admin's 12 s / 8 s are shorter than the Normal pace's clocks (20 s / 12 s): the longer one wins, nobody is rushed.
+            Assert.Equal((20, 12), (state.Ruleset.TargetSelectionSeconds, state.Ruleset.FingerSelectionSeconds));
             Assert.Contains(match.Match.Players.Single(p => p.PlayerId == "bot_herald-dimeji").Powers!, p => p.Kind == "IronPalm" && p.UsesLeft == 1);
             await c.PostAsync($"/api/v1/matches/{match.Match.MatchId}/leave", null);
             await StoryPlay.WaitFor(c, match.Match.MatchId, "Abandoned");

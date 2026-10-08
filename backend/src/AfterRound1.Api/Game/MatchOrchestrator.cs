@@ -126,9 +126,17 @@ public sealed partial class MatchOrchestrator
             IsBot = p.IsBot,
             Difficulty = p.Difficulty,
             HubConnected = p.IsBot,
+            Joined = p.IsBot,
             LastSeenAt = now,
         }).ToList();
-        var powersOn = spec.Ruleset.PowersEnabled && !spec.Ruleset.Ranked && _flags.PowersEnabled;
+        // The table's pace sets the soft clocks (a story level keeps its own longer ones when they are longer).
+        var pace = spec.Pace ?? MatchPace.Normal;
+        var ruleset = spec.Ruleset with
+        {
+            TargetSelectionSeconds = Math.Max(pace.TargetSeconds, spec.Story is null ? 0 : spec.Ruleset.TargetSelectionSeconds),
+            FingerSelectionSeconds = Math.Max(pace.FingerSeconds, spec.Story is null ? 0 : spec.Ruleset.FingerSelectionSeconds),
+        };
+        var powersOn = ruleset.PowersEnabled && !ruleset.Ranked && _flags.PowersEnabled;
         foreach (var mp in players)
         {
             var stats = _content.HandStats(mp.HandSkin);
@@ -159,7 +167,8 @@ public sealed partial class MatchOrchestrator
         {
             MatchId = Ids.New("match"),
             RoomId = spec.RoomId,
-            Ruleset = spec.Ruleset,
+            Ruleset = ruleset,
+            Pace = pace,
             VsComputer = spec.VsComputer,
             Difficulty = spec.Difficulty,
             Players = players,
@@ -167,10 +176,10 @@ public sealed partial class MatchOrchestrator
             Seed = seed,
             PriorMatchId = spec.PriorMatchId,
             CreatedAt = now,
-            AuctionEnabled = spec.Ruleset.Reservation == ReservationPolicy.Auction && !spec.Ruleset.Ranked && _flags.AuctionEnabled,
+            AuctionEnabled = ruleset.Reservation == ReservationPolicy.Auction && !ruleset.Ranked && _flags.AuctionEnabled,
             Story = spec.Story,
         };
-        state.Score = MatchScoreState.Start(spec.Ruleset, players.Select(p => p.PlayerId));
+        state.Score = MatchScoreState.Start(ruleset, players.Select(p => p.PlayerId));
         _matches[state.MatchId] = state;
         lock (_indexGate)
         {
@@ -194,6 +203,8 @@ public sealed partial class MatchOrchestrator
 
         s.StartedAt = _clock.UtcNow;
         s.PhaseDeadline = _clock.UtcNow.AddSeconds(_game.LobbyCountdownSeconds);
+        // Nobody plays until everybody has opened the table (at most LobbyJoinWaitSeconds; then no-shows are taken off it).
+        s.LobbyWaitUntil = _clock.UtcNow.AddSeconds(Math.Max(_game.LobbyCountdownSeconds, _game.LobbyJoinWaitSeconds));
         // The entry reward waits for the first round to be played (PayEntryRewards): paying it at the start let a script farm coins
         // and Round Points by starting matches and leaving at once.
         EmitState(s, events);
@@ -212,6 +223,7 @@ public sealed partial class MatchOrchestrator
             if (viewerId is not null && s.FindPlayer(viewerId) is { } mp)
             {
                 mp.LastSeenAt = _clock.UtcNow;
+                mp.Joined = true;
             }
 
             return new MatchEnvelope(BuildView(s), viewerId is null ? null : BuildPrivate(s, viewerId));
@@ -462,7 +474,7 @@ public sealed partial class MatchOrchestrator
                     IsBot = p.IsBot,
                     Difficulty = p.Difficulty,
                     LastSeenAt = _clock.UtcNow,
-                }).ToList(), s.VsComputer, s.Difficulty, s.RoomId, s.MatchId, null));
+                }).ToList(), s.VsComputer, s.Difficulty, s.RoomId, s.MatchId, null, Pace: s.Pace));
                 s.RematchMatchId = rematch.MatchId;
                 Emit(s, events, EventTypes.RematchReady, new { matchId = rematch.MatchId });
                 EmitState(s, events);
@@ -483,6 +495,7 @@ public sealed partial class MatchOrchestrator
         }
 
         p.HubConnected = connected;
+        p.Joined |= connected;
         p.LastSeenAt = _clock.UtcNow;
         Emit(s, events, EventTypes.PlayerPresenceChanged, new { playerId, connected });
         EmitState(s, events);
@@ -622,15 +635,13 @@ public sealed partial class MatchOrchestrator
             case MatchPhase.Lobby:
                 if (s.StartedAt is not null)
                 {
-                    BeginRound(s, events, 1);
+                    StartWhenEverybodyIsIn(s, events);
                 }
 
                 break;
             case MatchPhase.TargetSelection:
-                EndTargetPhase(s, events);
-                break;
             case MatchPhase.FingerSelection:
-                EndFingerPhase(s, events);
+                OnPickClockOut(s, events);
                 break;
             case MatchPhase.Reveal:
                 if (s.Score.IsComplete)
@@ -646,6 +657,157 @@ public sealed partial class MatchOrchestrator
             case MatchPhase.SlapDuel:
                 OnDuelDeadline(s, events);
                 break;
+        }
+    }
+
+    /// <summary>The people who haven't made this phase's move yet (the lobby: who hasn't opened the table).</summary>
+    private static List<MatchPlayer> WaitingFor(MatchState s) => s.Phase switch
+    {
+        MatchPhase.Lobby => s.Players.Where(p => !p.IsBot && p.Active && !p.Joined).ToList(),
+        MatchPhase.TargetSelection when s.Round is { } r => s.ActivePlayers.Where(p => !r.TargetLocked.Contains(p.PlayerId)).ToList(),
+        MatchPhase.FingerSelection when s.Round is { } r => s.ActivePlayers.Where(p => !r.FingerLocked.Contains(p.PlayerId)).ToList(),
+        _ => new List<MatchPlayer>(),
+    };
+
+    /// <summary>
+    /// The lobby countdown ran out: start once everybody has opened the table. Until <see cref="MatchState.LobbyWaitUntil"/> it keeps
+    /// waiting (re-checking every second); then anyone who never came is taken off the table without penalty, and if fewer than two
+    /// players are left the match is called off (nobody wins or loses anything).
+    /// </summary>
+    private void StartWhenEverybodyIsIn(MatchState s, List<GameEvent> events)
+    {
+        var missing = WaitingFor(s);
+        var now = _clock.UtcNow;
+        if (missing.Count > 0 && now < (s.LobbyWaitUntil ?? now))
+        {
+            s.PhaseDeadline = now.AddSeconds(1);
+            EmitState(s, events);
+            return;
+        }
+
+        foreach (var p in missing)
+        {
+            p.Active = false;
+        }
+
+        var seated = s.ActivePlayers.ToList();
+        if (missing.Count > 0 && (seated.Count < 2 || seated.All(p => p.IsBot)))
+        {
+            var names = string.Join(", ", missing.Select(p => p.DisplayName));
+            CancelBeforeStart(s, events, $"{names} didn't join the table, so the match was called off. Nobody lost anything.");
+            return;
+        }
+
+        if (missing.Count > 0)
+        {
+            Emit(s, events, EventTypes.PlayerPresenceChanged, new { playerIds = missing.Select(p => p.PlayerId), noShow = true });
+        }
+
+        BeginRound(s, events, 1);
+    }
+
+    /// <summary>Called off before a round was played: no winner, no rewards, no record against anybody.</summary>
+    private void CancelBeforeStart(MatchState s, List<GameEvent> events, string reason)
+    {
+        s.CancelReason = reason;
+        s.Score = s.Score with { IsComplete = true, Outcome = MatchOutcome.Drawn, Winners = Array.Empty<string>(), Standings = Array.Empty<string>() };
+        s.Phase = MatchPhase.Abandoned;
+        s.PhaseDeadline = null;
+        s.EndedAt = _clock.UtcNow;
+        Emit(s, events, EventTypes.MatchCompleted, BuildResult(s));
+        EmitState(s, events);
+        CloseRoom(s);
+        NotifyEnded(s);
+    }
+
+    /// <summary>
+    /// A pick's soft clock ran out. Nobody is played for: the first time, everyone still choosing is nudged (the table sees who it is
+    /// waiting for) and the clock extends by the pace's AFK limit; when that runs out too, whoever still hasn't moved forfeits and leaves
+    /// the table, and the round goes on for the rest. Computer players simply make their move.
+    /// </summary>
+    private void OnPickClockOut(MatchState s, List<GameEvent> events)
+    {
+        var round = s.Round!;
+        var phase = s.Phase;
+        foreach (var bot in WaitingFor(s).Where(p => p.IsBot))
+        {
+            BotMoveNow(s, round, bot);
+        }
+
+        var humans = WaitingFor(s);
+        if (humans.Count == 0)
+        {
+            AdvanceIfEveryoneLocked(s, events);
+            return;
+        }
+
+        if (!s.Overtime)
+        {
+            s.Overtime = true;
+            s.PhaseDeadline = _clock.UtcNow.AddSeconds(s.Pace.AfkSeconds);
+            Emit(s, events, EventTypes.Nudge, new { phase = phase.ToString(), playerIds = humans.Select(p => p.PlayerId), forfeitAt = s.PhaseDeadline });
+            EmitState(s, events);
+            return;
+        }
+
+        foreach (var p in humans)
+        {
+            if (!s.IsActive || s.Phase != phase)
+            {
+                return;
+            }
+
+            _log.LogInformation("Player {PlayerId} did not move in {MatchId} and forfeits", p.PlayerId, s.MatchId);
+            Abandon(s, events, p.PlayerId);
+        }
+
+        if (s.IsActive && s.Phase == phase)
+        {
+            AdvanceIfEveryoneLocked(s, events);
+        }
+    }
+
+    private void AdvanceIfEveryoneLocked(MatchState s, List<GameEvent> events)
+    {
+        if (s.Round is not { } round)
+        {
+            return;
+        }
+
+        if (s.Phase == MatchPhase.TargetSelection && s.ActivePlayers.All(p => round.TargetLocked.Contains(p.PlayerId)))
+        {
+            EndTargetPhase(s, events);
+        }
+        else if (s.Phase == MatchPhase.FingerSelection && s.ActivePlayers.All(p => round.FingerLocked.Contains(p.PlayerId)))
+        {
+            EndFingerPhase(s, events);
+        }
+        else
+        {
+            EmitState(s, events);
+        }
+    }
+
+    /// <summary>A computer player that hasn't moved yet moves at once (its own rule: a reachable number, then a random hand at most it).</summary>
+    private void BotMoveNow(MatchState s, RoundState round, MatchPlayer bot)
+    {
+        if (s.Phase == MatchPhase.TargetSelection)
+        {
+            RefreshSnapshot(s, round);
+            var available = round.Snapshot!.Targets.Where(t => t.Status == TargetStatus.Reachable).Select(t => t.Target).ToList();
+            if (available.Count == 0)
+            {
+                available = round.Snapshot.FeasibleTargets.ToList();
+            }
+
+            round.Targets[bot.PlayerId] = available[s.Rng.Next(available.Count)];
+            round.TargetLocked.Add(bot.PlayerId);
+            RefreshSnapshot(s, round);
+        }
+        else if (s.Phase == MatchPhase.FingerSelection && round.Targets.TryGetValue(bot.PlayerId, out var target))
+        {
+            round.Fingers[bot.PlayerId] = BotBrain.ChooseFinger(ToRoundState(bot), target, s.ActivePlayers.Select(ToRoundState).ToList(), s.Ruleset, bot.Difficulty ?? BotDifficulty.Sharp, s.Rng);
+            round.FingerLocked.Add(bot.PlayerId);
         }
     }
 
@@ -777,7 +939,7 @@ public sealed partial class MatchOrchestrator
                 BotDifficulty.Oga => (0.8, 2.0),
                 _ => (1.5, 3.5),
             };
-            var delay = min + s.Rng.NextDouble() * (max - min);
+            var delay = (min + s.Rng.NextDouble() * (max - min)) * s.Pace.BotDelayScale;
             s.BotActions.Add(new BotAction { PlayerId = bot.PlayerId, Phase = s.Phase, RoundIndex = s.RoundIndex, DueAt = _clock.UtcNow.AddSeconds(delay) });
         }
     }
@@ -794,6 +956,9 @@ public sealed partial class MatchOrchestrator
         s.Round = round;
         s.Rounds.Add(round);
         s.Phase = MatchPhase.TargetSelection;
+        s.Overtime = false;
+        s.MissStreak = 0;
+        s.FreshNumberVotes.Clear();
         s.PhaseDeadline = now.AddSeconds(s.Ruleset.TargetSelectionSeconds);
         RefreshSnapshot(s, round);
         if (s.AuctionEnabled && _flags.AuctionEnabled)
@@ -811,6 +976,41 @@ public sealed partial class MatchOrchestrator
         EmitState(s, events);
     }
 
+    /// <summary>After this many misses in a row the players are offered fresh numbers (both must agree); at <see cref="LoopBreakAt"/> the table re-picks by itself.</summary>
+    public const int LoopOfferAt = 3;
+    public const int LoopBreakAt = 8;
+
+    /// <summary>
+    /// The loop offer: a player agrees to drop their numbers and pick fresh ones. When every person at the table agreed (computer
+    /// players always do), the redrop is abandoned and a new round starts with a fresh number pick.
+    /// </summary>
+    public Task<ActionOutcome> VoteFreshNumbersAsync(string matchId, string playerId) => WithMatch(matchId, (s, events) =>
+    {
+        var me = s.FindPlayer(playerId);
+        if (me is null || !me.Active || me.IsBot)
+        {
+            return Reject(s, events, playerId, ValidationResult.Fail(RuleErrorCodes.PlayerNotInRound, "You are not at this table."), null);
+        }
+
+        if (s.Phase != MatchPhase.FingerSelection || s.MissStreak < LoopOfferAt)
+        {
+            return Reject(s, events, playerId, ValidationResult.Fail(RuleErrorCodes.WrongPhase, "Fresh numbers are offered after a few misses in a row."), null);
+        }
+
+        s.FreshNumberVotes.Add(playerId);
+        Emit(s, events, EventTypes.FreshNumbersOffered, new { playerId, votes = s.FreshNumberVotes.ToList() });
+        if (s.ActivePlayers.Where(p => !p.IsBot).All(p => s.FreshNumberVotes.Contains(p.PlayerId)))
+        {
+            BeginRound(s, events, s.RoundIndex + 1);
+        }
+        else
+        {
+            EmitState(s, events);
+        }
+
+        return Accept(s, playerId, null);
+    });
+
     /// <summary>
     /// After a miss (nobody hit the total) the table drops again at once: a new round that keeps every player's number and goes straight to
     /// finger selection. Falls back to a normal round when the roster changed (someone left) or for story levels.
@@ -820,6 +1020,13 @@ public sealed partial class MatchOrchestrator
         var previous = s.Round;
         if (!_game.RedropOnMiss || s.Story is not null || previous?.Result is not { Winners.Count: 0 })
         {
+            return false;
+        }
+
+        // Going round in circles: after LoopBreakAt misses the table picks fresh numbers by itself.
+        if (s.MissStreak >= LoopBreakAt)
+        {
+            Emit(s, events, EventTypes.FreshNumbersOffered, new { forced = true, misses = s.MissStreak });
             return false;
         }
 
@@ -854,6 +1061,7 @@ public sealed partial class MatchOrchestrator
         s.Round = round;
         s.Rounds.Add(round);
         s.Phase = MatchPhase.FingerSelection;
+        s.Overtime = false;
         s.PhaseDeadline = now.AddSeconds(s.Ruleset.FingerSelectionSeconds);
         RefreshSnapshot(s, round);
         ScheduleBots(s);
@@ -963,6 +1171,7 @@ public sealed partial class MatchOrchestrator
         }
 
         s.Phase = MatchPhase.FingerSelection;
+        s.Overtime = false;
         s.PhaseDeadline = _clock.UtcNow.AddSeconds(s.Ruleset.FingerSelectionSeconds);
         RefreshSnapshot(s, round);
         ScheduleBots(s);
@@ -1002,6 +1211,7 @@ public sealed partial class MatchOrchestrator
         var result = RulesEngine.ResolveRound(new RoundInput(s.Ruleset, round.Index, inputs));
         round.Result = result;
         round.RevealedAt = _clock.UtcNow;
+        s.MissStreak = result.Winners.Count == 0 ? s.MissStreak + 1 : 0;
         s.Score = RulesEngine.ResolveMatchScore(s.Score, result);
 
         // Minds learn from the reveal with the finger-phase view (everyone's previous finger still in place).
@@ -1029,7 +1239,7 @@ public sealed partial class MatchOrchestrator
         }
 
         s.Phase = MatchPhase.Reveal;
-        s.PhaseDeadline = _clock.UtcNow.AddSeconds(_game.RevealSeconds);
+        s.PhaseDeadline = _clock.UtcNow.AddSeconds(s.Pace.RevealSeconds);
         Emit(s, events, EventTypes.RevealStarted, new { fingers = round.Fingers, targets = round.Targets });
         Emit(s, events, EventTypes.RoundResolved, ToResultView(result));
         Emit(s, events, EventTypes.ScoreUpdated, new { scores = s.Score.Scores, roundsPlayed = s.Score.RoundsPlayed, isComplete = s.Score.IsComplete });
@@ -1248,7 +1458,14 @@ public sealed partial class MatchOrchestrator
         Reward(s, p.PlayerId, label, Currency.RoundPoints, (long)Math.Round(_rewards.MatchWinRoundPoints * weight), "reward_match_win", $"{s.MatchId}:win:rp:{p.PlayerId}");
         if (!p.IsBot)
         {
-            Reward(s, p.PlayerId, label, Currency.GameCoins, (long)Math.Round(_rewards.MatchWinGameCoins * weight), "reward_match_win", $"{s.MatchId}:win:gc:{p.PlayerId}");
+            var coins = (long)Math.Round(_rewards.MatchWinGameCoins * weight);
+            Reward(s, p.PlayerId, label, Currency.GameCoins, coins, "reward_match_win", $"{s.MatchId}:win:gc:{p.PlayerId}");
+            // The equipped character's Coin Boost: extra Game Coins only (never Round Points), inside the same computer-match cap.
+            if (CharacterKits.Perk(record.EquippedCharacter, PerkKind.CoinBoost) is > 0 and var boost && coins > 0)
+            {
+                var name = _store.Catalog.GetValueOrDefault(record.EquippedCharacter!)?.Name ?? "Character";
+                Reward(s, p.PlayerId, $"{name}'s Coin Boost (+{boost}%)", Currency.GameCoins, Math.Max(1, coins * boost / 100), "reward_perk_coins", $"{s.MatchId}:win:perk:{p.PlayerId}");
+            }
         }
 
         if (record.WinStreak > 0 && record.WinStreak % _rewards.StreakLength == 0)
@@ -1486,7 +1703,15 @@ public sealed partial class MatchOrchestrator
             s.Players.Any(p => p.PowerUses.Count > 0),
             s.PowerLog.Select(x => new PowerUseView(x.Round, x.PlayerId, x.Power.ToString(), Powers.DisplayName(x.Power), x.Detail)).ToList(),
             SlapModeFor(s).ToString(),
-            s.Story?.Info());
+            s.Story?.Info(),
+            s.Pace.Speed.ToString(),
+            s.Pace.RevealSeconds,
+            s.Pace.Bpm,
+            s.Overtime,
+            WaitingFor(s).Select(p => p.PlayerId).ToList(),
+            s.CancelReason,
+            s.MissStreak,
+            s.FreshNumberVotes.ToList());
     }
 
     private PrivateSelectionView BuildPrivate(MatchState s, string playerId)

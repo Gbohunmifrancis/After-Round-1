@@ -12,6 +12,9 @@ public sealed class LiveTopics
 {
     public const string Presence = "presence";
     public const string ClanBoard = "clanboard";
+
+    /// <summary>Batched "these people just came online" popups (Social/ArrivalsService).</summary>
+    public const string Arrivals = "arrivals";
     public const string LeaderboardPrefix = "leaderboard:";
 
     /// <summary>Every topic a client may watch.</summary>
@@ -19,6 +22,7 @@ public sealed class LiveTopics
     {
         Presence,
         ClanBoard,
+        Arrivals,
         LeaderboardPrefix + "weekly",
         LeaderboardPrefix + "season",
         LeaderboardPrefix + "all-time",

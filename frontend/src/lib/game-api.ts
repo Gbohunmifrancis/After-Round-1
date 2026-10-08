@@ -139,7 +139,9 @@ export const gameApi = {
   premiumUsernames: (q?: string) => call<PremiumUsername[]>(`/usernames/premium${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   buyPremiumUsername: (username: string) => call<UsernameCheck>("/usernames/premium", { method: "POST", body: JSON.stringify({ username }) }),
 
-  leaderboard: (scope: string) => call<LeaderboardView>(`/leaderboards?scope=${encodeURIComponent(scope)}`),
+  /** Matches against the computer played offline in the Android app (the server replays and rewards them). */
+  syncOfflineMatches: (matches: unknown[]) => call<{ results: { clientMatchId: string; status: string; won: boolean; rewards: { label: string; currency: string; amount: number }[] }[]; balance: import("./types").Balance; player: import("./types").PlayerView }>("/me/offline-matches", { method: "POST", body: JSON.stringify({ matches }) }),
+  leaderboard: (scope: string, skip = 0) => call<LeaderboardView>(`/leaderboards?scope=${encodeURIComponent(scope)}&skip=${skip}`),
 };
 
 // ---------------------------------------------------------------- cached content

@@ -275,7 +275,7 @@ public class PersistenceTests
 
             var db = a.Services.GetRequiredService<Db>();
             Assert.Equal(1, db.Read(ctx => ctx.Ledger.Count(e => e.IdempotencyKey == $"fulfil:{orderId}")));
-            Assert.Equal(300 + 1200, db.Read(ctx => ctx.Balances.Single(x => x.PlayerId == playerId).GameCoinsAvailable));
+            Assert.Equal(300 + 1500, db.Read(ctx => ctx.Balances.Single(x => x.PlayerId == playerId).GameCoinsAvailable));
             Assert.Equal(8, db.Read(ctx => ctx.ProcessedWebhooks.Single(w => w.EventId == "evt_twice").Deliveries));
             Assert.Equal(OrderStatus.Fulfilled, db.Read(ctx => ctx.Orders.Single(o => o.Id == orderId).Status));
         }

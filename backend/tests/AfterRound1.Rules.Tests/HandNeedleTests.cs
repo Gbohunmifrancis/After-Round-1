@@ -12,14 +12,14 @@ public class HandNeedleTests
     {
         var prices = new long[] { 0, 800, 1800, 2500, 5000, 9000, 12000, 25000 };
         var periods = prices.Select(p => HandNeedle.PeriodMs(p, false, Cfg)).ToList();
-        Assert.Equal(280, periods[0]);
-        Assert.Equal(1100, periods[^1]);
+        Assert.Equal(650, periods[0]);
+        Assert.Equal(1500, periods[^1]);
         Assert.Equal(periods.OrderBy(x => x), periods); // strictly by price
         Assert.True(HandNeedle.PeriodMs(25000, true, Cfg) > HandNeedle.PeriodMs(25000, false, Cfg));
         Assert.True(HandNeedle.PeriodMs(6000, true, Cfg) > HandNeedle.PeriodMs(6000, false, Cfg));
         Assert.True(HandNeedle.PeriodMs(1_000_000, true, Cfg) <= Cfg.NeedleMaxMs);
-        Assert.Equal("Insane", HandNeedle.Label(HandNeedle.PeriodMs(0, false, Cfg)));
-        Assert.Equal("Calm", HandNeedle.Label(HandNeedle.PeriodMs(25000, false, Cfg)));
+        Assert.Equal("Fast", HandNeedle.Label(HandNeedle.PeriodMs(0, false, Cfg)));
+        Assert.Equal("Slow-mo", HandNeedle.Label(HandNeedle.PeriodMs(25000, false, Cfg)));
     }
 
     [Fact]
@@ -71,12 +71,15 @@ public class HandNeedleTests
     }
 
     [Fact]
-    public void The_green_band_is_tiny()
+    public void The_rating_names_how_close_to_the_centre_the_press_landed()
     {
-        Assert.Equal(PressRating.Perfect, SlapDuelEngine.Rate(0.51, 0.5, Cfg));
-        Assert.Equal(PressRating.Great, SlapDuelEngine.Rate(0.53, 0.5, Cfg));
-        Assert.Equal(PressRating.Good, SlapDuelEngine.Rate(0.6, 0.5, Cfg));
-        Assert.Equal(PressRating.Weak, SlapDuelEngine.Rate(0.65, 0.5, Cfg));
+        Assert.Equal(PressRating.Perfect, SlapDuelEngine.Rate(0.52, 0.5, Cfg));
+        Assert.Equal(PressRating.Great, SlapDuelEngine.Rate(0.56, 0.5, Cfg));
+        Assert.Equal(PressRating.Good, SlapDuelEngine.Rate(0.62, 0.5, Cfg));
+        Assert.Equal(PressRating.Weak, SlapDuelEngine.Rate(0.7, 0.5, Cfg));
+        // How hard a slap lands is the precision itself: closer is always stronger.
+        Assert.True(SlapDuelEngine.Accuracy(0.5, 0.5) > SlapDuelEngine.Accuracy(0.52, 0.5));
+        Assert.True(SlapDuelEngine.Accuracy(0.52, 0.5) > SlapDuelEngine.Accuracy(0.6, 0.5));
     }
 
     /// <summary>The same sharp bot on a free hand vs a Mythic hand: perfect presses are rare on the cheap hand, common on the dear one.</summary>
@@ -102,7 +105,7 @@ public class HandNeedleTests
 
         var cheap = PerfectRate(HandNeedle.PeriodMs(0, false, Cfg));
         var dear = PerfectRate(HandNeedle.PeriodMs(25000, true, Cfg));
-        Assert.True(cheap < 0.15, $"free hand perfect rate {cheap:P1}");
-        Assert.True(dear > cheap * 3, $"mythic {dear:P1} vs free {cheap:P1}");
+        Assert.True(cheap < 0.6, $"free hand perfect rate {cheap:P1}");
+        Assert.True(dear > cheap * 1.3, $"mythic {dear:P1} vs free {cheap:P1}");
     }
 }

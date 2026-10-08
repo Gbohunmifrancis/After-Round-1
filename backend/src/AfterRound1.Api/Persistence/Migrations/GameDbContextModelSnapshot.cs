@@ -696,6 +696,27 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("failed_login_count");
 
+                    b.Property<double>("FraudScore")
+                        .HasColumnType("double precision")
+                        .HasColumnName("fraud_score");
+
+                    b.Property<DateTimeOffset?>("FraudUpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fraud_updated_at");
+
+                    b.Property<string>("GoogleSub")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("google_sub");
+
+                    b.Property<int>("IdentityCheckFailures")
+                        .HasColumnType("integer")
+                        .HasColumnName("identity_check_failures");
+
+                    b.Property<bool>("IdentityCheckRequired")
+                        .HasColumnType("boolean")
+                        .HasColumnName("identity_check_required");
+
                     b.Property<bool>("IsBot")
                         .HasColumnType("boolean")
                         .HasColumnName("is_bot");
@@ -733,6 +754,16 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("role");
+
+                    b.Property<string>("SecretAnswerHash")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("secret_answer_hash");
+
+                    b.Property<string>("SecretQuestion")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("secret_question");
 
                     b.Property<long>("SlapCoinsLost")
                         .HasColumnType("bigint")
@@ -814,6 +845,10 @@ namespace AfterRound1.Api.Persistence.Migrations
                     b.HasIndex("EmailNormalized")
                         .IsUnique()
                         .HasDatabaseName("ix_players_email_normalized");
+
+                    b.HasIndex("GoogleSub")
+                        .IsUnique()
+                        .HasDatabaseName("ix_players_google_sub");
 
                     b.HasIndex("Username")
                         .IsUnique()
@@ -932,6 +967,62 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasName("pk_uploaded_assets");
 
                     b.ToTable("uploaded_assets", (string)null);
+                });
+
+            modelBuilder.Entity("AfterRound1.Api.Game.OfflineMatchRow", b =>
+                {
+                    b.Property<string>("PlayerId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<string>("ClientMatchId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("client_match_id");
+
+                    b.Property<int>("BotScore")
+                        .HasColumnType("integer")
+                        .HasColumnName("bot_score");
+
+                    b.Property<string>("Difficulty")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("difficulty");
+
+                    b.Property<int>("Drops")
+                        .HasColumnType("integer")
+                        .HasColumnName("drops");
+
+                    b.Property<DateTimeOffset>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<int>("PlayerScore")
+                        .HasColumnType("integer")
+                        .HasColumnName("player_score");
+
+                    b.Property<int>("ScoreTarget")
+                        .HasColumnType("integer")
+                        .HasColumnName("score_target");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<DateTimeOffset>("SyncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("synced_at");
+
+                    b.Property<bool>("Won")
+                        .HasColumnType("boolean")
+                        .HasColumnName("won");
+
+                    b.HasKey("PlayerId", "ClientMatchId")
+                        .HasName("pk_offline_matches");
+
+                    b.ToTable("offline_matches", (string)null);
                 });
 
             modelBuilder.Entity("AfterRound1.Api.Persistence.AnalyticsPlayer", b =>
@@ -1962,6 +2053,52 @@ namespace AfterRound1.Api.Persistence.Migrations
                     b.ToTable("player_sessions", (string)null);
                 });
 
+            modelBuilder.Entity("AfterRound1.Api.Persistence.PuzzleDayRow", b =>
+                {
+                    b.Property<string>("PlayerId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<bool>("CodeSolved")
+                        .HasColumnType("boolean")
+                        .HasColumnName("code_solved");
+
+                    b.Property<int>("Found")
+                        .HasColumnType("integer")
+                        .HasColumnName("found");
+
+                    b.Property<string>("PrizeItemId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("prize_item_id");
+
+                    b.Property<bool>("RiddleSolved")
+                        .HasColumnType("boolean")
+                        .HasColumnName("riddle_solved");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("WrongCodes")
+                        .HasColumnType("integer")
+                        .HasColumnName("wrong_codes");
+
+                    b.Property<int>("WrongRiddles")
+                        .HasColumnType("integer")
+                        .HasColumnName("wrong_riddles");
+
+                    b.HasKey("PlayerId", "Day")
+                        .HasName("pk_puzzle_days");
+
+                    b.ToTable("puzzle_days", (string)null);
+                });
+
             modelBuilder.Entity("AfterRound1.Api.Persistence.RefreshToken", b =>
                 {
                     b.Property<string>("Id")
@@ -2250,6 +2387,54 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasDatabaseName("ix_story_players_clan_id");
 
                     b.ToTable("story_players", (string)null);
+                });
+
+            modelBuilder.Entity("AfterRound1.Api.Social.PushDeviceRow", b =>
+                {
+                    b.Property<string>("Token")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("token");
+
+                    b.Property<bool>("Announcements")
+                        .HasColumnType("boolean")
+                        .HasColumnName("announcements");
+
+                    b.Property<bool>("Challenges")
+                        .HasColumnType("boolean")
+                        .HasColumnName("challenges");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Friends")
+                        .HasColumnType("boolean")
+                        .HasColumnName("friends");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("platform");
+
+                    b.Property<string>("PlayerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.HasKey("Token")
+                        .HasName("pk_push_devices");
+
+                    b.HasIndex("PlayerId")
+                        .HasDatabaseName("ix_push_devices_player_id");
+
+                    b.ToTable("push_devices", (string)null);
                 });
 
             modelBuilder.Entity("AfterRound1.Api.Persistence.MatchParticipant", b =>

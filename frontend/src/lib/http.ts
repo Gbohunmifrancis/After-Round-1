@@ -1,7 +1,7 @@
 "use client";
 
 import { deviceId } from "./device";
-import { useSession, type AuthResult } from "./session";
+import { usePrefs, useSession, type AuthResult } from "./session";
 
 /**
  * Authenticated fetch for every API module (api.ts, game-api.ts, admin.ts, realtime.ts).
@@ -123,6 +123,8 @@ export async function authFetch(url: string, init: RequestInit = {}): Promise<Re
       const id = deviceId();
       if (id) headers.set("x-device-id", id);
     }
+    // The player's table speed: the server plays a match at the slowest speed of the people at it.
+    headers.set("x-game-speed", usePrefs.getState().speed ?? "Normal");
     if (init.signal) return fetch(url, { ...init, headers });
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);

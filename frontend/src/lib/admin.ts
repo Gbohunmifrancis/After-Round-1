@@ -320,6 +320,18 @@ export const ACCEPTED_UPLOADS = {
 /* Admin API                                                            */
 /* ------------------------------------------------------------------ */
 
+export interface PushAudience {
+  devices: number;
+  players: number;
+}
+
+export interface PushAudienceInfo {
+  audience: PushAudience;
+  links: string[];
+  maxTitle: number;
+  maxBody: number;
+}
+
 export const admin = {
   whoami: () => request<WhoAmI>("/whoami"),
 
@@ -344,6 +356,10 @@ export const admin = {
   setRole: (playerId: string, role: "admin" | "player", reason?: string) =>
     request<{ role: "admin" | "player" }>(`/players/${encodeURIComponent(playerId)}/role`, json("POST", { role, reason })),
   adjustCoins: (playerId: string, amount: number, reason: string) => request<AdminLedgerEntry>(`/players/${encodeURIComponent(playerId)}/coins`, json("POST", { amount, reason })),
+
+  /** Push notifications to the mobile app: who a message would reach, and sending one (everyone who allows news, or one player). */
+  pushAudience: (playerId?: string) => request<PushAudienceInfo>(`/push/audience${qs({ playerId })}`),
+  sendPush: (body: { title: string; body: string; link: string; playerId?: string }) => request<PushAudience>("/push", json("POST", body)),
 
   live: () => request<LiveMatchView[]>("/live"),
   flags: () => request<FeatureFlagsView>("/flags"),

@@ -5,6 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import { AuctionSheet } from "@/components/AuctionSheet";
+import { ChantStrip, GbedeBurst, useChant } from "@/components/Chant";
+import { LoopOffer } from "@/components/LoopOffer";
+import { speedInfo } from "@/components/SpeedPicker";
+import { TurnPrompt } from "@/components/TurnPrompt";
 import { promptSignUp } from "@/components/Guest";
 import { Avatar } from "@/components/Avatar";
 import { Countdown } from "@/components/Countdown";
@@ -24,6 +28,7 @@ import { StoryResult } from "@/components/story/StoryResult";
 import { refreshBalance } from "@/lib/api";
 import { playerColors } from "@/lib/assets";
 import { copy } from "@/lib/copy";
+import { useRoomBackdrop } from "@/lib/catalog";
 import { useMatch, type PlayerEscapedPayload, type PowerUsedPayload } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { useLite } from "@/lib/lite";
@@ -34,10 +39,26 @@ import type { RevealStage, TablePhase } from "@/three/TableWorld";
 
 const TableScene = dynamic(() => import("@/three/TableScene").then((m) => m.TableScene), {
   ssr: false,
-  loading: () => <div className="mx-auto aspect-[1/1.02] w-full max-w-[460px] animate-pulse rounded-full bg-wood/20" />,
+  loading: () => <div className="mx-auto aspect-[1/0.78] w-full max-w-[520px] animate-pulse rounded-full bg-wood/20" />,
 });
 
-const phaseSeconds: Record<string, number> = { Lobby: 4, TargetSelection: 5, FingerSelection: 3, Reveal: 1.5, SlapDuel: 4 };
+/** How long each phase's clock is, for the countdown ring: the table's pace (and the AFK limit once the soft clock ran out). */
+function phaseTotal(match: MatchView): number {
+  const pace = speedInfo(match.speed);
+  const afk = { Relaxed: 60, Normal: 45, Quick: 30 }[pace.id];
+  switch (match.phase) {
+    case "TargetSelection":
+      return match.overtime ? afk : pace.pick;
+    case "FingerSelection":
+      return match.overtime ? afk : pace.lay;
+    case "Reveal":
+      return match.revealSeconds ?? 2.6;
+    case "SlapDuel":
+      return 4;
+    default:
+      return 4;
+  }
+}
 
 interface TableNote {
   id: number;
@@ -171,6 +192,8 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const escaped = !!myPlayer?.escaped || !!mine?.spectating;
   const watching = spectator || escaped || (!!myPlayer && !myPlayer.active);
   const notes = useTableNotes(match, myId, ctl.subscribe);
+  // Your room theme is the scene behind your table (lite mode keeps the plain background: it's a large image).
+  const backdrop = useRoomBackdrop(lite ? null : me?.equippedRoomTheme);
   // Story levels (match.story) and the optional Oracle in normal non-ranked matches.
   const storyCtx = useStoryContext(match?.story?.levelId);
   const oracle = useOracle(match, mine, ctl.refresh, setToast);
@@ -205,6 +228,8 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 
   const selecting = match?.phase === "TargetSelection" || match?.phase === "FingerSelection";
   useCountdownTicks(match?.phaseDeadline, ctl.serverOffset, !!selecting && !watching);
+  // The table's song: the call at each new round, "gbede ooh" on every drop (lite mode too: it's only sound, no animation).
+  const chant = useChant(match, !!match);
 
   const inAuction = useMemo(() => new Set(match?.auctions.filter((a) => a.status === "Open" && a.bidCount > 0).map((a) => a.target) ?? []), [match?.auctions]);
   const selectedTarget = mine?.target ?? live.target ?? null;
@@ -333,16 +358,21 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       : phase === "Lobby"
       ? { title: "Get Ready!", sub: "Everybody gathers. Everybody chooses. Everybody drops." }
       : phase === "TargetSelection"
-        ? { title: "Choose Your Number", sub: "Tap a number below (or on the table) to lock it." }
+        ? { title: "Round " + match.roundIndex + ": Numbers", sub: "Everybody picks a number. The table waits for all of you." }
         : phase === "FingerSelection"
           ? redrop
-            ? { title: "Drop Again!", sub: "Nobody hit am. Same numbers, new hands." }
-            : { title: "Lay Your Fingers", sub: "Tap 0 – 5 to drop. Hidden until everyone drops." }
-          : { title: "Otungbede!", sub: "All hands down!" };
+            ? { title: "Drop Again!", sub: "Nobody hit am. Same numbers, new hands. Gbede ooh!" }
+            : { title: "Hands Ready", sub: "Everybody lays a hand. It stays hidden until all hands drop." }
+          : { title: "Gbede Ooh!", sub: "All hands down!" };
+  const myTurn = !watching && ((phase === "TargetSelection" && !targetLocked) || (phase === "FingerSelection" && !fingerLocked));
 
   // Room under the table: the finger row, or the number pad's rows (+ its hint and "Picked" line) while numbers are being picked.
   const padRows = match.snapshot ? Math.ceil(match.snapshot.targets.length / padColumns(match.snapshot.targets.length)) : 2;
-  const tableReserve = watching ? 250 : phase === "FingerSelection" ? 400 : phase === "TargetSelection" ? 345 + padRows * 52 : 250;
+  // The turn prompt (or the waiting line) under the banner takes room too.
+  const promptRoom = myTurn || match.overtime ? 96 : (match.waitingFor?.length ?? 0) > 0 ? 48 : 0;
+  const tableReserveRaw = (watching ? 250 : phase === "FingerSelection" ? 380 : phase === "TargetSelection" ? 320 + padRows * 48 : 250) + promptRoom;
+  // On small phones (< 680px tall) this could squish the table below 200px – cap it so there's always room.
+  const tableReserve = Math.min(tableReserveRaw, 460);
 
   // Each player's number this round: the pad's owner marks while picking, then the locked numbers.
   const targetOf = (id: string): number | null => {
@@ -391,7 +421,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
     ) : null;
 
   return (
-    <Shell nav={false} className="!px-3" deferCelebrations={!finished || (!!match.result?.story && storySettled !== match.matchId)}>
+    <Shell nav={false} className="!px-3" backdrop={backdrop} deferCelebrations={!finished || (!!match.result?.story && storySettled !== match.matchId)}>
       {/* Match HUD */}
       <header className="flex items-center justify-between gap-2">
         {match.story ? (
@@ -422,7 +452,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       <section className="relative mt-3 flex items-center justify-between gap-2" aria-label="Scores">
         <ScoreCard player={myPlayer} label="You" me scoreTarget={match.scoreTarget} elimination={elimination} target={targetOf(myId)} />
         <div className="flex shrink-0 flex-col items-center">
-          {!finished && phase !== "Lobby" ? <Countdown deadline={match.phaseDeadline} serverOffset={ctl.serverOffset} total={phaseSeconds[phase] ?? 20} size={64} label={phase === "Reveal" ? "next" : "secs"} /> : <span className="heading text-xl text-muted">VS</span>}
+          {!finished && phase !== "Lobby" ? <Countdown deadline={match.phaseDeadline} serverOffset={ctl.serverOffset} total={phaseTotal(match)} size={64} label={phase === "Reveal" ? "next" : match.overtime ? "left!" : "secs"} /> : <span className="heading text-xl text-muted">VS</span>}
         </div>
         <div className="flex min-w-0 flex-1 justify-end gap-1.5 overflow-x-auto px-1 pb-2 pt-2.5 scrollbar-none">
           {opponents.map((o) => (
@@ -458,6 +488,11 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
           onCoins={() => void refreshBalance().catch(() => undefined)}
         />
       ) : null}
+      {finished && match.cancelReason && (
+        <p role="status" className="wood-tile mt-4 px-4 py-3 text-center text-sm font-black text-cream">
+          🤷🏾 {match.cancelReason}
+        </p>
+      )}
       {finished && match.result ? (
         <main className="mt-4">
           {match.result.story ? <StoryResult match={match} me={myId} story={storyCtx?.story ?? null} script={storyCtx?.script ?? null} onSettled={() => setStorySettled(match.matchId)} /> : <ResultScreen match={match} me={myId} onRematch={ctl.rematch} />}
@@ -469,12 +504,14 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
               {banner.title}
             </h1>
             <p className="mt-1 text-[11px] font-bold text-cream/80">{banner.sub}</p>
+            <TurnPrompt match={match} me={myId} myTurn={myTurn} watching={watching} serverOffset={ctl.serverOffset} />
           </div>
 
           {elimination && (escaped || (match.escapeOrder?.length ?? 0) > 0) && <Standings match={match} me={myId} escaped={escaped} />}
 
           <div className="relative -mx-3 mt-1">
-            <div className="mx-auto" style={{ width: `min(100%, max(160px, calc(100svh - ${tableReserve}px)))` }}>
+            <GbedeBurst show={chant.gbede} />
+            <div className="mx-auto" style={{ width: `min(100%, max(200px, calc((100svh - ${tableReserve}px) / 0.78)))`, minWidth: "200px" }}>
             {/* Lite mode (or no WebGL): the flat 2D board, and the 3D engine is never downloaded. */}
             {lite ? (
               flat
@@ -494,10 +531,12 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
                 onStage={(s, info) => setRevealUi({ key: reveal?.key ?? null, stage: s, running: info.running })}
                 center={center}
                 fallback={flat}
+                beatMs={chant.beatMs}
               />
             )}
             </div>
           </div>
+          <ChantStrip line={chant.line} />
 
           {phase === "Lobby" && (
             <div className="mt-2 flex flex-wrap justify-center gap-1.5">
@@ -564,6 +603,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
               )}
               <FingerPicker compact feasibility={match.snapshot.playerFingers[myId]} selected={selectedFinger} locked={!!fingerLocked} skin={myPlayer.handSkin} onPick={pickFinger} notes={oracle.hints ? whisperNotes(oracle.whisper) : undefined} />
               {fingerLocked && <p className="mt-1.5 text-center text-xs font-black text-green-glow">Dropped · {match.fingerLocked.length}/{activeCount} hands in</p>}
+              <LoopOffer match={match} me={myId} myTarget={mine?.target ?? match.selectedTargets[myId]} />
               {thirdEye && (
                 <ThirdEyePanel
                   usesLeft={thirdEye.usesLeft}

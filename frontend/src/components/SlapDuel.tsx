@@ -526,7 +526,8 @@ export function SlapDuel({ match, me, balance, subscribe, press, onDone, onCoins
     appSound.setTrack(null);
     let alive = true;
     void Promise.all([loadHands().catch(() => [] as CatalogItemView[]), loadAnchors()]).then(([hands, anchors]) => alive && d.setArt(hands, anchors));
-    void loadSoundOverrides().then((map) => alive && e.sound.setOverrides(map));
+    // The duel only needs its own sounds (not the lobby/room/finale music, a few MB each).
+    void loadSoundOverrides().then((map) => alive && e.sound.setOverrides(Object.fromEntries(Object.entries(map).filter(([k]) => !k.startsWith("music.") || k === "music.duel"))));
     d.sync(latest.current.match);
     return () => {
       alive = false;
@@ -534,7 +535,7 @@ export function SlapDuel({ match, me, balance, subscribe, press, onDone, onCoins
       e.dispose();
       director.current = null;
       engine.current = null;
-      appSound.setTrack("match");
+      appSound.setTrack("chant");
     };
   }, [me]);
 

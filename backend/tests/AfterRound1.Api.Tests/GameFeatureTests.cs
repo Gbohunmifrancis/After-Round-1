@@ -367,11 +367,12 @@ public class GameFeatureTests : IClassFixture<FastFactory>
         (await boss.PutAsJsonAsync("/api/v1/admin/feature-flags", new { auctionEnabled = true, reason = "audit check" })).EnsureSuccessStatusCode();
         var audit = await boss.GetFromJsonAsync<JsonElement>("/api/v1/admin/audit");
         Assert.Contains(audit.EnumerateArray(), a => a.GetProperty("action").GetString() == "flags.update" && a.GetProperty("actor").GetString() == "@boss_lady");
-        // A non-admin probing the dashboard is refused, suspended on the spot, and its session no longer works.
+        // A non-admin probing the dashboard is refused; probing again brings an identity check and its session stops working.
         var (notBoss, _) = await AccountAsync("not_the_boss");
         var probe = await notBoss.GetAsync("/api/v1/admin/whoami");
         Assert.Equal(HttpStatusCode.Forbidden, probe.StatusCode);
-        Assert.Equal("BANNED", await Code(probe));
+        Assert.Equal("ADMIN_REQUIRED", await Code(probe));
+        await notBoss.GetAsync("/api/v1/admin/whoami");
         Assert.Equal(HttpStatusCode.Unauthorized, (await notBoss.GetAsync("/api/v1/admin/orders")).StatusCode);
     }
 
@@ -395,9 +396,9 @@ public class GameFeatureTests : IClassFixture<FastFactory>
     {
         var (a, aId) = await AccountAsync("eye_holder");
         var (b, bId) = await PlayerAsync("Watched");
-        (await (await Admin()).PostAsJsonAsync($"/api/v1/admin/players/{aId}/coins", new { amount = 20000, reason = "test" })).EnsureSuccessStatusCode();
-        (await a.PostAsJsonAsync("/api/v1/shop/purchase", new { itemId = "char-the-conductor" })).EnsureSuccessStatusCode();
-        (await a.PostAsJsonAsync("/api/v1/shop/equip", new { itemId = "char-the-conductor" })).EnsureSuccessStatusCode();
+        // Third Eye is a story god's power now (bought characters only bend the slap duel): gift Ìrọ̀lẹ́ (Third Eye ×1) and equip her.
+        (await (await Admin()).PostAsJsonAsync($"/api/v1/admin/players/{aId}/items", new { itemId = "god-irole", reason = "test" })).EnsureSuccessStatusCode();
+        (await a.PostAsJsonAsync("/api/v1/shop/equip", new { itemId = "god-irole" })).EnsureSuccessStatusCode();
 
         var ch = await (await a.PostAsJsonAsync("/api/v1/challenges", new { challengedPlayerId = bId, scoreTarget = 3, useAuction = false })).Content.ReadFromJsonAsync<JsonElement>();
         var accept = await b.PostAsync($"/api/v1/challenges/{ch.GetProperty("id").GetString()}/accept", null);

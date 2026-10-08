@@ -524,6 +524,37 @@ function PlayerPanel({ id, onSelect }: { id: string; onSelect: (id: string | nul
           </div>
         )}
         {!p.isBot && p.role !== "admin" && (
+          <div className="mt-3 rounded-2xl bg-ink-deep/50 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-black">
+                Fraud score{" "}
+                <span className={(p.fraudScore ?? 0) >= 50 ? "text-coral" : (p.fraudScore ?? 0) >= 25 ? "text-yellow" : "text-green-glow"}>{(p.fraudScore ?? 0).toFixed(0)}</span>
+                <span className="text-muted"> / 50 check · 120 suspend</span>
+              </span>
+              {((p.fraudScore ?? 0) > 0 || p.identityCheckRequired) && (
+                <button
+                  className="chip !py-1 text-[11px]"
+                  disabled={busy}
+                  onClick={async () => {
+                    try {
+                      update(await adminAccounts.clearFraud(p.playerId));
+                      toast("Fraud score cleared.");
+                    } catch (e) {
+                      toast(e instanceof Error ? e.message : "Couldn't clear it.", false);
+                    }
+                  }}
+                >
+                  <Icon name="check" size={12} /> Clear
+                </button>
+              )}
+            </div>
+            <p className="mt-1 text-[11px] font-bold text-muted">
+              {p.identityCheckRequired ? "Must answer the secret question at the next sign-in. " : ""}
+              {p.hasSecretQuestion ? "Secret question set." : "No secret question: a password reset by email passes the check."} Points come from admin-area probes and API floods, and halve every week.
+            </p>
+          </div>
+        )}
+        {!p.isBot && p.role !== "admin" && (
           <button className="mt-3 w-full text-center text-xs font-black text-coral underline" disabled={busy} onClick={remove}>
             Delete this player and all their data
           </button>

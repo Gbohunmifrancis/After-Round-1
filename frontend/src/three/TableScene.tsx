@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/Avatar";
-import { skinOf } from "@/lib/assets";
+import { armoryKey, skinOf } from "@/lib/assets";
 import type { TargetAvailability } from "@/lib/types";
 import { canUseWebGL, type TokenState } from "./textures";
 import { TableWorld, type RevealStage, type TablePhase } from "./TableWorld";
@@ -45,6 +45,8 @@ interface Props {
   center?: ReactNode;
   /** Rendered instead of the 3D table when WebGL is unavailable. */
   fallback: ReactNode;
+  /** One beat of the chant in ms: the reveal's slam lands on it. */
+  beatMs?: number;
 }
 
 export function TableScene(props: Props) {
@@ -108,11 +110,12 @@ export function TableScene(props: Props) {
       tokens: tokenStates,
       selected: phase === "targets" || phase === "fingers" ? selected : null,
       interactive,
-      seats: seats.map((s) => ({ playerId: s.playerId, skinTint: skinOf(s.skin).tint, isMe: s.isMe, locked: s.locked, color: s.color })),
+      seats: seats.map((s) => ({ playerId: s.playerId, skinTint: skinOf(s.skin).tint, armory: armoryKey(s.skin), isMe: s.isMe, locked: s.locked, color: s.color })),
       reveal: reveal ? { key: reveal.key, fingers: reveal.fingers, winners: reveal.winners, rawTotal: reveal.rawTotal } : null,
       reducedMotion,
+      beatMs: props.beatMs,
     });
-  }, [phase, tokenStates, selected, interactive, seats, reveal, reducedMotion]);
+  }, [phase, tokenStates, selected, interactive, seats, reveal, reducedMotion, props.beatMs]);
 
   // Reset the per-reveal label stage when a new reveal starts.
   const revealKey = reveal?.key ?? null;
@@ -129,7 +132,7 @@ export function TableScene(props: Props) {
   const showFingers = labelStage.stage === "drop" || labelStage.stage === "count" || labelStage.stage === "done";
 
   return (
-    <div ref={container} className="relative mx-auto aspect-[1/1.02] w-full max-w-[460px] touch-manipulation select-none" style={{ ["--cx" as string]: "50%", ["--cy" as string]: "50%" }}>
+    <div ref={container} className="relative mx-auto aspect-[1/0.78] w-full max-w-[520px] touch-manipulation select-none" style={{ ["--cx" as string]: "50%", ["--cy" as string]: "50%" }}>
       <canvas ref={canvas} className="absolute inset-0 h-full w-full" aria-hidden />
       {/* Screen-reader / keyboard access to the 3D tokens */}
       {phase === "targets" && interactive && (

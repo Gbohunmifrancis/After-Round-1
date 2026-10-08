@@ -52,7 +52,7 @@ export default function PrivacyPage() {
             <li>To keep the game fair: spotting multiple accounts, automation and abuse.</li>
             <li>To fix problems and improve the game.</li>
           </ul>
-          <p>We don&apos;t sell your information, and we don&apos;t show you third-party ads.</p>
+          <p>We don&apos;t sell your information. We show Google ads on a few pages (see &ldquo;Advertising&rdquo; below).</p>
         </Section>
 
         <Section title="What other players see">
@@ -81,6 +81,43 @@ export default function PrivacyPage() {
           </p>
         </Section>
 
+        <Section title="Advertising">
+          <p>
+            The game is free and partly paid for by ads. We use <b>Google AdSense</b> to show ads on a few content pages: the home page, the rules and about pages, the leaderboard and the
+            Story Mode map. We never show ads during a match, a slap duel, sign-in, checkout or account screens.
+          </p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>
+              Third-party vendors, including Google, use cookies to serve ads. Google&apos;s advertising cookies let it and its partners serve ads to you based on your visits to this and
+              other sites on the internet. Google and its partners may place and read cookies on your browser, or use web beacons or your IP address, to collect information as a result of ad
+              serving on this site.
+            </li>
+            <li>
+              Unless you turn on <b>Personalised ads</b> in your cookie choices, we ask Google for non-personalised ads only, which are chosen from the page and your general location rather than
+              your browsing history. Google may still use cookies to limit how often you see an ad and to fight fraud.
+            </li>
+            <li>
+              You can opt out of personalised advertising at{" "}
+              <a href="https://adssettings.google.com" className="font-bold text-green-glow underline" target="_blank" rel="noreferrer">
+                Google Ads Settings
+              </a>{" "}
+              or opt out of some third-party vendors&apos; cookies at{" "}
+              <a href="https://www.aboutads.info/choices" className="font-bold text-green-glow underline" target="_blank" rel="noreferrer">
+                aboutads.info
+              </a>
+              .
+            </li>
+            <li>
+              Learn{" "}
+              <a href="https://www.google.com/policies/privacy/partners/" className="font-bold text-green-glow underline" target="_blank" rel="noreferrer">
+                how Google uses data when you use our partners&apos; sites or apps
+              </a>
+              .
+            </li>
+            <li>We never send Google your name, email, username or anything else that identifies you.</li>
+          </ul>
+        </Section>
+
         <Section title="Cookies and storage on your device">
           <ul className="list-disc space-y-1 pl-5">
             <li>
@@ -89,10 +126,21 @@ export default function PrivacyPage() {
             <li>
               <b>Analytics (only if you say yes):</b> anonymous counts of which screens and modes get played, to improve the game. Never sold, never used for ads.
             </li>
+            <li>
+              <b>Advertising (Google):</b> on the pages that show ads, Google sets and reads its own cookies (see &ldquo;Advertising&rdquo;). They are used for personalised ads only if
+              you turn on Personalised ads.
+            </li>
           </ul>
           <p>
-            We don&apos;t use advertising or cross-site tracking cookies. Change your choice any time:{" "}
+            Change your choices any time:{" "}
             <CookieSettingsButton className="font-bold text-green-glow underline" />
+          </p>
+        </Section>
+
+        <Section title="Children">
+          <p>
+            After Round 1 is not directed at children under 13, and creating an account requires confirming you are 13 or older. We don&apos;t knowingly collect information from children
+            under 13; if you believe a child under 13 has an account, tell us and we will delete it.
           </p>
         </Section>
 

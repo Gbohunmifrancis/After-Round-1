@@ -1,16 +1,18 @@
 namespace AfterRound1.Rules;
 
 /// <summary>
-/// Slap duel tuning (docs/slap-duel/BUILD.md §4). The green (Perfect) band is deliberately tiny: ±1.5% of the gauge. How fast
-/// the needle sweeps depends on the player's own hand (<see cref="HandNeedle"/>): cheap hands sweep insanely fast, expensive and
-/// special hands slow it down. <c>PeriodMs</c> is only the fallback for a side without a hand speed.
+/// Slap duel tuning (docs/slap-duel/BUILD.md §4). The duel is a test of precision, not reflexes: the needle sweeps slowly enough to
+/// follow with the eye, the gauge stays live for 4 s, and how hard a slap lands is exactly how close to the centre of the green it
+/// stopped (<see cref="SlapDuelEngine.Accuracy"/>). The rating bands (Perfect ±3%, Great ±8%, Good ±16%) only name the result.
+/// How fast the needle sweeps depends on the player's own hand (<see cref="HandNeedle"/>): better hands sweep slower.
+/// <c>PeriodMs</c> is only the fallback for a side without a hand speed.
 /// </summary>
 public sealed record DuelConfig(
-    int PeriodMs = 900,
-    int WindowMs = 2500,
-    double PerfectBand = 0.015,
-    double GreatBand = 0.05,
-    double GoodBand = 0.12,
+    int PeriodMs = 1100,
+    int WindowMs = 4000,
+    double PerfectBand = 0.03,
+    double GreatBand = 0.08,
+    double GoodBand = 0.16,
     double TieEpsilon = 0.01,
     int BaseCoins = 20,
     int PerDuelCap = 60,
@@ -20,11 +22,11 @@ public sealed record DuelConfig(
     double PowerMultiplier = 1.5,
     int DailyBotWinCap = 300,
     int BotPurse = 10_000,
-    int NeedleFastestMs = 280,
-    int NeedleSlowestMs = 1100,
+    int NeedleFastestMs = 650,
+    int NeedleSlowestMs = 1500,
     long NeedleTopPrice = 25_000,
     double SpecialNeedleFactor = 1.15,
-    int NeedleMaxMs = 1400,
+    int NeedleMaxMs = 1900,
     double SteadyBreathFactor = 1.10);
 
 /// <summary>
@@ -46,14 +48,14 @@ public static class HandNeedle
         return (int)Math.Round(Math.Min(period, cfg.NeedleMaxMs));
     }
 
-    /// <summary>Plain-words label for the shop and the duel: Insane, Fast, Quick, Steady, Calm.</summary>
+    /// <summary>Plain-words label for the shop and the duel: Fast, Quick, Steady, Calm, Slow-mo.</summary>
     public static string Label(int periodMs) => periodMs switch
     {
-        < 420 => "Insane",
-        < 560 => "Fast",
-        < 720 => "Quick",
-        < 950 => "Steady",
-        _ => "Calm",
+        < 800 => "Fast",
+        < 1000 => "Quick",
+        < 1250 => "Steady",
+        < 1500 => "Calm",
+        _ => "Slow-mo",
     };
 }
 

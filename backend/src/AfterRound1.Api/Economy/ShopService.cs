@@ -9,7 +9,7 @@ namespace AfterRound1.Api.Economy;
 public sealed record ShopItemView(string Id, string Category, string Name, string Description, long PriceGameCoins, string? PriceMoney, string? MoneyCurrency, long GrantsGameCoins, string Theme, bool Owned, bool Equipped,
     string? AssetUrl = null, IReadOnlyDictionary<string, string>? Assets = null, string Tier = "Common", decimal Power = 1m, decimal Guard = 1m,
     IReadOnlyList<AfterRound1.Api.Content.PowerView>? Powers = null, bool Diabolical = false, string? Region = null, int? NeedleMs = null, string? NeedleSpeed = null,
-    string? Unlock = null, string? UnlockHint = null);
+    string? Unlock = null, string? UnlockHint = null, CharacterKitView? Kit = null);
 
 public sealed class ShopService
 {
@@ -149,7 +149,7 @@ public sealed class ShopService
         var v = AfterRound1.Api.Content.ContentService.View(i);
         return new ShopItemView(i.Id, i.Category.ToString(), i.Name, i.Description, i.PriceGameCoins, i.PriceMoney, i.MoneyCurrency, i.GrantsGameCoins, i.Theme, Owns(p.Id, i), equipped,
             i.AssetUrl, i.Assets, i.Tier.ToString(), i.Power, i.Guard, v.Powers, i.Diabolical, i.Region, v.NeedleMs, v.NeedleSpeed,
-            i.Unlock, i.Unlock is null ? null : UnlockHint(i.Unlock));
+            i.Unlock, i.Unlock is null ? null : UnlockHint(i.Unlock), v.Kit);
     }
 
     /// <summary>How an item that can't be bought is earned, in the player's words.</summary>

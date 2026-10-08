@@ -167,7 +167,30 @@ public sealed class BanService
         }
     }
 
-    /// <summary>A signed-in non-admin touched the admin area: suspend the account, ban its address and device. Returns true when it acted.</summary>
+    /// <summary>
+    /// Bans the address and device of a request (never trusted ones). Used once an account's fraud score reaches the suspension line
+    /// (Moderation/FraudService); a single admin-area probe no longer bans anybody by itself.
+    /// </summary>
+    public int BanClient(HttpContext http, string? playerId, string reason)
+    {
+        var client = ClientInfo.From(http);
+        reason += $" ({http.Request.Method} {http.Request.Path})";
+        var added = 0;
+        if (client.Ip is { } ip)
+        {
+            added += Add("ip", ip, reason, playerId, "system") ? 1 : 0;
+        }
+
+        if (client.DeviceId is { } d)
+        {
+            added += Add("device", d, reason, playerId, "system") ? 1 : 0;
+        }
+
+        _log.LogWarning("Banned {Added} address/device(s) of {PlayerId} from {Ip} (device {Device}): {Reason}", added, playerId ?? "-", client.Ip ?? "-", client.DeviceId ?? "-", reason);
+        return added;
+    }
+
+    /// <summary>Old behaviour, kept for the moderation tests: suspend and ban at once. The live admin filter goes through the fraud score.</summary>
     public bool BanAdminProbe(HttpContext http, string? playerId)
     {
         var player = playerId is not null && _store.Players.TryGetValue(playerId, out var p) ? p : null;
@@ -279,6 +302,15 @@ public sealed class BanGateMiddleware(RequestDelegate next)
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             await http.Response.WriteAsJsonAsync(new { code = BanService.BannedCode, message = "This device has been banned from After Round 1." });
+            return;
+        }
+
+        // A session that was valid until the account needed an identity check (FraudService) stops here: sign in again and answer.
+        if (AuthClaims.PlayerId(http.User) is { } playerId && !path.StartsWith("/api/v1/auth/", StringComparison.OrdinalIgnoreCase)
+            && http.RequestServices.GetRequiredService<InMemoryStore>().Players.TryGetValue(playerId, out var player) && player.IdentityCheckRequired && !player.IsAdmin)
+        {
+            http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await http.Response.WriteAsJsonAsync(new { code = FraudService.IdentityCheckCode, message = "Sign in again and answer your secret question to keep playing." });
             return;
         }
 

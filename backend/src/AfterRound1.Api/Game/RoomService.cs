@@ -10,7 +10,7 @@ public sealed record CreateRoomRequest(string? Name, string? Mode, int? MaxPlaye
 /// <summary><paramref name="Online"/>: has the game open right now (always true for bots); only online people are seated when the match starts.</summary>
 public sealed record RoomPlayerView(string PlayerId, string DisplayName, string AvatarId, bool IsBot, string? Difficulty, bool IsHost, string? CharacterId = null, bool Online = true);
 public sealed record RoomView(string Id, string Code, string Name, string HostId, string Mode, int MaxPlayers, int? Rounds, int ScoreTarget, bool AuctionEnabled, bool Ranked, bool IsPublic, string Status, string? MatchId, IReadOnlyList<RoomPlayerView> Players, DateTimeOffset ExpiresAt, IReadOnlyList<string> RuleChips,
-    string Format = "Elimination", string SlapDuel = "Stakes", bool Powers = true, int TargetMin = 0, int TargetMax = 10);
+    string Format = "Elimination", string SlapDuel = "Stakes", bool Powers = true, int TargetMin = 0, int TargetMax = 10, string Speed = "Normal");
 
 public sealed class RoomService
 {
@@ -21,11 +21,13 @@ public sealed class RoomService
     private readonly ISystemClock _clock;
     private readonly GameOptions _game;
     private readonly PresenceService? _presence;
+    private readonly AfterRound1.Api.Realtime.IGameEventPublisher? _publisher;
 
     public RoomService(InMemoryStore store, PlayerService players, MatchOrchestrator orchestrator, FeatureFlags flags, ISystemClock clock, IOptions<GameOptions> game,
-        PresenceService? presence = null)
+        PresenceService? presence = null, AfterRound1.Api.Realtime.IGameEventPublisher? publisher = null)
     {
         _presence = presence;
+        _publisher = publisher;
         _store = store;
         _players = players;
         _orchestrator = orchestrator;
@@ -34,7 +36,7 @@ public sealed class RoomService
         _game = game.Value;
     }
 
-    public Room Create(Player host, CreateRoomRequest req)
+    public Room Create(Player host, CreateRoomRequest req, GameSpeed speed = GameSpeed.Normal)
     {
         var mode = string.Equals(req.Mode, "1v1", StringComparison.OrdinalIgnoreCase) ? GameMode.OneVsOne : GameMode.Group;
         var ranked = req.Ranked ?? false;
@@ -68,6 +70,7 @@ public sealed class RoomService
             IsPublic = req.IsPublic ?? true,
             CreatedAt = _clock.UtcNow,
             ExpiresAt = _clock.UtcNow.AddMinutes(_game.RoomExpiryMinutes),
+            Speed = speed,
         };
         room.PlayerIds.Add(host.Id);
         _store.Rooms[room.Id] = room;
@@ -205,12 +208,21 @@ public sealed class RoomService
             }).ToList();
             var vsComputer = players.Count(p => !p.IsBot) == 1 && players.Any(p => p.IsBot);
             var difficulty = room.Bots.Values.Cast<BotDifficulty?>().FirstOrDefault();
-            match = _orchestrator.Create(new MatchSpec(room.Ruleset, players, vsComputer, difficulty, room.Id, null, null));
+            match = _orchestrator.Create(new MatchSpec(room.Ruleset, players, vsComputer, difficulty, room.Id, null, null, Pace: MatchPace.For(room.Speed)));
             room.Status = RoomStatus.InMatch;
             room.MatchId = match.MatchId;
         }
 
         await _orchestrator.StartAsync(match.MatchId);
+        // Everybody seated is taken to the table, wherever they are in the app (the match waits until they've all opened it).
+        if (_publisher is not null)
+        {
+            foreach (var p in match.Players.Where(p => !p.IsBot && p.PlayerId != host.Id))
+            {
+                await _publisher.PublishToPlayerAsync(p.PlayerId, "MatchFound", new { matchId = match.MatchId });
+            }
+        }
+
         return match;
     }
 
@@ -238,7 +250,7 @@ public sealed class RoomService
             "Server timed",
         },
         r.Ruleset.Mode == GameMode.Group ? r.Ruleset.GroupFormat.ToString() : "FirstTo", r.Ruleset.SlapDuel.ToString(), r.Ruleset.PowersEnabled,
-        r.Ruleset.ZeroAllowed ? 0 : Math.Max(1, r.PlayerIds.Count), 5 * Math.Max(1, r.PlayerIds.Count));
+        r.Ruleset.ZeroAllowed ? 0 : Math.Max(1, r.PlayerIds.Count), 5 * Math.Max(1, r.PlayerIds.Count), r.Speed.ToString());
 
     private string UniqueCode()
     {

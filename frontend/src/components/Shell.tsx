@@ -21,7 +21,10 @@ import { ChinChin } from "./CookieConsent";
 import { HowToPlay, openHowToPlay } from "./HowToPlay";
 import { InstallPrompt } from "./InstallPrompt";
 import { SideMenu, openSideMenu } from "./SideMenu";
+import { HiddenCowrie } from "./DailyHunt";
+import { LiveAlerts } from "./LiveAlerts";
 import { SocialToasts } from "./SocialToasts";
+import { SpeedPicker } from "./SpeedPicker";
 import { BackButton, MenuGlyph, RefreshButton } from "./NavButtons";
 
 export { BackButton, RefreshButton };
@@ -34,7 +37,7 @@ const tabs: { href: string; label: string; icon: IconName }[] = [
   { href: "/profile", label: "Profile", icon: "user" },
 ];
 
-const PUBLIC_ROUTES = ["/login", "/terms", "/privacy", "/reset-password", "/unsubscribe", "/banned"];
+const PUBLIC_ROUTES = ["/login", "/terms", "/privacy", "/reset-password", "/unsubscribe", "/banned", "/rules", "/about"];
 
 /** Rehydrates persisted stores once per page load, then reports readiness. */
 function useHydrated() {
@@ -70,7 +73,7 @@ function useSoundWiring(pathname: string) {
     sound.configure({ sfx: !muted, music: music && !lite, volume });
   }, [muted, music, volume, lite]);
   useEffect(() => {
-    sound.setTrack(pathname.startsWith("/match") ? "match" : "lobby");
+    sound.setTrack(pathname.startsWith("/match") ? "chant" : pathname.startsWith("/room") ? "room" : "lobby");
   }, [pathname]);
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
@@ -136,7 +139,7 @@ function LevelUpWatcher({ defer }: { defer: boolean }) {
 }
 
 export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { muted, music, reducedMotion, volume, lite, toggleMuted, toggleMusic, toggleReducedMotion, setVolume, setLite } = usePrefs();
+  const { muted, music, reducedMotion, volume, lite, arrivals, toggleMuted, toggleMusic, toggleReducedMotion, setVolume, setLite, toggleArrivals } = usePrefs();
   const autoLite = useAutoLite();
   const liteOn = lite ?? autoLite;
   const row = "flex items-center justify-between rounded-2xl bg-ink-deep/60 px-4 py-3";
@@ -148,6 +151,17 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
   return (
     <Modal open={open} onClose={onClose} title={<h2 className="title-3d text-3xl">Settings</h2>}>
       <div className="space-y-2">
+        <div className="rounded-2xl bg-ink-deep/60 px-4 py-3">
+          <div className="mb-1.5 font-extrabold">🥁 Game speed</div>
+          <SpeedPicker compact />
+          <p className="mt-1 text-[11px] font-bold text-muted">Nobody is ever played for: if time runs out you get a reminder first. A table plays at the slowest pace of its players.</p>
+        </div>
+        <button className={`${row} w-full`} onClick={toggleArrivals} role="switch" aria-checked={arrivals}>
+          <span className="flex items-center gap-3 font-extrabold">
+            <Icon name="users" /> &quot;Someone is online&quot; popups
+          </span>
+          {toggle(arrivals)}
+        </button>
         <div className="rounded-2xl bg-ink-deep/60 px-4 py-3">
           <div className="flex items-center justify-between gap-3">
             <span className="font-extrabold">
@@ -218,6 +232,8 @@ interface ShellProps {
   publicPage?: boolean;
   /** Hold level-up celebrations (e.g. during a live round). */
   deferCelebrations?: boolean;
+  /** A scene behind the page (the player's room theme at the table), dimmed so the game stays readable. */
+  backdrop?: string | null;
 }
 
 /** Back (or home), the menu and a refresh: on every page, since an installed app has no browser buttons. */
@@ -234,7 +250,7 @@ export function PageControls({ back = true }: { back?: boolean }) {
   );
 }
 
-export function Shell({ children, nav = true, hud = false, className = "", publicPage = false, deferCelebrations = false }: ShellProps) {
+export function Shell({ children, nav = true, hud = false, className = "", publicPage = false, deferCelebrations = false, backdrop = null }: ShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const hydrated = useHydrated();
@@ -275,6 +291,12 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
 
   return (
     <div className="adire min-h-dvh w-full overflow-x-clip">
+      {backdrop && (
+        <div aria-hidden className="pointer-events-none fixed inset-0">
+          <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${backdrop})` }} />
+          <div className="absolute inset-0 bg-gradient-to-b from-ink-deep/80 via-ink-deep/55 to-ink-deep/90" />
+        </div>
+      )}
       <div className={`relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pt-2 ${nav ? "pb-28" : "pb-6"} ${className}`}>
         {blocked ? (
           <div className="flex flex-1 items-center justify-center" role="status" aria-label="Loading">
@@ -321,6 +343,8 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
           <SideMenu open={menu} onClose={() => setMenu(false)} onSettings={() => setSettings(true)} onHowTo={openHowToPlay} onInstall={() => setInstall(true)} />
           <HowToPlay />
           <SocialToasts />
+          <LiveAlerts />
+          <HiddenCowrie />
           <Modal open={install} onClose={() => setInstall(false)} title={<h2 className="title-3d text-3xl">Install the app</h2>}>
             <InstallPrompt force onDone={() => setInstall(false)} />
           </Modal>

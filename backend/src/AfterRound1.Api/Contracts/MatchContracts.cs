@@ -73,7 +73,15 @@ public sealed record MatchView(
     bool PowersEnabled = false,
     IReadOnlyList<PowerUseView>? PowerLog = null,
     string SlapDuel = "Off",
-    StoryMatchInfo? Story = null);
+    StoryMatchInfo? Story = null,
+    string Speed = "Normal",
+    double RevealSeconds = 2.6,
+    int Bpm = 96,
+    bool Overtime = false,
+    IReadOnlyList<string>? WaitingFor = null,
+    string? CancelReason = null,
+    int MissStreak = 0,
+    IReadOnlyList<string>? FreshNumberVotes = null);
 
 public sealed record BidView(string AuctionId, int Target, long Amount, bool Leading);
 

@@ -50,8 +50,9 @@ public sealed partial class AccountService
 
     public AccountService(InMemoryStore store, PlayerRepository players, ISystemClock clock, UsernameService usernames, EconomyService economy, Db db,
         LeaderboardStore boards, IOptions<AuthOptions> auth, IOptions<AdminOptions> admin, IOptions<GameOptions> game, ILogger<AccountService> log,
-        AuthRateLimits limits, AccountSecurity security, AccountGuard guard, LoginBackoff backoff, EmailService email)
+        AuthRateLimits limits, AccountSecurity security, AccountGuard guard, LoginBackoff backoff, EmailService email, FraudService? fraud = null)
     {
+        _fraud = fraud;
         _limits = limits;
         _security = security;
         _guard = guard;
@@ -68,6 +69,8 @@ public sealed partial class AccountService
         _game = game.Value;
         _log = log;
     }
+
+    private readonly FraudService? _fraud;
 
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s.]{2,}$")]
     private static partial Regex EmailPattern();
@@ -122,7 +125,7 @@ public sealed partial class AccountService
         {
             Id = Ids.New("plr"),
             DisplayName = displayName,
-            AvatarId = string.IsNullOrWhiteSpace(req?.AvatarId) ? $"avatar-{Random.Shared.Next(1, 13)}" : req.AvatarId.Trim()[..Math.Min(256, req.AvatarId.Trim().Length)],
+            AvatarId = string.IsNullOrWhiteSpace(req?.AvatarId) ? $"avatar-{Random.Shared.Next(1, 18)}" : req.AvatarId.Trim()[..Math.Min(256, req.AvatarId.Trim().Length)],
             CreatedAt = now,
             LastSeenAt = now,
             LastLoginAt = now,
@@ -179,7 +182,12 @@ public sealed partial class AccountService
         }
 
         _guard.EnsureCanCreate(client);
+        return CreateAccount(req, email, check.Username, client);
+    }
 
+    /// <summary>A new account (not a guest upgrade). With <paramref name="googleSub"/> it signs in with Google: no password, email already verified.</summary>
+    private Player CreateAccount(RegisterRequest req, string email, string username, ClientInfo client, string? googleSub = null)
+    {
         var displayName = string.IsNullOrWhiteSpace(req.DisplayName) ? username : req.DisplayName.Trim();
         if (displayName.Length > 24)
         {
@@ -191,7 +199,7 @@ public sealed partial class AccountService
         {
             Id = Ids.New("plr"),
             DisplayName = displayName,
-            AvatarId = string.IsNullOrWhiteSpace(req.AvatarId) ? $"avatar-{Random.Shared.Next(1, 13)}" : req.AvatarId.Trim(),
+            AvatarId = string.IsNullOrWhiteSpace(req.AvatarId) ? $"avatar-{Random.Shared.Next(1, 18)}" : req.AvatarId.Trim(),
             CreatedAt = now,
             LastSeenAt = now,
             LastLoginAt = now,
@@ -199,7 +207,9 @@ public sealed partial class AccountService
             Tagline = "Quick hands. Big brain.",
             Email = req.Email!.Trim(),
             EmailNormalized = email,
-            PasswordHash = PasswordHasher.Hash(req.Password!),
+            PasswordHash = googleSub is null ? PasswordHasher.Hash(req.Password!) : null,
+            GoogleSub = googleSub,
+            EmailVerifiedAt = googleSub is null ? null : now,
             TermsAcceptedAt = now,
             Role = _admin.IsAdminEmail(email) ? Roles.Admin : Roles.Player,
         };
@@ -208,7 +218,7 @@ public sealed partial class AccountService
         {
             _db.Tx(_ =>
             {
-                _usernames.AssignNew(player, check.Username);
+                _usernames.AssignNew(player, username);
                 _players.Insert(player);
                 if (_game.StarterGameCoins > 0)
                 {
@@ -236,7 +246,7 @@ public sealed partial class AccountService
         return player;
     }
 
-    private Player UpgradeGuest(Player guest, RegisterRequest req, string email, string username, ClientInfo client)
+    private Player UpgradeGuest(Player guest, RegisterRequest req, string email, string username, ClientInfo client, string? googleSub = null)
     {
         var now = _clock.UtcNow;
         var role = _admin.IsAdminEmail(email) ? Roles.Admin : Roles.Player;
@@ -262,7 +272,9 @@ public sealed partial class AccountService
                     p.UsernameSkeleton = UsernamePolicy.Normalize(check.Username);
                     p.Email = req.Email!.Trim();
                     p.EmailNormalized = email;
-                    p.PasswordHash = PasswordHasher.Hash(req.Password!);
+                    p.PasswordHash = googleSub is null ? PasswordHasher.Hash(req.Password!) : null;
+                    p.GoogleSub = googleSub;
+                    p.EmailVerifiedAt = googleSub is null ? null : now;
                     p.TermsAcceptedAt = now;
                     p.Role = role;
                     p.LastLoginAt = now;
@@ -327,7 +339,8 @@ public sealed partial class AccountService
         }
     }
 
-    public Player Login(LoginRequest req, ClientInfo? client = null)
+    /// <param name="identityCheck">False only for the identity-check endpoint, which answers the check itself after the password.</param>
+    public Player Login(LoginRequest req, ClientInfo? client = null, bool identityCheck = true)
     {
         client ??= ClientInfo.None;
         var email = NormalizeEmail(req.Email);
@@ -364,6 +377,12 @@ public sealed partial class AccountService
         {
             // Only someone who knows the password learns the account is suspended.
             throw ModerationService.Suspended(player);
+        }
+
+        if (identityCheck)
+        {
+            // Unusual activity: the right password isn't enough, the owner answers their secret question first (FraudService).
+            _fraud?.RequireCheckPassed(player);
         }
 
         _players.Update(player, p =>

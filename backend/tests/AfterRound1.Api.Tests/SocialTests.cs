@@ -95,33 +95,67 @@ public class SocialTests : IClassFixture<SocialFactory>
     }
 
     [Fact]
-    public async Task A_player_probing_the_admin_area_is_suspended_and_their_device_banned()
+    public async Task Probing_the_admin_area_raises_the_fraud_score_and_brings_an_identity_check()
     {
         var device = "d_probe" + Guid.NewGuid().ToString("N")[..16];
-        var (prober, proberId) = await _factory.PlayerAsync("Prober");
+        var username = TestAuth.UniqueUsername("probe");
+        var email = $"{username}@test.local";
+        var (prober, proberId) = await _factory.PlayerAsync("Prober", username, email);
         prober.DefaultRequestHeaders.Add("X-Device-Id", device);
+        (await prober.PutAsJsonAsync("/api/v1/me/secret-question", new { question = "What was my first school called?", answer = "Ikeja Primary", password = AppFactory.Password })).EnsureSuccessStatusCode();
+
+        // A curious first probe is refused, nothing more: no suspension, no ban.
         var probe = await prober.GetAsync("/api/v1/admin/whoami");
         Assert.Equal(HttpStatusCode.Forbidden, probe.StatusCode);
-        Assert.Equal("BANNED", await TestAuth.CodeOf(probe));
+        Assert.Equal("ADMIN_REQUIRED", await TestAuth.CodeOf(probe));
+        Assert.Equal(HttpStatusCode.OK, (await prober.GetAsync("/api/v1/me")).StatusCode);
 
-        // Another account on the same device is refused everywhere (sign-in stays open, for admins sharing an address).
-        var (other, _) = await _factory.PlayerAsync("Same Phone");
-        other.DefaultRequestHeaders.Add("X-Device-Id", device);
-        var blocked = await other.GetAsync("/api/v1/me");
-        Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
-        Assert.Equal("BANNED", await TestAuth.CodeOf(blocked));
+        // A second one crosses the line: the session stops working and the next sign-in asks the secret question.
+        Assert.Equal("ADMIN_REQUIRED", await TestAuth.CodeOf(await prober.GetAsync("/api/v1/admin/whoami")));
+        var stopped = await prober.GetAsync("/api/v1/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, stopped.StatusCode);
+        Assert.Equal("IDENTITY_CHECK", await TestAuth.CodeOf(stopped));
 
-        // The prober's account is suspended indefinitely.
+        var anon = _factory.CreateClient();
+        var login = await anon.PostAsJsonAsync("/api/v1/auth/login", new { email, password = AppFactory.Password });
+        Assert.Equal(HttpStatusCode.Conflict, login.StatusCode);
+        var check = await login.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("IDENTITY_CHECK", check.GetProperty("code").GetString());
+        Assert.Equal("What was my first school called?", check.GetProperty("question").GetString());
+
+        var wrong = await anon.PostAsJsonAsync("/api/v1/auth/identity-check", new { email, password = AppFactory.Password, answer = "Lagos" });
+        Assert.Equal("WRONG_ANSWER", await TestAuth.CodeOf(wrong));
+        var right = await anon.PostAsJsonAsync("/api/v1/auth/identity-check", new { email, password = AppFactory.Password, answer = "  ikeja   PRIMARY! " });
+        right.EnsureSuccessStatusCode();
+
+        // Cleared: signs in normally again, never suspended, and the device was never banned.
+        (await anon.PostAsJsonAsync("/api/v1/auth/login", new { email, password = AppFactory.Password })).EnsureSuccessStatusCode();
         var admin = await _factory.AdminAsync();
         var detail = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/admin/moderation/players/{proberId}");
-        Assert.True(detail.GetProperty("player").GetProperty("suspended").GetBoolean());
-
-        // Admins see the ban and can lift it.
+        Assert.False(detail.GetProperty("player").GetProperty("suspended").GetBoolean());
+        Assert.False(detail.GetProperty("player").GetProperty("identityCheckRequired").GetBoolean());
+        Assert.True(detail.GetProperty("player").GetProperty("fraudScore").GetDouble() < 50);
         var bans = await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/moderation/bans");
-        var ban = bans.EnumerateArray().Single(b => b.GetProperty("kind").GetString() == "device" && b.GetProperty("value").GetString() == device);
-        Assert.Equal(proberId, ban.GetProperty("playerId").GetString());
-        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/v1/admin/moderation/bans/{ban.GetProperty("id").GetString()}")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await other.GetAsync("/api/v1/me")).StatusCode);
+        Assert.DoesNotContain(bans.EnumerateArray(), b => b.GetProperty("value").GetString() == device);
+    }
+
+    [Fact]
+    public async Task Without_a_secret_question_a_password_reset_by_email_passes_the_identity_check()
+    {
+        var username = TestAuth.UniqueUsername("noq");
+        var email = $"{username}@test.local";
+        var (client, id) = await _factory.PlayerAsync("No Question", username, email);
+        await client.GetAsync("/api/v1/admin/whoami");
+        await client.GetAsync("/api/v1/admin/whoami");
+        var login = await _factory.CreateClient().PostAsJsonAsync("/api/v1/auth/login", new { email, password = AppFactory.Password });
+        var check = await login.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("IDENTITY_CHECK", check.GetProperty("code").GetString());
+        Assert.Equal("email", check.GetProperty("method").GetString());
+
+        // An admin can vouch for the account too.
+        var admin = await _factory.AdminAsync();
+        (await admin.PostAsync($"/api/v1/admin/moderation/players/{id}/fraud/clear", null)).EnsureSuccessStatusCode();
+        (await _factory.CreateClient().PostAsJsonAsync("/api/v1/auth/login", new { email, password = AppFactory.Password })).EnsureSuccessStatusCode();
     }
 
     [Fact]
@@ -132,8 +166,8 @@ public class SocialTests : IClassFixture<SocialFactory>
         admin.DefaultRequestHeaders.Add("X-Device-Id", device);
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/v1/admin/whoami")).StatusCode);
 
-        // Someone signed in to a player account on the admin's own machine opens the dashboard: refused and suspended, but the machine
-        // itself is not banned (the admin keeps working from it).
+        // Someone signed in to a player account on the admin's own machine opens the dashboard: refused, and the machine itself is never
+        // banned (the admin keeps working from it).
         var (player, _) = await _factory.PlayerAsync("Admin's Other Account");
         player.DefaultRequestHeaders.Add("X-Device-Id", device);
         Assert.Equal(HttpStatusCode.Forbidden, (await player.GetAsync("/api/v1/admin/whoami")).StatusCode);

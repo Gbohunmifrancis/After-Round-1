@@ -8,7 +8,7 @@ namespace AfterRound1.Api.Economy;
 
 public sealed record LeaderboardRow(int Rank, string PlayerId, string DisplayName, string AvatarId, long RoundPoints, int Wins, int WinStreak,
     bool IsBot = false, string? Username = null, int Losses = 0, int MatchesPlayed = 0, long SlapsLanded = 0, long SlapCoinsWon = 0, bool IsGuest = false);
-public sealed record LeaderboardView(string Scope, string Period, IReadOnlyList<LeaderboardRow> Rows, LeaderboardRow? Me);
+public sealed record LeaderboardView(string Scope, string Period, IReadOnlyList<LeaderboardRow> Rows, LeaderboardRow? Me, bool HasMore = false);
 
 /// <summary>
 /// The player leaderboards (weekly / season / all-time), ranked by Round Points earned (Game Coins never count). Accounts and bots are
@@ -32,17 +32,17 @@ public sealed class LeaderboardService
         _boards.RegisterSource(LeaderboardStore.Players, FromLedger);
     }
 
-    public LeaderboardView Get(string scope, string? forPlayerId, int take = 50)
+    public LeaderboardView Get(string scope, string? forPlayerId, int take = 50, int skip = 0)
     {
         var guest = forPlayerId is not null && _store.Players.TryGetValue(forPlayerId, out var asker) && asker.IsGuest ? asker : null;
-        var page = _boards.Read(LeaderboardStore.Players, scope, take, guest is null ? forPlayerId : null);
+        var page = _boards.Read(LeaderboardStore.Players, scope, take, guest is null ? forPlayerId : null, skip);
         // Guests never get onto a board; the filter only matters for a guest that signed up and was deleted mid-flight.
         var now = _clock.UtcNow;
         // Suspended players are hidden from the boards while suspended (their scores stay; they reappear when reinstated).
         var rows = page.Top.Select(Row).OfType<LeaderboardRow>().Where(r => !r.IsGuest && !(_store.Players.TryGetValue(r.PlayerId, out var p) && p.IsSuspendedAt(now))).ToList();
         var me = guest is not null ? GuestRow(guest, page.Period) : page.Member is null ? null : Row(page.Member);
         var period = page.Period.Scope == LeaderboardPeriods.AllTime ? "all-time" : page.Period.Label;
-        return new LeaderboardView(page.Period.Scope, period, rows, me);
+        return new LeaderboardView(page.Period.Scope, period, rows, me, page.Top.Count == Math.Clamp(take, 1, 500));
     }
 
     private LeaderboardRow? Row(LeaderboardEntry e) => _store.Players.TryGetValue(e.Member, out var p)

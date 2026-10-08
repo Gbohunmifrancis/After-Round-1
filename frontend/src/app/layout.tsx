@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { BootSplash } from "@/components/Splash";
+import { AppBridge } from "@/components/AppBridge";
+import { AdsGate } from "@/components/AdsGate";
 import { CookieConsent } from "@/components/CookieConsent";
 import { ServiceWorkerRegistration } from "@/components/InstallPrompt";
 
@@ -25,17 +27,23 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+const SPLASH_PICK = `try{document.documentElement.dataset.splash=Math.random()<0.4?"brand":"hands"}catch(e){}`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${luckiest.variable} ${lilita.variable} ${nunito.variable} ${marker.variable} h-full antialiased`}>
+    <html lang="en" suppressHydrationWarning className={`${luckiest.variable} ${lilita.variable} ${nunito.variable} ${marker.variable} h-full antialiased`}>
       <head>
-        {/* Google AdSense (site verification and ads). A plain async tag in the server HTML so Google's crawler sees it on every page. */}
-        <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4167159170101513" crossOrigin="anonymous" />
+        {/* Google AdSense account (site verification). The ad script itself loads only on content pages: components/AdsGate.tsx. */}
+        <meta name="google-adsense-account" content="ca-pub-4167159170101513" />
+        {/* Picks the loading screen before first paint: sometimes the AR1 brand lockup, otherwise the hands (components/Splash.tsx). */}
+        <script dangerouslySetInnerHTML={{ __html: SPLASH_PICK }} />
       </head>
       <body className="min-h-full flex flex-col">
         <BootSplash />
         {children}
         <CookieConsent />
+        <AdsGate />
+        <AppBridge />
         <ServiceWorkerRegistration />
       </body>
     </html>

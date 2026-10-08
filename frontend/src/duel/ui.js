@@ -492,7 +492,7 @@ export class UI {
       this.bottom.classList.add("is-pressed");
       if (!this.watching()) {
         this.action.classList.remove("is-early");
-        this.setAction("locked", `${score.rating} · ${pct(score.accuracy)}`);
+        this.setAction("locked", `${score.rating} · ${pct(score.accuracy)} precise`);
         this.actionLabel.textContent = "LOCKED!";
         if (!final) this.announce(`Locked in: ${score.rating}, ${pct(score.accuracy)}.`);
       }

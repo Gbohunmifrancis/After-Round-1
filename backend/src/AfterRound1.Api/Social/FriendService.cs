@@ -38,11 +38,13 @@ public sealed class FriendService
     private readonly IGameEventPublisher _publisher;
     private readonly ISystemClock _clock;
     private readonly ILogger<FriendService> _log;
+    private readonly PushService? _push;
     private readonly ConcurrentDictionary<string, HashSet<string>> _friendsOf = new();
     private readonly ConcurrentDictionary<string, DateTimeOffset> _lastAnnounced = new();
 
-    public FriendService(Db db, InMemoryStore store, PresenceService presence, IGameEventPublisher publisher, ISystemClock clock, ILogger<FriendService> log)
+    public FriendService(Db db, InMemoryStore store, PresenceService presence, IGameEventPublisher publisher, ISystemClock clock, ILogger<FriendService> log, PushService? push = null)
     {
+        _push = push;
         _db = db;
         _store = store;
         _presence = presence;
@@ -233,10 +235,14 @@ public sealed class FriendService
             {
                 var connected = _presence.ConnectedIds.ToHashSet();
                 var payload = new { playerId = p.Id, displayName = p.DisplayName, username = p.Username, avatarId = p.AvatarId };
-                foreach (var friend in FriendIds(playerId).Where(connected.Contains))
+                var friends = FriendIds(playerId);
+                foreach (var friend in friends.Where(connected.Contains))
                 {
                     await _publisher.PublishToPlayerAsync(friend, FriendOnlineEvent, payload);
                 }
+
+                // Friends who are away get a (rare) push instead.
+                _push?.FriendOnline(p, friends.Where(f => !connected.Contains(f)).ToList());
             }
             catch (Exception ex)
             {

@@ -285,7 +285,7 @@ export type LobbyEventPayloads = {
  * page joins its topic while it is mounted: the players page and the home "who's around" panel watch "presence", the leaderboard page
  * watches its current scope, the story Clan Board watches "clanboard".
  */
-export type LobbyTopic = "presence" | "clanboard" | `leaderboard:${"weekly" | "season" | "all-time"}`;
+export type LobbyTopic = "presence" | "clanboard" | "arrivals" | `leaderboard:${"weekly" | "season" | "all-time"}`;
 
 type LobbyListener = (type: string, payload: unknown) => void;
 

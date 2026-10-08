@@ -10,6 +10,12 @@ public sealed class AuthOptions
     public string Issuer { get; set; } = "after-round-1";
     public string Audience { get; set; } = "after-round-1-players";
 
+    /// <summary>
+    /// OAuth client ids whose Google ID tokens are accepted (web, then Android). Also read from <c>GOOGLE_CLIENT_IDS</c> (comma-separated).
+    /// The first one is the web client the site's Google button uses. Empty = Google sign-in is off.
+    /// </summary>
+    public List<string> GoogleClientIds { get; set; } = [];
+
     /// <summary>Lifetime of the access JWT.</summary>
     public int AccessTokenMinutes { get; set; } = 30;
 
@@ -84,11 +90,14 @@ public sealed class GameOptions
     /// </summary>
     public bool RedropOnMiss { get; set; } = true;
     public int ReconnectGraceSeconds { get; set; } = 30;
+
+    /// <summary>How long a started match waits for everybody to open the table before no-shows are taken off it.</summary>
+    public int LobbyJoinWaitSeconds { get; set; } = 40;
     public int StarterGameCoins { get; set; } = 300;
     public int MatchmakingBotSuggestSeconds { get; set; } = 8;
     public int RoomExpiryMinutes { get; set; } = 60;
     public int ChallengeExpiryMinutes { get; set; } = 10;
-    /// <summary>Slap duel pacing: hands rise and wind up, then the gauge is live for 2.5 s; the result animation, then a short gap.</summary>
+    /// <summary>Slap duel pacing: hands rise and wind up, then the gauge is live for 4 s; the result animation, then a short gap.</summary>
     public int DuelIntroMs { get; set; } = 1200;
     public int DuelResolveMs { get; set; } = 1800;
     public int DuelGapMs { get; set; } = 700;

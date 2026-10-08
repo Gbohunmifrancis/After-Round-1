@@ -1,6 +1,7 @@
 /** Slap-duel needle speed of a hand: cheaper hands sweep faster (server: Rules.HandNeedle). */
 const SPEED_STYLE: Record<string, string> = {
   Insane: "bg-coral/20 text-coral",
+  "Slow-mo": "bg-[#c084fc]/20 text-[#d8b4fe]",
   Fast: "bg-[#ff9a3c]/20 text-[#ffb15e]",
   Quick: "bg-yellow/20 text-yellow",
   Steady: "bg-green/25 text-green-glow",

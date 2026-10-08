@@ -67,6 +67,9 @@ public static class AccountEndpoints
         suspendedUntil = p.SuspendedUntil,
         suspensionReason = p.SuspensionReason,
         suspendedBy = p.SuspendedBy,
+        fraudScore = Math.Round(FraudService.Decayed(p.FraudScore, p.FraudUpdatedAt, clock.UtcNow), 1),
+        identityCheckRequired = p.IdentityCheckRequired,
+        hasSecretQuestion = p.SecretAnswerHash is not null,
     };
 
     private static object OutboxRow(EmailOutboxRow r, bool withBody) => new
@@ -111,13 +114,16 @@ public static class AccountEndpoints
             Padded(security.MinResponseMs, () => Results.Ok(security.Forgot(req.Email, ClientInfo.From(http))))).AllowAnonymous().RequireRateLimiting("auth");
 
         api.MapPost("/auth/password/reset", (ResetPasswordRequest req, HttpContext http, AccountSecurity security, AccountGuard guard, PlayerService players,
-            TokenService tokens, EconomyService economy, ISystemClock clock) => Padded(security.MinResponseMs, () =>
+            TokenService tokens, EconomyService economy, ISystemClock clock, FraudService fraud) => Padded(security.MinResponseMs, () =>
         {
             var p = security.Reset(req.Email, req.Code, req.NewPassword);
             if (p.IsSuspendedAt(clock.UtcNow))
             {
                 throw ModerationService.Suspended(p);
             }
+
+            // A code from the account's own inbox proves it's the owner: an identity check is passed.
+            fraud.Clear(p, "reset the password by email");
 
             guard.RecordLogin(p, ClientInfo.From(http));
             return Results.Ok(ApiEndpoints.Session(p, tokens.IssuePair(p, ApiEndpoints.UserAgent(http)), players, economy));
@@ -179,6 +185,22 @@ public static class AccountEndpoints
                 apiOrigin = email.Renderer.ApiOrigin,
                 last24h = counts.ToDictionary(c => c.Key.ToString(), c => c.Count),
             });
+        });
+
+        // ---- Admin: push notifications to the mobile app (Social/PushService) ------------------------------------------------
+        admin.MapGet("/push/audience", (string? playerId, AfterRound1.Api.Social.PushService push) => Results.Ok(new
+        {
+            audience = push.Audience(playerId),
+            links = AfterRound1.Api.Social.PushService.Links,
+            maxTitle = AfterRound1.Api.Social.PushService.MaxTitle,
+            maxBody = AfterRound1.Api.Social.PushService.MaxBody,
+        }));
+        admin.MapPost("/push", (AfterRound1.Api.Social.PushBroadcastRequest req, HttpContext http, AfterRound1.Api.Social.PushService push, ContentService content) =>
+        {
+            var audience = push.Broadcast(req);
+            content.Audit(Actor(http), "push.send", string.IsNullOrWhiteSpace(req.PlayerId) ? "everyone" : req.PlayerId!,
+                $"{req.Title} | {req.Body} | {req.Link} | {audience.Devices} devices");
+            return Results.Ok(audience);
         });
 
         admin.MapGet("/emails/templates", (EmailService email) => Results.Ok(email.Templates()));
@@ -302,6 +324,14 @@ public static class AccountEndpoints
         {
             var p = moderation.Reinstate(Actor(http), id, req?.Reason);
             content.Audit(Actor(http), "player.reinstate", p.Id, $"@{p.Username ?? p.Id}" + (string.IsNullOrWhiteSpace(req?.Reason) ? "" : $" — {req.Reason}"));
+            return Results.Ok(Summary(p, clock));
+        });
+        // Clear a fraud score and its identity check (the admin vouches for the account).
+        admin.MapPost("/moderation/players/{id}/fraud/clear", (string id, HttpContext http, PlayerService players, FraudService fraud, ContentService content, ISystemClock clock) =>
+        {
+            var p = players.Require(id);
+            fraud.Clear(p, "cleared by an admin");
+            content.Audit(Actor(http), "fraud.clear", p.Id, $"@{p.Username ?? p.Id}");
             return Results.Ok(Summary(p, clock));
         });
         admin.MapGet("/moderation/suspended", (ModerationService moderation, ISystemClock clock) => Results.Ok(moderation.SuspendedPlayers().Select(p => Summary(p, clock))));

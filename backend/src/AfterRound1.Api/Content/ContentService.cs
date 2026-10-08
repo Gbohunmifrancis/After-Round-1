@@ -41,7 +41,7 @@ public sealed record CatalogItemView(
     string Id, string Category, string Name, string Description, long PriceGameCoins, string? PriceMoney, string? MoneyCurrency, long GrantsGameCoins,
     string Theme, bool DefaultOwned, string? AssetUrl, IReadOnlyDictionary<string, string> Assets, string Tier, decimal Power, decimal Guard,
     IReadOnlyList<PowerView> Powers, bool Diabolical, string? BotDifficulty, string? SoundEvent, string? Region, bool Enabled, int SortOrder, DateTimeOffset UpdatedAt,
-    bool StoryOnly = false, int? NeedleMs = null, string? NeedleSpeed = null, string? Unlock = null);
+    bool StoryOnly = false, int? NeedleMs = null, string? NeedleSpeed = null, string? Unlock = null, CharacterKitView? Kit = null);
 
 /// <summary>
 /// Everything an admin can manage at runtime: hands, characters (and the bots that play as them), sounds, other
@@ -70,7 +70,12 @@ public sealed partial class ContentService
     {
         foreach (var c in Items(CatalogCategory.Character).Where(c => c.BotDifficulty is not null))
         {
-            EnsureBot(c, c.BotDifficulty!.Value);
+            var bot = EnsureBot(c, c.BotDifficulty!.Value);
+            // New art or a new name for the character since the bot was created: its bot follows.
+            if (bot.DisplayName != c.Name || bot.AvatarId != (c.AssetUrl ?? bot.AvatarId))
+            {
+                SyncBotsFor(c);
+            }
         }
     }
 
@@ -111,7 +116,8 @@ public sealed partial class ContentService
         i.Powers.Select(p => new PowerView(p.Kind.ToString(), Rules.Powers.DisplayName(p.Kind), Rules.Powers.Description(p.Kind), p.UsesPerMatch)).ToList(),
         i.Diabolical, i.BotDifficulty?.ToString(), i.SoundEvent, i.Region, i.Enabled, i.SortOrder, i.UpdatedAt, i.StoryOnly,
         i.Category == CatalogCategory.HandSkin ? NeedleMs(i) : null,
-        i.Category == CatalogCategory.HandSkin ? HandNeedle.Label(NeedleMs(i)) : null, i.Unlock);
+        i.Category == CatalogCategory.HandSkin ? HandNeedle.Label(NeedleMs(i)) : null, i.Unlock,
+        i.Category == CatalogCategory.Character ? CharacterKits.View(i.Id) : null);
 
     public IReadOnlyList<CatalogItem> Items(CatalogCategory? category = null, bool includeDisabled = false) =>
         _store.Catalog.Values

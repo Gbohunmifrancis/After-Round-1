@@ -169,6 +169,10 @@ export interface ModPlayer {
   suspendedUntil?: string | null;
   suspensionReason?: string | null;
   suspendedBy?: string | null;
+  /** Fraud score now (halves weekly): 50+ means an identity check at the next sign-in. */
+  fraudScore?: number;
+  identityCheckRequired?: boolean;
+  hasSecretQuestion?: boolean;
 }
 
 export interface Sighting {
@@ -289,6 +293,8 @@ export const adminAccounts = {
   player: (id: string) => request<ModPlayerDetail>(`/moderation/players/${encodeURIComponent(id)}`),
   suspend: (id: string, input: SuspendInput) => request<ModPlayer>(`/moderation/players/${encodeURIComponent(id)}/suspend`, json("POST", input)),
   reinstate: (id: string, reason?: string) => request<ModPlayer>(`/moderation/players/${encodeURIComponent(id)}/reinstate`, json("POST", { reason })),
+  /** Clears the fraud score and its identity check (the admin vouches for the account). */
+  clearFraud: (id: string) => request<ModPlayer>(`/moderation/players/${encodeURIComponent(id)}/fraud/clear`, json("POST", {})),
   suspended: () => request<ModPlayer[]>("/moderation/suspended"),
   clusters: (by: ClusterBy, days = 30) => request<AccountCluster[]>(`/moderation/clusters${qs({ by, days })}`),
   policy: () => request<GuardPolicy>("/moderation/policy"),

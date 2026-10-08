@@ -53,6 +53,9 @@ public sealed class Player
 
     public string? PasswordHash { get; set; }
 
+    /// <summary>Google account id ("sub") once the player signs in with Google (Auth/GoogleSignIn). Unique; null otherwise.</summary>
+    public string? GoogleSub { get; set; }
+
     /// <summary>Sign-in email as typed. Null for bots and guests.</summary>
     public string? Email { get; set; }
 
@@ -82,6 +85,18 @@ public sealed class Player
     public DateTimeOffset? SuspendedUntil { get; set; }
     public string? SuspensionReason { get; set; }
     public string? SuspendedBy { get; set; }
+
+    /// <summary>Fraud score (Moderation/FraudService): points for suspicious acts, halving every week from <see cref="FraudUpdatedAt"/>.</summary>
+    public double FraudScore { get; set; }
+    public DateTimeOffset? FraudUpdatedAt { get; set; }
+
+    /// <summary>The score crossed the check line: the next sign-in must answer the secret question (or reset the password by email).</summary>
+    public bool IdentityCheckRequired { get; set; }
+    public int IdentityCheckFailures { get; set; }
+
+    /// <summary>A question only the owner can answer, and the answer's hash (normalized: case, spaces and punctuation don't matter).</summary>
+    public string? SecretQuestion { get; set; }
+    public string? SecretAnswerHash { get; set; }
 
     public bool EmailVerified => EmailVerifiedAt is not null;
 
@@ -130,6 +145,9 @@ public sealed class Room
     public string? MatchId { get; set; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset ExpiresAt { get; set; }
+
+    /// <summary>The host's speed: the table plays at it.</summary>
+    public AfterRound1.Api.Game.GameSpeed Speed { get; set; } = AfterRound1.Api.Game.GameSpeed.Normal;
 }
 
 public enum ChallengeStatus
@@ -151,6 +169,9 @@ public sealed class Challenge
     public bool Ranked { get; init; }
     public bool UseAuction { get; init; }
     public ChallengeStatus Status { get; set; } = ChallengeStatus.Pending;
+
+    /// <summary>The challenger's speed; the match plays at the slower of theirs and the acceptor's.</summary>
+    public AfterRound1.Api.Game.GameSpeed Speed { get; init; } = AfterRound1.Api.Game.GameSpeed.Normal;
     public string? MatchId { get; set; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset ExpiresAt { get; init; }

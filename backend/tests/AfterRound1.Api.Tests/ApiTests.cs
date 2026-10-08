@@ -204,7 +204,7 @@ public class ApiTests : IClassFixture<ApiFactory>
         Assert.StartsWith("duplicate", await Deliver());
 
         var balance = await client.GetFromJsonAsync<JsonElement>($"/api/v1/players/{me}/balances");
-        Assert.Equal(800, balance.GetProperty("gameCoinsAvailable").GetInt64());
+        Assert.Equal(900, balance.GetProperty("gameCoinsAvailable").GetInt64()); // 300 starter + the 600-coin pack
         var fetched = await client.GetFromJsonAsync<JsonElement>($"/api/v1/orders/{orderId}");
         Assert.Equal("Fulfilled", fetched.GetProperty("status").GetString());
 
