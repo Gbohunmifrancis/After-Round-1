@@ -92,7 +92,7 @@ export function SideMenu({ open, onClose, onSettings, onHowTo, onInstall }: { op
             <Icon name="x" size={16} />
           </button>
         </div>
-        <nav className="scrollbar-none flex-1 overflow-y-auto px-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-2">
+        <nav className="scrollbar-none flex-1 overflow-y-auto overscroll-contain px-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-2">
           {SECTIONS.map((s) => (
             <section key={s.title} className="mt-3">
               <h2 className="eyebrow mb-1 px-2 !tracking-[0.2em]">{s.title}</h2>

@@ -71,7 +71,7 @@ function PickScene() {
       <div className="relative">
         <NumberPad snapshot={demoSnapshot()} selected={picked} locked={picked !== null} players={players} me={ME} onPick={() => undefined} />
         {/* The tapping finger, landing on 7 (row 2, column 2 of a 6-column pad). */}
-        <span className={`absolute text-3xl transition-all duration-500 ${beat === 1 ? "scale-90" : ""}`} style={{ left: "26%", top: beat >= 1 ? "60%" : "95%", opacity: beat === 3 ? 0 : 1 }} aria-hidden>
+        <span className={`absolute text-3xl transition-[top,opacity,scale] duration-500 ${beat === 1 ? "scale-90" : ""}`} style={{ left: "26%", top: beat >= 1 ? "60%" : "95%", opacity: beat === 3 ? 0 : 1 }} aria-hidden>
           👆
         </span>
       </div>
@@ -254,7 +254,7 @@ export function HowToPlay() {
         <p className="mt-1 min-h-[4.5rem] text-sm font-bold text-cream/85">{s.text}</p>
         <div className="mt-2 flex justify-center gap-1.5" aria-hidden>
           {STEPS.map((_, i) => (
-            <span key={i} className={`h-2 rounded-full transition-all ${i === step ? "w-6 bg-yellow" : "w-2 bg-white/25"}`} />
+            <span key={i} className={`h-2 rounded-full transition-[width,background-color] duration-200 ${i === step ? "w-6 bg-yellow" : "w-2 bg-white/25"}`} />
           ))}
         </div>
         <div className="mt-3 grid grid-cols-[auto_1fr] gap-2">

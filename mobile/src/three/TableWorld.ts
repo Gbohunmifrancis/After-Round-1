@@ -119,6 +119,8 @@ interface TokenObj {
   side: THREE.MeshStandardMaterial;
   state: TokenState;
   y: number;
+  /** Where the token settles, without the selected bob: the labels follow this so they don't move every frame. */
+  restY: number;
   hover: boolean;
 }
 
@@ -143,6 +145,10 @@ export class TableWorld {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+  /** The camera without sway and shake: name tags are placed with it, so they only move when something real moves. */
+  private labelCamera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+  private lastFrame = 0;
+  private fxAlive = false;
   private clock = new THREE.Clock();
   private raf = 0;
   private visible = true;
@@ -172,6 +178,7 @@ export class TableWorld {
   private fireflies!: { points: THREE.Points; base: Float32Array };
   private observers: { disconnect(): void }[] = [];
   private tmp = new THREE.Vector3();
+  private tmpCentre = new THREE.Vector3();
 
   private size = { w: 1, h: 1 };
   private labelSink: ((labels: TableLabels) => void) | null = null;
@@ -298,7 +305,7 @@ export class TableWorld {
       mesh.userData.target = target;
       group.add(mesh);
       this.scene.add(group);
-      this.tokens.set(target, { target, s: spot.s, group, mesh, top: topMat, side: sideMat, state: "free", y: 0, hover: false });
+      this.tokens.set(target, { target, s: spot.s, group, mesh, top: topMat, side: sideMat, state: "free", y: 0, restY: 0, hover: false });
     });
   }
 
@@ -473,7 +480,9 @@ export class TableWorld {
   /** Gentle camera parallax from a finger drag (x, y in -1..1). */
   lean(x: number, y: number) {
     this.parallax.set(x, y);
+    this.leanUntil = performance.now() + 250;
   }
+  private leanUntil = 0;
 
   onLabels(fn: ((labels: TableLabels) => void) | null) {
     this.labelSink = fn;
@@ -517,6 +526,7 @@ export class TableWorld {
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    this.labelCamera.aspect = w / h;
     const vf = THREE.MathUtils.degToRad(this.camera.fov / 2);
     const hf = Math.atan(Math.tan(vf) * this.camera.aspect);
     // Close-up: the board nearly fills the width; the hands reach in from beyond the frame (the reference shot).
@@ -524,6 +534,7 @@ export class TableWorld {
     const dH = (5.0 * Math.sin(ELEV) + 1.6) / Math.tan(vf);
     this.dist = Math.max(dW, dH, 9);
     this.camera.updateProjectionMatrix();
+    this.labelCamera.updateProjectionMatrix();
   }
   private dist = 12;
 
@@ -533,10 +544,14 @@ export class TableWorld {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
     if (!this.visible) return;
-    const dt = Math.min(0.05, this.clock.getDelta());
     const now = performance.now();
-    const t = now / 1000;
     const s = this.state;
+    // three.js runs on the JS thread here, next to taps, timers and the live connection: full frame rate only while something
+    // fast is on screen (the reveal, shake, dust, confetti, a drag); the ambient motion between reads fine at 30 fps.
+    if (!this.busy(now) && now - this.lastFrame < 32) return;
+    this.lastFrame = now;
+    const dt = Math.min(0.05, this.clock.getDelta());
+    const t = now / 1000;
     const reduced = !!s?.reducedMotion;
 
     // camera: gentle sway + parallax + shake
@@ -544,6 +559,9 @@ export class TableWorld {
     const px = reduced ? 0 : this.parallax.x * 0.35;
     const py = reduced ? 0 : this.parallax.y * 0.2;
     this.camera.position.set(LOOK.x + sway + px, LOOK.y + this.dist * Math.sin(ELEV) + py, LOOK.z + this.dist * Math.cos(ELEV));
+    this.labelCamera.position.set(LOOK.x + px, LOOK.y + this.dist * Math.sin(ELEV) + py, LOOK.z + this.dist * Math.cos(ELEV));
+    this.labelCamera.lookAt(LOOK);
+    this.labelCamera.updateMatrixWorld();
     if (this.shake > 0 && !reduced) {
       const a = this.shake * 0.18;
       this.camera.position.x += (Math.random() - 0.5) * a;
@@ -562,6 +580,13 @@ export class TableWorld {
     this.updateLabels();
   };
 
+  /** Something on the table is moving fast enough to need every frame. */
+  private busy(now: number): boolean {
+    if (this.shake > 0 || this.fxAlive || now < this.leanUntil) return true;
+    if (this.revealKey !== null && now - this.revealStart < this.timeline().T_DONE + 1200) return true;
+    return false;
+  }
+
   private updateTokens(s: WorldState, t: number, dt: number) {
     let hoverTarget: number | null = null;
     if (s.interactive && this.pointer.x > -2) {
@@ -577,6 +602,7 @@ export class TableWorld {
       else if (selected) ty = 0.26 + Math.sin(t * 4) * 0.05;
       else if (tok.target === hoverTarget && (tok.state === "free" || tok.state === "auction")) ty = 0.12;
       else if (tok.state === "taken" || tok.state === "disabled") ty = -0.08;
+      tok.restY = selected && !sunk ? 0.26 : ty;
       tok.y = lerp(tok.y, ty, 1 - Math.exp(-dt * 12));
       tok.group.position.y = tok.y;
       if (selected && !sunk) tok.group.rotation.y = Math.sin(t * 2) * 0.12;
@@ -689,6 +715,7 @@ export class TableWorld {
     }
     this.centerLight.intensity = rv && el > T_IMPACT ? 6 + Math.sin(t * 8) * 1.5 : lerp(this.centerLight.intensity, 0, 0.1);
 
+    const c = this.tmpCentre.set(0, 0.4, 0).project(this.camera);
     let k = 0;
     for (const spec of s.seats) {
       const seat = this.seats.get(spec.playerId);
@@ -712,7 +739,6 @@ export class TableWorld {
       sm.color.setRGB(tint[0] * pose.tint, tint[1] * pose.tint, tint[2] * pose.tint);
       // fingers point at the table centre in screen space
       const a = this.tmp.copy(seat.group.position).project(this.camera);
-      const c = new THREE.Vector3(0, 0.4, 0).project(this.camera);
       sm.rotation = Math.atan2(-(c.x - a.x) * this.camera.aspect, c.y - a.y) + pose.rot;
       const gm = seat.glow.material as THREE.SpriteMaterial;
       gm.opacity = lerp(gm.opacity, pose.glow, 0.25);
@@ -772,6 +798,7 @@ export class TableWorld {
       d.col[i * 3 + 2] *= 0.97 + f * 0.03;
       if (d.life[i] <= 0) d.pos[i * 3 + 1] = -99;
     }
+    this.fxAlive = alive || this.confetti.mesh.visible;
     if (alive) {
       d.points.geometry.attributes.position.needsUpdate = true;
       d.points.geometry.attributes.color.needsUpdate = true;
@@ -812,22 +839,23 @@ export class TableWorld {
     pos.needsUpdate = true;
   }
 
-  private project(v: THREE.Vector3) {
-    const p = this.tmp.copy(v).project(this.camera);
+  private project(v: THREE.Vector3, camera: THREE.Camera = this.camera) {
+    const p = this.tmp.copy(v).project(camera);
     return { x: Math.round((p.x * 0.5 + 0.5) * this.size.w), y: Math.round((-p.y * 0.5 + 0.5) * this.size.h) };
   }
 
   /** Where the centre label, each seat's name tag and each taken token's avatar go (sent only when something moved). */
   private updateLabels() {
     if (!this.labelSink) return;
-    const out: TableLabels = { center: this.project(new THREE.Vector3(0, 0.25, 0)), seats: {}, tokens: {} };
+    const cam = this.labelCamera;
+    const out: TableLabels = { center: this.project(new THREE.Vector3(0, 0.25, 0), cam), seats: {}, tokens: {} };
     for (const [id, seat] of this.seats) {
       const far = Math.cos(seat.angle);
       const r = 4.75 + Math.max(0, far) * 1.6;
-      out.seats[id] = this.project(new THREE.Vector3(Math.sin(seat.angle) * r, far > 0.3 ? 1.6 : -0.2, -Math.cos(seat.angle) * r));
+      out.seats[id] = this.project(new THREE.Vector3(Math.sin(seat.angle) * r, far > 0.3 ? 1.6 : -0.2, -Math.cos(seat.angle) * r), cam);
     }
     for (const tok of this.tokens.values()) {
-      out.tokens[tok.target] = this.project(new THREE.Vector3(tok.group.position.x + 0.42 * tok.s, tok.y + 0.35 * tok.s, tok.group.position.z - 0.3 * tok.s));
+      out.tokens[tok.target] = this.project(new THREE.Vector3(tok.group.position.x + 0.42 * tok.s, tok.restY + 0.35 * tok.s, tok.group.position.z - 0.3 * tok.s), cam);
     }
     const key = JSON.stringify(out);
     if (key === this.lastLabels) return;

@@ -527,6 +527,7 @@ a {
   background: linear-gradient(180deg, #6bf5bb, #0e9f6e);
   box-shadow: 0 0 10px rgba(46, 211, 143, 0.7);
   transition: width 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* width (not scaleX) on purpose: scaling would squash the rounded end; this bar changes rarely, so the layout cost is one-off */
 }
 
 /* Inputs */
@@ -570,9 +571,11 @@ a {
 
 /* ---------- Motion ---------- */
 
+/* Moves with transform, not left: this runs on every 3D button at once, and animating left re-lays them out every frame.
+   The streak is 40% of the button wide, so 500% of its own width is the old left: -60% → 140%. */
 @keyframes shine {
-  0%, 60% { left: -60%; }
-  100% { left: 140%; }
+  0%, 60% { transform: translateX(0) rotate(18deg); }
+  100% { transform: translateX(500%) rotate(18deg); }
 }
 @keyframes coin-spin {
   0%, 70% { transform: rotateY(0deg); }

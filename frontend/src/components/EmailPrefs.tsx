@@ -7,6 +7,7 @@ import { MailIcon } from "./VerifyEmail";
 import { setFeatureUpdates } from "@/lib/account-api";
 import { ApiError } from "@/lib/http";
 import { useIsGuest, useSession } from "@/lib/session";
+import { SwitchKnob } from "./SwitchKnob";
 
 /** Profile card: the account email, whether it is verified, feature-update emails on/off, and a link to change the password. */
 export function EmailPrefs() {
@@ -61,9 +62,7 @@ export function EmailPrefs() {
           <span className="block font-extrabold">Feature updates</span>
           <span className="block text-xs font-semibold text-muted">{verified ? "New games, story chapters and events. A few a month at most." : "Verify your email to get them."}</span>
         </span>
-        <span className={`relative inline-block h-7 w-12 shrink-0 rounded-full transition ${on ? "bg-green" : "bg-white/15"}`}>
-          <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-6" : "left-1"}`} />
-        </span>
+        <SwitchKnob on={on} />
       </button>
       {error && <p className="mt-2 text-xs font-bold text-coral">{error}</p>}
       <p className="mt-2 text-[11px] font-semibold text-muted">Codes, password and security emails are always sent.</p>

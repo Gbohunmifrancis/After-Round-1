@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AuctionSheet } from "@/components/match/AuctionSheet";
@@ -16,12 +16,15 @@ import { contentUrl } from "@/shared/game-api";
 import { useMatch, type PlayerEscapedPayload, type PowerUsedPayload } from "@/shared/realtime";
 import { isGuestSession, usePrefs, useSession } from "@/shared/session";
 import type { GameEvent, MatchPlayerView, MatchView, ShopItemView } from "@/shared/types";
-import { TableScene, type TableReveal, type TableSeat } from "@/three/TableScene";
+import type { TableReveal, TableSeat } from "@/three/TableScene";
 import type { RevealStage, TablePhase } from "@/three/TableWorld";
 import { Avatar, Backdrop, Btn, Chip, Eyebrow, Title, WoodTile } from "@/ui/kit";
 import { Icon } from "@/ui/Icon";
 import { confirm, toast } from "@/ui/overlays";
 import { C, F } from "@/ui/theme";
+
+// three.js (~0.8 MB of JS) is evaluated when a match opens, not at app launch: Expo Router loads every route module up front.
+const TableScene = lazy(() => import("@/three/TableScene").then((m) => ({ default: m.TableScene })));
 
 function phaseTotal(match: MatchView): number {
   const pace = speedInfo(match.speed);
@@ -379,23 +382,25 @@ export default function MatchScreen() {
               </View>
               <View style={{ flex: 1, justifyContent: "center" }}>
                 <GbedeBurst show={chant.gbede} />
-                <TableScene
-                  phase={tablePhase}
-                  targets={match.snapshot?.targets ?? null}
-                  range={{ min: boardMin, max: boardMax }}
-                  me={myId}
-                  selected={phase === "TargetSelection" ? selectedTarget : phase === "FingerSelection" ? (mine?.target ?? null) : null}
-                  interactive={phase === "TargetSelection" && !targetLocked && !watching}
-                  inAuction={inAuction}
-                  seats={seats}
-                  reveal={reveal}
-                  reducedMotion={reducedMotion}
-                  onPick={(t) => void pickTarget(t)}
-                  onStage={(st) => setRevealUi({ key: reveal?.key ?? null, stage: st })}
-                  center={center}
-                  fallback={flat}
-                  beatMs={chant.beatMs}
-                />
+                <Suspense fallback={flat}>
+                  <TableScene
+                    phase={tablePhase}
+                    targets={match.snapshot?.targets ?? null}
+                    range={{ min: boardMin, max: boardMax }}
+                    me={myId}
+                    selected={phase === "TargetSelection" ? selectedTarget : phase === "FingerSelection" ? (mine?.target ?? null) : null}
+                    interactive={phase === "TargetSelection" && !targetLocked && !watching}
+                    inAuction={inAuction}
+                    seats={seats}
+                    reveal={reveal}
+                    reducedMotion={reducedMotion}
+                    onPick={(t) => void pickTarget(t)}
+                    onStage={(st) => setRevealUi({ key: reveal?.key ?? null, stage: st })}
+                    center={center}
+                    fallback={flat}
+                    beatMs={chant.beatMs}
+                  />
+                </Suspense>
                 <ChantStrip line={chant.line} />
               </View>
 

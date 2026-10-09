@@ -55,7 +55,7 @@ export function ChantStrip({ line }: { line: number | null }) {
   return (
     <div aria-hidden className="pointer-events-none mx-auto mt-1 flex max-w-sm flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-center">
       {CHANT_LINES.slice(0, 3).map((l, i) => (
-        <span key={l} className={`marker text-sm transition-all duration-300 ${i === line ? "scale-110 text-yellow drop-shadow-[0_0_8px_rgba(246,199,68,.7)]" : i < line ? "text-cream/60" : "text-cream/30"}`}>
+        <span key={l} className={`marker text-sm transition-[scale,color,filter] duration-300 ${i === line ? "scale-110 text-yellow drop-shadow-[0_0_8px_rgba(246,199,68,.7)]" : i < line ? "text-cream/60" : "text-cream/30"}`}>
           {l}
           {i < 2 ? "…" : "!"}
         </span>

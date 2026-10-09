@@ -21,6 +21,7 @@ import { useUsernameCheck, usernameHint } from "@/components/Username";
 import { avatars, characters } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
 import { useLite } from "@/lib/lite";
+import { useAfterIdle } from "@/lib/idle";
 import { isGuestSession, usePrefs, useSession } from "@/lib/session";
 
 const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
@@ -50,6 +51,7 @@ function Login() {
   const next = rawNext && /^\/(?![\/\\])/.test(rawNext) && !rawNext.startsWith("/login") ? rawNext : "/";
   const session = useSession();
   const lite = useLite();
+  const idle = useAfterIdle();
   const reduced = usePrefs((s) => s.reducedMotion) || lite;
   const [mode, setMode] = useState<Mode>(params.get("mode") === "login" ? "login" : "create");
   const [celebrate, setCelebrate] = useState<number | null>(null);
@@ -239,7 +241,7 @@ function Login() {
 
   return (
     <Shell nav={false} publicPage className="!px-0 !pt-0">
-      {!lite && <LobbyScene className="fixed inset-0 z-0" reducedMotion={reduced} celebrateKey={celebrate} />}
+      {!lite && idle && <LobbyScene className="fixed inset-0 z-0" reducedMotion={reduced} celebrateKey={celebrate} />}
       <div className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(ellipse_at_50%_35%,transparent_30%,rgba(5,8,25,0.75)_85%)]" />
 
       <div className="relative z-10 flex min-h-dvh flex-col px-4 pb-8 pt-3">

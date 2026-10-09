@@ -224,7 +224,7 @@ export function CatalogEditor({
         </div>
 
         {/* body */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="Name" hint="2–48 characters" error={fieldErr("name")} htmlFor="f-name">
               <input id="f-name" className={`field !h-11 ${fieldErr("name") ? "invalid" : ""}`} value={d.name} maxLength={48} onChange={(e) => set("name", e.target.value)} placeholder={isChar ? "e.g. Oga Juju" : "Name players see"} autoFocus={!isEdit} />

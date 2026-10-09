@@ -71,7 +71,7 @@ export function AuctionSheet({ onClose, auctions, mine, me, available, initialTa
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Reserve a target">
-      <div className="anim-bounce-in max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-[1.6rem] bg-[#0f1638] p-4 shadow-[0_-10px_40px_rgba(0,0,0,.6)]">
+      <div className="anim-bounce-in max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[1.6rem] bg-[#0f1638] p-4 shadow-[0_-10px_40px_rgba(0,0,0,.6)]">
         <div className="mb-3 flex items-start justify-between gap-2">
           <div className="plank">
             <h2 className="title-3d gold text-2xl leading-none">Reserve a Target</h2>

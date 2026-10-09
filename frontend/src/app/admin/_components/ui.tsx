@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/Icon";
+import { SwitchKnob } from "@/components/SwitchKnob";
 import { ApiError, TIER_COLOR, assetSrc, type ItemTier } from "@/lib/admin";
 
 /* ---------- Small icons the game's Icon set doesn't have ---------- */
@@ -109,9 +110,6 @@ export function Unavailable({ error, what, onRetry }: { error: unknown; what: st
 /* ---------- Controls ---------- */
 
 export function Toggle({ on, onChange, label, disabled, size = "md" }: { on: boolean; onChange: (next: boolean) => void; label: string; disabled?: boolean; size?: "sm" | "md" }) {
-  const w = size === "sm" ? "h-6 w-10" : "h-7 w-12";
-  const knob = size === "sm" ? "h-4 w-4" : "h-5 w-5";
-  const left = size === "sm" ? (on ? "left-5" : "left-1") : on ? "left-6" : "left-1";
   return (
     <button
       type="button"
@@ -121,9 +119,9 @@ export function Toggle({ on, onChange, label, disabled, size = "md" }: { on: boo
       title={label}
       disabled={disabled}
       onClick={() => onChange(!on)}
-      className={`relative inline-block shrink-0 rounded-full transition disabled:opacity-40 ${w} ${on ? "bg-green shadow-[0_0_12px_rgba(46,211,143,.45)]" : "bg-white/15"}`}
+      className="inline-flex shrink-0 rounded-full disabled:opacity-40"
     >
-      <span className={`absolute top-1 rounded-full bg-white shadow transition-all ${knob} ${left}`} />
+      <SwitchKnob on={on} size={size} className={on ? "shadow-[0_0_12px_rgba(46,211,143,.45)]" : ""} />
     </button>
   );
 }

@@ -19,6 +19,7 @@ import { gameApi } from "@/lib/game-api";
 import { useLobbyEvents, type LobbyTopic, type PresenceBatch } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { useLite } from "@/lib/lite";
+import { useAfterIdle } from "@/lib/idle";
 import { usePrefs, useSession } from "@/lib/session";
 import type { ChallengeView, PresenceView } from "@/lib/types";
 
@@ -31,6 +32,7 @@ export default function HomePage() {
   const player = useSession((s) => s.player);
   const reduced = usePrefs((s) => s.reducedMotion);
   const lite = useLite();
+  const idle = useAfterIdle();
   const [joinOpen, setJoinOpen] = useState(false);
   const [code, setCode] = useState("");
   const [joining, setJoining] = useState(false);
@@ -195,8 +197,8 @@ export default function HomePage() {
     <Shell hud>
       {/* Hero with live 3D backdrop */}
       <section className="relative -mx-4 h-[330px] overflow-hidden">
-        {/* Lite mode: no 3D backdrop (its engine is never downloaded). */}
-        {!lite && <LobbyScene className="absolute inset-0" reducedMotion={reduced} board={false} hands={4} />}
+        {/* Lite mode: no 3D backdrop (its engine is never downloaded); otherwise it loads once the page is idle. */}
+        {!lite && idle && <LobbyScene className="absolute inset-0" reducedMotion={reduced} board={false} hands={4} />}
         <Spotlight />
         <div className="absolute left-2 top-4">
           <Logo size="md" />

@@ -26,6 +26,7 @@ import { LiveAlerts } from "./LiveAlerts";
 import { SocialToasts } from "./SocialToasts";
 import { SpeedPicker } from "./SpeedPicker";
 import { BackButton, MenuGlyph, RefreshButton } from "./NavButtons";
+import { SwitchKnob } from "./SwitchKnob";
 
 export { BackButton, RefreshButton };
 
@@ -143,11 +144,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
   const autoLite = useAutoLite();
   const liteOn = lite ?? autoLite;
   const row = "flex items-center justify-between rounded-2xl bg-ink-deep/60 px-4 py-3";
-  const toggle = (on: boolean) => (
-    <span className={`relative inline-block h-7 w-12 rounded-full transition ${on ? "bg-green" : "bg-white/15"}`}>
-      <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-6" : "left-1"}`} />
-    </span>
-  );
+  const toggle = (on: boolean) => <SwitchKnob on={on} />;
   return (
     <Modal open={open} onClose={onClose} title={<h2 className="title-3d text-3xl">Settings</h2>}>
       <div className="space-y-2">

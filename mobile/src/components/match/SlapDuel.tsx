@@ -1,6 +1,7 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
+import Reanimated, { useAnimatedStyle, useFrameCallback, useSharedValue, type SharedValue } from "react-native-reanimated";
 import { sfx, sound } from "@/lib/sound";
 import { thud } from "@/lib/feedback";
 import { ASSETS } from "@/shared/asset-index";
@@ -17,6 +18,7 @@ import { C, F } from "@/ui/theme";
 
 const TIMING = { introMs: 1200, resolveMs: 1800, beats: { swing: 60, impact: 220, stamp: 320, coins: 620, settle: 1050 } };
 const gaugePosition = (t: number, start: number, period: number) => {
+  "worklet";
   const phase = (Math.max(0, t - start) / period) % 2;
   return phase < 1 ? phase : 2 - phase;
 };
@@ -40,7 +42,10 @@ export function SlapDuel({ match, me, subscribe, press, onDone, onCoins }: { mat
   const [early, setEarly] = useState(false);
   const offset = useRef<number | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const [needle] = useState(() => ({ slapper: new Animated.Value(0), defender: new Animated.Value(0) }));
+  // The needles run on the UI thread (Reanimated), so a busy JS thread can't make them stutter in a timing game.
+  const needleSlapper = useSharedValue(0);
+  const needleDefender = useSharedValue(0);
+  const clock = useSharedValue({ live: false, offset: 0, startsAt: 0, slapperPeriod: 1000, defenderPeriod: 1000, slapperAt: -1, defenderAt: -1 });
   const [swing] = useState(() => new Animated.Value(0));
   const [shake] = useState(() => new Animated.Value(0));
   const [stamp] = useState(() => new Animated.Value(0));
@@ -117,21 +122,29 @@ export function SlapDuel({ match, me, subscribe, press, onDone, onCoins }: { mat
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [duelId]);
 
-  // The needles: each side's triangle wave on the server clock.
+  // The needles: each side's triangle wave on the server clock, computed per frame on the UI thread.
+  const needles = useFrameCallback(() => {
+    const c = clock.value;
+    if (!c.live) return;
+    const t = Date.now() + c.offset;
+    needleSlapper.value = gaugePosition(c.slapperAt >= 0 ? c.slapperAt : t, c.startsAt, c.slapperPeriod);
+    needleDefender.value = gaugePosition(c.defenderAt >= 0 ? c.defenderAt : t, c.startsAt, c.defenderPeriod);
+  }, false);
   useEffect(() => {
-    if (!duel || (phase !== "live" && phase !== "intro")) return;
-    let raf = 0;
-    const loop = () => {
-      const t = serverNow();
-      for (const role of ["slapper", "defender"] as const) {
-        const at = pressedAt[`${duel.duelId}:${role}`];
-        const period = role === "slapper" ? duel.slapperPeriodMs : duel.defenderPeriodMs;
-        needle[role].setValue(gaugePosition(at ?? t, duel.startsAtMs, period));
-      }
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    const live = !!duel && (phase === "live" || phase === "intro");
+    if (duel) {
+      clock.set({
+        live,
+        offset: offset.current ?? 0,
+        startsAt: duel.startsAtMs,
+        slapperPeriod: duel.slapperPeriodMs,
+        defenderPeriod: duel.defenderPeriodMs,
+        slapperAt: pressedAt[`${duel.duelId}:slapper`] ?? -1,
+        defenderAt: pressedAt[`${duel.duelId}:defender`] ?? -1,
+      });
+    }
+    needles.setActive(live);
+    return () => needles.setActive(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [duel, phase, pressedAt]);
 
@@ -286,8 +299,8 @@ export function SlapDuel({ match, me, subscribe, press, onDone, onCoins }: { mat
 
       {!outcome && (
         <>
-          <Gauge label={duel.defenderId === me ? "Your dodge" : `${defender?.displayName ?? "Defender"}'s dodge`} value={needle.defender} zone={duel.zoneCenter} bands={duel} tone={C.coral} />
-          <Gauge label={duel.slapperId === me ? "Your slap" : `${slapper?.displayName ?? "Champion"}'s slap`} value={needle.slapper} zone={duel.zoneCenter} bands={duel} tone={C.yellow} />
+          <Gauge label={duel.defenderId === me ? "Your dodge" : `${defender?.displayName ?? "Defender"}'s dodge`} value={needleDefender} zone={duel.zoneCenter} bands={duel} tone={C.coral} />
+          <Gauge label={duel.slapperId === me ? "Your slap" : `${slapper?.displayName ?? "Champion"}'s slap`} value={needleSlapper} zone={duel.zoneCenter} bands={duel} tone={C.yellow} />
         </>
       )}
 
@@ -333,16 +346,24 @@ export function SlapDuel({ match, me, subscribe, press, onDone, onCoins }: { mat
   );
 }
 
-function Gauge({ label, value, zone, bands, tone }: { label: string; value: Animated.Value; zone: number; bands: { goodBand: number; greatBand: number; perfectBand: number }; tone: string }) {
+function Gauge({ label, value, zone, bands, tone }: { label: string; value: SharedValue<number>; zone: number; bands: { goodBand: number; greatBand: number; perfectBand: number }; tone: string }) {
   const [w, setW] = useState(300);
+  const width = useSharedValue(300);
+  const needleStyle = useAnimatedStyle(() => ({ transform: [{ translateX: value.value * (width.value - 5) }] }));
   return (
     <View style={{ gap: 4 }}>
       <Text style={s.gaugeLabel}>{label}</Text>
-      <View style={s.gauge} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      <View
+        style={s.gauge}
+        onLayout={(e) => {
+          setW(e.nativeEvent.layout.width);
+          width.set(e.nativeEvent.layout.width);
+        }}
+      >
         <View style={[s.band, { left: (zone - bands.goodBand) * w, width: bands.goodBand * 2 * w, backgroundColor: "rgba(46,211,143,0.25)" }]} />
         <View style={[s.band, { left: (zone - bands.greatBand) * w, width: bands.greatBand * 2 * w, backgroundColor: "rgba(46,211,143,0.5)" }]} />
         <View style={[s.band, { left: (zone - bands.perfectBand) * w, width: bands.perfectBand * 2 * w, backgroundColor: C.greenGlow }]} />
-        <Animated.View style={[s.needle, { backgroundColor: tone, transform: [{ translateX: value.interpolate({ inputRange: [0, 1], outputRange: [0, w - 5] }) }] }]} />
+        <Reanimated.View style={[s.needle, { backgroundColor: tone }, needleStyle]} />
       </View>
     </View>
   );

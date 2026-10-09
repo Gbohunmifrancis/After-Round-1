@@ -10,7 +10,7 @@ import type { LeaderboardRow, LeaderboardView } from "@/shared/types";
 import { Hud, TopBar } from "@/ui/chrome";
 import { Avatar, Body, Btn, Chip, ErrorLine, Marker, Panel, Star, Title, WoodTile } from "@/ui/kit";
 import { Icon } from "@/ui/Icon";
-import { Page } from "@/ui/Page";
+import { PageList } from "@/ui/Page";
 import { C, F } from "@/ui/theme";
 
 const SCOPES = [
@@ -65,8 +65,8 @@ export default function Leaderboard() {
   const rest = rows.slice(3);
   const meRow = board.data?.me;
 
-  return (
-    <Page tabs onRefresh={board.reload} refreshing={board.loading}>
+  const header = (
+    <View style={{ gap: 14 }}>
       <Hud />
       <TopBar back={false} eyebrow="Our people play further" title="Leaderboard" />
       <WoodTile style={s.tabs}>
@@ -119,29 +119,11 @@ export default function Leaderboard() {
         </Panel>
       )}
 
-      {rest.map((r) => (
-        <Panel flat key={r.playerId} style={[s.row, r.playerId === player?.id && { borderColor: C.greenGlow, borderWidth: 2 }]}>
-          <Text style={s.rank}>#{r.rank}</Text>
-          <Avatar id={r.avatarId} size={38} isBot={r.isBot} ring={r.isBot ? C.bot : undefined} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Text style={s.name} numberOfLines={1}>
-                {r.playerId === player?.id ? "You" : r.displayName}
-              </Text>
-              {r.isBot && <BotChip />}
-            </View>
-            <Text style={s.meta} numberOfLines={1}>
-              {r.username ? `@${r.username} · ` : ""}
-              {r.wins}W {r.losses ?? 0}L · 🔥 {r.winStreak}
-              {(r.slapsLanded ?? 0) > 0 ? ` · 👋 ${r.slapsLanded}` : ""}
-            </Text>
-          </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Star size={16} />
-            <Text style={s.rp}>{r.roundPoints}</Text>
-          </View>
-        </Panel>
-      ))}
+    </View>
+  );
+
+  const footer = (
+    <View style={{ gap: 14 }}>
       {board.data?.hasMore && <Btn label={more ? "Loading…" : "Show more"} tone="dark" size="sm" busy={more} onPress={() => void loadMore()} />}
       {board.data && rows.length === 0 && (
         <Panel style={{ alignItems: "center", gap: 6 }}>
@@ -151,7 +133,47 @@ export default function Leaderboard() {
         </Panel>
       )}
       <Marker style={{ textAlign: "center" }}>Good game, bigger stories</Marker>
-    </Page>
+    </View>
+  );
+
+  // Ranks 4+ are virtualized: "Show more" keeps adding 50, and only the rows on screen are drawn.
+  return (
+    <PageList
+      tabs
+      onRefresh={board.reload}
+      refreshing={board.loading}
+      data={rest}
+      keyExtractor={(r) => r.playerId}
+      renderItem={({ item }) => <BoardRow row={item} me={item.playerId === player?.id} />}
+      header={header}
+      footer={footer}
+    />
+  );
+}
+
+function BoardRow({ row: r, me }: { row: LeaderboardRow; me: boolean }) {
+  return (
+    <Panel flat style={[s.row, me && { borderColor: C.greenGlow, borderWidth: 2 }]}>
+      <Text style={s.rank}>#{r.rank}</Text>
+      <Avatar id={r.avatarId} size={38} isBot={r.isBot} ring={r.isBot ? C.bot : undefined} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Text style={s.name} numberOfLines={1}>
+            {me ? "You" : r.displayName}
+          </Text>
+          {r.isBot && <BotChip />}
+        </View>
+        <Text style={s.meta} numberOfLines={1}>
+          {r.username ? `@${r.username} · ` : ""}
+          {r.wins}W {r.losses ?? 0}L · 🔥 {r.winStreak}
+          {(r.slapsLanded ?? 0) > 0 ? ` · 👋 ${r.slapsLanded}` : ""}
+        </Text>
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        <Star size={16} />
+        <Text style={s.rp}>{r.roundPoints}</Text>
+      </View>
+    </Panel>
   );
 }
 

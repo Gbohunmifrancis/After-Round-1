@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useConsent } from "@/lib/consent";
 import { Modal } from "./Modal";
+import { SwitchKnob } from "./SwitchKnob";
 
 /** A chin-chin "cookie": the house snack. */
 export function ChinChin({ size = 44 }: { size?: number }) {
@@ -34,11 +35,7 @@ export function ChinChin({ size = 44 }: { size?: number }) {
 }
 
 function Toggle({ on, locked = false }: { on: boolean; locked?: boolean }) {
-  return (
-    <span className={`relative inline-block h-7 w-12 shrink-0 rounded-full transition ${on ? "bg-green" : "bg-white/15"} ${locked ? "opacity-60" : ""}`}>
-      <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-6" : "left-1"}`} />
-    </span>
-  );
+  return <SwitchKnob on={on} className={locked ? "opacity-60" : ""} />;
 }
 
 function ConsentSettings() {

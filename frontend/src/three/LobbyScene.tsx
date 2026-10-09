@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { sfx } from "@/lib/sound";
 import { canUseWebGL, coinFaceTexture, fontsReady, glowTexture, loadHands, tableTopTexture, tokenTexture } from "./textures";
@@ -323,6 +323,7 @@ export default function LobbyScene({ reducedMotion = false, board = true, hands 
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const world = useRef<LobbyWorld | null>(null);
+  const [shown, setShown] = useState(false);
 
   useEffect(() => {
     if (!container.current || !canvas.current || !canUseWebGL()) return;
@@ -333,7 +334,7 @@ export default function LobbyScene({ reducedMotion = false, board = true, hands 
       return;
     }
     world.current = w;
-    w.init().catch(() => undefined);
+    w.init().then(() => setShown(true), () => undefined);
     return () => {
       world.current = null;
       w.dispose();
@@ -346,7 +347,8 @@ export default function LobbyScene({ reducedMotion = false, board = true, hands 
 
   return (
     <div ref={container} className={`pointer-events-none ${className}`} aria-hidden>
-      <canvas ref={canvas} className="h-full w-full" />
+      {/* Fades in once the first frame is ready (it now loads after the page is idle, so it shouldn't pop in). */}
+      <canvas ref={canvas} className={`h-full w-full transition-opacity duration-500 ease-out ${shown ? "opacity-100" : "opacity-0"}`} />
     </div>
   );
 }

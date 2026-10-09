@@ -161,7 +161,7 @@ export function DialoguePlayer({ lines, story, background, caption, onDone, skip
           <div className="mt-2 flex items-center justify-between px-1">
             <div className="flex gap-1" aria-hidden>
               {lines.map((_, i) => (
-                <span key={i} className={`h-1.5 rounded-full transition-all ${i === index ? "w-5 bg-yellow" : i < index ? "w-1.5 bg-cream/70" : "w-1.5 bg-cream/25"}`} />
+                <span key={i} className={`h-1.5 rounded-full transition-[width,background-color] duration-200 ${i === index ? "w-5 bg-yellow" : i < index ? "w-1.5 bg-cream/70" : "w-1.5 bg-cream/25"}`} />
               ))}
             </div>
             <span className={`text-[11px] font-black uppercase tracking-[0.2em] text-cream/80 ${complete ? "animate-pulse" : "opacity-0"}`}>{index + 1 >= lines.length ? "Tap to finish" : "Tap to continue"} ▾</span>
