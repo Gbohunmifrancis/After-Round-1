@@ -29,6 +29,7 @@ import { refreshBalance } from "@/lib/api";
 import { playerColors } from "@/lib/assets";
 import { copy } from "@/lib/copy";
 import { useRoomBackdrop, useRoomLook } from "@/lib/catalog";
+import { useFitWidth } from "@/lib/fit";
 import { useMatch, type PlayerEscapedPayload, type PowerUsedPayload } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { useLite } from "@/lib/lite";
@@ -203,6 +204,10 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const [peekBusy, setPeekBusy] = useState(false);
   // The duel overlay stays up after the last slap until its result has been seen.
   const [duel, setDuel] = useState<{ matchId: string | null; seen: boolean; done: boolean }>({ matchId: null, seen: false, done: false });
+  // The table's width is what actually fits: measured from the real content above and below it (the Oracle's Whisper included).
+  const tableBox = useRef<HTMLDivElement>(null);
+  const belowBox = useRef<HTMLDivElement>(null);
+  const fitWidth = useFitWidth(tableBox, belowBox, 0.92);
   const duelState = duel.matchId === (match?.matchId ?? null) ? duel : { matchId: match?.matchId ?? null, seen: false, done: false };
   if (match?.phase === "SlapDuel" && !duelState.seen) setDuel({ ...duelState, seen: true });
 
@@ -510,9 +515,9 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 
           {elimination && (escaped || (match.escapeOrder?.length ?? 0) > 0) && <Standings match={match} me={myId} escaped={escaped} />}
 
-          <div className="relative -mx-3 mt-1">
+          <div ref={tableBox} className="relative -mx-3 mt-1">
             <GbedeBurst show={chant.gbede} />
-            <div className="mx-auto" style={{ width: `min(100%, max(200px, calc((100svh - ${tableReserve}px) / 0.92)))`, minWidth: "200px" }}>
+            <div className="mx-auto" style={{ width: fitWidth ? `min(100%, ${fitWidth}px)` : `min(100%, max(200px, calc((100svh - ${tableReserve}px) / 0.92)))`, minWidth: "200px" }}>
             {/* Lite mode (or no WebGL): the flat 2D board, and the 3D engine is never downloaded. */}
             {lite ? (
               flat
@@ -540,6 +545,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             )}
             </div>
           </div>
+          <div ref={belowBox}>
           <ChantStrip line={chant.line} />
 
           {phase === "Lobby" && (
@@ -639,6 +645,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
               )}
             </p>
           )}
+          </div>
 
           {!watching && (
             <button
