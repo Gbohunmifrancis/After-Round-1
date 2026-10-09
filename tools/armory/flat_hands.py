@@ -92,16 +92,25 @@ def tiled(tex: Image.Image, width: int, size) -> np.ndarray:
     return np.asarray(out).astype(np.float32)
 
 
+# On a real photo the shop renders' stamped all-over prints (Ankara dots, Adire circles, sparkle specks, embers, glyph rows...) read
+# as a skin condition, so the photo hands keep only the hand-drawn styles (henna, uli lines) and wear each material as a tint over
+# the real skin, strongest where the skin *is* the material (gold, bronze), lightest where it is a dye (indigo).
+PHOTO_OVERLAYS = {"lalle", "uli"}
+MATERIAL_MIX = {"gold": 0.85, "bronze": 0.8, "chalk": 0.6, "iron": 0.6, "terracotta": 0.55, "danfo": 0.55, "ebony": 0.6, "indigo": 0.4}
+
+
 def dress(col, a, cuff, tex, spec=None, n=0):
-    """The skin's look on the photo: its recipe's skin material and overlay (gen.py), its cuff textile, its bangles."""
+    """The skin's look on the photo: its recipe's skin material (as a tint) and hand-drawn overlay (gen.py), its cuff textile, its bangles."""
     skin = (a > 0.5) & (cuff < 0.5)
     rows = np.nonzero(cuff.max(axis=1) > 0.5)[0]
     cuff_top = int(rows.min()) if len(rows) else int(WORK * 0.9)
     rng = np.random.default_rng(zlib.crc32(f"{spec['key']}:{n}".encode()) if spec else 0)
     if spec:
         rgb = col / 255
-        rgb = gen.skin_material(spec["skin"], rgb, skin, rng)
-        rgb = gen.overlay(spec.get("overlay"), rgb, skin, cuff_top, rng)
+        k = MATERIAL_MIX.get(spec["skin"], 1.0)
+        rgb = rgb * (1 - k) + gen.skin_material(spec["skin"], rgb, skin, rng) * k
+        if spec.get("overlay") in PHOTO_OVERLAYS:
+            rgb = gen.overlay(spec.get("overlay"), rgb, skin, cuff_top, rng)
         col = np.clip(rgb, 0, 1) * 255
     ys, xs = np.nonzero(cuff > 0.5)
     if len(xs):

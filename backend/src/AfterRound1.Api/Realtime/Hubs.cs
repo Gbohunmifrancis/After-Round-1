@@ -117,11 +117,14 @@ public sealed class MatchHub : Hub
     private readonly PlayerService _players;
     private readonly RuntimeStats _stats;
 
-    public MatchHub(MatchOrchestrator orchestrator, PlayerService players, RuntimeStats stats)
+    private readonly AfterRound1.Api.Analytics.ActivityTracker? _activity;
+
+    public MatchHub(MatchOrchestrator orchestrator, PlayerService players, RuntimeStats stats, AfterRound1.Api.Analytics.ActivityTracker? activity = null)
     {
         _orchestrator = orchestrator;
         _players = players;
         _stats = stats;
+        _activity = activity;
     }
 
     public override Task OnConnectedAsync()
@@ -140,6 +143,7 @@ public sealed class MatchHub : Hub
         _players.Touch(PlayerId);
         if (state.FindPlayer(PlayerId) is not null)
         {
+            _activity?.PlayedOn(matchId, PlayerId, ClientPlatform.From(Context.GetHttpContext()));
             await _orchestrator.SetConnectedAsync(matchId, PlayerId, true);
         }
 

@@ -77,16 +77,14 @@ export function TurnPrompt({ match, me, myTurn, watching, serverOffset }: { matc
 
   if (myTurn) {
     return (
-      <div role="status" className="mx-auto mt-1 flex max-w-sm flex-col items-center text-center">
-        <div className="anim-pulse-big rounded-2xl bg-gradient-to-b from-[#ffe27a] to-yellow-deep px-5 py-2 shadow-[0_6px_0_#7a5208,0_12px_28px_rgba(0,0,0,.5)]">
-          <div className="title-3d text-[1.9rem] leading-none text-ink">{phase === "TargetSelection" ? "👇 PICK YOUR NUMBER" : "✋ LAY YOUR FINGERS"}</div>
-          <div className="mt-0.5 text-[12px] font-black text-ink/80">
-            {phase === "TargetSelection" ? "Tap the total you think all hands will make." : `Tap how many fingers you'll show for your ${match.selectedTargets[me] ?? ""}.`}
-          </div>
+      // One line, so the table keeps its size (the number pad and finger picker below say what to tap).
+      <div role="status" className="mx-auto mt-1 flex max-w-sm justify-center text-center">
+        <div
+          className="anim-pulse-big rounded-2xl bg-gradient-to-b from-[#ffe27a] to-yellow-deep px-5 py-1.5 shadow-[0_5px_0_#7a5208,0_10px_22px_rgba(0,0,0,.45)]"
+          title={phase === "TargetSelection" ? "Tap the total you think all hands will make." : `Tap how many fingers you'll show for your ${match.selectedTargets[me] ?? ""}.`}
+        >
+          <div className="title-3d text-[1.45rem] leading-none text-ink">{phase === "TargetSelection" ? "👇 PICK YOUR NUMBER" : "✋ LAY YOUR FINGERS"}</div>
         </div>
-        <span className="mt-1 animate-bounce text-2xl" aria-hidden>
-          ⬇️
-        </span>
       </div>
     );
   }

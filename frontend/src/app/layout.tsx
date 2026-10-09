@@ -27,16 +27,12 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-const SPLASH_PICK = `try{document.documentElement.dataset.splash=Math.random()<0.4?"brand":"hands"}catch(e){}`;
-
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" suppressHydrationWarning className={`${luckiest.variable} ${lilita.variable} ${nunito.variable} ${marker.variable} h-full antialiased`}>
       <head>
         {/* Google AdSense account (site verification). The ad script itself loads only on content pages: components/AdsGate.tsx. */}
         <meta name="google-adsense-account" content="ca-pub-4167159170101513" />
-        {/* Picks the loading screen before first paint: sometimes the AR1 brand lockup, otherwise the hands (components/Splash.tsx). */}
-        <script dangerouslySetInnerHTML={{ __html: SPLASH_PICK }} />
       </head>
       <body className="min-h-full flex flex-col">
         <BootSplash />

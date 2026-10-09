@@ -1741,6 +1741,41 @@ namespace AfterRound1.Api.Persistence.Migrations
                     b.ToTable("match_participants", (string)null);
                 });
 
+            modelBuilder.Entity("AfterRound1.Api.Persistence.MatchPlatform", b =>
+                {
+                    b.Property<string>("MatchId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("match_id");
+
+                    b.Property<string>("PlayerId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<DateTimeOffset>("JoinedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("joined_at");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("platform");
+
+                    b.HasKey("MatchId", "PlayerId")
+                        .HasName("pk_match_platforms");
+
+                    b.HasIndex("Day", "Platform")
+                        .HasDatabaseName("ix_match_platforms_day_platform");
+
+                    b.ToTable("match_platforms", (string)null);
+                });
+
             modelBuilder.Entity("AfterRound1.Api.Persistence.MatchRecord", b =>
                 {
                     b.Property<string>("Id")
@@ -2010,6 +2045,35 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasFilter("seen_at IS NULL");
 
                     b.ToTable("player_notices", (string)null);
+                });
+
+            modelBuilder.Entity("AfterRound1.Api.Persistence.PlayerPlatformDay", b =>
+                {
+                    b.Property<string>("PlayerId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<string>("Platform")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("platform");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen_at");
+
+                    b.HasKey("PlayerId", "Day", "Platform")
+                        .HasName("pk_player_platform_days");
+
+                    b.HasIndex("Day", "Platform")
+                        .HasDatabaseName("ix_player_platform_days_day_platform");
+
+                    b.ToTable("player_platform_days", (string)null);
                 });
 
             modelBuilder.Entity("AfterRound1.Api.Persistence.PlayerSession", b =>

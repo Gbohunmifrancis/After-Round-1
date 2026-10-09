@@ -138,6 +138,8 @@ function Report({ r, dim }: { r: AnalyticsReport; dim: boolean }) {
         <Kpi label="Devices" value={k.distinctDevices == null ? "—" : fmtInt(k.distinctDevices)} sub="signed in or up in range" def="Distinct devices seen at sign-up, guest start or sign-in in the range (account security records). Shown when that data exists." />
       </section>
 
+      <Platforms r={r} days={days} />
+
       <div className="mt-5 grid gap-5 xl:grid-cols-2">
         <ChartCard
           title="Active people"
@@ -321,6 +323,44 @@ function Retention({ r }: { r: AnalyticsReport }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+const PLATFORMS = [
+  { key: "web", label: "Web", color: "#86b6ef" },
+  { key: "android", label: "Android", color: "#4cf0a8" },
+  { key: "ios", label: "iOS", color: "#ffd34d" },
+];
+
+/** Web vs mobile: who used each app and who played on it, as totals for the range and per day. */
+function Platforms({ r, days }: { r: AnalyticsReport; days: string[] }) {
+  const p = r.platforms;
+  if (!p) return null;
+  const total = (key: string) => p.totals.find((t) => t.platform === key) ?? { platform: key, active: 0, played: 0, matches: 0 };
+  const mobile = ["android", "ios"].map(total).reduce((a, t) => ({ active: a.active + t.active, played: a.played + t.played, matches: a.matches + t.matches }), { active: 0, played: 0, matches: 0 });
+  const web = total("web");
+  const shown = PLATFORMS.filter((x) => x.key !== "ios" || total("ios").active + total("ios").played > 0);
+  const at = (d: string, key: string) => p.days.find((x) => x.day === d && x.platform === key);
+  return (
+    <div className="mt-5 grid gap-5 xl:grid-cols-[1fr_1.6fr]">
+      <section className="grid grid-cols-2 gap-3 self-start">
+        <Kpi label="Played on web" value={fmtInt(web.played)} sub={`${fmtInt(web.active)} used it · ${compact(web.matches)} matches`} def="People who sat down at a match from the website in the range (and how many opened the site at all), and the matches they played there." tone="#86b6ef" />
+        <Kpi label="Played on mobile" value={fmtInt(mobile.played)} sub={`${fmtInt(mobile.active)} used it · ${compact(mobile.matches)} matches`} def="People who sat down at a match from the Android or iOS app in the range (including offline games against the computer), how many opened the app, and the matches played there." tone="#4cf0a8" />
+        <Kpi label="Web only · mobile only" value={`${fmtInt(p.webOnly)} · ${fmtInt(p.mobileOnly)}`} sub="people in the range" def="People who used only the website, and people who used only the phone app, in the range." />
+        <Kpi label="Both" value={fmtInt(p.both)} sub="used web and mobile" def="People who used the website and the phone app in the range (same player id)." tone="#ffd34d" />
+      </section>
+      <ChartCard
+        title="Web vs mobile"
+        def="People who played at least one match each day, by the app they sat down from (a player on both counts once in each). How many opened each app and the matches played are in the tooltip and table. Older app builds are recognised by their network signature."
+        csv={{ name: `platforms-${r.from}-${r.to}`, rows: p.days.map((x) => ({ day: x.day, platform: x.platform, used: x.active, played: x.played, matches: x.matches })) }}
+      >
+        <ColumnChart
+          days={days}
+          series={shown.map((x) => ({ key: x.key, label: `Played · ${x.label}`, color: x.color, values: days.map((d) => at(d, x.key)?.played ?? 0) }))}
+          extra={(i) => shown.flatMap((x) => [{ label: `${x.label}: used`, value: fmtInt(at(days[i], x.key)?.active ?? 0) }, { label: `${x.label}: matches`, value: fmtInt(at(days[i], x.key)?.matches ?? 0) }])}
+        />
+      </ChartCard>
     </div>
   );
 }

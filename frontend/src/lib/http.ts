@@ -125,6 +125,7 @@ export async function authFetch(url: string, init: RequestInit = {}): Promise<Re
     }
     // The player's table speed: the server plays a match at the slowest speed of the people at it.
     headers.set("x-game-speed", usePrefs.getState().speed ?? "Normal");
+    headers.set("x-client-platform", "web");
     if (init.signal) return fetch(url, { ...init, headers });
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);

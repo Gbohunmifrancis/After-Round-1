@@ -74,6 +74,48 @@ public class AnalyticsTests : IClassFixture<AnalyticsFactory>
 
 
     [Fact]
+    public void Web_and_mobile_are_counted_per_app_and_people_on_both_once_each()
+    {
+        var clock = _factory.Clock;
+        clock.Fixed = Lagos(2033, 6, 10, 9);
+        var both = Account("Web And Phone");
+        var webOnly = Account("Laptop Only");
+        var tracker = S<ActivityTracker>();
+        tracker.SeenOn(both.Id, ClientPlatform.Web);
+        tracker.SeenOn(both.Id, ClientPlatform.Web); // the same app again that day is one row
+        tracker.PlayedOn("m-web", both.Id, ClientPlatform.Web);
+        tracker.PlayedOn("m-web", webOnly.Id, ClientPlatform.Web);
+        tracker.PlayedOn("m-web", webOnly.Id, ClientPlatform.Android); // a reconnect from another app keeps the first
+        clock.Advance(TimeSpan.FromHours(3));
+        tracker.PlayedOn("m-phone", both.Id, ClientPlatform.Android);
+        tracker.SeenOn(webOnly.Id, ClientPlatform.Unknown); // not told apart: not recorded
+        tracker.FlushPlatforms();
+
+        var r = Report(Lagos(2033, 6, 10), Lagos(2033, 6, 10)).Platforms;
+        var web = r.Totals.Single(t => t.Platform == ClientPlatform.Web);
+        var android = r.Totals.Single(t => t.Platform == ClientPlatform.Android);
+        Assert.Equal((2, 2, 1), (web.Active, web.Played, web.Matches));
+        Assert.Equal((1, 1, 1), (android.Active, android.Played, android.Matches));
+        Assert.Equal((1, 0, 1), (r.WebOnly, r.MobileOnly, r.Both));
+        Assert.Equal(2, r.Days.Count);
+    }
+
+    [Theory]
+    [InlineData("android", null, null, "android")]
+    [InlineData(null, "ios", null, "ios")]
+    [InlineData(null, null, "okhttp/4.12.0", "android")]
+    [InlineData(null, null, "Mozilla/5.0 (Windows NT 10.0)", "web")]
+    [InlineData("tv", null, "curl/8", "unknown")]
+    public void The_app_is_told_by_header_then_hub_query_then_user_agent(string? header, string? query, string? userAgent, string expected)
+    {
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        if (header is not null) http.Request.Headers[ClientPlatform.Header] = header;
+        if (query is not null) http.Request.QueryString = new($"?client={query}");
+        if (userAgent is not null) http.Request.Headers.UserAgent = userAgent;
+        Assert.Equal(expected, ClientPlatform.From(http));
+    }
+
+    [Fact]
     public void A_player_with_five_sessions_on_two_devices_counts_once_that_day()
     {
         var clock = _factory.Clock;

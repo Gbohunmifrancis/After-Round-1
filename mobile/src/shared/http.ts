@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { emit } from "./events";
 import { deviceId } from "./device";
 import { usePrefs, useSession, type AuthResult } from "./session";
@@ -110,12 +111,16 @@ export async function getAccessToken(): Promise<string | null> {
   return useSession.getState().token;
 }
 
+/** Which app this is, for the admin's web vs mobile analytics (sent with every request, and on the hub URLs). */
+export const CLIENT_PLATFORM = Platform.OS === "ios" ? "ios" : "android";
+
 export async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
   const send = async (token: string | null) => {
     const headers = new Headers(init.headers);
     if (token) headers.set("authorization", `Bearer ${token}`);
     if (!headers.has("x-device-id")) headers.set("x-device-id", deviceId());
     headers.set("x-game-speed", usePrefs.getState().speed ?? "Normal");
+    headers.set("x-client-platform", CLIENT_PLATFORM);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
     try {

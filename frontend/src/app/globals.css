@@ -713,22 +713,78 @@ a {
   /* Failsafe: hide on its own if scripts never take over. */
   animation: splash-failsafe 1ms linear 9s forwards;
 }
-.splash-brand { display: none; }
-html[data-splash="brand"] .splash-brand { display: flex; }
-html[data-splash="brand"] .splash-hands { display: none; }
-.splash-lockup {
-  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.55));
-  animation: splash-lockup-in 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both, splash-lockup-glow 2.4s ease-in-out 0.7s infinite;
+/* The logo splash (components/Splash.tsx, LogoSplash): rays, logo drop, six hands slamming, Ready · Set · Drop!. */
+.splash-rays {
+  position: absolute;
+  left: 50%;
+  top: 7.5rem;
+  width: 56rem;
+  height: 56rem;
+  margin: -28rem 0 0 -28rem;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(246, 199, 68, 0.2) 0 7deg, transparent 7deg 18deg);
+  -webkit-mask: radial-gradient(circle, #000 0, #000 16%, transparent 60%);
+  mask: radial-gradient(circle, #000 0, #000 16%, transparent 60%);
+  pointer-events: none;
+  animation: splash-rays-in 0.8s ease-out both, splash-spin 60s linear infinite;
 }
-@keyframes splash-lockup-in {
-  from { opacity: 0; transform: translateY(18px) scale(0.86); }
-  to { opacity: 1; transform: none; }
+.splash-glow {
+  position: absolute;
+  left: 50%;
+  top: 7.5rem;
+  width: 22rem;
+  height: 22rem;
+  margin: -11rem 0 0 -11rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(246, 199, 68, 0.42), rgba(246, 199, 68, 0) 65%);
+  pointer-events: none;
+  animation: splash-glow 2.4s ease-in-out 0.6s infinite;
 }
-@keyframes splash-lockup-glow {
-  0%, 100% { filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.55)); transform: scale(1); }
-  50% { filter: drop-shadow(0 0 22px rgba(246, 199, 68, 0.45)) drop-shadow(0 12px 28px rgba(0, 0, 0, 0.55)); transform: scale(1.03); }
+/* The lockup's navy backing panel is feathered so it never shows as a box over the rays. */
+.splash-drop {
+  -webkit-mask-image: radial-gradient(ellipse 60% 58% at 50% 48%, #000 62%, transparent 100%);
+  mask-image: radial-gradient(ellipse 60% 58% at 50% 48%, #000 62%, transparent 100%);
+  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.5));
+  animation: splash-drop 0.75s cubic-bezier(0.3, 0.6, 0.4, 1) both;
 }
-@media (prefers-reduced-motion: reduce) { .splash-lockup { animation: none; } }
+.splash-slam {
+  transform: rotate(var(--r));
+  filter: drop-shadow(4px 8px 6px rgba(0, 0, 0, 0.5));
+  animation: splash-slam 0.42s cubic-bezier(0.5, 0, 0.75, 0) both;
+}
+.splash-ready {
+  text-shadow: 0 4px 0 #7a5208, 0 8px 14px rgba(0, 0, 0, 0.5);
+  animation: splash-ready 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) 1.45s both;
+}
+.splash-spark {
+  position: absolute;
+  width: 0.7rem;
+  height: 0.7rem;
+  background: #fff6c4;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  scale: var(--k);
+  pointer-events: none;
+  animation: splash-twinkle 1.6s ease-in-out infinite both;
+}
+@keyframes splash-rays-in { from { opacity: 0; scale: 0.6; } }
+@keyframes splash-spin { to { rotate: 360deg; } }
+@keyframes splash-glow { 50% { opacity: 0.65; scale: 1.08; } }
+@keyframes splash-drop {
+  0% { opacity: 0; transform: translateY(-45vh) scale(1.12); }
+  55% { opacity: 1; transform: translateY(0) scale(1.07, 0.9); }
+  75% { transform: translateY(-6px) scale(0.98, 1.03); }
+  100% { transform: none; }
+}
+@keyframes splash-slam {
+  0% { opacity: 0; transform: translateY(-3rem) rotate(var(--r)) scale(1.35); }
+  70% { opacity: 1; transform: translateY(0.25rem) rotate(var(--r)) scale(0.97); }
+  100% { opacity: 1; transform: rotate(var(--r)); }
+}
+@keyframes splash-ready { from { opacity: 0; scale: 0.6; } }
+@keyframes splash-twinkle { 0%, 100% { opacity: 0.2; rotate: 0deg; } 50% { opacity: 1; rotate: 45deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .splash-rays, .splash-glow, .splash-drop, .splash-slam, .splash-ready, .splash-spark { animation: none; }
+}
 .splash-overlay.splash-leave { opacity: 0; visibility: hidden; pointer-events: none; }
 @keyframes splash-failsafe { to { opacity: 0; visibility: hidden; pointer-events: none; } }
 

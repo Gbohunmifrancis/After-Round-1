@@ -35,7 +35,7 @@ export type ConnectionStatus = "connecting" | "live" | "polling" | "offline";
 function buildConnection(path: string): HubConnection {
   return new HubConnectionBuilder()
     // Called on every (re)connect: always a fresh access token (refreshed first if it is about to expire).
-    .withUrl(`${API_URL}/hubs/${path}`, { accessTokenFactory: async () => (await getAccessToken()) ?? "" })
+    .withUrl(`${API_URL}/hubs/${path}?client=web`, { accessTokenFactory: async () => (await getAccessToken()) ?? "" })
     .withAutomaticReconnect([0, 1000, 2000, 5000, 10000])
     .configureLogging(LogLevel.Warning)
     .build();

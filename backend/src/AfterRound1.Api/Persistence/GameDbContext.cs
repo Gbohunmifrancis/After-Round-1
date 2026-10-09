@@ -42,6 +42,8 @@ public sealed class GameDbContext : DbContext
     public DbSet<AnalyticsPlayer> AnalyticsPlayers => Set<AnalyticsPlayer>();
     public DbSet<PlayerSession> Sessions => Set<PlayerSession>();
     public DbSet<OnlineSample> OnlineSamples => Set<OnlineSample>();
+    public DbSet<PlayerPlatformDay> PlatformDays => Set<PlayerPlatformDay>();
+    public DbSet<MatchPlatform> MatchPlatforms => Set<MatchPlatform>();
     public DbSet<ItemGrant> ItemGrants => Set<ItemGrant>();
     public DbSet<PlayerNotice> Notices => Set<PlayerNotice>();
 
@@ -413,6 +415,25 @@ public sealed class GameDbContext : DbContext
             b.HasIndex(x => x.StartedAt);
             b.HasIndex(x => new { x.PlayerId, x.StartedAt });
             b.HasIndex(x => x.EndedAt).HasFilter("ended_at IS NULL");
+        });
+
+        m.Entity<PlayerPlatformDay>(b =>
+        {
+            b.ToTable("player_platform_days");
+            b.HasKey(x => new { x.PlayerId, x.Day, x.Platform });
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.Platform).HasMaxLength(16);
+            b.HasIndex(x => new { x.Day, x.Platform });
+        });
+
+        m.Entity<MatchPlatform>(b =>
+        {
+            b.ToTable("match_platforms");
+            b.HasKey(x => new { x.MatchId, x.PlayerId });
+            b.Property(x => x.MatchId).HasMaxLength(64);
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.Platform).HasMaxLength(16);
+            b.HasIndex(x => new { x.Day, x.Platform });
         });
 
         m.Entity<OnlineSample>(b =>

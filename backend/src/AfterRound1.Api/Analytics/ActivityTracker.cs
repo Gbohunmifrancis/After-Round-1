@@ -165,6 +165,115 @@ public sealed class ActivityTracker
         return batch.Count;
     }
 
+    // ------------------------------------------------------------------ platforms (web vs mobile)
+
+    private readonly ConcurrentDictionary<(string PlayerId, string Platform), DateOnly> _platformRecorded = new();
+    private readonly ConcurrentDictionary<(string PlayerId, DateOnly Day, string Platform), DateTimeOffset> _pendingPlatformDays = new();
+    private readonly ConcurrentDictionary<(string MatchId, string PlayerId), (string Platform, DateOnly Day, DateTimeOffset At)> _pendingMatchPlatforms = new();
+
+    /// <summary>The player used this app (<see cref="ClientPlatform"/>) now. O(1); written by the next flush.</summary>
+    public void SeenOn(string playerId, string platform)
+    {
+        if (platform == ClientPlatform.Unknown)
+        {
+            return;
+        }
+
+        var now = _clock.UtcNow;
+        var day = _calendar.DayOf(now);
+        if (_platformRecorded.TryGetValue((playerId, platform), out var last) && last == day)
+        {
+            return;
+        }
+
+        _platformRecorded[(playerId, platform)] = day;
+        _pendingPlatformDays.TryAdd((playerId, day, platform), now);
+    }
+
+    /// <summary>The player sat down at a live match from this app (first join wins).</summary>
+    public void PlayedOn(string matchId, string playerId, string platform)
+    {
+        if (platform == ClientPlatform.Unknown)
+        {
+            return;
+        }
+
+        var now = _clock.UtcNow;
+        if (_pendingMatchPlatforms.TryAdd((matchId, playerId), (platform, _calendar.DayOf(now), now)))
+        {
+            SeenOn(playerId, platform);
+        }
+    }
+
+    /// <summary>Writes the pending platform days and match platforms (one statement per 1,000 rows each). Returns how many were sent.</summary>
+    public int FlushPlatforms()
+    {
+        var days = Drain(_pendingPlatformDays);
+        foreach (var chunk in days.Chunk(1000))
+        {
+            try
+            {
+                Execute("""
+                    INSERT INTO player_platform_days (player_id, day, platform, first_seen_at)
+                    SELECT * FROM unnest(@ids, @days, @platforms, @ats) ON CONFLICT DO NOTHING
+                    """,
+                    ("ids", chunk.Select(x => x.Key.PlayerId).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Varchar),
+                    ("days", chunk.Select(x => x.Key.Day).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Date),
+                    ("platforms", chunk.Select(x => x.Key.Platform).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Varchar),
+                    ("ats", chunk.Select(x => x.Value.UtcDateTime).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.TimestampTz));
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "Could not record platforms for {Count} players; retrying next flush", chunk.Length);
+                foreach (var (key, at) in chunk)
+                {
+                    _pendingPlatformDays.TryAdd(key, at);
+                }
+            }
+        }
+
+        var matches = Drain(_pendingMatchPlatforms);
+        foreach (var chunk in matches.Chunk(1000))
+        {
+            try
+            {
+                Execute("""
+                    INSERT INTO match_platforms (match_id, player_id, platform, day, joined_at)
+                    SELECT * FROM unnest(@matches, @ids, @platforms, @days, @ats) ON CONFLICT DO NOTHING
+                    """,
+                    ("matches", chunk.Select(x => x.Key.MatchId).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Varchar),
+                    ("ids", chunk.Select(x => x.Key.PlayerId).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Varchar),
+                    ("platforms", chunk.Select(x => x.Value.Platform).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Varchar),
+                    ("days", chunk.Select(x => x.Value.Day).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Date),
+                    ("ats", chunk.Select(x => x.Value.At.UtcDateTime).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.TimestampTz));
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "Could not record match platforms for {Count} players; retrying next flush", chunk.Length);
+                foreach (var (key, v) in chunk)
+                {
+                    _pendingMatchPlatforms.TryAdd(key, v);
+                }
+            }
+        }
+
+        return days.Count + matches.Count;
+    }
+
+    private static List<KeyValuePair<TKey, TValue>> Drain<TKey, TValue>(ConcurrentDictionary<TKey, TValue> pending) where TKey : notnull
+    {
+        var batch = new List<KeyValuePair<TKey, TValue>>();
+        foreach (var key in pending.Keys)
+        {
+            if (pending.TryRemove(key, out var value))
+            {
+                batch.Add(new(key, value));
+            }
+        }
+
+        return batch;
+    }
+
     // ------------------------------------------------------------------ sessions
 
     private sealed class SessionState

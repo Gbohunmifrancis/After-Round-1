@@ -4,7 +4,7 @@ import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } fro
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, API_URL, ApiError } from "./api";
 import { gameApi } from "./game-api";
-import { getAccessToken } from "./http";
+import { CLIENT_PLATFORM, getAccessToken } from "./http";
 import { useSession } from "./session";
 import type { ActionOutcome, DuelView, GameEvent, LeaderboardView, MatchEnvelope, MatchView, PresenceView, PrivateSelectionView } from "./types";
 
@@ -35,7 +35,7 @@ export type ConnectionStatus = "connecting" | "live" | "polling" | "offline";
 function buildConnection(path: string): HubConnection {
   return new HubConnectionBuilder()
     // Called on every (re)connect: always a fresh access token (refreshed first if it is about to expire).
-    .withUrl(`${API_URL}/hubs/${path}`, { accessTokenFactory: async () => (await getAccessToken()) ?? "" })
+    .withUrl(`${API_URL}/hubs/${path}?client=${CLIENT_PLATFORM}`, { accessTokenFactory: async () => (await getAccessToken()) ?? "" })
     .withAutomaticReconnect([0, 1000, 2000, 5000, 10000])
     .configureLogging(LogLevel.Warning)
     .build();

@@ -29,6 +29,13 @@ public sealed record EconomyDay(DateOnly Day, long Earned, long Spent, long Boug
 public sealed record LedgerReasonRow(DateOnly Day, string Reason, string Direction, string Category, long Coins, long Entries);
 public sealed record RevenueDay(DateOnly Day, string Currency, long Orders, decimal Amount, long Refunds, decimal Refunded);
 public sealed record DuelDay(DateOnly Day, long Duels, long CoinsWon, long CoinsLost);
+/// <summary>One app on one day: people who used it, people who played a match on it, and the matches they played there.</summary>
+public sealed record PlatformDay(DateOnly Day, string Platform, long Active, long Played, long Matches);
+public sealed record PlatformTotal(string Platform, long Active, long Played, long Matches);
+
+/// <summary>Web vs mobile over the range (docs/analytics.md, "Platforms"). Mobile is the Android and iOS apps together.</summary>
+public sealed record PlatformSplit(IReadOnlyList<PlatformTotal> Totals, long WebOnly, long MobileOnly, long Both, IReadOnlyList<PlatformDay> Days);
+
 public sealed record TopPlayerRow(string PlayerId, string DisplayName, string? Username, string Role, long Matches, long Wins, long RoundPoints, long Coins, long ActiveDays);
 
 public sealed record AnalyticsReport(
@@ -45,7 +52,8 @@ public sealed record AnalyticsReport(
     IReadOnlyList<LedgerReasonRow> EconomyByReason,
     IReadOnlyList<RevenueDay> Revenue,
     IReadOnlyList<DuelDay> Duels,
-    IReadOnlyList<TopPlayerRow> TopPlayers);
+    IReadOnlyList<TopPlayerRow> TopPlayers,
+    PlatformSplit Platforms);
 
 /// <summary>
 /// The admin Analytics page. PostgreSQL is the source of truth and every figure is an exact count over durable rows (definitions in
@@ -286,6 +294,41 @@ public sealed class AnalyticsReportService
             FROM m LEFT JOIN players p ON p.id = m.player_id ORDER BY m.matches DESC, m.wins DESC, m.player_id
             """, r => new TopPlayerRow(r.Str(0), r.Str(1), r.StrOrNull(2), r.Str(3), r.Long(4), r.Long(5), r.Long(6), r.Long(7), r.Long(8)));
 
+        // ---- Web vs mobile: which app people used (player_platform_days) and played matches from (match_platforms, plus the phone's offline
+        // matches against the computer, which only the Android app plays).
+        const string played = $$"""
+            mp AS (
+              SELECT m.day AS d, m.platform, m.player_id, m.match_id
+              FROM match_platforms m LEFT JOIN players p ON p.id = m.player_id WHERE m.day BETWEEN @from AND @to AND {{Human}}
+              UNION ALL
+              SELECT (o.ended_at AT TIME ZONE @tz)::date, 'android', o.player_id, 'offline:' || o.player_id || ':' || o.client_match_id
+              FROM offline_matches o LEFT JOIN players p ON p.id = o.player_id WHERE o.ended_at >= @from_utc AND o.ended_at < @to_utc AND {{Human}}),
+            pa AS (
+              SELECT a.day AS d, a.platform, a.player_id
+              FROM player_platform_days a LEFT JOIN players p ON p.id = a.player_id WHERE a.day BETWEEN @from AND @to AND {{Human}})
+            """;
+        var platformDays = q.Rows($$"""
+            WITH {{played}},
+            act AS (SELECT d, platform, count(*) AS n FROM pa GROUP BY 1, 2),
+            pl AS (SELECT d, platform, count(DISTINCT player_id) AS people, count(DISTINCT match_id) AS matches FROM mp GROUP BY 1, 2)
+            SELECT COALESCE(act.d, pl.d), COALESCE(act.platform, pl.platform), COALESCE(act.n, 0), COALESCE(pl.people, 0), COALESCE(pl.matches, 0)
+            FROM act FULL JOIN pl ON pl.d = act.d AND pl.platform = act.platform ORDER BY 1, 2
+            """, r => new PlatformDay(r.Date(0), r.Str(1), r.Long(2), r.Long(3), r.Long(4)));
+        var platformTotals = q.Rows($$"""
+            WITH {{played}},
+            act AS (SELECT platform, count(DISTINCT player_id) AS n FROM pa GROUP BY 1),
+            pl AS (SELECT platform, count(DISTINCT player_id) AS people, count(DISTINCT match_id) AS matches FROM mp GROUP BY 1)
+            SELECT COALESCE(act.platform, pl.platform), COALESCE(act.n, 0), COALESCE(pl.people, 0), COALESCE(pl.matches, 0)
+            FROM act FULL JOIN pl ON pl.platform = act.platform ORDER BY 1
+            """, r => new PlatformTotal(r.Str(0), r.Long(1), r.Long(2), r.Long(3)));
+        var split = q.Row($$"""
+            WITH {{played}},
+            per AS (SELECT player_id, bool_or(platform = 'web') AS web, bool_or(platform IN ('android', 'ios')) AS mobile
+                    FROM (SELECT player_id, platform FROM pa UNION ALL SELECT player_id, platform FROM mp) x GROUP BY player_id)
+            SELECT count(*) FILTER (WHERE web AND NOT mobile), count(*) FILTER (WHERE mobile AND NOT web), count(*) FILTER (WHERE web AND mobile) FROM per
+            """, r => (WebOnly: r.Long(0), MobileOnly: r.Long(1), Both: r.Long(2)));
+        var platforms = new PlatformSplit(platformTotals, split.WebOnly, split.MobileOnly, split.Both, platformDays);
+
         var devices = DistinctDevices(q);
         var (onlineNow, inMatchNow) = _worker.CountOnline();
         var latest = active.LastOrDefault();
@@ -302,7 +345,7 @@ public sealed class AnalyticsReportService
             duels.Sum(d => d.Duels), duels.Sum(d => d.CoinsWon), devices);
 
         return new AnalyticsReport(_calendar.ZoneId, from, to, today, admins, _clock.UtcNow, sw.ElapsedMilliseconds, kpis, active, signupRows, retention, online, matches,
-            sessions, funnel, economy, byReason, revenue, duels, top);
+            sessions, funnel, economy, byReason, revenue, duels, top, platforms);
     }
 
     /// <summary>

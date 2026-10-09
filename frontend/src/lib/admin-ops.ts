@@ -58,6 +58,21 @@ export interface AnalyticsReport {
   revenue: { day: string; currency: string; orders: number; amount: number; refunds: number; refunded: number }[];
   duels: { day: string; duels: number; coinsWon: number; coinsLost: number }[];
   topPlayers: { playerId: string; displayName: string; username?: string | null; role: string; matches: number; wins: number; roundPoints: number; coins: number; activeDays: number }[];
+  /** Web vs mobile (the Android and iOS apps): who used each app, who played matches on it, and the matches played there. */
+  platforms?: {
+    totals: PlatformTotal[];
+    webOnly: number;
+    mobileOnly: number;
+    both: number;
+    days: (PlatformTotal & { day: string })[];
+  };
+}
+
+export interface PlatformTotal {
+  platform: "web" | "android" | "ios" | string;
+  active: number;
+  played: number;
+  matches: number;
 }
 
 export type AdminRoleName = "player" | "admin" | "guest" | "bot";

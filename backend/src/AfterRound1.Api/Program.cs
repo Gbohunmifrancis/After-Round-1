@@ -453,6 +453,16 @@ app.UseAuthentication();
 // Banned addresses and devices (admin probes) are refused here, before any endpoint or hub.
 app.UseMiddleware<AfterRound1.Api.Moderation.BanGateMiddleware>();
 app.UseAuthorization();
+// Web vs mobile analytics: which app each signed-in player used today (O(1), deduplicated in memory, batched by the analytics worker).
+app.Use((ctx, next) =>
+{
+    if (AfterRound1.Api.Auth.AuthClaims.PlayerId(ctx.User) is { } playerId)
+    {
+        ctx.RequestServices.GetService<AfterRound1.Api.Analytics.ActivityTracker>()?.SeenOn(playerId, AfterRound1.Api.Infrastructure.ClientPlatform.From(ctx));
+    }
+
+    return next(ctx);
+});
 app.UseRateLimiter();
 app.MapOpenApi().AllowAnonymous();
 app.MapGet("/", () => Results.Ok(new { name = "After Round 1 API", version = "0.2.0", docs = "/openapi/v1.json", health = "/health" })).AllowAnonymous();
