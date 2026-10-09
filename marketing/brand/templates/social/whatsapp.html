@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>WhatsApp: launching soon</title>
+<link rel="stylesheet" href="/templates/kit.css"><link rel="stylesheet" href="/templates/social/social.css">
+<style>
+  .stage { --W: 1080px; --H: 1080px; }
+  .rays { left: 540px; top: 640px; width: 1700px; height: 1700px; transform: translate(-50%, -50%); }
+  .halo { left: 540px; top: 640px; width: 900px; height: 700px; transform: translate(-50%, -50%); --c: rgba(246, 199, 68, 0.2); }
+  .mark { position: absolute; left: 50%; top: 58px; width: 470px; transform: translateX(-50%); filter: drop-shadow(0 14px 16px rgba(0,0,0,.55)); }
+  .soon { position: absolute; left: 0; right: 0; top: 294px; display: flex; justify-content: center; }
+  .soon .chip-soon { --fs: 25px; }
+  .line { position: absolute; left: 90px; right: 90px; top: 380px; text-align: center; font: 400 42px/1.18 var(--heading); color: var(--cream); margin: 0; }
+  .line b { color: var(--gold-face); font-weight: 400; }
+  .qrwrap { position: absolute; left: 50%; top: 512px; transform: translateX(-50%); --qs: 280px; }
+  .p1 { --w: 190px; left: 70px; top: 540px; transform: rotate(-10deg); }
+  .p2 { --w: 190px; left: 806px; top: 540px; transform: rotate(10deg); }
+  .fist { position: absolute; left: 226px; top: 788px; width: 150px; transform: rotate(-14deg); filter: drop-shadow(0 14px 14px rgba(0,0,0,.55)); }
+  .five { position: absolute; left: 708px; top: 770px; width: 170px; transform: rotate(14deg); filter: drop-shadow(0 14px 14px rgba(0,0,0,.55)); }
+  .foot { left: 0; right: 0; bottom: 70px; justify-content: center; }
+  .foot .url { --fs: 44px; }
+</style></head>
+<body>
+<div class="stage bg-navy">
+  <div class="fill adire" style="--adire: 150px"></div>
+  <div class="abs rays"></div>
+  <div class="abs glow halo"></div>
+  <div class="fill vignette"></div>
+  <div class="kente top" style="--k: 14px"></div>
+
+  <div class="phone p1"><div class="cam"></div><div class="screen"><img src="/assets/screens/table-win.jpg" alt=""></div></div>
+  <div class="phone p2"><div class="cam"></div><div class="screen"><img src="/assets/screens/duel.jpg" alt=""></div></div>
+  <img class="fist" src="/repo/frontend/public/assets/hands/hand-0.webp" alt="">
+  <img class="five" src="/repo/frontend/public/assets/hands/hand-5.webp" alt="">
+
+  <img class="mark" src="/.build/ar1-mark-tight.png" alt="AR1">
+  <div class="soon"><span class="chip-soon">Launching soon</span></div>
+  <p class="line txt">The finger-count game every Naija child<br>grew up playing, <b data-cta="now">now online.</b><b data-cta="soon">coming online.</b></p>
+  <div class="qrwrap"><div class="qr-card"><div class="code" data-qr><div class="badge"><img src="/logo/vector/ar1-2colour.svg" alt=""></div></div><div class="lbl txt">Scan to visit</div></div></div>
+  <div class="foot"><span class="url">afterround1.tech</span></div>
+  <div class="kente bottom" style="--k: 14px"></div>
+</div>
+<script type="module" src="/templates/kit.js"></script>
+</body></html>

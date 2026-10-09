@@ -1,0 +1,41 @@
+/* Shared pieces for the social set (on top of kit.css). */
+.stage > .layer { position: absolute; inset: 0; }
+.z1 { z-index: 1; } .z2 { z-index: 2; } .z3 { z-index: 3; } .z4 { z-index: 4; } .z5 { z-index: 5; }
+
+/* The brand mark in a corner (the tight 3D render, no shadow baked in). */
+.sig { position: absolute; display: block; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.5)); }
+
+/* "PAH!" burst and the PERFECT tag from the slap duel. */
+.burst { position: absolute; width: var(--s, 260px); height: var(--s, 260px); display: flex; align-items: center; justify-content: center; }
+.burst svg { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.45)); }
+.burst span { position: relative; font: 400 calc(var(--s, 260px) * 0.27) / 1 var(--display); color: #f05d4e; transform: rotate(-8deg);
+  -webkit-text-stroke: calc(var(--s, 260px) * 0.012) #5c1a14; paint-order: stroke fill; text-shadow: 0 calc(var(--s, 260px) * 0.014) 0 #8f2f26; }
+.perfect { position: absolute; padding: 0.16em 0.42em 0.1em; border-radius: 0.28em; font: 400 var(--fs, 48px) / 1 var(--display); letter-spacing: 0.02em;
+  color: #c9ffe6; background: linear-gradient(180deg, #17b07a, #0b7d57); transform: rotate(-6deg);
+  box-shadow: 0 0 0 0.07em #053d2b, 0 0 0 0.12em #2ed38f, 0 0.12em 0 0.12em #053d2b, 0 0.4em 0.8em rgba(0, 0, 0, 0.45);
+  -webkit-text-stroke: 0.04em #053d2b; paint-order: stroke fill; }
+
+/* God medallions (the round story avatars in a gold ring). */
+.medals { display: flex; }
+.medal { width: var(--m, 110px); height: var(--m, 110px); border-radius: 50%; overflow: hidden; flex: none;
+  box-shadow: 0 0 0 calc(var(--m, 110px) * 0.035) #6b4a17, 0 0 0 calc(var(--m, 110px) * 0.075) #f6c744, 0 0 0 calc(var(--m, 110px) * 0.1) #6b4a17,
+    0 calc(var(--m, 110px) * 0.1) calc(var(--m, 110px) * 0.2) rgba(0, 0, 0, 0.5); }
+.medal img { width: 100%; height: 100%; object-fit: cover; }
+.medals .medal + .medal { margin-left: calc(var(--m, 110px) * -0.12); }
+
+/* Stat pills: "5 gods · 6 clans · 16 levels". */
+.stats { display: flex; gap: 14px; }
+.stat { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 14px 20px 12px; border-radius: 18px; min-width: 132px;
+  background: linear-gradient(180deg, rgba(40, 54, 120, 0.9), rgba(17, 22, 50, 0.95)); box-shadow: inset 0 1px 0 rgba(255,255,255,.15), 0 0 0 2px #3a2a12, 0 0 0 4px #d9a441, 0 12px 24px rgba(0,0,0,.4); }
+.stat b { font: 400 54px/1 var(--display); color: var(--gold-face); text-shadow: 0 3px 0 #b97d10, 0 5px 0 #0b5b3f; }
+.stat span { margin-top: 6px; font: 900 18px/1 var(--body); letter-spacing: 0.2em; text-transform: uppercase; color: var(--cream); }
+
+/* Footer: "Free to play · afterround1.tech" */
+.foot { position: absolute; display: flex; align-items: center; gap: 22px; }
+.free { font: 900 var(--fs, 24px) / 1 var(--body); letter-spacing: 0.22em; text-transform: uppercase; color: var(--cream); white-space: nowrap; }
+.free b { color: var(--green-glow); }
+
+/* Hand cards with their needle speed. */
+.hcard { position: absolute; width: var(--cw, 200px); transform-origin: 50% 120%; }
+.hcard img { width: 100%; height: auto; border-radius: calc(var(--cw, 200px) * 0.05); filter: drop-shadow(0 16px 20px rgba(0, 0, 0, 0.55)); }
+.hcard .needle { position: absolute; left: 50%; bottom: calc(var(--cw, 200px) * -0.2); transform: translateX(-50%); }

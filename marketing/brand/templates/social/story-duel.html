@@ -1,0 +1,39 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Story 2: duel</title>
+<link rel="stylesheet" href="/templates/kit.css"><link rel="stylesheet" href="/templates/social/social.css">
+<style>
+  .stage { --W: 1080px; --H: 1920px; }
+  .bg-duel { background:
+      radial-gradient(ellipse 70% 40% at 50% 55%, rgba(240, 93, 78, 0.35), transparent 70%),
+      radial-gradient(ellipse 90% 40% at 50% -5%, rgba(56, 100, 255, 0.25), transparent 62%),
+      linear-gradient(180deg, #171d4c 0%, #10163a 50%, #0a0e22 100%); }
+  .rays { left: 540px; top: 1250px; width: 2200px; height: 2200px; transform: translate(-50%, -50%); }
+  .head { position: absolute; left: 0; right: 0; top: 256px; font-size: 124px; --lg: 0.0em; }
+  .head .coral { font-size: 112px; }
+  .copy { position: absolute; left: 0; right: 0; top: 566px; text-align: center; --fs: 37px; margin: 0; }
+  .cta { position: absolute; left: 0; right: 0; top: 650px; display: flex; justify-content: center; }
+  .cta .url { --fs: 52px; }
+  .phone { --w: 440px; left: 318px; top: 820px; transform: rotate(-5deg); }
+  .slap { position: absolute; left: 610px; top: 1010px; width: 640px; transform: scaleX(-1) rotate(-16deg); filter: drop-shadow(0 26px 26px rgba(0,0,0,.6)); }
+  .burst { --s: 320px; left: 24px; top: 860px; transform: rotate(-6deg); }
+  .fade { position: absolute; left: 0; right: 0; top: 1700px; bottom: 0; background: linear-gradient(180deg, rgba(10,14,34,0), rgba(10,14,34,.7)); }
+</style></head>
+<body>
+<div class="stage bg-duel" data-safe-top="0.12" data-safe-bottom="0.2" data-safe-side="0.05">
+  <div class="fill adire" style="--adire: 160px"></div>
+  <div class="abs rays"></div>
+  <div class="fill vignette"></div>
+  <div class="kente top" style="--k: 16px"></div>
+
+  <div class="phone"><div class="cam"></div><div class="screen"><img src="/assets/screens/duel.jpg" alt=""></div></div>
+  <img class="slap" src="/repo/frontend/public/assets/armory/benin-bronze/slap-side.webp" alt="">
+  <div class="burst"><svg viewBox="0 0 200 200"><defs><radialGradient id="g" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#fffbe6"/><stop offset=".55" stop-color="#ffe27a"/><stop offset="1" stop-color="#f6b62a"/></radialGradient></defs>
+    <path fill="url(#g)" stroke="#f05d4e" stroke-width="7" stroke-linejoin="round" d="M100 6 116 52 160 22 146 72 196 70 154 100 196 132 146 128 160 178 116 148 100 194 84 148 40 178 54 128 4 132 46 100 4 70 54 72 40 22 84 52Z"/></svg><span>PAH!</span></div>
+  <div class="fade"></div>
+
+  <div class="head lines center"><span class="h3d coral">Lose?</span><span class="h3d gold">Take the slap.</span></div>
+  <p class="copy body">Winner slaps. Loser guards. <b>Hit the green.</b></p>
+  <div class="cta"><span class="url">afterround1.tech</span></div>
+</div>
+<script type="module" src="/templates/kit.js"></script>
+</body></html>

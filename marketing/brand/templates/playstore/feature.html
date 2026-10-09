@@ -1,0 +1,57 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Play Store: feature graphic</title>
+<link rel="stylesheet" href="/templates/kit.css"><link rel="stylesheet" href="/templates/social/social.css">
+<style>
+  /* 1024×500, opaque. Play rules: no branding that repeats the app icon (so no AR1 mark here, only the name in small
+     type), no price, ranking or "new/free" words, focal point near the centre (a promo video's play button sits on top of
+     it, and some surfaces crop the edges). */
+  .stage { --W: 1024px; --H: 500px; }
+  .bg { background:
+      radial-gradient(ellipse 46% 62% at 66% 46%, rgba(240, 93, 78, 0.38), transparent 70%),
+      radial-gradient(ellipse 50% 70% at 0% 100%, rgba(14, 159, 110, 0.26), transparent 65%),
+      radial-gradient(ellipse 70% 60% at 30% -10%, rgba(56, 100, 255, 0.28), transparent 62%),
+      linear-gradient(180deg, #171d4c 0%, #10163a 50%, #0a0e22 100%); }
+  .rays { left: 690px; top: 230px; width: 1150px; height: 1150px; transform: translate(-50%, -50%); }
+  .copy { position: absolute; left: 50px; top: 92px; width: 390px; }
+  .copy .eyebrow { --fs: 16px; display: flex; align-items: center; gap: 12px; color: var(--cream); }
+  .copy .eyebrow::before { content: ""; width: 34px; height: 4px; border-radius: 4px; background: var(--green-glow); }
+  .copy .lines { margin-top: 18px; font-size: 60px; --lg: 0.1em; align-items: flex-start; }
+  .copy .body { --fs: 21px; margin: 22px 0 0; width: 370px; }
+  .art { position: absolute; display: block; filter: drop-shadow(0 14px 14px rgba(0, 0, 0, 0.5)); }
+  .god { left: 806px; top: 112px; width: 250px; filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.45)); }
+  .guard { left: 616px; top: 262px; width: 262px; transform: rotate(8deg); }
+  .slap { left: 438px; top: 236px; width: 300px; transform: rotate(-14deg); }
+  .pah { left: 592px; top: 100px; width: 172px; transform: rotate(-6deg); }
+  .perfect { left: 470px; top: 128px; width: 136px; transform: rotate(-9deg); }
+  .tok { position: absolute; width: var(--s); height: var(--s); border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font: 400 calc(var(--s) * 0.56) / 1 var(--display); color: #4a2c05; padding-top: calc(var(--s) * 0.08);
+    background: radial-gradient(circle at 36% 30%, #fff3b8 0%, #f9d057 30%, #e2a524 62%, #a86d0c 100%);
+    box-shadow: inset 0 0 0 calc(var(--s) * 0.05) #b07f12, inset 0 0 0 calc(var(--s) * 0.1) #ffe27a, 0 calc(var(--s) * 0.06) 0 #6b4a17,
+      0 calc(var(--s) * 0.2) calc(var(--s) * 0.3) rgba(0, 0, 0, 0.5); }
+  .kente.bottom { --k: 10px; }
+  .kente.top { --k: 6px; }
+</style></head>
+<body>
+<div class="stage bg">
+  <div class="fill adire" style="--adire: 84px"></div>
+  <div class="abs rays"></div>
+  <div class="fill vignette"></div>
+
+  <img class="art god" src="/repo/frontend/public/assets/story/portraits/god-kpata.webp" alt="">
+  <div class="tok" style="--s: 58px; left: 756px; top: 48px; transform: rotate(10deg)">7</div>
+  <div class="tok" style="--s: 50px; left: 548px; top: 404px; transform: rotate(-12deg)">3</div>
+  <img class="art guard" src="/repo/frontend/public/assets/armory/classic/guard-one.webp" alt="">
+  <img class="art slap" src="/repo/frontend/public/assets/armory/benin-bronze/slap-side.webp" alt="">
+  <img class="art pah" src="/repo/frontend/public/assets/armory/fx/impact-pah.webp" alt="">
+  <img class="art perfect" src="/repo/frontend/public/assets/armory/fx/rating-perfect.webp" alt="">
+
+  <div class="copy">
+    <div class="eyebrow">After Round 1</div>
+    <div class="lines"><span class="h3d cream" data-fit="380">Same games.</span><span class="h3d gold" data-fit="380">Bigger vibes.</span></div>
+    <p class="body">Call a number. Count the fingers. <b>Slap the loser.</b></p>
+  </div>
+  <div class="kente top"></div>
+  <div class="kente bottom"></div>
+</div>
+<script type="module" src="/templates/kit.js"></script>
+</body></html>

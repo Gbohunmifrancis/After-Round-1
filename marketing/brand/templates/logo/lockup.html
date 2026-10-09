@@ -1,0 +1,55 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>AR1 lockup</title>
+<link rel="stylesheet" href="/templates/kit.css">
+<style>
+  /* ?v-layout=h|s  ?v-bg=dark|light|navy : the lockup for dark backgrounds (cream tagline), light backgrounds (ink tagline) or on a navy plate */
+  html[data-layout="h"] .stage { --W: 3000px; --H: 1000px; }
+  html[data-layout="s"] .stage { --W: 2000px; --H: 2000px; }
+  .stage { background: transparent; display: flex; align-items: center; justify-content: center; }
+  html[data-bg="navy"] .stage { background: var(--ink-deep); }
+  .plate { display: none; }
+  html[data-bg="navy"] .plate { display: block; }
+  .lock { position: relative; display: flex; align-items: center; }
+  html[data-layout="h"] .lock { flex-direction: row; gap: 90px; }
+  html[data-layout="s"] .lock { flex-direction: column; gap: 70px; }
+  .mark { filter: drop-shadow(0 16px 18px rgba(0, 0, 0, 0.45)); }
+  html[data-layout="h"] .mark { width: 980px; }
+  html[data-layout="s"] .mark { width: 1500px; }
+  .rule { width: 8px; height: 420px; border-radius: 8px; background: linear-gradient(180deg, transparent, #f6c744 20%, #d9a441 80%, transparent); }
+  html[data-layout="s"] .rule { display: none; }
+  .words { display: flex; flex-direction: column; }
+  html[data-layout="h"] .words { align-items: flex-start; }
+  html[data-layout="s"] .words { align-items: center; }
+  .wm { display: flex; gap: 0.26em; font-size: 196px; }
+  html[data-layout="s"] .wm { font-size: 214px; }
+  html[data-layout="s"] .tag { --fs: 62px; }
+  .tag { margin-top: 56px; --fs: 56px; letter-spacing: 0.24em; }
+  html[data-layout="s"] .tag { margin-top: 56px; }
+  .tag.txt { font: 900 var(--fs) / 1 var(--body); text-transform: uppercase; color: var(--cream); display: inline-flex; align-items: center; gap: 0.6em; }
+  html[data-bg="light"] .tag.txt { color: var(--ink); }
+  .tag i { display: inline-block; width: 1.6em; height: 0.16em; border-radius: 9px; background: var(--green-glow); }
+  html[data-bg="light"] .tag i { background: var(--green); }
+  html[data-layout="h"] .tag i { display: none; }
+  html[data-layout="h"] .tag { margin-left: 0.12em; }
+  /* on light backgrounds AFTER turns navy (cream on white is too weak) */
+  html[data-bg="light"] .wm .cream {
+    --face: linear-gradient(180deg, #46569e 0%, #26306a 45%, #141a3d 100%); --side: #0a0e22; --stroke: rgba(10, 14, 34, 0.0); --sw: 0;
+    --extrude: 0 0.018em 0 #3a4170, 0 0.036em 0 #2c3260, 0 0.054em 0 #1f2550, 0 0.072em 0 #151a3c, 0 0.12em 0.12em rgba(0, 0, 0, 0.25);
+  }
+  html[data-bg="light"] .rule { background: linear-gradient(180deg, transparent, #d9a441 20%, #b07f12 80%, transparent); }
+</style></head>
+<body>
+<div class="stage">
+  <div class="fill plate bg-navy"></div>
+  <div class="fill plate adire" style="--adire: 170px"></div>
+  <div class="lock">
+    <img class="mark" src="/.build/ar1-mark-tight.png" alt="AR1">
+    <div class="rule"></div>
+    <div class="words">
+      <div class="wm"><span class="h3d cream">AFTER</span><span class="h3d gold">ROUND 1</span></div>
+      <div class="tag txt"><i class="lead"></i>Same games. Bigger vibes.<i></i></div>
+    </div>
+  </div>
+</div>
+<script type="module" src="/templates/kit.js"></script>
+</body></html>

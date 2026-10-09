@@ -1,0 +1,10 @@
+{
+  "name": "after-round-1-brand-kit",
+  "private": true,
+  "type": "module",
+  "description": "Logo pack, social promo set and flyers for After Round 1 (see README.md).",
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "three": "0.186.1"
+  }
+}

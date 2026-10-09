@@ -1,0 +1,46 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Feed 3: story</title>
+<link rel="stylesheet" href="/templates/kit.css"><link rel="stylesheet" href="/templates/social/social.css">
+<style>
+  .stage { --W: 1080px; --H: 1080px; }
+  .scene { position: absolute; inset: 0; background: url(/repo/frontend/public/assets/story/regions/market-gate.webp) 62% 50% / cover no-repeat; }
+  .shade { position: absolute; inset: 0; background:
+      linear-gradient(90deg, rgba(10, 14, 34, 0.96) 0%, rgba(10, 14, 34, 0.88) 42%, rgba(10, 14, 34, 0.35) 70%, rgba(10, 14, 34, 0.55) 100%),
+      linear-gradient(180deg, rgba(10, 14, 34, 0.2) 0%, transparent 40%, rgba(10, 14, 34, 0.85) 100%); }
+  .head { position: absolute; left: 64px; top: 72px; font-size: 74px; --lg: 0.07em; }
+  .copy { position: absolute; left: 66px; top: 286px; width: 500px; --fs: 30px; margin: 0; }
+  .medals { position: absolute; left: 72px; top: 478px; --m: 104px; }
+  .stats { position: absolute; left: 66px; top: 640px; }
+  .stat { min-width: 140px; }
+  .phone { --w: 318px; left: 650px; top: 96px; transform: rotate(6deg); }
+  .cotg { position: absolute; left: 702px; top: 818px; width: 230px; transform: rotate(-5deg); filter: drop-shadow(0 14px 16px rgba(0,0,0,.6)); }
+  .foot { left: 66px; bottom: 74px; }
+  .foot .url { --fs: 40px; }
+  .foot .free { --fs: 19px; }
+</style></head>
+<body>
+<div class="stage">
+  <div class="scene"></div>
+  <div class="shade"></div>
+  <div class="phone"><div class="cam"></div><div class="screen"><img src="/assets/screens/kpata.jpg" alt=""></div></div>
+  <img class="cotg" src="/repo/frontend/public/assets/story/logo.webp" alt="Count of the Gods">
+
+  <div class="head lines"><span class="h3d cream">Face the gods.</span><span class="h3d gold">Save your clan.</span></div>
+  <p class="copy body">Story mode <b>Count of the Gods</b>: every clan sends one champion. Beat the gods, level by level.</p>
+  <div class="medals">
+    <div class="medal"><img src="/repo/frontend/public/assets/story/portraits/god-kpata-avatar.webp" alt=""></div>
+    <div class="medal"><img src="/repo/frontend/public/assets/story/portraits/god-irole-avatar.webp" alt=""></div>
+    <div class="medal"><img src="/repo/frontend/public/assets/story/portraits/god-sarkin-yatsu-avatar.webp" alt=""></div>
+    <div class="medal"><img src="/repo/frontend/public/assets/story/portraits/god-eleri-meta-avatar.webp" alt=""></div>
+    <div class="medal"><img src="/repo/frontend/public/assets/story/portraits/god-nna-onuogu-avatar.webp" alt=""></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><b>5</b><span>Gods</span></div>
+    <div class="stat"><b>6</b><span>Clans</span></div>
+    <div class="stat"><b>16</b><span>Levels</span></div>
+  </div>
+  <div class="foot"><span class="url">afterround1.tech</span><span class="free">Free to play</span></div>
+  <div class="kente bottom" style="--k: 14px"></div>
+</div>
+<script type="module" src="/templates/kit.js"></script>
+</body></html>

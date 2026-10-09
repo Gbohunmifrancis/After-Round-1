@@ -1,0 +1,52 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Story 3: gods</title>
+<link rel="stylesheet" href="/templates/kit.css"><link rel="stylesheet" href="/templates/social/social.css">
+<style>
+  .stage { --W: 1080px; --H: 1920px; }
+  .scene { position: absolute; inset: 0; background: url(/repo/frontend/public/assets/story/regions/market-gate.webp) 50% 50% / auto 100% no-repeat; }
+  .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10,14,34,.9) 0%, rgba(10,14,34,.55) 30%, rgba(10,14,34,.35) 50%, rgba(10,14,34,.9) 68%, #0a0e22 80%); }
+  .head { position: absolute; left: 0; right: 0; top: 262px; font-size: 96px; --lg: 0.05em; }
+  .kpata { position: absolute; left: 50%; top: 480px; width: 760px; transform: translateX(-50%); filter: drop-shadow(0 30px 34px rgba(0,0,0,.6)); }
+  .cotg { position: absolute; left: 60px; top: 1010px; width: 300px; transform: rotate(-6deg); filter: drop-shadow(0 14px 16px rgba(0,0,0,.6)); }
+  .name { position: absolute; right: 70px; top: 1080px; text-align: right; }
+  .name b { display: block; font: 400 58px/1 var(--display); color: var(--gold-face); text-shadow: 0 4px 0 #b97d10, 0 7px 0 #0b5b3f, 0 12px 16px rgba(0,0,0,.6); }
+  .name span { display: block; margin-top: 10px; font: 900 22px/1 var(--body); letter-spacing: 0.22em; text-transform: uppercase; color: var(--cream); }
+  .medals { position: absolute; left: 50%; top: 1232px; transform: translateX(-50%); --m: 112px; }
+  .stats { position: absolute; left: 50%; top: 1250px; transform: translateX(-50%); display: none; }
+  .copy { position: absolute; left: 90px; right: 90px; top: 1378px; text-align: center; --fs: 34px; margin: 0; }
+  .cta { position: absolute; left: 0; right: 0; top: 1446px; display: flex; justify-content: center; }
+  .cta .url { --fs: 52px; }
+  .banners { position: absolute; left: 50%; top: 1590px; transform: translateX(-50%); display: flex; gap: 14px; }
+  .banners img { width: 150px; filter: drop-shadow(0 14px 14px rgba(0,0,0,.5)); }
+  .banners img:nth-child(odd) { transform: translateY(18px); }
+</style></head>
+<body>
+<div class="stage" data-safe-top="0.12" data-safe-bottom="0.2" data-safe-side="0.05">
+  <div class="scene"></div>
+  <div class="shade"></div>
+  <div class="kente top" style="--k: 16px"></div>
+  <img class="kpata" src="/repo/frontend/public/assets/story/portraits/god-kpata.webp" alt="Kpàtá">
+  <img class="cotg" src="/repo/frontend/public/assets/story/logo.webp" alt="Count of the Gods">
+  <div class="name txt"><b>Kpàtá</b><span>The gecko of small lies</span></div>
+
+  <div class="head lines center"><span class="h3d cream">Face the gods.</span><span class="h3d gold">Save your clan.</span></div>
+  <div class="medals">
+    <div class="medal"><img src="/repo/frontend/public/assets/story/portraits/god-kpata-avatar.webp" alt=""></div>
+    <div class="medal"><img src="/repo/frontend/public/assets/story/portraits/god-irole-avatar.webp" alt=""></div>
+    <div class="medal"><img src="/repo/frontend/public/assets/story/portraits/god-sarkin-yatsu-avatar.webp" alt=""></div>
+    <div class="medal"><img src="/repo/frontend/public/assets/story/portraits/god-eleri-meta-avatar.webp" alt=""></div>
+    <div class="medal"><img src="/repo/frontend/public/assets/story/portraits/god-nna-onuogu-avatar.webp" alt=""></div>
+  </div>
+  <p class="copy body"><b>5 gods</b><span class="dot"></span><b>6 clans</b><span class="dot"></span><b>16 levels</b></p>
+  <div class="cta"><span class="url">afterround1.tech</span></div>
+  <div class="banners">
+    <img src="/repo/frontend/public/assets/story/clans/clan-indigo-banner.webp" alt="">
+    <img src="/repo/frontend/public/assets/story/clans/clan-bronze-banner.webp" alt="">
+    <img src="/repo/frontend/public/assets/story/clans/clan-palmwine-banner.webp" alt="">
+    <img src="/repo/frontend/public/assets/story/clans/clan-harmattan-banner.webp" alt="">
+    <img src="/repo/frontend/public/assets/story/clans/clan-creek-banner.webp" alt="">
+    <img src="/repo/frontend/public/assets/story/clans/clan-kola-banner.webp" alt="">
+  </div>
+</div>
+<script type="module" src="/templates/kit.js"></script>
+</body></html>

@@ -1,0 +1,219 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Play Store: panoramic phone screenshots</title>
+<link rel="stylesheet" href="/templates/kit.css"><link rel="stylesheet" href="/templates/social/social.css">
+<style>
+  /* One 8640×1920 canvas: eight 1080×1920 portrait panels side by side. ?v-panel=N (0–7) shifts panel N into the
+     1080×1920 viewport, so each screenshot is captured on its own at 2×. The kente ribbon, the glows and the art on every
+     seam run across two panels, so the eight read as one picture in the store's carousel; captions and screens stay
+     inside their own panel (checked below). Play rules: real in-game screens, no device frames, captions < 20 % of the
+     image, no calls to action, no price or ranking claims.
+     ?v-layout=overlap adds a second row of real screens tilted across every seam, behind the panels' own screens, so
+     neighbouring slices overlap screen-to-screen (each seam screen is split between two slices by design). */
+  html, body { overflow: hidden; }
+  .stage { --W: 8640px; --H: 1920px; transform-origin: 0 0; background:
+      linear-gradient(180deg, #171e4d 0%, #10163a 42%, #0b0f27 78%, #090c1f 100%); }
+  .glow { transform: translate(-50%, -50%); }
+  .rays { transform: translate(-50%, -50%); }
+  .floor { left: 0; right: 0; bottom: 0; height: 520px; background: linear-gradient(180deg, rgba(6, 8, 20, 0), rgba(6, 8, 20, 0.6)); }
+  .top-shade { left: 0; right: 0; top: 0; height: 560px; background: linear-gradient(180deg, rgba(8, 11, 28, 0.55), rgba(8, 11, 28, 0)); }
+
+  /* The ribbon: a kente sash woven through the gaps between the screens (SVG strokes; the dashes are the cross-bands). */
+  .ribbon { position: absolute; left: 0; top: 0; width: 8640px; height: 1920px; overflow: visible; }
+
+  /* A real screen: the app at 390×844 CSS px, device scale 3, on a gold-bevelled card like the app's own panels. */
+  .card { position: absolute; width: var(--cw, 640px); aspect-ratio: 1170 / 2532; border-radius: 44px; overflow: hidden; background: #000;
+    transform: translateX(-50%) rotate(var(--rot, 0deg));
+    box-shadow: 0 0 0 3px #3a2a12, 0 0 0 9px #e2ad46, 0 0 0 12px #6b4a17,
+      0 50px 70px -10px rgba(0, 0, 0, 0.6), 0 16px 26px rgba(0, 0, 0, 0.45); }
+  .card img { width: 100%; height: 100%; object-fit: cover; }
+  .card.back { box-shadow: 0 0 0 3px #3a2a12, 0 0 0 9px #c99632, 0 0 0 12px #5a3d12, 0 40px 60px -6px rgba(0, 0, 0, 0.7); }
+  .card.back::before { content: ""; position: absolute; inset: 0; z-index: 1; background: rgba(6, 8, 20, 0.12); pointer-events: none; }
+  .card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(120deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.03) 24%, transparent 25%); }
+
+  /* Captions: two lines of the game's 3D display type and one plain line, centred in the panel's top band. */
+  .cap { position: absolute; top: 92px; width: 960px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .cap .h3d { font-size: 106px; }
+  .cap .h3d + .h3d { margin-top: 10px; }
+  .cap .body { --fs: 37px; margin: 22px 0 0; white-space: nowrap; }
+  .hero { position: absolute; top: 64px; width: 960px; display: flex; flex-direction: column; align-items: center; }
+  .hero .mark { --mw: 620px; filter: drop-shadow(0 18px 18px rgba(0, 0, 0, 0.55)); }
+  .hero .tagline { --fs: 31px; margin-top: 22px; }
+
+  /* Art on the seams. */
+  .art { position: absolute; display: block; filter: drop-shadow(0 26px 26px rgba(0, 0, 0, 0.55)); }
+  .tok { position: absolute; width: var(--s, 120px); height: var(--s, 120px); border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font: 400 calc(var(--s, 120px) * 0.56) / 1 var(--display); color: #4a2c05; padding-top: calc(var(--s, 120px) * 0.08);
+    background: radial-gradient(circle at 36% 30%, #fff3b8 0%, #f9d057 30%, #e2a524 62%, #a86d0c 100%);
+    box-shadow: inset 0 0 0 calc(var(--s, 120px) * 0.05) #b07f12, inset 0 0 0 calc(var(--s, 120px) * 0.1) #ffe27a,
+      0 calc(var(--s, 120px) * 0.06) 0 #6b4a17, 0 calc(var(--s, 120px) * 0.2) calc(var(--s, 120px) * 0.3) rgba(0, 0, 0, 0.5);
+    text-shadow: 0 2px 0 rgba(255, 240, 180, 0.6); }
+  .bigcoin { position: absolute; --s: 100px; width: var(--s); height: var(--s); border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff3b0, #f6c744 35%, #d99a1b 70%, #9a6a0c);
+    box-shadow: inset 0 0 0 calc(var(--s) * 0.07) #b07f12, inset 0 0 0 calc(var(--s) * 0.14) #ffe27a, 0 calc(var(--s) * 0.07) 0 #7a5208,
+      0 calc(var(--s) * 0.25) calc(var(--s) * 0.35) rgba(0, 0, 0, 0.45); }
+  .bigcoin::after { content: ""; position: absolute; inset: 30%; border-radius: 50%; box-shadow: inset 0 0 0 calc(var(--s) * 0.035) rgba(150, 95, 10, 0.7); }
+  .hcards { position: absolute; width: 0; height: 0; }
+  .hcards img { position: absolute; width: 230px; left: -115px; top: -160px; border-radius: 14px; transform-origin: 50% 140%;
+    filter: drop-shadow(0 22px 22px rgba(0, 0, 0, 0.6)); }
+  .podium { position: absolute; width: 0; height: 0; }
+  .podium .medal { position: absolute; --m: 190px; transform: translate(-50%, -50%); }
+  .crown { position: absolute; width: 170px; transform: translate(-50%, -50%) rotate(-8deg); filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.5)); }
+  .kente.top, .kente.bottom { --k: 18px; }
+</style></head>
+<body>
+<div class="stage" id="stage">
+  <div class="fill adire" style="--adire: 170px"></div>
+  <div id="fx"></div>
+  <div class="abs top-shade"></div>
+  <div class="abs floor"></div>
+  <svg class="ribbon" id="ribbon" viewBox="0 0 8640 1920" aria-hidden="true"></svg>
+  <div id="cards"></div>
+  <div id="seams"></div>
+  <div id="caps"></div>
+  <div class="kente top"></div>
+  <div class="kente bottom"></div>
+</div>
+<script>
+  const PW = 1080, A = "/repo/frontend/public/assets";
+  const stage = document.getElementById("stage");
+  const params = new URLSearchParams(location.search);
+  const panel = Number(params.get("v-panel") ?? 0);
+  const overlap = params.get("v-layout") === "overlap";
+  stage.style.transform = `translateX(${-panel * PW}px)`;
+  const add = (id, html) => document.getElementById(id).insertAdjacentHTML("beforeend", html);
+
+  // ---- The eight panels: caption and the real screen (marketing/brand/assets/screens, from the trailer's recordings).
+  const PANELS = [
+    { hero: true, screen: "home", cw: 610, top: 486, rot: -2 },
+    { l1: "Call your", l2: "number.", sub: "Hit the total and <b>the round is yours.</b>", screen: "win", rot: 2 },
+    { l1: "Count what they", l2: "can't play.", sub: "No one can show <b>the same fingers twice.</b>", screen: "fingers", rot: -2 },
+    { l1: "Lose?", c1: "coral", l2: "Take the slap.", sub: "Winner slaps. Loser guards. <b>Hit the green.</b>", screen: "duel-perfect", rot: 2 },
+    { l1: "Face the gods.", l2: "Save your clan.", sub: "Story mode: <b>5 gods, 16 levels.</b>", screen: "kpata", rot: -2 },
+    { l1: "Collect", l2: "heritage hands.", sub: "Rarer hands, <b>a calmer needle</b> in the duel.", screen: "shop", rot: 2 },
+    { l1: "Show up", l2: "7 days in a row.", sub: "Unlock <b>Mai Gadi Sule.</b> Coins can't buy him.", screen: "streak", rot: -2 },
+    { l1: "Climb the", l2: "leaderboard.", sub: "Play your people. <b>Top the week.</b>", screen: "leaderboard", rot: 2 },
+  ];
+  // Overlap layout: one more real screen on each seam, tilted, behind the two panels' screens.
+  const SEAMS = [["players", -9], ["choose-number", 8], ["duel-aim", -8], ["clans", 9], ["journey", -9], ["outfits", 8], ["ranks", -8]];
+  if (overlap)
+    SEAMS.forEach(([screen, rot], k) => add("cards", `<div class="card back" style="left:${(k + 1) * PW}px; top:640px; --cw:560px; --rot:${rot}deg">
+      <img src="/assets/screens/${screen}.jpg" alt=""></div>`));
+  PANELS.forEach((p, i) => {
+    const cx = i * PW + PW / 2;
+    add("cards", `<div class="card" data-p="${i}" style="left:${cx}px; top:${p.top ?? 452}px; --cw:${p.cw ?? 640}px; --rot:${p.rot}deg">
+      <img src="/assets/screens/${p.screen}.jpg" alt=""></div>`);
+    if (p.hero)
+      add("caps", `<div class="hero" data-p="${i}" style="left:${i * PW + 60}px">
+        <img class="mark" src="/.build/ar1-mark-tight.png" alt="AR1"><span class="tagline">Same games. Bigger vibes.</span></div>`);
+    else
+      add("caps", `<div class="cap" data-p="${i}" style="left:${i * PW + 60}px">
+        <span class="h3d ${p.c1 ?? "cream"}" data-fit="960">${p.l1}</span><span class="h3d gold" data-fit="960">${p.l2}</span>
+        <p class="body">${p.sub}</p></div>`);
+  });
+
+  // ---- Light: a glow and a sunburst on each seam, so the colour runs from one panel into the next.
+  const GLOWS = [
+    [540, 380, 1500, 900, "rgba(246, 199, 68, 0.20)"], [1080, 1250, 1100, 1300, "rgba(246, 199, 68, 0.18)"],
+    [2160, 1100, 1100, 1300, "rgba(14, 159, 110, 0.26)"], [3240, 1050, 1300, 1400, "rgba(240, 93, 78, 0.34)"],
+    [3780, 1150, 1300, 1500, "rgba(240, 93, 78, 0.12)"], [4320, 1450, 1200, 1200, "rgba(246, 199, 68, 0.24)"],
+    [5400, 1000, 1200, 1300, "rgba(124, 92, 255, 0.24)"], [6480, 1100, 1100, 1300, "rgba(246, 199, 68, 0.22)"],
+    [7560, 1050, 1200, 1300, "rgba(14, 159, 110, 0.26)"], [8640, 900, 900, 1300, "rgba(56, 100, 255, 0.22)"],
+  ];
+  for (const [x, y, w, h, c] of GLOWS) add("fx", `<div class="abs glow" style="left:${x}px; top:${y}px; width:${w}px; height:${h}px; --c:${c}"></div>`);
+  for (const [x, y, s] of [[540, 330, 1700], [3240, 1050, 1800], [5400, 1000, 1500], [7560, 1080, 1600], [1080, 1450, 1200]])
+    add("fx", `<div class="abs rays" style="left:${x}px; top:${y}px; width:${s}px; height:${s}px"></div>`);
+
+  // ---- The kente ribbon: through every seam, behind the screens. Heights at the seams (x = 0, 1080, … 8640).
+  const Y = [1560, 1330, 820, 1560, 860, 1640, 820, 1600, 1000];
+  let d = `M -200 ${Y[0] + 120} C ${-200 + 300} ${Y[0] + 120}, ${0 - 260} ${Y[0]}, 0 ${Y[0]}`;
+  for (let k = 0; k < Y.length - 1; k++) d += ` C ${k * PW + 540} ${Y[k]}, ${(k + 1) * PW - 540} ${Y[k + 1]}, ${(k + 1) * PW} ${Y[k + 1]}`;
+  d += ` C ${8640 + 260} ${Y[8]}, ${8840 - 300} ${Y[8] - 120}, 8840 ${Y[8] - 120}`;
+  const W = 112, K = 34; // band width, kente unit
+  const BANDS = [["#f6c744", 1.8, 2.6], ["#f05d4e", 2.6, 3.4], ["#11162e", 3.4, 4.0], ["#f6c744", 4.0, 4.8]], P = 4.8 * K;
+  let svg = `<path d="${d}" fill="none" stroke="rgba(0,0,0,0.38)" stroke-width="${W + 10}" transform="translate(0 22)" style="filter: blur(10px)"/>
+    <path d="${d}" fill="none" stroke="#6b4a17" stroke-width="${W + 16}"/>
+    <path d="${d}" fill="none" stroke="#e2ad46" stroke-width="${W + 9}"/>
+    <path d="${d}" fill="none" stroke="#0e9f6e" stroke-width="${W}"/>`;
+  for (const [c, a, b] of BANDS)
+    svg += `<path d="${d}" fill="none" stroke="${c}" stroke-width="${W}" stroke-dasharray="${((b - a) * K).toFixed(1)} ${(P - (b - a) * K).toFixed(1)}" stroke-dashoffset="${(-a * K).toFixed(1)}"/>`;
+  svg += `<path d="${d}" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="${W * 0.22}" transform="translate(0 -${W * 0.28})"/>`;
+  document.getElementById("ribbon").innerHTML = svg;
+
+  // ---- Art on the seams (each straddles two panels; none covers a caption). The overlap layout has screens there
+  // instead, with a few accents in front.
+  if (overlap) {
+    const acc = (src, x, y, w, rot = 0) =>
+      add("seams", `<img class="art" src="${src}" alt="" style="left:${x - w / 2}px; top:${y}px; width:${w}px; transform: rotate(${rot}deg)">`);
+    acc(`${A}/hands/hand-5.webp`, 1080, 1560, 360, -14);
+    add("seams", `<div class="tok" style="left:${2160 - 64}px; top:500px; --s:128px; transform: rotate(-8deg)">7</div>`);
+    acc(`${A}/armory/fx/impact-pah.webp`, 3240, 470, 270, -8);
+    acc(`${A}/story/portraits/god-sarkin-yatsu.webp`, 4320, 1500, 400, 0);
+    acc(`${A}/armory/owambe-gold/card.webp`, 5400, 1500, 230, 10);
+    acc(`${A}/armory/owambe-gold/fingers-5.webp`, 6480, 1560, 330, -6);
+    acc(`${A}/characters/mai-gadi.webp`, 7560, 1470, 380, 0);
+  } else {
+  const art = (src, x, y, w, rot = 0, extra = "") =>
+    add("seams", `<img class="art" src="${src}" alt="" style="left:${x - w / 2}px; top:${y}px; width:${w}px; transform: rotate(${rot}deg); ${extra}">`);
+  const tok = (n, x, y, s, rot = 0) => add("seams", `<div class="tok" style="left:${x - s / 2}px; top:${y - s / 2}px; --s:${s}px; transform: rotate(${rot}deg)">${n}</div>`);
+  const coin = (x, y, s, rot = 0) => add("seams", `<div class="bigcoin" style="left:${x - s / 2}px; top:${y - s / 2}px; --s:${s}px; transform: rotate(${rot}deg) scaleX(${0.75 + (rot % 3) * 0.1})"></div>`);
+  // 0|1: the splash's clay hands, the round's total
+  art(`${A}/hands/hand-5.webp`, 1080, 1440, 430, -14);
+  art(`${A}/hands/hand-0.webp`, 1010, 930, 250, 12);
+  tok(5, 1160, 1300, 132, 8);
+  // 1|2: the table's numbers and the peace sign
+  art(`${A}/hands/hand-2.webp`, 2160, 1080, 380, 9);
+  tok(7, 2075, 720, 128, -10); tok(3, 2265, 1540, 118, 12); tok(9, 2090, 1700, 104, -6);
+  // 2|3: Benin Bronze swings into the duel: PAH!
+  art(`${A}/armory/benin-bronze/slap-side.webp`, 3250, 935, 560, -12);
+  art(`${A}/armory/fx/impact-pah.webp`, 3285, 735, 290, -8);
+  // 3|4: Sarkin Yatsu, hands up, rises between the duel and the story
+  art(`${A}/story/portraits/god-sarkin-yatsu.webp`, 4320, 1420, 470, 0);
+  // 4|5: a fan of heritage hand cards
+  add("seams", `<div class="hcards" style="left:5400px; top:1070px">
+    <img src="${A}/armory/adire-indigo/card.webp" alt="" style="transform: rotate(-16deg) translateX(-40px)">
+    <img src="${A}/armory/nsibidi-ebony/card.webp" alt="" style="transform: rotate(16deg) translateX(40px)">
+    <img src="${A}/armory/owambe-gold/card.webp" alt="" style="transform: translateY(-30px)"></div>`);
+  // 5|6: a shower of coins over Owambe Gold's open palm
+  art(`${A}/armory/owambe-gold/fingers-5.webp`, 6480, 1470, 380, -6);
+  coin(6400, 760, 118, -14); coin(6560, 900, 92, 10); coin(6430, 1080, 78, 24); coin(6585, 1220, 108, -6); coin(6380, 1330, 70, 18);
+  // 6|7: the podium: a crown over three players
+  add("seams", `<div class="podium" style="left:7560px; top:1050px">
+    <div class="medal" style="left:0; top:-40px; --m:200px"><img src="${A}/avatars/avatar-3.webp" alt=""></div>
+    <div class="medal" style="left:-120px; top:190px; --m:170px"><img src="${A}/avatars/avatar-7.webp" alt=""></div>
+    <div class="medal" style="left:120px; top:190px; --m:170px"><img src="${A}/avatars/avatar-10.webp" alt=""></div>
+    <svg class="crown" style="left:0; top:-200px" viewBox="0 0 120 84"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff2b0"/><stop offset=".45" stop-color="#f6c744"/><stop offset="1" stop-color="#b97d10"/></linearGradient></defs>
+      <path d="M8 70 2 18l30 24L60 4l28 38 30-24-6 52z" fill="url(#cg)" stroke="#6b4a17" stroke-width="4" stroke-linejoin="round"/>
+      <rect x="8" y="66" width="104" height="14" rx="4" fill="url(#cg)" stroke="#6b4a17" stroke-width="4"/>
+      <circle cx="60" cy="44" r="7" fill="#f05d4e" stroke="#6b4a17" stroke-width="3"/><circle cx="30" cy="54" r="5" fill="#0e9f6e" stroke="#6b4a17" stroke-width="3"/>
+      <circle cx="90" cy="54" r="5" fill="#0e9f6e" stroke="#6b4a17" stroke-width="3"/></svg></div>`);
+
+  }
+
+  // ---- Checks (kit.js reports them): every caption and screen inside its own panel; captions under 20 % of a panel.
+  window.extraChecks = () => {
+    const S = stage.getBoundingClientRect(), out = [];
+    const rel = (r) => ({ x0: r.left - S.left, x1: r.right - S.left, y0: r.top - S.top, y1: r.bottom - S.top });
+    for (const el of document.querySelectorAll(".card:not(.back), .cap, .hero")) {
+      const p = Number(el.dataset.p), lo = p * PW, hi = lo + PW;
+      const parts = el.classList.contains("card") ? [el] : [...el.children];
+      let box = null;
+      for (const part of parts) {
+        const r = rel(part.getBoundingClientRect());
+        const margin = el.classList.contains("card") ? 24 : 48;
+        if (r.x0 < lo + margin || r.x1 > hi - margin || r.y0 < 40 || r.y1 > 1900)
+          out.push(`panel ${p}: ${part.className.split(" ")[0]} "${part.textContent.trim().slice(0, 30)}" leaves its panel [${(r.x0 - lo).toFixed(0)} → ${(r.x1 - lo).toFixed(0)}, y ${r.y0.toFixed(0)} → ${r.y1.toFixed(0)}]`);
+        box = box ? { x0: Math.min(box.x0, r.x0), x1: Math.max(box.x1, r.x1), y0: Math.min(box.y0, r.y0), y1: Math.max(box.y1, r.y1) } : r;
+      }
+      if (!el.classList.contains("card")) {
+        const share = ((box.x1 - box.x0) * (box.y1 - box.y0)) / (PW * 1920);
+        if (share > 0.2) out.push(`panel ${p}: caption block covers ${(share * 100).toFixed(1)} % of the panel (Play allows 20 %)`);
+        window.__captionShare = { ...(window.__captionShare ?? {}), [p]: Math.round(share * 1000) / 10 };
+      }
+    }
+    return out;
+  };
+</script>
+<script type="module" src="/templates/kit.js"></script>
+</body></html>

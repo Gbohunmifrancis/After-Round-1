@@ -1,0 +1,40 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Feed 2: duel</title>
+<link rel="stylesheet" href="/templates/kit.css"><link rel="stylesheet" href="/templates/social/social.css">
+<style>
+  .stage { --W: 1080px; --H: 1080px; }
+  .bg-duel { background:
+      radial-gradient(ellipse 60% 45% at 50% 62%, rgba(240, 93, 78, 0.35), transparent 70%),
+      radial-gradient(ellipse 90% 60% at 50% -5%, rgba(56, 100, 255, 0.25), transparent 62%),
+      linear-gradient(180deg, #171d4c 0%, #10163a 50%, #0a0e22 100%); }
+  .rays { left: 540px; top: 640px; width: 1700px; height: 1700px; transform: translate(-50%, -50%); }
+  .head { position: absolute; left: 0; right: 0; top: 64px; font-size: 104px; --lg: 0.02em; }
+  .head .coral { font-size: 92px; }
+  .phone { --w: 316px; left: 352px; top: 330px; transform: rotate(-5deg); }
+  .slap { position: absolute; left: 650px; top: 470px; width: 520px; transform: scaleX(-1) rotate(-16deg); filter: drop-shadow(0 22px 22px rgba(0,0,0,.6)); }
+  .burst { --s: 240px; left: 70px; top: 372px; transform: rotate(-6deg); }
+  .copy { position: absolute; left: 60px; top: 650px; width: 290px; --fs: 31px; margin: 0; }
+  .urlbox { position: absolute; right: 56px; bottom: 74px; display: flex; flex-direction: column; align-items: flex-end; gap: 16px; }
+  .urlbox .url { --fs: 33px; }
+  .urlbox .free { --fs: 19px; }
+  .sig { left: 60px; bottom: 74px; width: 200px; }
+</style></head>
+<body>
+<div class="stage bg-duel">
+  <div class="fill adire" style="--adire: 150px"></div>
+  <div class="abs rays"></div>
+  <div class="fill vignette"></div>
+
+  <div class="phone"><div class="cam"></div><div class="screen"><img src="/assets/screens/duel.jpg" alt=""></div></div>
+  <img class="slap" src="/repo/frontend/public/assets/armory/benin-bronze/slap-side.webp" alt="">
+  <div class="burst"><svg viewBox="0 0 200 200"><defs><radialGradient id="g" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#fffbe6"/><stop offset=".55" stop-color="#ffe27a"/><stop offset="1" stop-color="#f6b62a"/></radialGradient></defs>
+    <path fill="url(#g)" stroke="#f05d4e" stroke-width="7" stroke-linejoin="round" d="M100 6 116 52 160 22 146 72 196 70 154 100 196 132 146 128 160 178 116 148 100 194 84 148 40 178 54 128 4 132 46 100 4 70 54 72 40 22 84 52Z"/></svg><span>PAH!</span></div>
+
+  <div class="head lines center"><span class="h3d coral">Lose?</span><span class="h3d gold">Take the slap.</span></div>
+  <p class="copy body">Winner slaps.<br>Loser guards.<br><b>Hit the green.</b></p>
+  <img class="sig" src="/.build/ar1-mark-tight.png" alt="AR1">
+  <div class="urlbox"><span class="free">Free to play</span><span class="url">afterround1.tech</span></div>
+  <div class="kente bottom" style="--k: 14px"></div>
+</div>
+<script type="module" src="/templates/kit.js"></script>
+</body></html>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Coin pack art</title>
+<style>
+  @font-face { font-family: "Lilita One"; src: url(/repo/frontend/src/app/fonts/lilita-one.woff2) format("woff2"); }
+  html, body { margin: 0; background: transparent; overflow: hidden; } canvas { display: block; }
+</style>
+<script type="importmap">{ "imports": { "three": "/repo/frontend/node_modules/three/build/three.module.js", "three/addons/": "/repo/frontend/node_modules/three/examples/jsm/" } }</script>
+</head><body>
+<script type="module">
+// The game's own gold ₦ coin (frontend/src/three/textures.ts coinFaceTexture, LobbyScene coin), arranged per pack tier:
+// ?tier=1 handful · 2 stack · 3 stacks · 4 calabash · 5 chest · 6 heap. Transparent background, soft studio light.
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+const tier = Number(new URLSearchParams(location.search).get("tier") ?? 1);
+await document.fonts.load("150px 'Lilita One'");
+const S = innerWidth;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(devicePixelRatio); renderer.setSize(S, S); renderer.setClearColor(0, 0);
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+
+function coinFace() {
+  const c = document.createElement("canvas"); c.width = c.height = 512; const g = c.getContext("2d");
+  const gr = g.createRadialGradient(200, 180, 20, 256, 256, 256);
+  gr.addColorStop(0, "#ffe68a"); gr.addColorStop(0.45, "#efb52e"); gr.addColorStop(1, "#a46f0c");
+  g.fillStyle = gr; g.beginPath(); g.arc(256, 256, 256, 0, 7); g.fill();
+  g.lineWidth = 28; g.strokeStyle = "#d99a1b"; g.beginPath(); g.arc(256, 256, 224, 0, 7); g.stroke();
+  g.font = "300px 'Lilita One'"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "#9a6a0c"; g.fillText("₦", 256, 276); g.fillStyle = "rgba(255,240,180,0.6)"; g.fillText("₦", 250, 268);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+const faceMat = new THREE.MeshStandardMaterial({ map: coinFace(), metalness: 0.6, roughness: 0.34, emissive: 0x2a1800, emissiveIntensity: 0.15 });
+const edgeMat = new THREE.MeshStandardMaterial({ color: 0xd99a1b, metalness: 0.9, roughness: 0.3, emissive: 0x2a1800, emissiveIntensity: 0.3 });
+const coinGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.085, 48);
+let seed = tier * 97 + 13; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+function coin(x, y, z, rx = 0, rz = 0, ry = rnd() * 6.28) {
+  const m = new THREE.Mesh(coinGeo, [edgeMat, faceMat, faceMat]); m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+  m.castShadow = m.receiveShadow = true; scene.add(m); return m;
+}
+function stack(x, z, n, jitter = 0.025) { for (let i = 0; i < n; i++) coin(x + (rnd() - 0.5) * jitter * 2, 0.0425 + i * 0.088, z + (rnd() - 0.5) * jitter * 2); return 0.0425 + n * 0.088; }
+// a lying coin that rests on the ground, tilted
+const lying = (x, z, tilt = 0.25) => coin(x, 0.05 + Math.sin(tilt) * 0.42, z, tilt, (rnd() - 0.5) * 0.3);
+// a heap: coins scattered on a cone surface, facing roughly up
+function heap(cx, cz, r, h, n, y0 = 0) {
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * 6.283, d = Math.sqrt(rnd()) * r, y = y0 + h * (1 - d / r) + rnd() * 0.03;
+    coin(cx + Math.cos(a) * d, y, cz + Math.sin(a) * d, (rnd() - 0.5) * 0.32, (rnd() - 0.5) * 0.32, 0);
+  }
+}
+function kente(w = 1024) {
+  const c = document.createElement("canvas"); c.width = w; c.height = 64; const g = c.getContext("2d");
+  const cols = [["#0e9f6e", 36], ["#f6c744", 14], ["#f05d4e", 14], ["#11162e", 10], ["#f6c744", 14]];
+  let x = 0; while (x < w) for (const [col, ww] of cols) { g.fillStyle = col; g.fillRect(x, 0, ww, 64); x += ww; }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t;
+}
+function woodTex(base = "#7a4a22") {
+  const c = document.createElement("canvas"); c.width = c.height = 512; const g = c.getContext("2d");
+  g.fillStyle = base; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 70; i++) { g.strokeStyle = `rgba(${40 + rnd() * 30},${20 + rnd() * 15},5,${0.15 + rnd() * 0.25})`; g.lineWidth = 1 + rnd() * 3; g.beginPath();
+    const y = rnd() * 512; g.moveTo(0, y); for (let x = 0; x <= 512; x += 32) g.lineTo(x, y + Math.sin(x / 60 + i) * 6); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+let target = new THREE.Vector3(0, 0.3, 0), dist = 4.2, elev = 0.5;
+if (tier === 1) { // a handful: a short stack and two coins leaning
+  stack(-0.15, 0.05, 3); coin(0.45, 0.33, 0.15, 1.15, 0.25); lying(-0.3, 0.55, 0.12); coin(0.3, 0.05, -0.35, 0.05, 0.08);
+  target.set(0.05, 0.22, 0.1); dist = 4.6;
+} else if (tier === 2) { // a tall stack and a short one
+  stack(-0.25, 0, 8); stack(0.38, 0.12, 4); coin(0.05, 0.42, 0.62, 1.1, -0.2); lying(-0.62, 0.45, 0.15);
+  target.set(0, 0.4, 0.1); dist = 5.4;
+} else if (tier === 3) { // three stacks and a few loose coins
+  stack(-0.55, -0.1, 7); stack(0.05, -0.25, 11); stack(0.62, 0, 6); stack(0.15, 0.55, 3);
+  coin(-0.3, 0.42, 0.55, 1.05, 0.3); lying(0.75, 0.62, 0.2); lying(-0.75, 0.55, 0.1);
+  target.set(0, 0.45, 0.15); dist = 6.2;
+} else if (tier === 4) { // a calabash bowl brimming with coins
+  const pts = []; for (let i = 0; i <= 24; i++) { const a = (i / 24) * Math.PI * 0.55; pts.push(new THREE.Vector2(Math.sin(a) * 1.0 + 0.001, -Math.cos(a) * 0.95 + 0.95)); }
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 256; const g = c.getContext("2d");
+  const gg = g.createLinearGradient(0, 0, 0, 256); gg.addColorStop(0, "#d9a25a"); gg.addColorStop(1, "#8a5529"); g.fillStyle = gg; g.fillRect(0, 0, 1024, 256);
+  g.strokeStyle = "#4a2810"; g.lineWidth = 7; for (let x = 0; x < 1024; x += 64) { g.beginPath(); g.moveTo(x, 40); g.lineTo(x + 32, 100); g.lineTo(x + 64, 40); g.stroke(); g.beginPath(); g.arc(x + 32, 160, 14, 0, 7); g.stroke(); }
+  g.fillStyle = "#4a2810"; g.fillRect(0, 22, 1024, 8);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const bowl = new THREE.Mesh(new THREE.LatheGeometry(pts, 64), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, side: THREE.DoubleSide }));
+  bowl.castShadow = bowl.receiveShadow = true; scene.add(bowl);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.985, 0.04, 12, 64), new THREE.MeshStandardMaterial({ color: 0x6a3d1a, roughness: 0.5 })); rim.rotation.x = Math.PI / 2; rim.position.y = pts[24].y; scene.add(rim);
+  heap(0, 0, 0.9, 0.42, 70, pts[24].y - 0.12);
+  lying(1.05, 0.55, 0.2); coin(-1.0, 0.05, 0.6, 0.05, 0.1); lying(0.25, 1.05, 0.15);
+  target.set(0, 0.45, 0.2); dist = 7.0; elev = 0.5;
+} else if (tier === 5) { // a wooden chest with a kente band, lid open, coins spilling out
+  const wood = new THREE.MeshStandardMaterial({ map: woodTex(), roughness: 0.65 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xe0a73a, metalness: 0.85, roughness: 0.3 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.85, 1.1), wood); body.position.y = 0.425; body.castShadow = body.receiveShadow = true; scene.add(body);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.16, 1.12), new THREE.MeshStandardMaterial({ map: kente(), roughness: 0.6 })); band.position.y = 0.42; scene.add(band);
+  for (const x of [-0.92, 0.92]) for (const z of [-0.56, 0.56]) { const k = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.87, 0.07), gold); k.position.set(x, 0.425, z); scene.add(k); }
+  const lid = new THREE.Group(); lid.position.set(0, 0.85, -0.55); lid.rotation.x = -0.35; scene.add(lid);
+  const lp = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.85, 0.12), wood); lp.position.set(0, 0.42, 0); lp.castShadow = true; lid.add(lp);
+  const lb = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.14, 0.13), new THREE.MeshStandardMaterial({ map: kente(), roughness: 0.6 })); lb.position.set(0, 0.42, 0); lid.add(lb);
+  for (const x of [-0.92, 0.92]) { const k = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.86, 0.13), gold); k.position.set(x, 0.42, 0); lid.add(k); }
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.06), gold); lock.position.set(0, 0.7, 0.57); scene.add(lock);
+  heap(0, 0, 0.78, 0.5, 80, 0.8);
+  for (let i = 0; i < 9; i++) lying(-1.3 + rnd() * 2.6, 0.7 + rnd() * 0.6, rnd() * 0.3);
+  target.set(0, 0.7, 0.2); dist = 7.6; elev = 0.42;
+} else { // the Owambe pile: a mountain of coins, two stacks either side
+  heap(0, 0, 1.55, 1.25, 260, 0.04);
+  stack(-1.45, 0.65, 9); stack(1.5, 0.55, 12); stack(1.15, 1.05, 5);
+  for (let i = 0; i < 12; i++) lying(-1.9 + rnd() * 3.8, 1.0 + rnd() * 0.8, rnd() * 0.3);
+  target.set(0.1, 0.6, 0.3); dist = 9.6; elev = 0.42;
+}
+
+// ground that only catches shadows, studio key + rim + warm fill
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.4 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const key = new THREE.DirectionalLight(0xfff0d0, 2.1); key.position.set(-3, 6, 4); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); key.shadow.radius = 6; key.shadow.bias = -0.0004; scene.add(key);
+const rim = new THREE.DirectionalLight(0x9fb8ff, 1.4); rim.position.set(3, 3, -4); scene.add(rim);
+scene.add(new THREE.HemisphereLight(0xfff2d8, 0x3a2410, 0.5));
+camera.position.set(target.x + Math.sin(-0.35) * dist * Math.cos(elev), target.y + dist * Math.sin(elev), target.z + Math.cos(-0.35) * dist * Math.cos(elev));
+camera.lookAt(target);
+renderer.render(scene, camera);
+window.__ready = true;
+</script></body></html>

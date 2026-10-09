@@ -1,0 +1,31 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Coin pack tile</title>
+<link rel="stylesheet" href="/repo/marketing/brand/templates/kit.css">
+<style>
+  /* 512×512 full-square tile (Play rounds the corners itself): the pack art, the amount, the pack name. ?tier=1..6 */
+  html, body { margin: 0; width: 512px; height: 512px; overflow: hidden; }
+  .tile { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(circle at 50% 40%, var(--c1) 0%, var(--c2) 45%, #0b1030 100%); }
+  .rays { left: 50%; top: 42%; width: 760px; height: 760px; transform: translate(-50%, -50%); opacity: .7; }
+  .halo { position: absolute; left: 50%; top: 44%; width: 420px; height: 300px; transform: translate(-50%, -50%); border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(255, 214, 110, .38), transparent); }
+  .art { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); width: var(--aw); filter: drop-shadow(0 14px 14px rgba(0,0,0,.45)); }
+  .amt { position: absolute; left: 0; right: 0; bottom: 58px; text-align: center; }
+  .amt .h3d { font-size: 74px; }
+  .name { position: absolute; left: 0; right: 0; bottom: 30px; text-align: center; font: 900 19px/1 Nunito; letter-spacing: .3em; text-transform: uppercase; color: #f4ebd0;
+    text-shadow: 0 2px 6px rgba(0,0,0,.7); }
+  .kente.bottom { --k: 9px; }
+</style></head>
+<body>
+<div class="tile" id="tile"><div class="abs rays"></div><div class="halo"></div><img class="art" id="art"><div class="amt" id="amt"></div><div class="name" id="name"></div><div class="kente bottom"></div></div>
+<script>
+const T = { 1: ["500", "Handful", 260, "#2a3a8f", "#18205a"], 2: ["1,200", "Stack", 290, "#2a3a8f", "#18205a"], 3: ["3,000", "Stacks", 320, "#22508a", "#152a5a"],
+  4: ["6,500", "Calabash", 340, "#1e6b5a", "#123a3f"], 5: ["14,000", "Chest", 318, "#6b3a8f", "#2e1d55"], 6: ["30,000", "Owambe Pile", 440, "#8f5a1e", "#4a2a12"] };
+const tier = Number(new URLSearchParams(location.search).get("tier") ?? 1);
+const [amt, name, aw, c1, c2] = T[tier];
+const tile = document.getElementById("tile"); tile.style.setProperty("--c1", c1); tile.style.setProperty("--c2", c2); tile.style.setProperty("--aw", aw + "px");
+document.getElementById("art").src = `/out/art/trim-${tier}.png`;
+document.getElementById("amt").innerHTML = `<span class="h3d gold" data-text="${amt}">${amt}</span>`;
+document.getElementById("name").textContent = name;
+Promise.all([document.fonts.ready, document.getElementById("art").decode()]).then(() => { window.__ready = true; });
+</script>
+</body></html>

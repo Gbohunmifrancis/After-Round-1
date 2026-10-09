@@ -1,0 +1,96 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Banners</title>
+<link rel="stylesheet" href="/templates/kit.css"><link rel="stylesheet" href="/templates/social/social.css">
+<style>
+  /* ?v-kind=x (1500×500) | fb (1640×624) | yt (2560×1440) | li (1584×396) | og (1200×630), ?cta=soon|now.
+     Each kind keeps its words inside the part every device shows (see the safe boxes below). */
+  html[data-kind="x"] .stage { --W: 1500px; --H: 500px; }
+  html[data-kind="fb"] .stage { --W: 1640px; --H: 624px; }
+  html[data-kind="yt"] .stage { --W: 2560px; --H: 1440px; }
+  html[data-kind="li"] .stage { --W: 1584px; --H: 396px; }
+  html[data-kind="og"] .stage { --W: 1200px; --H: 630px; }
+  .stage { --k: 12px; }
+  .block { position: absolute; display: flex; align-items: center; }
+  .block .mark { width: var(--mw); filter: drop-shadow(0 12px 14px rgba(0,0,0,.55)); }
+  .words { display: flex; flex-direction: column; align-items: flex-start; width: var(--ww); }
+  .head { font-size: var(--hs); --lg: 0.06em; }
+  .tagline2 { margin-top: 0.6em; max-width: var(--ww); font: 800 var(--cs) / 1.3 var(--body); color: var(--cream); }
+  .tagline2 b { color: var(--yellow); font-weight: 900; }
+  .ctarow { display: flex; align-items: center; gap: 0.6em; margin-top: var(--cg, 26px); font-size: var(--us); }
+  .ctarow .url { --fs: 1em; }
+  .ctarow .chip-soon, .ctarow .chip-now { --fs: 0.5em; }
+  .phone.p1 { transform: rotate(-8deg); } .phone.p2 { transform: rotate(6deg); } .phone.p3 { transform: rotate(12deg); }
+  .hand { position: absolute; filter: drop-shadow(0 16px 16px rgba(0,0,0,.55)); }
+  .rays { transform: translate(-50%, -50%); }
+
+  /* X header: the profile photo covers the bottom-left (about 400×180). */
+  html[data-kind="x"] .block { left: 96px; top: 96px; gap: 44px; --mw: 380px; --ww: 560px; --hs: 66px; --cs: 21px; --us: 34px; --cg: 30px; }
+  html[data-kind="x"] .tagline2 { display: none; }
+  html[data-kind="x"] .rays { left: 1260px; top: 260px; width: 1300px; height: 1300px; }
+  html[data-kind="x"] .p1 { --w: 200px; left: 1086px; top: 84px; }
+  html[data-kind="x"] .p2 { --w: 200px; left: 1270px; top: 130px; }
+  html[data-kind="x"] .p3, html[data-kind="x"] .h2 { display: none; }
+  html[data-kind="x"] .h1 { width: 170px; left: 1010px; top: 330px; transform: rotate(-16deg); }
+
+  /* Facebook cover: phones crop the sides to the middle ~1110 px (x 265–1375); the profile photo sits bottom-left on desktop. */
+  html[data-kind="fb"] .block { left: 286px; top: 108px; gap: 40px; --mw: 380px; --ww: 620px; --hs: 62px; --cs: 23px; --us: 34px; --cg: 24px; }
+  html[data-kind="fb"] .rays { left: 1480px; top: 330px; width: 1400px; height: 1400px; }
+  html[data-kind="fb"] .p1 { --w: 200px; left: 1380px; top: 96px; }
+  html[data-kind="fb"] .p2, html[data-kind="fb"] .p3 { display: none; }
+  html[data-kind="fb"] .h1 { width: 170px; left: 1330px; top: 400px; transform: rotate(-16deg); }
+  html[data-kind="fb"] .h2 { display: none; }
+
+  /* YouTube: everything that matters inside the 1546×423 middle (TV shows the rest). */
+  html[data-kind="yt"] .block { left: 600px; top: 545px; gap: 56px; --mw: 500px; --ww: 820px; --hs: 80px; --cs: 29px; --us: 44px; --cg: 24px; }
+  html[data-kind="yt"] .rays { left: 2240px; top: 720px; width: 2400px; height: 2400px; }
+  html[data-kind="yt"] .p1 { --w: 300px; left: 2070px; top: 380px; }
+  html[data-kind="yt"] .p2 { --w: 300px; left: 2300px; top: 470px; }
+  html[data-kind="yt"] .p3 { --w: 300px; left: 150px; top: 330px; transform: rotate(-8deg); }
+  html[data-kind="yt"] .h1 { width: 300px; left: 1960px; top: 1000px; transform: rotate(-16deg); }
+  html[data-kind="yt"] .h2 { width: 230px; left: 380px; top: 900px; transform: rotate(14deg); }
+
+  /* LinkedIn: the profile photo covers the left ~300 px. */
+  html[data-kind="li"] .block { left: 330px; top: 52px; gap: 34px; --mw: 300px; --ww: 560px; --hs: 46px; --cs: 18px; --us: 27px; --cg: 16px; }
+  html[data-kind="li"] .rays { left: 1380px; top: 200px; width: 1100px; height: 1100px; }
+  html[data-kind="li"] .p1 { --w: 170px; left: 1262px; top: 46px; }
+  html[data-kind="li"] .p2 { --w: 170px; left: 1404px; top: 96px; }
+  html[data-kind="li"] .p3, html[data-kind="li"] .h2 { display: none; }
+  html[data-kind="li"] .h1 { width: 150px; left: 1190px; top: 240px; transform: rotate(-16deg); }
+
+  /* Open Graph link preview (1.91:1): mark and URL left, phones right. */
+  html[data-kind="og"] .block { left: 60px; top: 62px; flex-direction: column; align-items: flex-start; gap: 24px; --mw: 430px; --ww: 540px; --hs: 58px; --cs: 23px; --us: 36px; --cg: 22px; }
+  html[data-kind="og"] .rays { left: 920px; top: 330px; width: 1300px; height: 1300px; }
+  html[data-kind="og"] .p1 { --w: 214px; left: 660px; top: 120px; }
+  html[data-kind="og"] .p2 { --w: 214px; left: 880px; top: 60px; }
+  html[data-kind="og"] .p3, html[data-kind="og"] .h2 { display: none; }
+  html[data-kind="og"] .h1 { width: 180px; left: 590px; top: 430px; transform: rotate(-16deg); }
+</style></head>
+<body>
+<div class="stage bg-navy">
+  <div class="fill adire" style="--adire: 150px"></div>
+  <div class="abs rays"></div>
+  <div class="fill vignette"></div>
+  <div class="kente top"></div>
+  <div class="kente bottom"></div>
+
+  <div class="phone p1"><div class="cam"></div><div class="screen"><img src="/assets/screens/table-win.jpg" alt=""></div></div>
+  <div class="phone p2"><div class="cam"></div><div class="screen"><img src="/assets/screens/duel.jpg" alt=""></div></div>
+  <div class="phone p3"><div class="cam"></div><div class="screen"><img src="/assets/screens/journey.jpg" alt=""></div></div>
+  <img class="hand h1" src="/repo/frontend/public/assets/hands/hand-5.webp" alt="">
+  <img class="hand h2" src="/repo/frontend/public/assets/hands/hand-0.webp" alt="">
+
+  <div class="block">
+    <img class="mark" src="/.build/ar1-mark-tight.png" alt="AR1">
+    <div class="words">
+      <div class="head lines"><span class="h3d cream">Same games.</span><span class="h3d gold">Bigger vibes.</span></div>
+      <div class="tagline2 txt">The finger-count game every Naija child grew up playing, <b data-cta="now">now online.</b><b data-cta="soon">coming online.</b></div>
+      <div class="ctarow">
+        <span class="chip-soon" data-cta="soon">Launching soon</span>
+        <span class="chip-now" data-cta="now">Play free now</span>
+        <span class="url">afterround1.tech</span>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module" src="/templates/kit.js"></script>
+</body></html>

@@ -1,0 +1,292 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>AR1 3D monogram renderer</title>
+<style>html, body { margin: 0; background: transparent; } canvas { display: block; }</style>
+<script type="importmap">
+{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<script type="module">
+// The AR1 monogram as a real 3D object: Luckiest Guy outlines (typeface JSON from tools/fonts.py, read with FontLoader
+// and turned into shapes exactly as TextGeometry does) extruded with a rounded bevel: a polished gold face and bevel,
+// a gold band, then emerald enamel walls (the in-app .title-3d.gold extrusion: gold layers, then emerald), lit by a
+// studio environment (an HDR light dome → PMREM) plus a key light.
+// tools/render-logo.mjs drives it: window.setup(opts) then window.tile(...) for each tile of a large supersampled frame.
+import * as THREE from "three";
+import { FontLoader } from "three/addons/loaders/FontLoader.js";
+
+let renderer, scene, camera, group, envRT;
+
+const DEFAULTS = {
+  text: "AR1",
+  size: 1,
+  depth: 0.30, // straight wall depth (em)
+  bevelThickness: 0.075,
+  bevelSize: 0.032,
+  bevelSegments: 14,
+  curveSegments: 28,
+  holeBevel: 0.6,
+  crease: 32, // degrees: edges sharper than this stay sharp
+  goldBand: 0.3, // share of the wall (from the front) that stays gold before the emerald
+  tilt: 16, // degrees the mark leans back (shows the walls under the letters, like the in-app extrusion)
+  yaw: 0,
+  fov: 18,
+  camY: -0.06,
+  gold: "#ffc53a",
+  goldRough: 0.16,
+  bevelRough: 0.12,
+  emerald: "#0a7a52",
+  emeraldMode: "enamel",
+  emeraldMetal: 0.15,
+  emeraldRough: 0.35,
+  emeraldCoat: 1,
+  emeraldEnv: 1,
+  bandRough: 0.22,
+  bandEnv: 1,
+  exposure: 1.0,
+  env: "studio",
+  envIntensity: 1.0,
+  key: 2.2,
+  fill: 0.6,
+  fit: 0.86, // share of the frame width the mark fills
+  plate: null, // e.g. { z: 0, depth: 0.2, bevelThickness: 0.04, bevelSize: 0.03, face: "#0b6b49", wall: "#054330", rim: "gold" }
+  toneMapping: "neutral",
+  under: 1.2, // light from below for the emerald walls
+  envShape: { low: 0.10, high: 3.2, edge: 31, soft: 7, floorNear: 0.05, floorFar: 0.9, strip: 6, stripAz: 70, rim: 8, bounce: 0, bounceE: 22, bounceW: 4, floorBack: 0 },
+};
+let O = { ...DEFAULTS };
+
+function smooth(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+
+// Studio light as a function of direction (camera sits on +z; the gold face reflects the sky behind the camera at
+// roughly twice the tilt angle of elevation, so the softbox edge there paints the polished-gold sweep across the face).
+function studioLight(x, y, z) {
+  const e = Math.asin(Math.max(-1, Math.min(1, y))) * 180 / Math.PI;
+  const az = Math.atan2(x, z) * 180 / Math.PI; // 0 = behind the camera
+  const E = O.envShape;
+  let r, g, b;
+  if (e >= 0) {
+    // sky: dark warm band near the horizon, a bright softbox above E.edge (wider behind the camera)
+    const front = 0.55 + 0.45 * Math.cos(az * Math.PI / 180);
+    const k = E.low + (E.high - E.low) * smooth(E.edge - E.soft, E.edge + E.soft, e) * front;
+    // a warm amber bounce low in the sky: the bottom of the face lifts again instead of going muddy
+    const bounce = E.bounce * Math.exp(-Math.pow((e - E.bounceE) / E.bounceW, 2)) * front;
+    r = k + bounce; g = k * 0.96 + bounce * 0.72; b = k * 0.88 + bounce * 0.32;
+  } else {
+    // floor: dark near the horizon (the gold's lower bevels go deep), lighter straight down (lights the emerald walls)
+    let k = E.floorNear + (E.floorFar - E.floorNear) * smooth(15, 60, -e);
+    // a lit floor behind the mark: the gold band under each letter (facing down and forward) reflects it
+    const glow = E.floorBack * Math.exp(-Math.pow((e + 32) / 13, 2)) * smooth(90, 130, Math.abs(az));
+    r = k * 0.92 + glow; g = k + glow * 0.78; b = k * 0.95 + glow * 0.42;
+  }
+  // tall strip lights left and right (vertical bevel glints)
+  const strip = Math.exp(-Math.pow((Math.abs(az) - E.stripAz) / 6, 2)) * smooth(-10, 10, e) * (1 - smooth(55, 75, e));
+  r += strip * E.strip; g += strip * E.strip * 0.97; b += strip * E.strip * 0.9;
+  // a hot top rim behind the mark (crown highlights on the top bevels)
+  const rim = Math.exp(-Math.pow((e - 62) / 7, 2)) * smooth(100, 160, Math.abs(az));
+  r += rim * E.rim; g += rim * E.rim; b += rim * E.rim * 0.95;
+  return [r, g, b];
+}
+
+function studioEnv() {
+  const env = new THREE.Scene();
+  const geo = new THREE.SphereGeometry(50, 256, 128);
+  const pos = geo.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) col.set(studioLight(pos.getX(i) / 50, pos.getY(i) / 50, pos.getZ(i) / 50), i * 3);
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  env.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true })));
+  return env;
+}
+
+function setupRenderer(w, h) {
+  if (!renderer) {
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    document.body.appendChild(renderer.domElement);
+  }
+  renderer.setPixelRatio(1);
+  renderer.setSize(w, h);
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = { aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping, neutral: THREE.NeutralToneMapping, none: THREE.NoToneMapping }[O.toneMapping];
+  renderer.toneMappingExposure = O.exposure;
+}
+
+// A bevelled extrusion with analytic normals (three's ExtrudeGeometry gives faceted normals, and smoothing those after the
+// fact smears tiny/degenerate triangles into visible blocks on tight curves). For each contour point: the 2D outward
+// normal (averaged across a point when the turn is under `crease`, split into two at a real corner), a mitred offset for
+// the bevel, and a rounded profile r = S·sinθ, z = depth + T·cosθ whose normal is (n2d·T·sinθ, S·cosθ).
+// Material groups: 0 the front cap, 1 the bevel, 2 the first `band` of the wall, 3 the rest of the wall and the back.
+function extrude(shapes, { depth, bevelSize: S, bevelThickness: T, bevelSegments: K, curveSegments, band }) {
+  const G = [[], [], [], []]; // per group: flat arrays of [px,py,pz,nx,ny,nz] × 3 per triangle
+  const cosCrease = Math.cos(THREE.MathUtils.degToRad(O.crease));
+  const tri = (g, a, b, c) => {
+    // keep the winding consistent with the shading normal (outward)
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const fn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const sn = [a[3] + b[3] + c[3], a[4] + b[4] + c[4], a[5] + b[5] + c[5]];
+    if (fn[0] * sn[0] + fn[1] * sn[1] + fn[2] * sn[2] < 0) [b, c] = [c, b];
+    G[g].push(a, b, c);
+  };
+  const ringZ = [], ringR = [], ringN = []; // profile samples from the cap edge (θ=0) to the wall top (θ=π/2)
+  for (let k = 0; k <= K; k++) {
+    const th = (k / K) * Math.PI / 2;
+    ringZ.push(depth + T * Math.cos(th));
+    ringR.push(S * Math.sin(th));
+    const nr = T * Math.sin(th), nz = S * Math.cos(th), l = Math.hypot(nr, nz);
+    ringN.push([nr / l, nz / l]);
+  }
+  const zBand = depth * (1 - band);
+  for (const shape of shapes) {
+    const ex = shape.extractPoints(curveSegments);
+    const clean = (pts) => {
+      const out = [];
+      for (const p of pts) if (!out.length || out[out.length - 1].distanceTo(p) > 1e-6) out.push(p);
+      if (out.length > 2 && out[0].distanceTo(out[out.length - 1]) < 1e-6) out.pop();
+      return out;
+    };
+    let outer = clean(ex.shape);
+    if (THREE.ShapeUtils.isClockWise(outer)) outer.reverse(); // outer CCW
+    const holes = ex.holes.map(clean).map((h) => (THREE.ShapeUtils.isClockWise(h) ? h : h.reverse())); // holes CW
+    // front cap and back cap
+    const faces = THREE.ShapeUtils.triangulateShape(outer, holes);
+    const all = [...outer, ...holes.flat()];
+    const zf = depth + T;
+    for (const [i, j, k] of faces) {
+      tri(0, [all[i].x, all[i].y, zf, 0, 0, 1], [all[j].x, all[j].y, zf, 0, 0, 1], [all[k].x, all[k].y, zf, 0, 0, 1]);
+      tri(3, [all[i].x, all[i].y, 0, 0, 0, -1], [all[j].x, all[j].y, 0, 0, 0, -1], [all[k].x, all[k].y, 0, 0, 0, -1]);
+    }
+    for (const [ci, c] of [outer, ...holes].entries()) {
+      const n = c.length;
+      const hs = ci === 0 ? 1 : O.holeBevel; // counters get a smaller bevel so it doesn't fold over itself
+      const en = c.map((p, i) => { const q = c[(i + 1) % n]; const dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy); return [dy / l, -dx / l]; });
+      const pt = c.map((p, i) => {
+        const a = en[(i - 1 + n) % n], b = en[i];
+        const d = a[0] * b[0] + a[1] * b[1];
+        let mx = (a[0] + b[0]) / Math.max(1 + d, 0.08), my = (a[1] + b[1]) / Math.max(1 + d, 0.08);
+        const ml = Math.hypot(mx, my); if (ml > 3) { mx *= 3 / ml; my *= 3 / ml; }
+        const smooth = d > cosCrease;
+        const sn = smooth ? (() => { const x = a[0] + b[0], y = a[1] + b[1], l = Math.hypot(x, y) || 1; return [x / l, y / l]; })() : null;
+        return { x: p.x, y: p.y, mx, my, nIn: smooth ? sn : a, nOut: smooth ? sn : b };
+      });
+      for (let i = 0; i < n; i++) {
+        const P = pt[i], Q = pt[(i + 1) % n];
+        const nP = P.nOut, nQ = Q.nIn; // this edge's side of each end point
+        const v = (p, n2, r, z, nr, nz) => [p.x + p.mx * r * hs, p.y + p.my * r * hs, z, n2[0] * nr, n2[1] * nr, nz * hs];
+        for (let k = 0; k < K; k++) {
+          const a0 = v(P, nP, ringR[k], ringZ[k], ...ringN[k]), b0 = v(Q, nQ, ringR[k], ringZ[k], ...ringN[k]);
+          const a1 = v(P, nP, ringR[k + 1], ringZ[k + 1], ...ringN[k + 1]), b1 = v(Q, nQ, ringR[k + 1], ringZ[k + 1], ...ringN[k + 1]);
+          tri(1, a0, b0, b1); tri(1, a0, b1, a1);
+        }
+        // the wall: a gold band under the bevel, then the rest
+        for (const [g, z0, z1] of [[2, zBand, depth], [3, 0, zBand]]) {
+          if (z1 - z0 < 1e-6) continue;
+          const a0 = v(P, nP, S, z1, 1, 0), b0 = v(Q, nQ, S, z1, 1, 0), a1 = v(P, nP, S, z0, 1, 0), b1 = v(Q, nQ, S, z0, 1, 0);
+          tri(g, a0, b0, b1); tri(g, a0, b1, a1);
+        }
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  const pos = [], nor = [];
+  let start = 0;
+  G.forEach((list, gi) => {
+    for (const p of list) { pos.push(p[0], p[1], p[2]); const l = Math.hypot(p[3], p[4], p[5]) || 1; nor.push(p[3] / l, p[4] / l, p[5] / l); }
+    geo.addGroup(start, list.length, gi);
+    start += list.length;
+  });
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  return geo;
+}
+
+const metal = (color, roughness, env = 1) => new THREE.MeshPhysicalMaterial({ color, metalness: 1, roughness, envMapIntensity: O.envIntensity * env });
+const enamel = (color, roughness = O.emeraldRough, coat = O.emeraldCoat, env = O.emeraldEnv) =>
+  new THREE.MeshPhysicalMaterial({ color, metalness: O.emeraldMetal, roughness, clearcoat: coat, clearcoatRoughness: 0.05, envMapIntensity: O.envIntensity * env });
+
+window.setup = async (opts = {}) => {
+  O = { ...DEFAULTS, ...opts, envShape: { ...DEFAULTS.envShape, ...(opts.envShape ?? {}) } };
+  setupRenderer(64, 64);
+  const font = new FontLoader().parse(await (await fetch("/.build/luckiest-guy.typeface.json")).json());
+  const L = await (await fetch("/.build/ar1-layout.json")).json();
+  scene = new THREE.Scene();
+  const pm = new THREE.PMREMGenerator(renderer);
+  envRT?.dispose();
+  if (O.env === "room") {
+    const { RoomEnvironment } = await import("three/addons/environments/RoomEnvironment.js");
+    envRT = pm.fromScene(new RoomEnvironment(), 0.03);
+  } else envRT = pm.fromScene(studioEnv(), 0.02);
+  scene.environment = envRT.texture;
+
+  const key = new THREE.DirectionalLight(0xfff1d6, O.key);
+  key.position.set(-3, 5, 6);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xd8e6ff, O.fill);
+  fill.position.set(4, -1, 5);
+  scene.add(fill);
+  const under = new THREE.DirectionalLight(0xe8fff4, O.under);
+  under.position.set(0, -6, 3);
+  scene.add(under);
+
+  group = new THREE.Group();
+  // Letters: front cap at z = depth + bevelThickness; the plate (if any) sits behind them.
+  const band = metal(O.bandGold ?? O.gold, O.bandRough, O.bandEnv);
+  const letterMats = O.plate
+    ? [metal(O.gold, O.goldRough), metal(O.gold, O.bevelRough), band, metal(O.gold, O.goldRough + 0.06)]
+    : [metal(O.gold, O.goldRough), metal(O.gold, O.bevelRough), band, O.emeraldMode === "metal" ? metal(O.emerald, 0.28) : enamel(O.emerald)];
+  for (const l of L.letters) {
+    const shapes = font.generateShapes(l.ch, O.size);
+    const geo = extrude(shapes, { depth: O.depth, bevelSize: O.bevelSize, bevelThickness: O.bevelThickness, bevelSegments: O.bevelSegments, curveSegments: O.curveSegments, band: O.goldBand });
+    const mesh = new THREE.Mesh(geo, letterMats);
+    mesh.position.x = l.x * O.size;
+    group.add(mesh);
+  }
+  if (O.plate) {
+    // The emerald plate: the keyline silhouette from tools/mark.py, extruded behind the letters with its own bevel.
+    const P = O.plate;
+    const shapes = L.keyline.map((r) => {
+      const sh = new THREE.Shape(r.outer.map(([x, y]) => new THREE.Vector2(x * O.size, y * O.size)));
+      sh.holes = r.holes.map((h) => new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x * O.size, y * O.size))));
+      return sh;
+    });
+    const geo = extrude(shapes, { depth: P.depth, bevelSize: P.bevelSize, bevelThickness: P.bevelThickness, bevelSegments: P.bevelSegments ?? 10, curveSegments: 4, band: P.band ?? 0 });
+    const plateMats = [enamel(P.face, P.faceRough ?? 0.4, P.faceCoat ?? 1), P.rim === "gold" ? metal(O.gold, O.bevelRough) : enamel(P.rimColor ?? P.face), enamel(P.wall), enamel(P.wall)];
+    const mesh = new THREE.Mesh(geo, plateMats);
+    mesh.position.z = P.z - P.depth - P.bevelThickness; // its front cap at z = P.z
+    group.add(mesh);
+  }
+  const [x0, y0, x1, y1] = O.plate ? L.bounds : L.letterBounds;
+  const cx = (x0 + x1) / 2 * O.size, cy = (y0 + y1) / 2 * O.size;
+  group.children.forEach((m) => { m.position.x -= cx; m.position.y -= cy; m.position.z -= O.depth / 2; });
+  const pivot = new THREE.Group();
+  pivot.add(group);
+  pivot.rotation.x = -THREE.MathUtils.degToRad(O.tilt);
+  pivot.rotation.y = THREE.MathUtils.degToRad(O.yaw);
+  scene.add(pivot);
+
+  camera = new THREE.PerspectiveCamera(O.fov, 1, 0.1, 100);
+  window.__size = new THREE.Vector3((x1 - x0) * O.size, (y1 - y0) * O.size, O.depth);
+  return { w: window.__size.x, h: window.__size.y };
+};
+
+// Frame the mark into a fullW×fullH image and render the sub-rectangle (x, y, w, h) of it.
+window.tile = (fullW, fullH, x, y, w, h) => {
+  setupRenderer(w, h);
+  camera.aspect = fullW / fullH;
+  const vfov = THREE.MathUtils.degToRad(O.fov);
+  const widthAtD = window.__size.x / O.fit;
+  const dist = widthAtD / camera.aspect / 2 / Math.tan(vfov / 2);
+  camera.position.set(0, O.camY, dist);
+  camera.lookAt(0, 0, 0);
+  camera.setViewOffset(fullW, fullH, x, y, w, h);
+  camera.updateProjectionMatrix();
+  renderer.render(scene, camera);
+  return renderer.domElement.toDataURL("image/png");
+};
+window.ready = true;
+</script>
+</body>
+</html>
