@@ -27,7 +27,8 @@ public sealed record DuelConfig(
     long NeedleTopPrice = 25_000,
     double SpecialNeedleFactor = 1.15,
     int NeedleMaxMs = 1900,
-    double SteadyBreathFactor = 1.10);
+    double SteadyBreathFactor = 1.10,
+    double AutoSlapAccuracy = 0.2);
 
 /// <summary>
 /// Needle speed from what a hand costs: one sweep across the gauge takes <c>NeedleFastestMs</c> on a free hand, rising with the
@@ -164,9 +165,25 @@ public static class SlapDuelEngine
     public static DuelResult Resolve(DuelSpec spec, long? slapperPressMs, long? defenderPressMs)
     {
         var cfg = spec.Config;
-        var s = ScorePress(slapperPressMs, spec, spec.Slapper);
-        var d = ScorePress(defenderPressMs, spec, spec.Defender);
         var used = new List<(string, PowerKind)>();
+        // A slapper who never presses (or presses outside the window) still slaps: a weak one at the last moment, never "frozen".
+        var s = ScorePress(slapperPressMs, spec, spec.Slapper);
+        if (s.Accuracy == 0)
+        {
+            s = new PressScore(GaugePosition(spec.StartsAtMs + cfg.WindowMs, spec.StartsAtMs, spec.PeriodFor(spec.Slapper)), cfg.AutoSlapAccuracy, PressRating.Weak);
+        }
+
+        // Carried Away: the defender is looking elsewhere, so their press doesn't count and the slap can't be dodged.
+        PressScore d;
+        if (spec.Slapper.Has(PowerKind.CarriedAway))
+        {
+            used.Add((spec.Slapper.PlayerId, PowerKind.CarriedAway));
+            d = new PressScore(null, 0, PressRating.Frozen);
+        }
+        else
+        {
+            d = ScorePress(defenderPressMs, spec, spec.Defender);
+        }
 
         DuelOutcome outcome;
         double intensity;

@@ -64,7 +64,7 @@ interface Score {
   rating: string;
 }
 
-const POWER_NAMES: Record<string, string> = { IronPalm: "Iron Palm", DoubleSlap: "Double Slap", CoinLeech: "Coin Leech", SlowNeedle: "Slow Needle", SteadyBreath: "Steady Breath" };
+const POWER_NAMES: Record<string, string> = { IronPalm: "Iron Palm", DoubleSlap: "Double Slap", CoinLeech: "Coin Leech", SlowNeedle: "Slow Needle", SteadyBreath: "Steady Breath", CarriedAway: "Carried Away" };
 
 /** Warm the duel art (hand content + anchors) before the first duel starts. */
 export function preloadDuelArt() {
@@ -487,8 +487,8 @@ interface Props {
 }
 
 /**
- * The end-of-match slap duel, full screen: the approved preview's 3D stage, gauge and sounds (src/duel), fed by the
- * server's duels. The slapper and the defender each get the gauge; everyone else watches.
+ * The end-of-match slap duel, full screen: the top-down duel (src/duel/top-view.js: the owner's hand photos in each player's skin,
+ * the closing ring) and its sounds, fed by the server's duels. The slapper and the defender each get the ring; everyone else watches.
  */
 export function SlapDuel({ match, me, balance, subscribe, press, onDone, onCoins }: Props) {
   const root = useRef<HTMLDivElement>(null);

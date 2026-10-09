@@ -13,7 +13,7 @@ namespace AfterRound1.Api.Game;
 public sealed partial class MatchOrchestrator
 {
     private static readonly DuelConfig Duel = new();
-    private static readonly PowerKind[] SlapperDuelPowers = { PowerKind.DoubleSlap, PowerKind.CoinLeech, PowerKind.SlowNeedle, PowerKind.SteadyBreath };
+    private static readonly PowerKind[] SlapperDuelPowers = { PowerKind.DoubleSlap, PowerKind.CoinLeech, PowerKind.SlowNeedle, PowerKind.SteadyBreath, PowerKind.CarriedAway };
     private static readonly PowerKind[] DefenderDuelPowers = { PowerKind.IronPalm, PowerKind.SlowNeedle, PowerKind.SteadyBreath };
 
     private long NowMs => _clock.UtcNow.ToUnixTimeMilliseconds();
@@ -327,6 +327,7 @@ public sealed partial class MatchOrchestrator
                 PowerKind.CoinLeech => "leeched extra coins",
                 PowerKind.SlowNeedle => "slowed their needle",
                 PowerKind.SteadyBreath => "kept a steady breath (needle 10% slower)",
+                PowerKind.CarriedAway => "carried the defender away: no dodging this slap",
                 _ => "used a power",
             };
             UsePower(s, events, p, power, detail);

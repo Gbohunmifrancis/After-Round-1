@@ -118,13 +118,32 @@ public class SlapDuelAndEliminationTests
     }
 
     [Fact]
-    public void No_press_by_the_slapper_means_no_slap_and_frozen_defender_is_hit()
+    public void A_slapper_who_never_presses_still_slaps_weakly_and_a_frozen_defender_is_hit()
     {
         var spec = Spec(1m, 1m);
-        Assert.Equal(DuelOutcome.NoSlap, SlapDuelEngine.Resolve(spec, null, At(spec, spec.Defender, 0.5)).Outcome);
+        // No press is a weak slap at the last moment, never "no slap": a decent dodge beats it, a frozen defender takes it.
+        var auto = SlapDuelEngine.Resolve(spec, null, null);
+        Assert.Equal(DuelOutcome.Hit, auto.Outcome);
+        Assert.Equal(PressRating.Weak, auto.Slapper.Rating);
+        Assert.Equal(spec.Config.AutoSlapAccuracy, auto.Slapper.Accuracy, 3);
+        Assert.Equal(DuelOutcome.Dodged, SlapDuelEngine.Resolve(spec, null, At(spec, spec.Defender, 0.5)).Outcome);
         var hit = SlapDuelEngine.Resolve(spec, At(spec, spec.Slapper, 0.5), null);
         Assert.Equal(DuelOutcome.Hit, hit.Outcome);
         Assert.Equal(PressRating.Frozen, hit.Defender.Rating);
+    }
+
+    [Fact]
+    public void Carried_away_means_the_defender_cannot_dodge_and_the_power_is_announced()
+    {
+        var spec = Spec(1m, 1m, sp: new[] { PowerKind.CarriedAway });
+        // A perfect dodge doesn't count: the defender was looking away.
+        var r = SlapDuelEngine.Resolve(spec, At(spec, spec.Slapper, 0.6), At(spec, spec.Defender, 1.0));
+        Assert.Equal(DuelOutcome.Hit, r.Outcome);
+        Assert.Equal(PressRating.Frozen, r.Defender.Rating);
+        Assert.Contains((spec.Slapper.PlayerId, PowerKind.CarriedAway), r.PowersUsed);
+        // Without the power the same presses are a dodge.
+        var plain = Spec(1m, 1m);
+        Assert.Equal(DuelOutcome.Dodged, SlapDuelEngine.Resolve(plain, At(plain, plain.Slapper, 0.6), At(plain, plain.Defender, 1.0)).Outcome);
     }
 
     [Fact]

@@ -28,7 +28,7 @@ const RATING_ART: Record<string, number | undefined> = {
   Good: ASSETS["/assets/armory/fx/rating-good.webp"],
   Weak: ASSETS["/assets/armory/fx/rating-weak.webp"],
 };
-const POWER_NAMES: Record<string, string> = { IronPalm: "Iron Palm", DoubleSlap: "Double Slap", CoinLeech: "Coin Leech", SlowNeedle: "Slow Needle", SteadyBreath: "Steady Breath" };
+const POWER_NAMES: Record<string, string> = { IronPalm: "Iron Palm", DoubleSlap: "Double Slap", CoinLeech: "Coin Leech", SlowNeedle: "Slow Needle", SteadyBreath: "Steady Breath", CarriedAway: "Carried Away" };
 
 function art(skin: string | undefined, kind: "guard-two" | "slap-side") {
   return ASSETS[`/assets/armory/${armoryKey(skin)}/${kind}.webp`] ?? ASSETS[`/assets/armory/classic/${kind}.webp`];

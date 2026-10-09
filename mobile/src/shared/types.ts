@@ -31,7 +31,7 @@ export interface RuleSnapshot {
   auctionEnabled: boolean;
 }
 
-export type PowerKind = "Shapeshift" | "ThirdEye" | "IronPalm" | "DoubleSlap" | "CoinLeech" | "SlowNeedle" | "SteadyBreath";
+export type PowerKind = "Shapeshift" | "ThirdEye" | "IronPalm" | "DoubleSlap" | "CoinLeech" | "SlowNeedle" | "SteadyBreath" | "CarriedAway";
 
 export interface PowerStateView {
   kind: PowerKind | string;

@@ -6,6 +6,7 @@ plus each pose's soft drop shadow (its outline, blurred) as frontend/public/asse
     python tools/armory/flat_hands.py              # every armory skin (and the shadows)
     python tools/armory/flat_hands.py ankara        # one
     python tools/armory/flat_hands.py --shadows     # the shadows only
+    python tools/armory/flat_hands.py --duel        # only the slap duel sprites (duel-guard / duel-slap / duel-swing.webp)
 
 The hands lie flat on the 3D table (frontend/src/three/flatHand.ts). Every pose shares one canvas with the wrist at the same spot (bottom
 centre), so a hand doesn't jump when its fingers change. Each skin's cuff is cut from its
@@ -159,18 +160,31 @@ def shadows(cut_poses) -> None:
         shadow.save(out / f"flat-shadow-{n}.webp", quality=80, method=6)
 
 
+# The slap duel's sprites (components/SlapDuel.tsx), seen from above like the table: the defender's two hands pressed together, the
+# slapper's hand flat, and the same hand mid-swing (motion blur).
+DUEL_POSES = {"guard": "duel-guard.webp", "slap": "duel-slap.webp", "swing": "duel-swing.webp"}
+
+
 def main(keys: list[str]) -> None:
-    cut_poses = {n: cut(SRC / f"flat-{n}.webp") for n in range(6)}
-    if OUT == ARMORY:
+    duel_only = keys[:1] == ["--duel"]
+    keys = [k for k in keys if k != "--duel"]
+    cut_poses = {} if duel_only else {n: cut(SRC / f"flat-{n}.webp") for n in range(6)}
+    duel_poses = {name: cut(SRC / f) for name, f in DUEL_POSES.items()}
+    if OUT == ARMORY and not duel_only:
         shadows(cut_poses)
     if keys == ["--shadows"]:
         return
     skins = keys or sorted(p.name for p in ARMORY.iterdir() if (p / "fingers-0.webp").exists())
     for skin in skins:
         tex = textile(skin)
+        recipe = RECIPES.get(skin)
+        (OUT / skin).mkdir(parents=True, exist_ok=True)
         for n, (col, a, cuff) in cut_poses.items():
-            (OUT / skin).mkdir(parents=True, exist_ok=True)
-            place(deepen(dress(col, a, cuff, tex, RECIPES.get(skin), n), tex)).save(OUT / skin / f"flat-{n}.webp", quality=86, method=6)
+            place(deepen(dress(col, a, cuff, tex, recipe, n), tex)).save(OUT / skin / f"flat-{n}.webp", quality=86, method=6)
+        for name, (col, a, cuff) in duel_poses.items():
+            im = dress(col, a, cuff, tex, recipe, 5)
+            im = im.resize((int(im.width * OUT_H / im.height), OUT_H), Image.LANCZOS)
+            im.save(OUT / skin / f"duel-{name}.webp", quality=86, method=6)
         print(skin)
 
 

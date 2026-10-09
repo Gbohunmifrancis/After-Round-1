@@ -1233,7 +1233,7 @@ public sealed partial class MatchOrchestrator
                 Reward(s, winner, $"Round {round.Index} hit", Currency.RoundPoints, _rewards.RoundHitRoundPoints, "reward_round_hit", $"{s.MatchId}:{round.Index}:hit:rp:{winner}");
                 if (!hitter.IsBot)
                 {
-                    Reward(s, winner, $"Round {round.Index} hit", Currency.GameCoins, _rewards.RoundHitGameCoins, "reward_round_hit", $"{s.MatchId}:{round.Index}:hit:gc:{winner}");
+                    HoldCoins(s, winner, $"Round {round.Index} hit", _rewards.RoundHitGameCoins, "reward_round_hit", $"{s.MatchId}:{round.Index}:hit:gc:{winner}");
                 }
             }
         }
@@ -1447,8 +1447,25 @@ public sealed partial class MatchOrchestrator
             }
         });
 
+        // Coins earned along the way (entry, round hits) are paid now, and only to players who stayed to the end.
+        if (!p.IsBot && !p.Abandoned && s.PendingCoins.TryGetValue(p.PlayerId, out var held))
+        {
+            foreach (var c in held)
+            {
+                Reward(s, p.PlayerId, c.Label, Currency.GameCoins, c.Amount, c.Reason, c.IdempotencyKey);
+            }
+        }
+
         if (!won)
         {
+            // Group games pay the places too: 2nd half the win prize, 3rd a quarter (people who stayed, not bots).
+            if (!p.IsBot && !p.Abandoned && s.Ruleset.Mode == GameMode.Group && p.Placement is 2 or 3)
+            {
+                var share = p.Placement == 2 ? 0.5 : 0.25;
+                var prize = (long)Math.Round(_rewards.MatchWinGameCoins * RoomWeight(s, p.PlayerId) * share);
+                Reward(s, p.PlayerId, p.Placement == 2 ? "2nd place" : "3rd place", Currency.GameCoins, prize, "reward_match_place", $"{s.MatchId}:place:gc:{p.PlayerId}");
+            }
+
             return;
         }
 
@@ -1553,8 +1570,24 @@ public sealed partial class MatchOrchestrator
         foreach (var p in s.Players.Where(p => !p.IsBot && !p.Abandoned))
         {
             Reward(s, p.PlayerId, "Match entry", Currency.RoundPoints, _rewards.MatchEntryRoundPoints, "reward_match_entry", $"{s.MatchId}:entry:rp:{p.PlayerId}");
-            Reward(s, p.PlayerId, "Match entry", Currency.GameCoins, _rewards.MatchEntryGameCoins, "reward_match_entry", $"{s.MatchId}:entry:gc:{p.PlayerId}");
+            HoldCoins(s, p.PlayerId, "Match entry", _rewards.MatchEntryGameCoins, "reward_match_entry", $"{s.MatchId}:entry:gc:{p.PlayerId}");
         }
+    }
+
+    /// <summary>A mid-match coin reward, held until the match ends: whoever leaves before then doesn't get it.</summary>
+    private static void HoldCoins(MatchState s, string playerId, string label, long amount, string reason, string idempotencyKey)
+    {
+        if (amount <= 0)
+        {
+            return;
+        }
+
+        if (!s.PendingCoins.TryGetValue(playerId, out var list))
+        {
+            s.PendingCoins[playerId] = list = new List<PendingCoins>();
+        }
+
+        list.Add(new PendingCoins(label, amount, reason, idempotencyKey));
     }
 
     /// <summary>Set at startup: whether two accounts share a device or browser (stakes between them move no coins).</summary>
@@ -1569,11 +1602,13 @@ public sealed partial class MatchOrchestrator
 
         if (s.VsComputer && reason.StartsWith("reward_", StringComparison.Ordinal))
         {
-            // Matches against the computer pay up to a daily cap (coins and Round Points separately), so scripted bot matches can't
-            // farm the economy or the leaderboard. Their ledger codes are reward_cpu_* (still counted as rewards everywhere).
+            // Matches against the computer pay the small extras (entry, round hits, perks) up to a daily cap (coins and Round Points
+            // separately), so scripted bot matches can't farm the economy or the leaderboard. Beating the computer always pays its
+            // prize. Their ledger codes are reward_cpu_* (still counted as rewards everywhere).
+            var prize = reason is "reward_match_win" or "reward_match_place";
             reason = "reward_cpu_" + reason["reward_".Length..];
             var cap = currency == Currency.GameCoins ? _rewards.ComputerDailyGameCoins : _rewards.ComputerDailyRoundPoints;
-            if (cap > 0)
+            if (cap > 0 && !prize)
             {
                 var dayStart = new DateTimeOffset(_clock.UtcNow.UtcDateTime.Date, TimeSpan.Zero);
                 var used = _economy.CreditedSince(playerId, currency, "reward_cpu_", dayStart);

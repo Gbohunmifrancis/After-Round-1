@@ -109,7 +109,9 @@ public static class CatalogSeed
             new PowerGrant(PowerKind.SlowNeedle, 3), new PowerGrant(PowerKind.DoubleSlap, 2)),
 
         // The generated hand pack (one showcase render each; see PackHand). Duel powers only, like every hand.
-        PackHand("carnival-flare", "Carnival Flare", "Calabar · South-South", ItemTier.Rare, 1.14m, 1.10m, 2400, "owambe-gold", "Streamers and drums of the Calabar carnival. No power, all party."),
+        PackHand("carnival-flare", "Carnival Flare", "Calabar · South-South", ItemTier.Rare, 1.14m, 1.10m, 2400, "owambe-gold",
+            "Streamers and drums of the Calabar carnival: once a match the drums carry your opponent away, and your slap can't be dodged.",
+            new PowerGrant(PowerKind.CarriedAway, 1)),
         PackHand("whisper-palm", "Whisper Palm", "Lagos · South-West", ItemTier.Rare, 1.10m, 1.14m, 2800, "lagos-night", "Concentric waves on the cuff: always on, your needle sweeps a little slower.",
             new PowerGrant(PowerKind.SteadyBreath, 1)),
         PackHand("solar-palm", "Solar Palm", "Kano · North-West", ItemTier.Rare, 1.12m, 1.14m, 3000, "owambe-gold", "A gold sunburst for calm timing: always on, your needle sweeps a little slower.",
@@ -155,8 +157,8 @@ public static class CatalogSeed
             "Owner of the road. His slaps land one and a half times harder, and he collects his fare on every win and every daily chest.",
             new PowerGrant(PowerKind.DoubleSlap, 2)),
         PackCharacter("madam-koi-koi", "Madam Koi-Koi", ItemTier.Legendary, 10000, BotDifficulty.Sharp,
-            "The midnight teacher fines everybody: her slaps take extra coins, and she earns more from every win.",
-            new PowerGrant(PowerKind.CoinLeech, 2)),
+            "The midnight teacher fines everybody: her slaps take extra coins, once a match her stare carries you away so you can't dodge, and she earns more from every win.",
+            new PowerGrant(PowerKind.CoinLeech, 2), new PowerGrant(PowerKind.CarriedAway, 1)),
 
         // The generated character pack (tools/brand/import_pack.py). Same rule as everyone: one slap-duel power, perks that never touch
         // the number round or Round Points (Economy/CharacterKits.cs). Each is also a computer opponent at its difficulty.

@@ -102,7 +102,7 @@ public class AntiCheatTests : IClassFixture<AntiCheatFactory>
     }
 
     [Fact]
-    public async Task Computer_match_rewards_stop_at_the_daily_cap()
+    public async Task Computer_match_extras_stop_at_the_daily_cap_but_a_win_always_pays_its_prize()
     {
         var (c, _) = await _factory.PlayerAsync("Grinder");
         for (var i = 0; i < 4; i++)
@@ -114,14 +114,18 @@ public class AntiCheatTests : IClassFixture<AntiCheatFactory>
         }
 
         var cpu = (await Ledger(c)).Where(e => e.GetProperty("reasonCode").GetString()!.StartsWith("reward_cpu_") && e.GetProperty("direction").GetString() == "Credit").ToList();
-        var coins = cpu.Where(e => e.GetProperty("currency").GetString() == "GameCoins").Sum(e => e.GetProperty("amount").GetInt64());
-        var rp = cpu.Where(e => e.GetProperty("currency").GetString() == "RoundPoints").Sum(e => e.GetProperty("amount").GetInt64());
+        var wins = cpu.Where(e => e.GetProperty("reasonCode").GetString() == "reward_cpu_match_win").ToList();
+        var extras = cpu.Except(wins).ToList();
+        var coins = extras.Where(e => e.GetProperty("currency").GetString() == "GameCoins").Sum(e => e.GetProperty("amount").GetInt64());
+        var rp = extras.Where(e => e.GetProperty("currency").GetString() == "RoundPoints").Sum(e => e.GetProperty("amount").GetInt64());
+        // The extras (entry, round hits) stop at the cap; every win still pays its full prize (50 coins, 100 points vs one bot).
         Assert.InRange(coins, 1, 12);
         Assert.InRange(rp, 1, 30);
+        Assert.All(wins.Where(e => e.GetProperty("currency").GetString() == "GameCoins"), e => Assert.Equal(50, e.GetProperty("amount").GetInt64()));
     }
 
     [Fact]
-    public async Task Quitting_a_1v1_after_a_round_still_loses_the_slap_and_both_got_the_entry_reward()
+    public async Task Quitting_a_1v1_after_a_round_still_loses_the_slap_and_forfeits_the_coins()
     {
         var (a, _) = await _factory.PlayerAsync("Stayer");
         var (b, bId) = await _factory.PlayerAsync("Quitter");
@@ -146,7 +150,7 @@ public class AntiCheatTests : IClassFixture<AntiCheatFactory>
             throw new TimeoutException("never happened");
         }
 
-        // Round 1: A calls 5, B calls 9; fists → 0, a miss. Both played a round, so both get the entry reward.
+        // Round 1: A calls 5, B calls 9; fists → 0, a miss. Both played a round, so both get the entry points (coins wait for the end).
         var first = await WaitFor(m => m.GetProperty("phase").GetString() == "TargetSelection");
         var round1 = first.GetProperty("roundId").GetString();
         await a.PostAsJsonAsync($"/api/v1/rounds/{round1}/target", new { target = 5 });
@@ -168,5 +172,10 @@ public class AntiCheatTests : IClassFixture<AntiCheatFactory>
         var result = end.GetProperty("result");
         var duel = Assert.Single(result.GetProperty("duels").EnumerateArray());
         Assert.Equal(bId, duel.GetProperty("defenderId").GetString());
+
+        // Coins are for those who stayed: A gets the entry coins at the end, B (who left) gets none.
+        static bool EntryCoins(JsonElement e) => e.GetProperty("reasonCode").GetString() == "reward_match_entry" && e.GetProperty("currency").GetString() == "GameCoins";
+        Assert.Contains(await Ledger(a), EntryCoins);
+        Assert.DoesNotContain(await Ledger(b), EntryCoins);
     }
 }

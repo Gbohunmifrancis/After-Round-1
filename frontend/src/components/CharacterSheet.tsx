@@ -15,6 +15,7 @@ const POWER_REACH: Record<string, { area: string; icon: string; strength: number
   CoinLeech: { area: "Slap duel · coins", icon: "🪙", strength: 3 },
   SlowNeedle: { area: "Slap duel · aim", icon: "🐌", strength: 2 },
   SteadyBreath: { area: "Slap duel · aim (always on)", icon: "🌬️", strength: 1 },
+  CarriedAway: { area: "Slap duel · attack (no dodging)", icon: "😵‍💫", strength: 4 },
   ThirdEye: { area: "Number round · see a hand", icon: "👁️", strength: 4 },
   Shapeshift: { area: "Number round · shift a finger", icon: "🦎", strength: 4 },
 };

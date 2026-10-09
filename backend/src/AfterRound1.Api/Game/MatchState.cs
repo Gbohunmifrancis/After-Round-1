@@ -169,6 +169,9 @@ public sealed class MatchState
 
     /// <summary>The entry reward went out (after the first round was played).</summary>
     public bool EntryRewardsPaid { get; set; }
+
+    /// <summary>Coins earned during the match (entry, round hits), paid at the end only to those who didn't leave.</summary>
+    public Dictionary<string, List<PendingCoins>> PendingCoins { get; } = new();
     public DateTimeOffset? EndedAt { get; set; }
     public string? AbandonedBy { get; set; }
     public bool AuctionEnabled { get; set; }
@@ -225,3 +228,6 @@ public sealed record MatchSpec(
     int? Seed,
     StoryMatch? Story = null,
     MatchPace? Pace = null);
+
+/// <summary>A coin reward earned mid-match, held until the match ends (a player who leaves forfeits it).</summary>
+public sealed record PendingCoins(string Label, long Amount, string Reason, string IdempotencyKey);

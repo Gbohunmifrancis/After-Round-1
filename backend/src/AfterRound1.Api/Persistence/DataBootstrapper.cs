@@ -72,6 +72,7 @@ public sealed class DataBootstrapper
 
         SeedCatalog(db, clock);
         ReviseCatalog(db, clock, settings);
+        GrantCarriedAway(db, clock, settings);
         SeedReservedUsernames(db, settings);
         settings.LoadFlags(_services.GetRequiredService<FeatureFlags>());
         LoadCaches(db, store);
@@ -155,6 +156,33 @@ public sealed class DataBootstrapper
             ctx.SaveChanges();
         });
         settings.Set(CharacterRevisionMarker, DateTimeOffset.UtcNow.ToString("O"));
+    }
+
+    private const string CarriedAwayMarker = "seed:catalog:carried-away:v1";
+
+    /// <summary>
+    /// Once: the new Carried Away slap-duel power goes to Carnival Flare and Madam Koi-Koi. Only their powers and descriptions are
+    /// rewritten from the seed; prices and anything else an admin edited are kept.
+    /// </summary>
+    private static void GrantCarriedAway(Db db, ISystemClock clock, SettingsRepository settings)
+    {
+        if (settings.Get(CarriedAwayMarker) is not null)
+        {
+            return;
+        }
+
+        string[] ids = ["hand-carnival-flare", "char-madam-koi-koi"];
+        var seeds = CatalogSeed.Items.Where(i => ids.Contains(i.Id)).ToDictionary(i => i.Id);
+        db.Tx(ctx =>
+        {
+            foreach (var row in ctx.Catalog.AsTracking().Where(i => ids.Contains(i.Id)).ToList())
+            {
+                ctx.Entry(row).CurrentValues.SetValues(row with { Powers = seeds[row.Id].Powers, Description = seeds[row.Id].Description, UpdatedAt = clock.UtcNow });
+            }
+
+            ctx.SaveChanges();
+        });
+        settings.Set(CarriedAwayMarker, DateTimeOffset.UtcNow.ToString("O"));
     }
 
     /// <summary>The built-in reserved names, written once (admins can release or reprice them afterwards).</summary>

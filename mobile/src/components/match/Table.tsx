@@ -236,6 +236,7 @@ export const POWER_LOOK: Record<string, { icon: string; short: string; tone: [st
   CoinLeech: { icon: "🪙", short: "Coin Leech", tone: ["#ffd34d", "#8a5a06"] },
   SlowNeedle: { icon: "🐢", short: "Slow Needle", tone: ["#2ed38f", "#075c40"] },
   SteadyBreath: { icon: "🫁", short: "Steady Breath", tone: ["#7fd8c0", "#1f6b4f"] },
+  CarriedAway: { icon: "😵‍💫", short: "Carried Away", tone: ["#f6c744", "#7a3d0f"] },
 };
 
 export function powerLook(kind: string) {
