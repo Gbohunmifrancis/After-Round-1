@@ -32,3 +32,28 @@ export function useRoomBackdrop(roomThemeId: string | null | undefined): string 
   }, [roomThemeId]);
   return roomThemeId ? url : null;
 }
+
+export interface RoomLook {
+  /** The room's brand theme (catalog `theme`: "lagos-night", "yard-game-day", "owambe-gold"). */
+  theme: string | null;
+  /** Admin table art set on the room (catalog assets "table" and "band"), as full URLs. */
+  art: { table?: string; band?: string };
+}
+
+/** What dresses the 3D table for an equipped room: its brand theme and any table art the admin has given it. */
+export function useRoomLook(roomThemeId: string | null | undefined): RoomLook {
+  const [look, setLook] = useState<RoomLook>({ theme: null, art: {} });
+  useEffect(() => {
+    if (!roomThemeId) return;
+    let alive = true;
+    void loadCatalog().then((items) => {
+      const item = items.find((i) => i.id === roomThemeId);
+      const a = item?.assets ?? {};
+      if (alive) setLook({ theme: item?.theme ?? null, art: { table: (a.table && contentUrl(a.table)) || undefined, band: (a.band && contentUrl(a.band)) || undefined } });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [roomThemeId]);
+  return look;
+}

@@ -47,7 +47,21 @@ interface Props {
   fallback: ReactNode;
   /** One beat of the chant in ms: the reveal's slam lands on it. */
   beatMs?: number;
+  /** The equipped room (catalog id): the 3D table becomes that room's own table, as painted in its plate. */
+  room?: string | null;
+  /** The room's brand theme: lights, accent and the words round the rim. */
+  theme?: string | null;
+  /** Admin table art set on the room (catalog assets "table" and "band"). */
+  roomArt?: { table?: string; band?: string };
 }
+
+const FADE_MASK = "linear-gradient(to bottom, transparent 0, #000 10%, #000 86%, transparent 100%), linear-gradient(to right, transparent 0, #000 6%, #000 94%, transparent 100%)";
+const TABLE_FADE = {
+  maskImage: FADE_MASK,
+  WebkitMaskImage: FADE_MASK,
+  maskComposite: "intersect",
+  WebkitMaskComposite: "source-in",
+} as const;
 
 export function TableScene(props: Props) {
   const { phase, targets, range, me, selected, interactive, inAuction, seats, reveal, reducedMotion, center, fallback } = props;
@@ -114,8 +128,11 @@ export function TableScene(props: Props) {
       reveal: reveal ? { key: reveal.key, fingers: reveal.fingers, winners: reveal.winners, rawTotal: reveal.rawTotal } : null,
       reducedMotion,
       beatMs: props.beatMs,
+      room: props.room ?? undefined,
+      theme: props.theme ?? undefined,
+      roomArt: props.roomArt,
     });
-  }, [phase, tokenStates, selected, interactive, seats, reveal, reducedMotion, props.beatMs]);
+  }, [phase, tokenStates, selected, interactive, seats, reveal, reducedMotion, props.beatMs, props.room, props.theme, props.roomArt]);
 
   // Reset the per-reveal label stage when a new reveal starts.
   const revealKey = reveal?.key ?? null;
@@ -132,8 +149,9 @@ export function TableScene(props: Props) {
   const showFingers = labelStage.stage === "drop" || labelStage.stage === "count" || labelStage.stage === "done";
 
   return (
-    <div ref={container} className="relative mx-auto aspect-[1/0.78] w-full max-w-[520px] touch-manipulation select-none" style={{ ["--cx" as string]: "50%", ["--cy" as string]: "50%" }}>
-      <canvas ref={canvas} className="absolute inset-0 h-full w-full" aria-hidden />
+    <div ref={container} className="relative mx-auto aspect-[1/0.92] w-full max-w-[760px] touch-manipulation select-none" style={{ ["--cx" as string]: "50%", ["--cy" as string]: "50%" }}>
+      {/* Feathered edges: seats and legs reaching past the box fade into the room plate instead of being cut off. */}
+      <canvas ref={canvas} className="absolute inset-0 h-full w-full" style={TABLE_FADE} aria-hidden />
       {/* Screen-reader / keyboard access to the 3D tokens */}
       {phase === "targets" && interactive && (
         <ul className="sr-only" aria-label="Target numbers">

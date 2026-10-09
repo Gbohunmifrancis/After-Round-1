@@ -28,7 +28,7 @@ import { StoryResult } from "@/components/story/StoryResult";
 import { refreshBalance } from "@/lib/api";
 import { playerColors } from "@/lib/assets";
 import { copy } from "@/lib/copy";
-import { useRoomBackdrop } from "@/lib/catalog";
+import { useRoomBackdrop, useRoomLook } from "@/lib/catalog";
 import { useMatch, type PlayerEscapedPayload, type PowerUsedPayload } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { useLite } from "@/lib/lite";
@@ -194,6 +194,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const notes = useTableNotes(match, myId, ctl.subscribe);
   // Your room theme is the scene behind your table (lite mode keeps the plain background: it's a large image).
   const backdrop = useRoomBackdrop(lite ? null : me?.equippedRoomTheme);
+  const roomLook = useRoomLook(me?.equippedRoomTheme);
   // Story levels (match.story) and the optional Oracle in normal non-ranked matches.
   const storyCtx = useStoryContext(match?.story?.levelId);
   const oracle = useOracle(match, mine, ctl.refresh, setToast);
@@ -421,7 +422,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
     ) : null;
 
   return (
-    <Shell nav={false} className="!px-3" backdrop={backdrop} deferCelebrations={!finished || (!!match.result?.story && storySettled !== match.matchId)}>
+    <Shell nav={false} className="!px-3 md:!max-w-xl" backdrop={backdrop} deferCelebrations={!finished || (!!match.result?.story && storySettled !== match.matchId)}>
       {/* Match HUD */}
       <header className="flex items-center justify-between gap-2">
         {match.story ? (
@@ -511,12 +512,15 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 
           <div className="relative -mx-3 mt-1">
             <GbedeBurst show={chant.gbede} />
-            <div className="mx-auto" style={{ width: `min(100%, max(200px, calc((100svh - ${tableReserve}px) / 0.78)))`, minWidth: "200px" }}>
+            <div className="mx-auto" style={{ width: `min(100%, max(200px, calc((100svh - ${tableReserve}px) / 0.92)))`, minWidth: "200px" }}>
             {/* Lite mode (or no WebGL): the flat 2D board, and the 3D engine is never downloaded. */}
             {lite ? (
               flat
             ) : (
               <TableScene
+                room={me?.equippedRoomTheme}
+                theme={roomLook.theme}
+                roomArt={roomLook.art}
                 phase={tablePhase}
                 targets={match.snapshot?.targets ?? null}
                 range={{ min: boardMin, max: boardMax }}
