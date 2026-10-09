@@ -1,0 +1,97 @@
+"use client";
+
+import { Avatar } from "./Avatar";
+import type { MatchPlayerView, RuleSnapshot } from "@/lib/types";
+
+interface Props {
+  snapshot: RuleSnapshot;
+  selected?: number | null;
+  locked: boolean;
+  players: MatchPlayerView[];
+  me: string;
+  onPick: (target: number) => void;
+  inAuction?: Set<number>;
+}
+
+/** Columns for the pad: a short board stays big and easy to hit, a big group board packs tighter. */
+export function padColumns(count: number) {
+  return count <= 12 ? 6 : count <= 24 ? 7 : 8;
+}
+
+/**
+ * The number pad: every number on the board as a big, obvious button (players didn't realise they could tap the numbers on the 3D
+ * table). Numbers someone already took show their avatar and can't be picked; a line underneath says who picked what.
+ */
+export function NumberPad({ snapshot, selected, locked, players, me, onPick, inAuction }: Props) {
+  const targets = [...snapshot.targets].sort((a, b) => a.target - b.target);
+  const byId = (id?: string | null) => players.find((p) => p.playerId === id);
+  const cols = padColumns(targets.length);
+  const taken = targets
+    .filter((t) => (t.status === "Selected" || t.status === "Reserved") && t.heldBy && t.heldBy !== me)
+    .map((t) => ({ target: t.target, player: byId(t.heldBy) }))
+    .filter((x) => x.player);
+
+  return (
+    <div>
+      {!locked && (
+        <p className="mb-1.5 flex items-center justify-center gap-1.5 text-sm font-black text-yellow">
+          <span className="anim-float inline-block" aria-hidden>
+            👇
+          </span>
+          Tap your number
+        </p>
+      )}
+      <ul className="m-0 grid list-none gap-1.5 p-0" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }} aria-label={`Pick a number from ${snapshot.targetMin} to ${snapshot.targetMax}`}>
+        {targets.map((t) => {
+          const mine = selected === t.target || t.heldBy === me;
+          const owner = (t.status === "Selected" || t.status === "Reserved") && t.heldBy !== me ? byId(t.heldBy) : null;
+          const auction = !owner && inAuction?.has(t.target);
+          const blocked = t.status === "DisabledByRule" || t.status === "TemporarilyUnavailable";
+          const disabled = locked || !!owner || blocked;
+          const look = mine
+            ? "bg-gradient-to-b from-green-glow to-green text-ink shadow-[0_0_0_3px_#f6c744,0_0_16px_rgba(246,199,68,.6)]"
+            : owner
+              ? "bg-[#2a2a33] text-white/60"
+              : blocked
+                ? "bg-[#2a2a33] text-white/30"
+                : auction
+                  ? "bg-[#3a2d12] text-yellow shadow-[inset_0_0_0_2px_#f6c744]"
+                  : "bg-gradient-to-b from-[#d39a5c] to-[#8a5529] text-wood-dark shadow-[0_3px_0_#5a3412]";
+          const label = owner ? `${t.target}, taken by ${owner.displayName}` : blocked ? `${t.target}, not possible this round` : `${t.target}`;
+          return (
+            <li key={t.target} className="relative">
+              <button
+                type="button"
+                data-sfx="none"
+                className={`relative flex h-11 w-full items-center justify-center rounded-xl font-[family-name:var(--font-heading)] text-xl leading-none transition ${look} ${disabled ? "cursor-not-allowed" : "active:brightness-90"}`}
+                disabled={disabled}
+                onClick={() => onPick(t.target)}
+                aria-pressed={mine}
+                aria-label={`Number ${label}`}
+                title={owner ? `Taken by ${owner.displayName}` : undefined}
+              >
+                {t.target}
+                {owner && (
+                  <span className="absolute -right-1 -top-1.5">
+                    <Avatar id={owner.avatarId} name={owner.displayName} size={18} bot={owner.isBot} />
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {taken.length > 0 && (
+        <p className="mt-1.5 text-center text-xs font-black text-cream/85">
+          Picked:{" "}
+          {taken.map((x, i) => (
+            <span key={x.target}>
+              {i > 0 && " · "}
+              {x.player!.displayName} <span className="text-yellow">{x.target}</span>
+            </span>
+          ))}
+        </p>
+      )}
+    </div>
+  );
+}

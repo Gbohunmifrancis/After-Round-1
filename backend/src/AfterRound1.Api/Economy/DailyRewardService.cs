@@ -12,7 +12,7 @@ public sealed record DailyRewardDay(int Day, long Coins, bool Claimed, bool Toda
 /// the calendar the days are counted in.
 /// </summary>
 public sealed record DailyRewardStatus(bool CanClaim, int Streak, int TodayIndex, IReadOnlyList<DailyRewardDay> Track, DateTimeOffset NextResetAt,
-    StreakRewardView? Reward = null, string? TimeZone = null);
+    StreakRewardView? Reward = null, string? TimeZone = null, int BonusPercent = 0, string? BonusFrom = null, bool StreakShield = false);
 
 /// <summary><paramref name="Unlocked"/>: set when this claim completed the 7-day streak and unlocked the streak character.</summary>
 public sealed record DailyClaimResult(long Coins, int Streak, DailyRewardStatus Status, Balance Balance, CatalogItemView? Unlocked = null);
@@ -64,29 +64,45 @@ public sealed class DailyRewardService
                 throw new ApiException("ALREADY_CLAIMED", "You already collected today's reward. Come back tomorrow!", 409);
             }
 
+            var shielded = Shielded(p);
             var granted = _players.Update(p, x =>
             {
-                x.DailyStreak = x.LastDailyClaim == today.AddDays(-1) ? x.DailyStreak + 1 : 1;
+                x.DailyStreak = x.LastDailyClaim == today.AddDays(-1) || shielded ? x.DailyStreak + 1 : 1;
                 x.LastDailyClaim = today;
                 return Track[(x.DailyStreak - 1) % Track.Length];
             });
             _economy.Post(p.Id, Currency.GameCoins, granted, "daily_reward", "daily", today.ToString("yyyy-MM-dd"), $"daily:{p.Id}:{today:yyyy-MM-dd}");
+            // The equipped character's Fat Chest: a separate ledger line, so the bonus is visible and idempotent.
+            if (CharacterKits.Perk(p.EquippedCharacter, PerkKind.ChestBoost) is > 0 and var boost)
+            {
+                var bonus = Math.Max(1, granted * boost / 100);
+                _economy.Post(p.Id, Currency.GameCoins, bonus, "daily_reward_perk", "daily", today.ToString("yyyy-MM-dd"), $"daily:{p.Id}:{today:yyyy-MM-dd}:perk");
+                granted += bonus;
+            }
+
             return (granted, _streak.TryUnlock(p, p.DailyStreak));
         });
 
         return new DailyClaimResult(coins, p.DailyStreak, Status(p), _economy.GetBalance(p.Id), unlocked is null ? null : ContentService.View(unlocked));
     }
 
+    /// <summary>Streak Shield: the last claim was the day before yesterday (one missed day) and the equipped character carries the shield.</summary>
+    private bool Shielded(Player p) =>
+        p.LastDailyClaim == Today.AddDays(-2) && p.DailyStreak > 0 && CharacterKits.Perk(p.EquippedCharacter, PerkKind.StreakShield) > 0;
+
     private DailyRewardStatus BuildStatus(Player p)
     {
         var today = Today;
         var claimedToday = p.LastDailyClaim == today;
-        var alive = claimedToday || p.LastDailyClaim == today.AddDays(-1);
+        var alive = claimedToday || p.LastDailyClaim == today.AddDays(-1) || Shielded(p);
         var streak = alive ? p.DailyStreak : 0;
         // Index of the slot that today's claim fills (or filled).
         var todayIndex = claimedToday ? (streak - 1) % Track.Length : streak % Track.Length;
         var claimedInCycle = claimedToday ? todayIndex + 1 : todayIndex;
         var track = Track.Select((c, i) => new DailyRewardDay(i + 1, c, i < claimedInCycle, i == todayIndex)).ToList();
-        return new DailyRewardStatus(!claimedToday, streak, todayIndex, track, _calendar.StartOf(today.AddDays(1)), _streak.View(p, streak), _calendar.ZoneId);
+        var bonus = CharacterKits.Perk(p.EquippedCharacter, PerkKind.ChestBoost);
+        var from = p.EquippedCharacter is { } c && _store.Catalog.TryGetValue(c, out var item) ? item.Name : null;
+        return new DailyRewardStatus(!claimedToday, streak, todayIndex, track, _calendar.StartOf(today.AddDays(1)), _streak.View(p, streak), _calendar.ZoneId,
+            bonus, bonus > 0 ? from : null, CharacterKits.Perk(p.EquippedCharacter, PerkKind.StreakShield) > 0);
     }
 }

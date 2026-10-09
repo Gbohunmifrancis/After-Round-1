@@ -46,6 +46,12 @@ public sealed class EconomyService
     public IReadOnlyList<LedgerEntry> RecentLedger(int take) =>
         _db.Read(ctx => ctx.Ledger.AsNoTracking().OrderByDescending(e => EF.Property<long>(e, "Seq")).Take(Math.Clamp(take, 1, 2000)).ToList());
 
+    /// <summary>Total credited to a player in a currency since a time, for reason codes starting with a prefix (daily caps).</summary>
+    public long CreditedSince(string playerId, Currency currency, string reasonPrefix, DateTimeOffset since) =>
+        _db.Read(ctx => ctx.Ledger.AsNoTracking()
+            .Where(e => e.PlayerId == playerId && e.Currency == currency && e.Direction == LedgerDirection.Credit && e.Timestamp >= since && e.ReasonCode.StartsWith(reasonPrefix))
+            .Sum(e => (long?)e.Amount) ?? 0);
+
     public LedgerEntry? FindByIdempotencyKey(string key) => _db.Read(ctx => ctx.Ledger.AsNoTracking().FirstOrDefault(e => e.IdempotencyKey == key));
 
     /// <summary>Credit or debit. Returns the existing entry when the idempotency key was already applied.</summary>

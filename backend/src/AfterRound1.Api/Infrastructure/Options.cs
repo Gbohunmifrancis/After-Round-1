@@ -10,6 +10,12 @@ public sealed class AuthOptions
     public string Issuer { get; set; } = "after-round-1";
     public string Audience { get; set; } = "after-round-1-players";
 
+    /// <summary>
+    /// OAuth client ids whose Google ID tokens are accepted (web, then Android). Also read from <c>GOOGLE_CLIENT_IDS</c> (comma-separated).
+    /// The first one is the web client the site's Google button uses. Empty = Google sign-in is off.
+    /// </summary>
+    public List<string> GoogleClientIds { get; set; } = [];
+
     /// <summary>Lifetime of the access JWT.</summary>
     public int AccessTokenMinutes { get; set; } = 30;
 
@@ -56,17 +62,42 @@ public sealed class AdminOptions
         || (Email is { Length: > 0 } boot && string.Equals(boot.Trim(), normalizedEmail, StringComparison.OrdinalIgnoreCase));
 }
 
+/// <summary>Request limits outside sign-in (section "RateLimits").</summary>
+public sealed class RateLimitOptions
+{
+    public const string Section = "RateLimits";
+
+    /// <summary>API requests per player (or per address when signed out) per minute.</summary>
+    public int PerMinute { get; set; } = 600;
+
+    /// <summary>Challenges, rooms, matches, friend requests, invites and queue joins per player per minute.</summary>
+    public int CreatePerMinute { get; set; } = 30;
+
+    /// <summary>Real-time hub calls per connection per second (picks, drops, presses, bids, watches).</summary>
+    public int HubCallsPerSecond { get; set; } = 15;
+}
+
 public sealed class GameOptions
 {
     public const string Section = "Game";
     public int LobbyCountdownSeconds { get; set; } = 4;
-    public int RevealSeconds { get; set; } = 7;
+    /// <summary>How long the reveal stays on the table before the next drop (fractions allowed).</summary>
+    public double RevealSeconds { get; set; } = 1.5;
+
+    /// <summary>
+    /// When nobody hits the total, everyone keeps their number and the table drops again straight away (back to finger selection),
+    /// instead of starting a new round with a new number pick. Story levels keep the classic flow.
+    /// </summary>
+    public bool RedropOnMiss { get; set; } = true;
     public int ReconnectGraceSeconds { get; set; } = 30;
+
+    /// <summary>How long a started match waits for everybody to open the table before no-shows are taken off it.</summary>
+    public int LobbyJoinWaitSeconds { get; set; } = 40;
     public int StarterGameCoins { get; set; } = 300;
     public int MatchmakingBotSuggestSeconds { get; set; } = 8;
     public int RoomExpiryMinutes { get; set; } = 60;
     public int ChallengeExpiryMinutes { get; set; } = 10;
-    /// <summary>Slap duel pacing: hands rise and wind up, then the gauge is live for 2.5 s; the result animation, then a short gap.</summary>
+    /// <summary>Slap duel pacing: hands rise and wind up, then the gauge is live for 4 s; the result animation, then a short gap.</summary>
     public int DuelIntroMs { get; set; } = 1200;
     public int DuelResolveMs { get; set; } = 1800;
     public int DuelGapMs { get; set; } = 700;
@@ -142,6 +173,10 @@ public sealed class RewardOptions
     public int MatchEntryGameCoins { get; set; } = 5;
     public int RoundHitGameCoins { get; set; } = 10;
     public int MatchWinGameCoins { get; set; } = 50;
+
+    /// <summary>Daily caps on what matches against the computer pay (0 = no cap): bots can't be farmed by script for coins or rank.</summary>
+    public int ComputerDailyGameCoins { get; set; } = 300;
+    public int ComputerDailyRoundPoints { get; set; } = 1500;
     public string EconomyVersion { get; set; } = "economy-v1";
 }
 

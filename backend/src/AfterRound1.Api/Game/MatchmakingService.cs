@@ -13,7 +13,7 @@ public sealed record QueueStatus(string Status, int WaitingSeconds, bool Suggest
 /// <summary>Pairs two humans who asked for the same score target; after a short wait the client is told a computer opponent is available.</summary>
 public sealed class MatchmakingService
 {
-    private sealed record Ticket(string PlayerId, int ScoreTarget, bool Ranked, DateTimeOffset EnqueuedAt);
+    private sealed record Ticket(string PlayerId, int ScoreTarget, bool Ranked, DateTimeOffset EnqueuedAt, GameSpeed Speed);
 
     private readonly ConcurrentDictionary<string, Ticket> _queue = new();
     private readonly ConcurrentDictionary<string, string> _found = new();
@@ -37,7 +37,7 @@ public sealed class MatchmakingService
         _game = game.Value;
     }
 
-    public async Task<QueueStatus> EnqueueAsync(Player player, int scoreTarget, bool ranked)
+    public async Task<QueueStatus> EnqueueAsync(Player player, int scoreTarget, bool ranked, GameSpeed speed = GameSpeed.Normal)
     {
         if (!_flags.OneVsOneEnabled)
         {
@@ -61,7 +61,7 @@ public sealed class MatchmakingService
             }
             else
             {
-                _queue.TryAdd(player.Id, new Ticket(player.Id, scoreTarget, ranked, _clock.UtcNow));
+                _queue.TryAdd(player.Id, new Ticket(player.Id, scoreTarget, ranked, _clock.UtcNow, speed));
             }
         }
 
@@ -71,7 +71,8 @@ public sealed class MatchmakingService
         }
 
         var other = _players.Require(partner.PlayerId);
-        var match = _orchestrator.Create(new MatchSpec(Rulesets.OneVsOne(scoreTarget, ranked), new[] { PlayerService.ToMatchPlayer(player), PlayerService.ToMatchPlayer(other) }, false, null, null, null, null));
+        var match = _orchestrator.Create(new MatchSpec(Rulesets.OneVsOne(scoreTarget, ranked), new[] { PlayerService.ToMatchPlayer(player), PlayerService.ToMatchPlayer(other) }, false, null, null, null, null,
+            Pace: MatchPace.Slowest(speed, partner.Speed)));
         _found[player.Id] = match.MatchId;
         _found[other.Id] = match.MatchId;
         await _orchestrator.StartAsync(match.MatchId);
@@ -99,7 +100,7 @@ public sealed class MatchmakingService
     public void Leave(string playerId) => _queue.TryRemove(playerId, out _);
 
     /// <param name="botPlayerId">Play a specific bot (for example one picked from the players list); otherwise one is dealt by difficulty.</param>
-    public async Task<MatchState> StartComputerMatchAsync(Player player, BotDifficulty difficulty, int scoreTarget, bool auction, string? botPlayerId = null)
+    public async Task<MatchState> StartComputerMatchAsync(Player player, BotDifficulty difficulty, int scoreTarget, bool auction, string? botPlayerId = null, GameSpeed speed = GameSpeed.Normal)
     {
         if (!_flags.BotsEnabled)
         {
@@ -120,7 +121,7 @@ public sealed class MatchmakingService
         }
 
         difficulty = bot.BotDifficulty ?? difficulty;
-        var match = _orchestrator.Create(new MatchSpec(ruleset, new[] { PlayerService.ToMatchPlayer(player), PlayerService.ToMatchPlayer(bot, difficulty) }, true, difficulty, null, null, null));
+        var match = _orchestrator.Create(new MatchSpec(ruleset, new[] { PlayerService.ToMatchPlayer(player), PlayerService.ToMatchPlayer(bot, difficulty) }, true, difficulty, null, null, null, Pace: MatchPace.For(speed)));
         await _orchestrator.StartAsync(match.MatchId);
         return match;
     }

@@ -22,6 +22,7 @@ export type SfxName =
   | "coin"
   | "coins"
   | "purchase"
+  | "checkout"
   | "tick"
   | "tickUrgent"
   | "ready"
@@ -36,6 +37,7 @@ export type SfxName =
   | "notify"
   | "whoosh"
   | "spotlight"
+  | "online"
   | "power";
 
 /** App sound → admin sound event (backend CatalogSeed.SoundEvents). */
@@ -53,19 +55,49 @@ const SOUND_EVENT: Partial<Record<SfxName, string>> = {
 
 let overridesPromise: Promise<Record<string, string>> | null = null;
 
-/** Uploaded sounds by event, as absolute URLs. Loaded once per page; an empty map when none or offline. */
+/**
+ * Bundled recordings (frontend/public/assets/generated, from the brand asset pack): the lobby, room and champion music and the real
+ * slap and dodge sounds. An admin upload for the same event replaces any of them.
+ */
+const BUILT_IN: Record<string, string> = {
+  "music.lobby": "/assets/generated/music/lagos-night-beat.mp3",
+  "music.room": "/assets/generated/music/yard-chant.mp3",
+  "music.finale": "/assets/generated/music/owambe-finale.mp3",
+  "slap.hit": "/assets/generated/sfx/palm-impact.mp3",
+  "slap.whiff": "/assets/generated/sfx/dodge-thump.mp3",
+};
+
+/** Sounds by event, as absolute URLs: the bundled ones, with admin uploads on top. Loaded once per page. */
 export function loadSoundOverrides(): Promise<Record<string, string>> {
   overridesPromise ??= gameApi
     .sounds()
-    .then((map) => Object.fromEntries(Object.entries(map ?? {}).map(([k, v]) => [k, mediaUrl(v)])))
+    .then((map) => ({ ...BUILT_IN, ...Object.fromEntries(Object.entries(map ?? {}).map(([k, v]) => [k, mediaUrl(v)])) }))
     .catch(() => {
       overridesPromise = null;
-      return {};
+      return { ...BUILT_IN };
     });
   return overridesPromise;
 }
 
-export type Track = "lobby" | "match";
+/** "chant": the soft woro drum groove under the table's song (tempo from the match pace, see setChantTempo). */
+export type Track = "lobby" | "match" | "chant" | "room" | "finale";
+
+/** The table's song, line by line, as the lyric strip shows it. Every "gbede ooh" is a drop. */
+export const CHANT_LINES = ["After round one", "original Panadol Extra", "otungbede ooh", "gbede ooh", "gbede ooh", "gbede ooh"];
+
+/** Overall loudness (the slider scales this) and the music under it: kept low so effects and voices sit on top. */
+const MASTER_LEVEL = 0.6;
+const MUSIC_LEVEL = 0.26;
+
+/**
+ * Low-end phones (few cores or little memory) get a lighter mix (no pads or plucks in the music) and a longer scheduling look-ahead,
+ * so a busy main thread doesn't make the beat stutter.
+ */
+const LOW_END =
+  typeof navigator !== "undefined" &&
+  ((navigator.hardwareConcurrency ?? 8) <= 4 || ((navigator as unknown as { deviceMemory?: number }).deviceMemory ?? 8) <= 3);
+const LOOKAHEAD_S = LOW_END ? 0.4 : 0.2;
+const TICK_MS = LOW_END ? 70 : 40;
 
 const A4 = 440;
 const midi = (n: number) => A4 * Math.pow(2, (n - 69) / 12);
@@ -89,6 +121,7 @@ class SoundEngine {
   private overrides: Record<string, string> = {};
   private buffers = new Map<string, AudioBuffer | null>();
   private loop: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private chantBpm = 96;
 
   /** Must be called from a user gesture at least once (autoplay policy). Safe to call repeatedly. */
   unlock() {
@@ -101,8 +134,17 @@ class SoundEngine {
         return;
       }
       this.build();
+      // Minimised, locked or switched away: everything goes quiet (and stops using the CPU) until the app is back.
+      const sync = () => {
+        if (!this.ctx) return;
+        if (document.visibilityState === "hidden") void this.ctx.suspend();
+        else if (this.unlocked) void this.ctx.resume();
+      };
+      document.addEventListener("visibilitychange", sync);
+      window.addEventListener("pagehide", () => void this.ctx?.suspend());
+      window.addEventListener("pageshow", sync);
     }
-    if (this.ctx.state === "suspended") void this.ctx.resume();
+    if (this.ctx.state === "suspended" && document.visibilityState !== "hidden") void this.ctx.resume();
     if (!this.unlocked) {
       this.unlocked = true;
       if (this.wantTrack) this.startMusic(this.wantTrack);
@@ -113,12 +155,12 @@ class SoundEngine {
     }
   }
 
-  /** Decodes uploaded sounds; a music override that arrives late takes over the current track. */
+  /** Decodes the effect overrides now; music (a few MB each) only when its track plays (loadMusic). */
   private decodeOverrides() {
     const c = this.ctx;
     if (!c) return;
     for (const [event, url] of Object.entries(this.overrides)) {
-      if (this.buffers.has(event)) continue;
+      if (this.buffers.has(event) || (event.startsWith("music.") && event !== `music.${this.track}`)) continue;
       this.buffers.set(event, null);
       fetch(url)
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
@@ -152,13 +194,13 @@ class SoundEngine {
     comp.attack.value = 0.004;
     comp.release.value = 0.2;
     this.master = c.createGain();
-    this.master.gain.value = this.volume;
+    this.master.gain.value = this.volume * MASTER_LEVEL;
     this.master.connect(comp).connect(c.destination);
     this.sfxBus = c.createGain();
     this.sfxBus.gain.value = this.sfxOn ? 1 : 0;
     this.sfxBus.connect(this.master);
     this.musicBus = c.createGain();
-    this.musicBus.gain.value = this.musicOn ? 0.42 : 0;
+    this.musicBus.gain.value = this.musicOn ? MUSIC_LEVEL : 0;
     this.musicBus.connect(this.master);
 
     // Noise buffer shared by shaker, rim, claps, whooshes.
@@ -187,8 +229,8 @@ class SoundEngine {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.sfxBus.gain.setTargetAtTime(this.sfxOn ? 1 : 0, t, 0.02);
-    this.musicBus.gain.setTargetAtTime(this.musicOn ? 0.42 : 0, t, 0.25);
-    this.master.gain.setTargetAtTime(this.volume, t, 0.05);
+    this.musicBus.gain.setTargetAtTime(this.musicOn ? MUSIC_LEVEL : 0, t, 0.25);
+    this.master.gain.setTargetAtTime(this.volume * MASTER_LEVEL, t, 0.05);
     if (this.musicOn && this.wantTrack && !this.track && this.unlocked) this.startMusic(this.wantTrack);
   }
 
@@ -397,6 +439,19 @@ class SoundEngine {
         this.play("coins");
         [76, 79, 84, 88].forEach((n, i) => this.marimba(t + 0.3 + i * 0.07, n, out, 0.22));
         break;
+      case "checkout":
+        // Cash register: the drawer clunk, a bright "ka-ching" bell pair, a shower of coins, then a rising flourish.
+        this.noiseHit(t, 0.09, out, 0.35, "bandpass", 420, 1.2);
+        this.osc("triangle", 180, t, 0.08, out, 0.25, 0.001);
+        this.bell(t + 0.06, out, true, 0.24);
+        this.bell(t + 0.16, out, true, 0.28);
+        this.osc("sine", midi(96), t + 0.16, 0.6, out, 0.08, 0.002);
+        for (let i = 0; i < 10; i++) {
+          this.osc("square", midi(84 + (i % 4) * 2), t + 0.26 + i * 0.045, 0.05, out, 0.05, 0.001);
+          this.osc("square", midi(91 + (i % 3) * 2), t + 0.26 + i * 0.045 + 0.03, 0.1, out, 0.045, 0.001);
+        }
+        [72, 76, 79, 84, 88].forEach((n, i) => this.marimba(t + 0.75 + i * 0.07, n, out, 0.24));
+        break;
       case "tick":
         this.rim(t, out, 0.22);
         break;
@@ -459,6 +514,13 @@ class SoundEngine {
         this.bell(t, out, true, 0.2);
         this.bell(t + 0.13, out, false, 0.18);
         break;
+      case "online":
+        // Somebody arrived: a rising talking-drum "hello" and two bright bells.
+        this.talkingDrum(t, 150, 230, out, 0.35, 0.22);
+        this.bell(t + 0.16, out, false, 0.16);
+        this.bell(t + 0.28, out, true, 0.2);
+        this.shaker(t + 0.28, out, true);
+        break;
       case "power":
         // Diabolical: a detuned minor drone, a reversed-feeling swell and a low talking-drum answer.
         this.osc("sawtooth", midi(45), t, 0.9, out, 0.05, 0.25, midi(44), 0.5);
@@ -488,14 +550,17 @@ class SoundEngine {
     if (!this.ctx) return;
     this.stopMusic();
     this.track = track;
-    const custom = this.buffers.get(`music.${track}`);
+    const key = `music.${track}`;
+    const custom = this.buffers.get(key);
     if (custom) {
-      this.loop = this.playBuffer(custom, this.musicBus, true, 1.6);
+      this.loop = this.playBuffer(custom, this.musicBus, true, 1.2);
       return;
     }
+    // A recording exists but isn't loaded yet: fetch it now (the synthesized groove plays meanwhile, then hands over).
+    if (this.overrides[key] && !this.buffers.has(key)) this.decodeOverrides();
     this.step = 0;
     this.nextStepTime = this.ctx.currentTime + 0.1;
-    this.schedulerId = setInterval(() => this.schedule(), 25);
+    this.schedulerId = setInterval(() => this.schedule(), TICK_MS);
   }
 
   stopMusic() {
@@ -510,11 +575,37 @@ class SoundEngine {
     this.track = null;
   }
 
+  /** The chant's tempo (the match pace: Relaxed 84, Normal 96, Quick 112). */
+  setChantTempo(bpm: number) {
+    this.chantBpm = Math.min(140, Math.max(60, bpm || 96));
+  }
+
+  private bpm() {
+    return this.track === "chant" ? this.chantBpm : this.track === "match" ? 116 : 104;
+  }
+
   /** Current beat phase in [0,1) of a quarter note, for syncing visuals to the music. */
   beatPhase(): number {
     if (!this.ctx || !this.track) return (performance.now() / 1000 * (104 / 60)) % 1;
-    const bpm = this.track === "match" ? 116 : 104;
-    return (this.ctx.currentTime * (bpm / 60)) % 1;
+    return (this.ctx.currentTime * (this.bpm() / 60)) % 1;
+  }
+
+  /**
+   * The table's song. "song" is the whole call ("After round one, original Panadol Extra, otungbede ooh"), sung when a round starts;
+   * "gbede" is one "gbede ooh", sung on every drop. An admin-uploaded recording (sound events chant.song / chant.gbede) is played
+   * when there is one (no synthetic voice), and every "gbede" gets its drum hit. Silent when sound effects are off.
+   */
+  sing(line: "song" | "gbede") {
+    if (!this.ctx || !this.sfxOn) return;
+    const t = this.ctx.currentTime + 0.01;
+    const custom = this.buffers.get(line === "song" ? "chant.song" : "chant.gbede");
+    if (line === "gbede") {
+      // The drop: a deep talking-drum "gbe-de" under the voice.
+      this.talkingDrum(t, 180, 120, this.sfxBus, 0.55, 0.22);
+      this.talkingDrum(t + 0.18, 230, 140, this.sfxBus, 0.5, 0.3);
+      this.kick(t + 0.18, this.sfxBus, 0.5);
+    }
+    if (custom) this.playBuffer(custom, this.sfxBus, false, 1);
   }
 
   private schedule() {
@@ -523,16 +614,38 @@ class SoundEngine {
       this.nextStepTime = this.ctx.currentTime + 0.1;
       return;
     }
-    const bpm = this.track === "match" ? 116 : 104;
-    const stepDur = 60 / bpm / 4;
-    while (this.nextStepTime < this.ctx.currentTime + 0.12) {
+    const stepDur = 60 / this.bpm() / 4;
+    // Fell far behind (the tab was throttled): skip ahead instead of firing a burst of late notes.
+    if (this.nextStepTime < this.ctx.currentTime - 0.25) this.nextStepTime = this.ctx.currentTime + 0.05;
+    while (this.nextStepTime < this.ctx.currentTime + LOOKAHEAD_S) {
       this.playStep(this.step, this.nextStepTime, stepDur);
       this.nextStepTime += stepDur;
       this.step = (this.step + 1) % 64;
     }
   }
 
+  /** The woro groove under the chant: soft talking drums, shekere, a bell timeline and a low pulse. Quiet, so voices sit on top. */
+  private playWoro(step: number, t: number) {
+    const out = this.musicBus;
+    const s = step % 16;
+    const bar = Math.floor(step / 16) % 4;
+    const on = (pattern: string) => pattern[s] === "x";
+    if (on("x.......x.......")) this.kick(t, out, 0.38);
+    this.shaker(t, out, s % 4 === 2);
+    if (on("x.x.xx.x.x.x....")) this.bell(t, out, s % 8 === 0, 0.045);
+    // Talking drum call and answer: "gbe-de" shapes, higher at the end of each phrase.
+    if (on("x..x....x.x.....")) {
+      const lift = bar === 3 ? 40 : 0;
+      this.talkingDrum(t, (s === 0 ? 170 : s === 3 ? 200 : 185) + lift, s === 0 ? 120 : 150, out, 0.22, 0.2);
+    }
+    if (on("......x.......x.")) this.rim(t, out, 0.12);
+  }
+
   private playStep(step: number, t: number, stepDur: number) {
+    if (this.track === "chant") {
+      this.playWoro(step, t);
+      return;
+    }
     const out = this.musicBus;
     const s = step % 16;
     const bar = Math.floor(step / 16);
@@ -549,7 +662,7 @@ class SoundEngine {
     const roots = [45, 41, 48, 43];
     const chord = chords[bar];
 
-    if (s === 0) this.pad(t, chord, stepDur * 16, out, match ? 0.022 : 0.03);
+    if (s === 0 && !LOW_END) this.pad(t, chord, stepDur * 16, out, match ? 0.022 : 0.03);
 
     if (on(match ? "x.....x.x...x..." : "x.....x...x.x...")) this.kick(t, out, match ? 0.75 : 0.6);
     if (on("....x.......x...")) this.rim(t, out, 0.22);
@@ -565,7 +678,7 @@ class SoundEngine {
     }
 
     // Highlife pluck: arpeggiated chord tones on the off-beats.
-    if (on(".x.x.xx..x.x.x.x")) {
+    if (!LOW_END && on(".x.x.xx..x.x.x.x")) {
       const arp = [chord[0] + 12, chord[1] + 12, chord[2] + 12, chord[3] + 12, chord[2] + 12, chord[1] + 12];
       this.pluck(t, arp[(s + bar * 3) % arp.length], out, match ? 0.06 : 0.07);
     }

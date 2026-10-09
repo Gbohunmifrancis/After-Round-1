@@ -35,6 +35,9 @@ docs/slap-duel/preview/plans/critic-*
 # Admin uploads written by a local API run
 backend/src/AfterRound1.Api/data/
 
+# Vercel CLI link
+.vercel
+
 # Launch trailer tooling (marketing/launch-video): dependencies and the intermediate footage/audio
 marketing/launch-video/node_modules/
 marketing/launch-video/.work/
@@ -46,3 +49,6 @@ marketing/brand/tools/__pycache__/
 
 # Coin pack icon tooling (marketing/play-store/in-app-products): render intermediates
 marketing/play-store/in-app-products/.work/
+
+# /brag launch video output
+brag-output*/

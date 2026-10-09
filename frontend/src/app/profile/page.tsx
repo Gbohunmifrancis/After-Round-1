@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { GUEST_DISCLAIMER, GuestCard } from "@/components/Guest";
 import { EmailPrefs } from "@/components/EmailPrefs";
+import { SecretQuestionCard } from "@/components/SecretQuestion";
 import { Hand } from "@/components/Hand";
 import { LevelRing } from "@/components/Hud";
 import { Icon } from "@/components/Icon";
@@ -212,6 +213,7 @@ export default function ProfilePage() {
       </section>
 
       <EmailPrefs />
+      <SecretQuestionCard />
 
       <button
         className="btn3d coral mt-5 w-full"

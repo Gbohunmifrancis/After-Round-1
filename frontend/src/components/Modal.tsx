@@ -14,7 +14,7 @@ export function Modal({ open, onClose, title, children, tone = "panel" }: { open
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 p-3 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className={`${tone === "wood" ? "wood-panel" : "panel"} anim-bounce-in max-h-[90dvh] w-full max-w-md overflow-y-auto p-5`} onClick={(e) => e.stopPropagation()}>
+      <div className={`${tone === "wood" ? "wood-panel" : "panel"} anim-bounce-in max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain p-5`} onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-start justify-between gap-3">
           {title ? <div className="min-w-0 flex-1">{title}</div> : <span />}
           <button

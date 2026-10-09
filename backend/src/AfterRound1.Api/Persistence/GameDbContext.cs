@@ -42,6 +42,9 @@ public sealed class GameDbContext : DbContext
     public DbSet<AnalyticsPlayer> AnalyticsPlayers => Set<AnalyticsPlayer>();
     public DbSet<PlayerSession> Sessions => Set<PlayerSession>();
     public DbSet<OnlineSample> OnlineSamples => Set<OnlineSample>();
+    public DbSet<PlayerPlatformDay> PlatformDays => Set<PlayerPlatformDay>();
+    public DbSet<MatchPlatform> MatchPlatforms => Set<MatchPlatform>();
+    public DbSet<GooglePlayPurchase> GooglePlayPurchases => Set<GooglePlayPurchase>();
     public DbSet<ItemGrant> ItemGrants => Set<ItemGrant>();
     public DbSet<PlayerNotice> Notices => Set<PlayerNotice>();
 
@@ -52,6 +55,17 @@ public sealed class GameDbContext : DbContext
     public DbSet<OneTimeCode> OneTimeCodes => Set<OneTimeCode>();
     public DbSet<AuthThrottle> AuthThrottles => Set<AuthThrottle>();
     public DbSet<DeviceSighting> DeviceSightings => Set<DeviceSighting>();
+
+    // Bans and friends (Persistence/SocialRows.cs).
+    public DbSet<BanRow> Bans => Set<BanRow>();
+    public DbSet<Friendship> Friendships => Set<Friendship>();
+    public DbSet<PuzzleDayRow> PuzzleDays => Set<PuzzleDayRow>();
+
+    /// <summary>Offline matches against the computer synced from the mobile app (Game/OfflineMatchService).</summary>
+    public DbSet<AfterRound1.Api.Game.OfflineMatchRow> OfflineMatches => Set<AfterRound1.Api.Game.OfflineMatchRow>();
+
+    /// <summary>Phones registered for push notifications (Social/PushService).</summary>
+    public DbSet<AfterRound1.Api.Social.PushDeviceRow> PushDevices => Set<AfterRound1.Api.Social.PushDeviceRow>();
 
     /// <summary>Provider settings shared by the app and the design-time factory (dotnet ef).</summary>
     public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder o, string connectionString) => o
@@ -104,11 +118,15 @@ public sealed class GameDbContext : DbContext
             b.Ignore(p => p.EmailVerified);
             b.Property(p => p.SuspensionReason).HasMaxLength(500);
             b.Property(p => p.SuspendedBy).HasMaxLength(120);
+            b.Property(p => p.SecretQuestion).HasMaxLength(160);
+            b.Property(p => p.SecretAnswerHash).HasMaxLength(200);
+            b.Property(p => p.GoogleSub).HasMaxLength(64);
             // The guest sweeper looks for inactive guests.
             b.HasIndex(p => new { p.Role, p.LastSeenAt });
             b.HasIndex(p => p.Username).IsUnique();
             b.HasIndex(p => p.UsernameSkeleton).IsUnique();
             b.HasIndex(p => p.EmailNormalized).IsUnique();
+            b.HasIndex(p => p.GoogleSub).IsUnique();
             b.HasIndex(p => p.CharacterId).IsUnique().HasFilter("is_bot");
         });
 
@@ -360,6 +378,7 @@ public sealed class GameDbContext : DbContext
         MapAnalytics(m);
 
         AccountModel.Configure(m);
+        SocialModel.Configure(m);
     }
 
     /// <summary>jsonb conversion (and comparer) for a mutable value type, for mappings outside this file.</summary>
@@ -397,6 +416,38 @@ public sealed class GameDbContext : DbContext
             b.HasIndex(x => x.StartedAt);
             b.HasIndex(x => new { x.PlayerId, x.StartedAt });
             b.HasIndex(x => x.EndedAt).HasFilter("ended_at IS NULL");
+        });
+
+        m.Entity<PlayerPlatformDay>(b =>
+        {
+            b.ToTable("player_platform_days");
+            b.HasKey(x => new { x.PlayerId, x.Day, x.Platform });
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.Platform).HasMaxLength(16);
+            b.HasIndex(x => new { x.Day, x.Platform });
+        });
+
+        m.Entity<GooglePlayPurchase>(b =>
+        {
+            b.ToTable("google_play_purchases");
+            b.HasKey(x => x.TokenHash);
+            b.Property(x => x.TokenHash).HasMaxLength(64);
+            b.Property(x => x.OrderId).HasMaxLength(128);
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.ProductId).HasMaxLength(64);
+            b.Property(x => x.Currency).HasMaxLength(3);
+            b.Property(x => x.Amount).HasPrecision(14, 2);
+            b.HasIndex(x => x.CreditedAt);
+        });
+
+        m.Entity<MatchPlatform>(b =>
+        {
+            b.ToTable("match_platforms");
+            b.HasKey(x => new { x.MatchId, x.PlayerId });
+            b.Property(x => x.MatchId).HasMaxLength(64);
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.Platform).HasMaxLength(16);
+            b.HasIndex(x => new { x.Day, x.Platform });
         });
 
         m.Entity<OnlineSample>(b =>

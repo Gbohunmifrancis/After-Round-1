@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "./Avatar";
-import { Icon } from "./Icon";
+import { BackButton, MenuGlyph, RefreshButton } from "./NavButtons";
 import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
 
@@ -57,7 +57,7 @@ export function LevelRing({ size = 52, progress, level, avatarId, name }: { size
   );
 }
 
-export function Hud({ onSettings }: { onSettings?: () => void }) {
+export function Hud({ onMenu, back = false }: { onMenu?: () => void; back?: boolean }) {
   const player = useSession((s) => s.player);
   const balance = useSession((s) => s.balance);
   const coins = useCountUp(balance?.gameCoinsAvailable ?? 0, 800, true);
@@ -66,9 +66,15 @@ export function Hud({ onSettings }: { onSettings?: () => void }) {
 
   return (
     <header className="sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-2 bg-gradient-to-b from-ink-deep/95 via-ink-deep/80 to-transparent px-4 pb-3 pt-2">
+      {back && <BackButton />}
+      {onMenu && (
+        <button className="icon-btn shrink-0" onClick={onMenu} aria-label="Open menu" data-sfx="open">
+          <MenuGlyph />
+        </button>
+      )}
       <Link href="/profile" className="flex min-w-0 flex-1 items-center gap-2" aria-label="Your profile">
         <LevelRing size={50} progress={progress} level={player?.level ?? 1} avatarId={player?.avatarId ?? "avatar-1"} name={player?.displayName ?? "You"} />
-        <span className="min-w-0">
+        <span className="hidden min-w-0 min-[380px]:block">
           <span className="heading block truncate text-[1.05rem] leading-tight">{player?.displayName ?? "…"}</span>
           <span className="xpbar mt-1 block w-full max-w-24">
             <span style={{ width: `${Math.round(progress * 100)}%` }} />
@@ -87,11 +93,7 @@ export function Hud({ onSettings }: { onSettings?: () => void }) {
         <span className="min-w-8">{coins}</span>
         <span className="plus">+</span>
       </Link>
-      {onSettings && (
-        <button className="icon-btn" onClick={onSettings} aria-label="Settings" data-sfx="open">
-          <Icon name="settings" size={20} />
-        </button>
-      )}
+      <RefreshButton className="shrink-0" />
     </header>
   );
 }

@@ -31,7 +31,7 @@ export interface RuleSnapshot {
   auctionEnabled: boolean;
 }
 
-export type PowerKind = "Shapeshift" | "ThirdEye" | "IronPalm" | "DoubleSlap" | "CoinLeech" | "SlowNeedle" | "SteadyBreath";
+export type PowerKind = "Shapeshift" | "ThirdEye" | "IronPalm" | "DoubleSlap" | "CoinLeech" | "SlowNeedle" | "SteadyBreath" | "CarriedAway";
 
 export interface PowerStateView {
   kind: PowerKind | string;
@@ -232,6 +232,20 @@ export interface MatchView {
   slapDuel?: "Off" | "Practice" | "Stakes" | string;
   /** Set on story levels (docs/story-api.md). */
   story?: StoryMatchInfo | null;
+  /** The table's pace (backend Game/MatchPace.cs): Relaxed | Normal | Quick. */
+  speed?: string;
+  revealSeconds?: number;
+  /** The chant's tempo. */
+  bpm?: number;
+  /** The soft clock ran out: the players in waitingFor are nudged and forfeit at phaseDeadline. */
+  overtime?: boolean;
+  /** Who the table is waiting for (lobby: who hasn't opened it yet; picks: who hasn't locked). */
+  waitingFor?: string[] | null;
+  /** The match was called off before it started (a no-show): nobody won or lost anything. */
+  cancelReason?: string | null;
+  /** Drops in a row nobody hit; from 3 the players are offered fresh numbers (freshNumberVotes = who agreed). */
+  missStreak?: number;
+  freshNumberVotes?: string[] | null;
 }
 
 export interface BidView {
@@ -324,6 +338,8 @@ export interface RoomPlayerView {
   isHost: boolean;
   /** Bots play as a character (content catalogue id). */
   characterId?: string | null;
+  /** Has the game open right now. Only online people are seated when the match starts. */
+  online?: boolean;
 }
 
 export interface RoomView {
@@ -373,6 +389,19 @@ export interface ChallengeView {
   expiresAt: string;
 }
 
+/** A character's identity and perks (backend Economy/CharacterKits.cs). */
+export interface CharacterKitView {
+  title: string;
+  /** Avatar frame style: ankara | neon | chalk | ember | royal | emerald | gold | creek. */
+  frame: string;
+  entrance: string;
+  taunts: string[];
+  victory: string;
+  perks: { kind: string; name: string; description: string; value: number }[];
+  /** The character's own theme music (MP3), when they have one. */
+  theme?: string | null;
+}
+
 export interface ShopItemView {
   id: string;
   category: "HandSkin" | "Outfit" | "RoomTheme" | "ChantPack" | "CoinPack" | "Character";
@@ -399,6 +428,9 @@ export interface ShopItemView {
   /** Never sold: earned by a feat (e.g. "daily-streak-7"); unlockHint says how. */
   unlock?: string | null;
   unlockHint?: string | null;
+  assets?: Record<string, string> | null;
+  /** Characters: title, frame, lines and perks. */
+  kit?: CharacterKitView | null;
 }
 
 export interface LeaderboardRow {
@@ -424,6 +456,8 @@ export interface LeaderboardView {
   period: string;
   rows: LeaderboardRow[];
   me?: LeaderboardRow | null;
+  /** True when another page (of 50) may follow: ask again with skip = the last row's rank. */
+  hasMore?: boolean;
 }
 
 export interface OrderView {

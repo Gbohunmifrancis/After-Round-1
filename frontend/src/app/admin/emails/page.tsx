@@ -116,7 +116,7 @@ function Preview({ rendered, loading, error }: { rendered?: RenderedEmail | null
             title="Email preview"
             sandbox=""
             srcDoc={rendered?.html ?? ""}
-            className="block h-[720px] rounded-xl border-0 bg-[#0a0e22] transition-all"
+            className="block h-[720px] rounded-xl border-0 bg-[#0a0e22]"
             style={{ width: width === "phone" ? 390 : "100%", maxWidth: "100%" }}
           />
         )}
@@ -478,7 +478,7 @@ function CampaignRow({ c }: { c: CampaignView }) {
         </div>
       </div>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-        <div className="h-full rounded-full bg-gradient-to-r from-green to-green-glow transition-all" style={{ width: `${pct}%` }} />
+        <div className="h-full rounded-full bg-gradient-to-r from-green to-green-glow transition-[width]" style={{ width: `${pct}%` }} />
       </div>
     </li>
   );

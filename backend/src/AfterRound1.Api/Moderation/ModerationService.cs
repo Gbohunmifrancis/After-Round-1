@@ -5,6 +5,7 @@ using AfterRound1.Api.Email;
 using AfterRound1.Api.Game;
 using AfterRound1.Api.Infrastructure;
 using AfterRound1.Api.Persistence;
+using AfterRound1.Api.Realtime;
 using Microsoft.AspNetCore.SignalR;
 
 namespace AfterRound1.Api.Moderation;
@@ -192,10 +193,57 @@ public sealed class ModerationService
                 $"suspend:{target.Id}:{now.ToUnixTimeMilliseconds()}");
         });
         var revoked = _tokens.RevokeAllFor(target.Id, "suspended");
-        var closed = _connections.Abort(target.Id);
+        _ = AnnounceThenDisconnectAsync(target.Id, until, reason);
         _ = RemoveFromPlayAsync(target.Id);
-        _log.LogWarning("{Actor} suspended {PlayerId} {Until}: {Reason} ({Revoked} tokens revoked, {Closed} connections closed)", actorName, target.Id, UntilText(until), reason, revoked, closed);
+        _log.LogWarning("{Actor} suspended {PlayerId} {Until}: {Reason} ({Revoked} tokens revoked)", actorName, target.Id, UntilText(until), reason, revoked);
         return target;
+    }
+
+    /// <summary>
+    /// Automatic, indefinite suspension by the server (no admin actor): a signed-in non-admin probed the admin area. Admins and bots are
+    /// never suspended this way; an already-suspended account is left as it is.
+    /// </summary>
+    public void SuspendBySystem(Player target, string reason)
+    {
+        if (target.IsBot || target.IsAdmin || target.SuspendedAt is not null)
+        {
+            return;
+        }
+
+        var now = _clock.UtcNow;
+        _db.Tx(_ =>
+        {
+            _players.Update(target, p =>
+            {
+                p.SuspendedAt = now;
+                p.SuspendedUntil = null;
+                p.SuspensionReason = reason;
+                p.SuspendedBy = "system";
+            });
+            _email.Send(target, EmailTemplates.AccountSuspended, new Dictionary<string, string> { ["until"] = UntilText(null), ["reason"] = reason },
+                $"suspend:{target.Id}:{now.ToUnixTimeMilliseconds()}");
+        });
+        _tokens.RevokeAllFor(target.Id, "suspended");
+        _connections.Abort(target.Id);
+        _ = RemoveFromPlayAsync(target.Id);
+        _log.LogWarning("System suspended {PlayerId} indefinitely: {Reason}", target.Id, reason);
+    }
+
+    /// <summary>The suspended player's open app gets a popup (with the reason) a moment before its live connections are closed.</summary>
+    private async Task AnnounceThenDisconnectAsync(string playerId, DateTimeOffset? until, string reason)
+    {
+        try
+        {
+            await _services.GetRequiredService<IGameEventPublisher>().PublishToPlayerAsync(playerId, "AccountSuspended",
+                new { until, reason, message = $"Your account is suspended {UntilText(until)}." });
+            await Task.Delay(1500);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Could not tell {PlayerId} about the suspension", playerId);
+        }
+
+        _connections.Abort(playerId);
     }
 
     private async Task RemoveFromPlayAsync(string playerId)
@@ -234,6 +282,8 @@ public sealed class ModerationService
                 p.SuspendedBy = null;
             });
             _email.Send(target, EmailTemplates.AccountReinstated, null, $"reinstate:{target.Id}:{since.ToUnixTimeMilliseconds()}");
+            _services.GetRequiredService<AfterRound1.Api.Economy.NoticeService>().Add(target.Id, "reinstated", "Welcome back! Your account is active again",
+                "Thanks for your patience. Play fair and have fun.");
         });
         _log.LogWarning("{Actor} reinstated {PlayerId}{Reason}", actor, target.Id, string.IsNullOrWhiteSpace(reason) ? "" : $": {reason}");
         return target;

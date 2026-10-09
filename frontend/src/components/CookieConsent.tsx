@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useConsent } from "@/lib/consent";
 import { Modal } from "./Modal";
+import { SwitchKnob } from "./SwitchKnob";
 
 /** A chin-chin "cookie": the house snack. */
 export function ChinChin({ size = 44 }: { size?: number }) {
@@ -34,11 +35,7 @@ export function ChinChin({ size = 44 }: { size?: number }) {
 }
 
 function Toggle({ on, locked = false }: { on: boolean; locked?: boolean }) {
-  return (
-    <span className={`relative inline-block h-7 w-12 shrink-0 rounded-full transition ${on ? "bg-green" : "bg-white/15"} ${locked ? "opacity-60" : ""}`}>
-      <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-6" : "left-1"}`} />
-    </span>
-  );
+  return <SwitchKnob on={on} className={locked ? "opacity-60" : ""} />;
 }
 
 function ConsentSettings() {
@@ -63,6 +60,7 @@ function ConsentSettings() {
 function ConsentChoices() {
   const { consent, decide } = useConsent();
   const [analytics, setAnalytics] = useState(consent?.analytics ?? false);
+  const [ads, setAds] = useState(consent?.ads ?? false);
   const row = "flex w-full items-center justify-between gap-3 rounded-2xl bg-ink-deep/60 px-4 py-3 text-left";
   return (
     <>
@@ -81,12 +79,21 @@ function ConsentChoices() {
           </span>
           <Toggle on={analytics} />
         </button>
+        <button className={row} onClick={() => setAds((a) => !a)} role="switch" aria-checked={ads}>
+          <span>
+            <span className="block font-extrabold">Personalised ads</span>
+            <span className="block text-xs text-muted">
+              A few pages (home, rules, leaderboard) show Google ads. Off: Google shows non-personalised ads only. On: Google may use cookies to show ads based on your interests.
+            </span>
+          </span>
+          <Toggle on={ads} />
+        </button>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2">
-        <button className="btn3d dark" onClick={() => decide(false)}>
+        <button className="btn3d dark" onClick={() => decide(false, false)}>
           Essential only
         </button>
-        <button className="btn3d yellow" onClick={() => decide(analytics)}>
+        <button className="btn3d yellow" onClick={() => decide(analytics, ads)}>
           Save
         </button>
       </div>
@@ -120,7 +127,7 @@ export function CookieConsent() {
                 <div className="min-w-0">
                   <h2 className="font-display text-xl leading-tight text-yellow">Chin-chin before we play?</h2>
                   <p className="mt-1 text-[13px] leading-snug text-cream/85">
-                    We use essential cookies and storage to keep you signed in, remember your settings and keep a guest&apos;s coins on this device. With your OK we&apos;ll also count, anonymously, how the game gets played.{" "}
+                    We use essential cookies and storage to keep you signed in, remember your settings and keep a guest&apos;s coins on this device. With your OK we&apos;ll also count, anonymously, how the game gets played, and Google may personalise the ads on our home, rules and leaderboard pages.{" "}
                     <Link href="/privacy" className="font-bold text-green-glow underline">
                       Privacy
                     </Link>
@@ -128,10 +135,10 @@ export function CookieConsent() {
                 </div>
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2">
-                <button className="btn3d dark sm" onClick={() => decide(false)}>
+                <button className="btn3d dark sm" onClick={() => decide(false, false)}>
                   Essential only
                 </button>
-                <button className="btn3d yellow sm" onClick={() => decide(true)}>
+                <button className="btn3d yellow sm" onClick={() => decide(true, true)}>
                   Accept all
                 </button>
               </div>

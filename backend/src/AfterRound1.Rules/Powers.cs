@@ -32,6 +32,9 @@ public enum PowerKind
     /// it does not stack with <see cref="SlowNeedle"/>, which wins when both are present.
     /// </summary>
     SteadyBreath,
+
+    /// <summary>Slap duel, as slapper: the defender is carried away (looking elsewhere) for one slap, so it can't be dodged.</summary>
+    CarriedAway,
 }
 
 public static class Powers
@@ -46,6 +49,7 @@ public static class Powers
         PowerKind.CoinLeech => 1,
         PowerKind.SlowNeedle => 3,
         PowerKind.SteadyBreath => 1,
+        PowerKind.CarriedAway => 1,
         _ => 0,
     };
 
@@ -58,6 +62,7 @@ public static class Powers
         PowerKind.CoinLeech => "Coin Leech",
         PowerKind.SlowNeedle => "Slow Needle",
         PowerKind.SteadyBreath => "Steady Breath",
+        PowerKind.CarriedAway => "Carried Away",
         _ => "None",
     };
 
@@ -70,6 +75,7 @@ public static class Powers
         PowerKind.CoinLeech => "Your landed slaps take one and a half times the coins.",
         PowerKind.SlowNeedle => "Your gauge needle moves slower in slap duels.",
         PowerKind.SteadyBreath => "Always on: your gauge needle moves a little slower (10%) in every slap duel.",
+        PowerKind.CarriedAway => "Your opponent is carried away and looks elsewhere: your slap can't be dodged.",
         _ => "",
     };
 

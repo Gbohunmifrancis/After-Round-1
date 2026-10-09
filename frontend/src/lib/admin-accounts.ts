@@ -169,6 +169,10 @@ export interface ModPlayer {
   suspendedUntil?: string | null;
   suspensionReason?: string | null;
   suspendedBy?: string | null;
+  /** Fraud score now (halves weekly): 50+ means an identity check at the next sign-in. */
+  fraudScore?: number;
+  identityCheckRequired?: boolean;
+  hasSecretQuestion?: boolean;
 }
 
 export interface Sighting {
@@ -233,7 +237,41 @@ export interface SuspendInput {
   indefinite?: boolean;
 }
 
+/** A permanent server ban on an address or device (written when a non-admin probes the admin area). */
+export interface BanView {
+  id: string;
+  kind: "ip" | "device";
+  value: string;
+  reason: string;
+  playerId?: string | null;
+  createdBy?: string | null;
+  createdAt: string;
+}
+
+/** An account that looks like a test account (test email domain, test name), for review before deleting. */
+export interface TestAccountView {
+  playerId: string;
+  displayName: string;
+  username?: string | null;
+  email?: string | null;
+  role: string;
+  createdAt: string;
+  lastSeenAt: string;
+  why: string;
+}
+
+export interface DeletionResult {
+  playerId: string;
+  deleted: boolean;
+  reason?: string | null;
+}
+
 export const adminAccounts = {
+  testAccounts: () => request<TestAccountView[]>("/moderation/test-accounts"),
+  /** Deletes players and all their data. Refused (per player, with a reason) for admins, bots, live matches and payment history. */
+  deletePlayers: (playerIds: string[], reason?: string) => request<DeletionResult[]>("/moderation/players/delete", json("POST", { playerIds, reason })),
+  bans: () => request<BanView[]>("/moderation/bans"),
+  liftBan: (id: string) => request<void>(`/moderation/bans/${encodeURIComponent(id)}`, { method: "DELETE" }),
   emailStatus: () => request<EmailStatusView>("/emails/status"),
   templates: () => request<EmailTemplateView[]>("/emails/templates"),
   saveTemplate: (key: string, draft: TemplateDraft) => request<EmailTemplateView>(`/emails/templates/${encodeURIComponent(key)}`, json("PUT", draft)),
@@ -255,6 +293,8 @@ export const adminAccounts = {
   player: (id: string) => request<ModPlayerDetail>(`/moderation/players/${encodeURIComponent(id)}`),
   suspend: (id: string, input: SuspendInput) => request<ModPlayer>(`/moderation/players/${encodeURIComponent(id)}/suspend`, json("POST", input)),
   reinstate: (id: string, reason?: string) => request<ModPlayer>(`/moderation/players/${encodeURIComponent(id)}/reinstate`, json("POST", { reason })),
+  /** Clears the fraud score and its identity check (the admin vouches for the account). */
+  clearFraud: (id: string) => request<ModPlayer>(`/moderation/players/${encodeURIComponent(id)}/fraud/clear`, json("POST", {})),
   suspended: () => request<ModPlayer[]>("/moderation/suspended"),
   clusters: (by: ClusterBy, days = 30) => request<AccountCluster[]>(`/moderation/clusters${qs({ by, days })}`),
   policy: () => request<GuardPolicy>("/moderation/policy"),

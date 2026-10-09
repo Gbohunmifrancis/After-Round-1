@@ -176,10 +176,11 @@ public sealed class LeaderboardStore
     }
 
     /// <summary>Top <paramref name="take"/> of a board's current period, plus <paramref name="member"/>'s own rank when given.</summary>
-    public LeaderboardPage Read(string board, string scope, int take, string? member = null)
+    public LeaderboardPage Read(string board, string scope, int take, string? member = null, int skip = 0)
     {
         var period = LeaderboardPeriods.For(LeaderboardPeriods.Normalize(scope), _clock.UtcNow);
         take = Math.Clamp(take, 1, 500);
+        skip = Math.Clamp(skip, 0, 100_000);
         var redis = _redis.Database;
         if (redis is not null)
         {
@@ -195,8 +196,8 @@ public sealed class LeaderboardStore
 
                 EnsureBuilt(board, period, redis);
                 var key = KeyFor(board, period);
-                var top = redis.SortedSetRangeByRankWithScores(key, 0, take - 1, Order.Descending)
-                    .Select((e, i) => new LeaderboardEntry(i + 1, e.Element!, (long)e.Score)).ToList();
+                var top = redis.SortedSetRangeByRankWithScores(key, skip, skip + take - 1, Order.Descending)
+                    .Select((e, i) => new LeaderboardEntry(skip + i + 1, e.Element!, (long)e.Score)).ToList();
                 LeaderboardEntry? mine = null;
                 if (member is not null)
                 {
@@ -217,7 +218,7 @@ public sealed class LeaderboardStore
             }
         }
 
-        return ReadFromDatabase(board, period, take, member);
+        return ReadFromDatabase(board, period, take, member, skip);
     }
 
     /// <summary>How many members of a board's current period score more than <paramref name="score"/> (where an unlisted score would rank).</summary>
@@ -342,12 +343,12 @@ public sealed class LeaderboardStore
         }
     }
 
-    private LeaderboardPage ReadFromDatabase(string board, LeaderboardPeriod period, int take, string? member) => _db.Read(ctx =>
+    private LeaderboardPage ReadFromDatabase(string board, LeaderboardPeriod period, int take, string? member, int skip = 0) => _db.Read(ctx =>
     {
         // Same order as Redis ZREVRANGE: score descending, then member descending.
         var rows = ctx.LeaderboardScores.AsNoTracking().Where(s => s.Board == board && s.Period == period.Id && s.Score > 0);
-        var top = rows.OrderByDescending(s => s.Score).ThenByDescending(s => s.Member).Take(take).Select(s => new { s.Member, s.Score }).ToList()
-            .Select((s, i) => new LeaderboardEntry(i + 1, s.Member, s.Score)).ToList();
+        var top = rows.OrderByDescending(s => s.Score).ThenByDescending(s => s.Member).Skip(skip).Take(take).Select(s => new { s.Member, s.Score }).ToList()
+            .Select((s, i) => new LeaderboardEntry(skip + i + 1, s.Member, s.Score)).ToList();
         LeaderboardEntry? mine = null;
         if (member is not null && rows.Where(s => s.Member == member).Select(s => (long?)s.Score).FirstOrDefault() is { } score)
         {

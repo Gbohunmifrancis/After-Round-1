@@ -13,7 +13,7 @@ import { ApiError } from "@/lib/api";
 import { mediaUrl } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
-import { POWER_INFO, STORY_ART, chapterLabel, hasSeen, hintCopy, markSeen, opponentName, rewardHandName, type DialogueLine, type LevelView, type StoryScriptView, type StoryView } from "@/lib/story";
+import { POWER_INFO, STORY_ART, chapterLabel, hasSeen, hintCopy, markSeen, syncSeen, opponentName, rewardHandName, type DialogueLine, type LevelView, type StoryScriptView, type StoryView } from "@/lib/story";
 import { loadScript, loadStory, storyApi } from "@/lib/story-api";
 
 export default function LevelIntroPage({ params }: { params: Promise<{ id: string }> }) {
@@ -33,6 +33,7 @@ export default function LevelIntroPage({ params }: { params: Promise<{ id: strin
       ([story, script]) => {
         if (!live) return;
         setData({ story, script });
+        syncSeen(story);
         const level = story.levels.find((l) => l.id === id);
         if (!level || level.status === "locked") return;
         if (!story.clan) {
@@ -290,8 +291,7 @@ export default function LevelIntroPage({ params }: { params: Promise<{ id: strin
           caption={scene.caption}
           skipLabel="Skip"
           onDone={() => {
-            markSeen(`lvl:${level.id}`);
-            markSeen(`ch:${level.chapterId}`);
+            markSeen(`lvl:${level.id}`, `ch:${level.chapterId}`);
             setScene(null);
           }}
         />

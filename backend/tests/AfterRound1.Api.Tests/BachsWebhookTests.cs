@@ -172,7 +172,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
         var before = await CoinsAsync(client, me);
         var order = await OrderAsync(client);
         Assert.Equal("fulfilled", (await DeliverAsync("collection.succeeded", Succeeded(order))).Outcome);
-        Assert.Equal(before + 500, await CoinsAsync(client, me));
+        Assert.Equal(before + 600, await CoinsAsync(client, me));
         return (order, client, me, before);
     }
 
@@ -262,7 +262,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
         });
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("fulfilled", outcome);
-        Assert.Equal(start + 500, await CoinsAsync(client, me));
+        Assert.Equal(start + 600, await CoinsAsync(client, me));
     }
 
     [Fact]
@@ -291,7 +291,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
         Assert.StartsWith("duplicate", (await DeliverAsync("collection.succeeded", Succeeded(order), eventId)).Outcome);
         // A different event id for the same payment (e.g. replayed from the portal) still cannot grant twice.
         Assert.Equal("already_fulfilled", (await DeliverAsync("collection.succeeded", Succeeded(order))).Outcome);
-        Assert.Equal(start + 500, await CoinsAsync(client, me));
+        Assert.Equal(start + 600, await CoinsAsync(client, me));
 
         var view = await client.GetFromJsonAsync<JsonElement>($"/api/v1/orders/{orderId}");
         Assert.Equal("Fulfilled", view.GetProperty("status").GetString());
@@ -312,7 +312,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
         var order = await OrderAsync(client);
         var data = new { charge_id = "ch_x", checkout_id = order.GetProperty("checkoutId").GetString(), status = "SUCCEEDED", amount = "500.00", currency = "NGN" };
         Assert.Equal("fulfilled", (await DeliverAsync("collection.succeeded", data)).Outcome);
-        Assert.Equal(start + 500, await CoinsAsync(client, me));
+        Assert.Equal(start + 600, await CoinsAsync(client, me));
     }
 
     [Fact]
@@ -322,7 +322,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
         var start = await CoinsAsync(client, me);
         var order = await OrderAsync(client);
         Assert.Equal("fulfilled", (await DeliverAsync("collection.succeeded", Succeeded(order, "ACCEPTED"))).Outcome);
-        Assert.Equal(start + 500, await CoinsAsync(client, me));
+        Assert.Equal(start + 600, await CoinsAsync(client, me));
     }
 
     [Fact]
@@ -333,7 +333,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
         var order = await OrderAsync(client);
         var data = Succeeded(order, "OVERPAID", extra: new { expected_amount = "500.00", received_amount = "650.00", overpaid_amount = "150.00" });
         Assert.Equal("fulfilled", (await DeliverAsync("collection.succeeded", data)).Outcome);
-        Assert.Equal(start + 500, await CoinsAsync(client, me));
+        Assert.Equal(start + 600, await CoinsAsync(client, me));
         var admin = await AdminOrderAsync(order.GetProperty("id").GetString()!);
         Assert.True(admin.GetProperty("flagged").GetBoolean());
         Assert.Contains("Overpaid by 150.00", admin.GetProperty("reviewReason").GetString());
@@ -377,7 +377,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
 
         // A later, correct success event for the same order still fulfils it.
         Assert.Equal("fulfilled", (await DeliverAsync("collection.succeeded", Succeeded(shortOrder))).Outcome);
-        Assert.Equal(start + 500, await CoinsAsync(client, me));
+        Assert.Equal(start + 600, await CoinsAsync(client, me));
     }
 
     [Fact]
@@ -466,7 +466,8 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
         var admin = _factory.CreateClient();
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await admin.PostAsJsonAsync($"/api/v1/admin/orders/{orderId}/refund", new { reason = "x" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync($"/api/v1/admin/orders/{orderId}/refund", new { reason = "x" })).StatusCode);
+        var (nosy, _) = await _factory.PlayerAsync("Nosy Buyer");
+        Assert.Equal(HttpStatusCode.Forbidden, (await nosy.PostAsJsonAsync($"/api/v1/admin/orders/{orderId}/refund", new { reason = "x" })).StatusCode);
         admin = await _factory.AdminAsync();
         var res = await admin.PostAsJsonAsync($"/api/v1/admin/orders/{orderId}/refund", new { reason = "Player asked" });
         res.EnsureSuccessStatusCode();
@@ -483,7 +484,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
 
         var refundData = new { refund_id = refundId, charge_id = "ch_" + orderId, reference = $"refund_{orderId}", status = "processing", requested_amount = "500.00" };
         Assert.Equal("refund_processing", (await DeliverAsync("refund.created", refundData)).Outcome);
-        Assert.Equal(before + 500, await CoinsAsync(client, me)); // nothing moves until paid
+        Assert.Equal(before + 600, await CoinsAsync(client, me)); // nothing moves until paid
 
         var paid = new { refund_id = refundId, charge_id = "ch_" + orderId, reference = $"refund_{orderId}", status = "paid", requested_amount = "500.00", refunded_amount = "500.00" };
         Assert.Equal("refunded", (await DeliverAsync("refund.paid", paid)).Outcome);
@@ -493,7 +494,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
 
         var view = await AdminOrderAsync(orderId);
         Assert.Equal("Refunded", view.GetProperty("status").GetString());
-        Assert.Equal(500, view.GetProperty("coinsReversed").GetInt64());
+        Assert.Equal(600, view.GetProperty("coinsReversed").GetInt64());
         Assert.Equal(0, view.GetProperty("coinsDebt").GetInt64());
         var ledger = await client.GetFromJsonAsync<JsonElement>("/api/v1/me/ledger");
         Assert.Single(ledger.EnumerateArray(), e => e.GetProperty("reasonCode").GetString() == "coin_purchase_refund");
@@ -513,7 +514,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
 
         var view = await AdminOrderAsync(orderId);
         Assert.Equal(100, view.GetProperty("coinsReversed").GetInt64());
-        Assert.Equal(400, view.GetProperty("coinsDebt").GetInt64());
+        Assert.Equal(500, view.GetProperty("coinsDebt").GetInt64());
         Assert.True(view.GetProperty("flagged").GetBoolean());
         Assert.Contains("recorded as debt", view.GetProperty("reviewReason").GetString());
     }
@@ -526,7 +527,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
         var admin = await _factory.AdminAsync();
         var first = await (await admin.PostAsJsonAsync($"/api/v1/admin/orders/{orderId}/refund", new { reason = "first" })).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("refund_failed", (await DeliverAsync("refund.failed", new { refund_id = first.GetProperty("refundId").GetString(), charge_id = "ch_" + orderId, reference = $"refund_{orderId}", status = "failed" })).Outcome);
-        Assert.Equal(before + 500, await CoinsAsync(client, me));
+        Assert.Equal(before + 600, await CoinsAsync(client, me));
 
         (await admin.PostAsJsonAsync($"/api/v1/admin/orders/{orderId}/refund", new { reason = "second" })).EnsureSuccessStatusCode();
         Assert.Contains(_factory.Bachs.Refunds, r => r.Request.Reference == $"refund_{orderId}_2");
@@ -555,13 +556,13 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
         var view = await AdminOrderAsync(orderId);
         Assert.Equal("Disputed", view.GetProperty("status").GetString());
         Assert.True(view.GetProperty("coinsFrozen").GetBoolean());
-        Assert.Equal(500, view.GetProperty("coinsFrozenAmount").GetInt64());
+        Assert.Equal(600, view.GetProperty("coinsFrozenAmount").GetInt64());
 
         Assert.Equal("disputed_frozen", (await DeliverAsync("dispute.updated", dispute with { status = "under_review" })).Outcome);
         Assert.Equal(before, await CoinsAsync(client, me)); // not frozen twice
 
         Assert.Equal("dispute_won_unfrozen", (await DeliverAsync("dispute.updated", dispute with { status = "won" })).Outcome);
-        Assert.Equal(before + 500, await CoinsAsync(client, me));
+        Assert.Equal(before + 600, await CoinsAsync(client, me));
         Assert.Equal("Fulfilled", (await AdminOrderAsync(orderId)).GetProperty("status").GetString());
     }
 
@@ -575,7 +576,7 @@ public class BachsWebhookTests : IClassFixture<BachsApiFactory>
         Assert.Equal("dispute_lost_reversed", (await DeliverAsync("dispute.updated", dispute with { status = "lost" })).Outcome);
         Assert.Equal(before, await CoinsAsync(client, me));
         var view = await AdminOrderAsync(orderId);
-        Assert.Equal(500, view.GetProperty("coinsReversed").GetInt64());
+        Assert.Equal(600, view.GetProperty("coinsReversed").GetInt64());
         Assert.False(view.GetProperty("coinsFrozen").GetBoolean());
         Assert.Equal("Disputed", view.GetProperty("status").GetString());
     }

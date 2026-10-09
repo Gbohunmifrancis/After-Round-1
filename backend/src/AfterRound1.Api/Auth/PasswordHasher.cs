@@ -6,7 +6,10 @@ namespace AfterRound1.Api.Auth;
 public static class PasswordHasher
 {
     /// <summary>Raise this to strengthen new hashes; existing ones are upgraded the next time their owner signs in (<see cref="NeedsRehash"/>).</summary>
-    public const int Iterations = 120_000;
+    public const int ProductionIterations = 600_000;
+
+    /// <summary>Rounds for new hashes. Always <see cref="ProductionIterations"/> outside Development (tests lower it to stay fast).</summary>
+    public static int Iterations { get; set; } = ProductionIterations;
     private const int SaltBytes = 16;
     private const int HashBytes = 32;
 

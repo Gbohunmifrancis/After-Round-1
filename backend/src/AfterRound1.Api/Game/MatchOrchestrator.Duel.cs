@@ -13,7 +13,7 @@ namespace AfterRound1.Api.Game;
 public sealed partial class MatchOrchestrator
 {
     private static readonly DuelConfig Duel = new();
-    private static readonly PowerKind[] SlapperDuelPowers = { PowerKind.DoubleSlap, PowerKind.CoinLeech, PowerKind.SlowNeedle, PowerKind.SteadyBreath };
+    private static readonly PowerKind[] SlapperDuelPowers = { PowerKind.DoubleSlap, PowerKind.CoinLeech, PowerKind.SlowNeedle, PowerKind.SteadyBreath, PowerKind.CarriedAway };
     private static readonly PowerKind[] DefenderDuelPowers = { PowerKind.IronPalm, PowerKind.SlowNeedle, PowerKind.SteadyBreath };
 
     private long NowMs => _clock.UtcNow.ToUnixTimeMilliseconds();
@@ -144,31 +144,6 @@ public sealed partial class MatchOrchestrator
             EmitState(s, events);
             return Accept(s, playerId, clientActionId);
         });
-
-    /// <summary>Bots with Third Eye peek in two-player rounds and lay the finger that makes their number.</summary>
-    private int? BotThirdEyeFinger(MatchState s, RoundState round, MatchPlayer bot, List<GameEvent> events)
-    {
-        if (!bot.CanUse(PowerKind.ThirdEye) || s.ActivePlayers.Count() != 2 || s.Ruleset.TargetTransform != TargetTransform.Raw)
-        {
-            return null;
-        }
-
-        var other = s.ActivePlayers.First(p => p.PlayerId != bot.PlayerId);
-        if (!round.FingerLocked.Contains(other.PlayerId) || !round.Fingers.TryGetValue(other.PlayerId, out var seen))
-        {
-            return null;
-        }
-
-        var need = round.Targets[bot.PlayerId] - seen;
-        var legal = RulesEngine.GetFeasibleFingerValues(ToRoundState(bot), s.Ruleset).LegalValues;
-        if (!legal.Contains(need))
-        {
-            return null;
-        }
-
-        UsePower(s, events, bot, PowerKind.ThirdEye, $"peeked at {other.DisplayName}'s finger", other.PlayerId);
-        return need;
-    }
 
     // ------------------------------------------------------------------ slap duels
 
@@ -352,6 +327,7 @@ public sealed partial class MatchOrchestrator
                 PowerKind.CoinLeech => "leeched extra coins",
                 PowerKind.SlowNeedle => "slowed their needle",
                 PowerKind.SteadyBreath => "kept a steady breath (needle 10% slower)",
+                PowerKind.CarriedAway => "carried the defender away: no dodging this slap",
                 _ => "used a power",
             };
             UsePower(s, events, p, power, detail);
@@ -390,7 +366,13 @@ public sealed partial class MatchOrchestrator
             if (defRecord is not null) _players.Update(defRecord, r => r.SlapsTaken++);
         }
 
-        if (d.Stakes && landed && defRecord is not null)
+        // Coins only move from someone who is actually at the table: a player who went away (no live connection and nothing heard from
+        // them for 20 s) is slapped for show.
+        // A player who quit the match is not away: leaving early is losing, so their slap counts.
+        var present = defender.IsBot || defender.Abandoned || defender.HubConnected || (_clock.UtcNow - defender.LastSeenAt).TotalSeconds < 20;
+        // Two accounts on the same device or browser move no coins between them (alt accounts throwing duels to feed a main one).
+        var linked = !slapper.IsBot && !defender.IsBot && (AccountsLinked?.Invoke(slapper.PlayerId, defender.PlayerId) ?? false);
+        if (d.Stakes && landed && defRecord is not null && present && !linked)
         {
             var today = DateOnly.FromDateTime(_clock.UtcNow.UtcDateTime);
             if (defRecord.SlapLossDay != today)

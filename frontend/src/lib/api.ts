@@ -87,6 +87,44 @@ export async function login(email: string, password: string): Promise<AuthResult
   return r;
 }
 
+/** Which sign-in methods the API has switched on (Google needs its web client id). */
+export async function authProviders(): Promise<{ google: { webClientId: string } | null }> {
+  return request("/auth/providers", {}, false);
+}
+
+/**
+ * Sign in or sign up with a Google ID token (the Google button). A new Google account answers GOOGLE_DETAILS_REQUIRED (with email and a
+ * suggested username) until the username and terms come along. From a guest session, sign-up keeps the guest; signing in to an existing
+ * account leaves the guest behind, as with email sign-in.
+ */
+export async function googleSignIn(body: { credential: string; username?: string; displayName?: string; avatarId?: string; acceptTerms?: boolean }): Promise<AuthResult> {
+  const before = useSession.getState();
+  const guest = isGuestSession(before) ? { id: before.player?.id, token: before.token, refreshToken: before.refreshToken } : null;
+  const r = await request<AuthResult>("/auth/google", { method: "POST", body: JSON.stringify(body), headers: await deviceHeaders() }, !!guest);
+  useSession.getState().setSession(r);
+  if (guest?.token && guest.refreshToken && r.player.id !== guest.id) {
+    fetch(`${API_URL}/api/v1/auth/logout`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${guest.token}` },
+      body: JSON.stringify({ refreshToken: guest.refreshToken }),
+    }).catch(() => undefined);
+  }
+  return r;
+}
+
+/** After unusual activity: email + password again, plus the answer to the secret question. Starts a session when right. */
+export async function identityCheck(email: string, password: string, answer: string): Promise<AuthResult> {
+  const r = await request<AuthResult>("/auth/identity-check", { method: "POST", body: JSON.stringify({ email, password, answer }), headers: await deviceHeaders() }, false);
+  useSession.getState().setSession(r);
+  return r;
+}
+
+/** Sets or changes the secret question (the current password is needed). */
+export async function setSecretQuestion(question: string, answer: string, password: string): Promise<void> {
+  const r = await request<{ account: AccountInfo }>("/me/secret-question", { method: "PUT", body: JSON.stringify({ question, answer, password }) });
+  useSession.getState().setAccount(r.account);
+}
+
 export async function refreshBalance(): Promise<Balance> {
   const me = await request<{ player: PlayerView; balance: Balance; account?: AccountInfo }>("/me");
   const s = useSession.getState();
@@ -145,7 +183,7 @@ export const api = {
   catalog: () => request<ShopItemView[]>("/shop/catalog"),
   purchase: (itemId: string) => request<{ item: ShopItemView; balance: Balance }>("/shop/purchase", { method: "POST", body: JSON.stringify({ itemId, idempotencyKey: `${itemId}:${Date.now()}` }) }),
   equip: (itemId: string) => request<ShopItemView>("/shop/equip", { method: "POST", body: JSON.stringify({ itemId }) }),
-  leaderboard: (scope: string) => request<LeaderboardView>(`/leaderboards?scope=${scope}`),
+  leaderboard: (scope: string, skip = 0) => request<LeaderboardView>(`/leaderboards?scope=${scope}&skip=${skip}`),
 
   createOrder: (productId: string) => request<OrderView>("/orders", { method: "POST", body: JSON.stringify({ productId, idempotencyKey: `${productId}:${Date.now()}` }) }),
   /** With refresh, the server re-reads the Bachs checkout session (throttled) but still only fulfils on the verified webhook. */

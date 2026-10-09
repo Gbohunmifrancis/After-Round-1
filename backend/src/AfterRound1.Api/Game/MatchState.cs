@@ -25,6 +25,9 @@ public sealed class MatchPlayer
     public bool IsBot { get; init; }
     public BotDifficulty? Difficulty { get; init; }
     public bool HubConnected { get; set; }
+
+    /// <summary>Opened this table at least once (the match hub, or a fetch of the match): the lobby waits for everybody to have joined.</summary>
+    public bool Joined { get; set; }
     public DateTimeOffset LastSeenAt { get; set; }
     public bool Active { get; set; } = true;
     public int? LastFingerValue { get; set; }
@@ -163,6 +166,12 @@ public sealed class MatchState
     public int SnapshotVersion;
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? StartedAt { get; set; }
+
+    /// <summary>The entry reward went out (after the first round was played).</summary>
+    public bool EntryRewardsPaid { get; set; }
+
+    /// <summary>Coins earned during the match (entry, round hits), paid at the end only to those who didn't leave.</summary>
+    public Dictionary<string, List<PendingCoins>> PendingCoins { get; } = new();
     public DateTimeOffset? EndedAt { get; set; }
     public string? AbandonedBy { get; set; }
     public bool AuctionEnabled { get; set; }
@@ -182,6 +191,24 @@ public sealed class MatchState
     /// <summary>Story Mode: the level this match plays and the minds behind its bot seats (null for every other match).</summary>
     public StoryMatch? Story { get; init; }
 
+    /// <summary>How fast this table plays (soft clocks, reveal time, the chant's tempo on the clients).</summary>
+    public MatchPace Pace { get; init; } = MatchPace.Normal;
+
+    /// <summary>The soft clock of the current pick ran out: the players still choosing are nudged, and forfeit when the AFK limit passes.</summary>
+    public bool Overtime { get; set; }
+
+    /// <summary>The lobby waits for everybody to open the table, at most until this time; then no-shows are taken off it.</summary>
+    public DateTimeOffset? LobbyWaitUntil { get; set; }
+
+    /// <summary>Drops in a row that nobody hit (a redrop loop). From <see cref="MatchOrchestrator.LoopOfferAt"/> the table offers fresh numbers.</summary>
+    public int MissStreak { get; set; }
+
+    /// <summary>Players who accepted the offer to pick fresh numbers (computer players always agree).</summary>
+    public HashSet<string> FreshNumberVotes { get; } = new();
+
+    /// <summary>Set when the match was called off before it started (somebody never showed up). Nobody wins or loses anything.</summary>
+    public string? CancelReason { get; set; }
+
     /// <summary>Players who turned the Oracle's Whisper on (non-ranked, non-story matches).</summary>
     public HashSet<string> WhisperOn { get; } = new();
 
@@ -199,4 +226,8 @@ public sealed record MatchSpec(
     string? RoomId,
     string? PriorMatchId,
     int? Seed,
-    StoryMatch? Story = null);
+    StoryMatch? Story = null,
+    MatchPace? Pace = null);
+
+/// <summary>A coin reward earned mid-match, held until the match ends (a player who leaves forfeits it).</summary>
+public sealed record PendingCoins(string Label, long Amount, string Reason, string IdempotencyKey);

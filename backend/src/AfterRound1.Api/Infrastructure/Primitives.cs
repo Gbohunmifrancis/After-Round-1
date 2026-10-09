@@ -57,5 +57,6 @@ public sealed class ApiException : Exception
     }
 
     public static ApiException NotFound(string what) => new("NOT_FOUND", $"{what} not found.", 404);
+    public static ApiException BadRequest(string code, string message) => new(code, message, 400);
     public static ApiException Forbidden(string message = "Not allowed.") => new("FORBIDDEN", message, 403);
 }

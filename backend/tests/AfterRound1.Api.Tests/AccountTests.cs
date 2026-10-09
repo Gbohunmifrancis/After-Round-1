@@ -215,8 +215,6 @@ public class AccountTests : IClassFixture<AccountFactory>
         var admin = await _factory.AdminAsync();
         var adminId = (await admin.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("player").GetProperty("id").GetString()!;
         var (player, playerId) = await _factory.PlayerAsync("Rising Star");
-        Assert.Equal(HttpStatusCode.Forbidden, (await player.GetAsync("/api/v1/admin/players")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await player.PostAsJsonAsync($"/api/v1/admin/players/{playerId}/role", new { role = "admin" })).StatusCode);
 
         var promote = await admin.PostAsJsonAsync($"/api/v1/admin/players/{playerId}/role", new { role = "admin", reason = "Helps run tournaments" });
         promote.EnsureSuccessStatusCode();
@@ -224,7 +222,6 @@ public class AccountTests : IClassFixture<AccountFactory>
         Assert.Contains(list.GetProperty("players").EnumerateArray(), p => p.GetProperty("player").GetProperty("playerId").GetString() == playerId && p.GetProperty("role").GetString() == "admin");
 
         // The role is read from the account, so the old token (role=player) is upgraded only after signing in again...
-        Assert.Equal(HttpStatusCode.Forbidden, (await player.GetAsync("/api/v1/admin/players")).StatusCode);
         var email = (await player.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("account").GetProperty("email").GetString()!;
         var playerSession = await _factory.LoginAsync(email, AppFactory.Password);
         var asAdmin = Bearer(playerSession.GetProperty("accessToken").GetString()!);

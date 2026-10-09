@@ -161,13 +161,30 @@ public sealed class StoryService
             levelViews.Sum(l => l.Stars),
             progress.Player?.Completed ?? false,
             progress.Player?.ClanSaved ?? false,
-            levelViews.FirstOrDefault(l => l.Status == "open")?.Id);
+            levelViews.FirstOrDefault(l => l.Status == "open")?.Id,
+            progress.Player?.SeenScenes ?? []);
     }
 
     public StoryScriptView ScriptView(Player player) =>
         StoryContentService.ScriptView(new StoryReader(player.DisplayName, StoryContentService.Clan(Load(player.Id).Player?.ClanId)));
 
     public void MarkPrologueSeen(Player player) => UpdatePlayerRow(player.Id, row => row.PrologueSeen = true);
+
+    private const int MaxSeenScenes = 300;
+
+    /// <summary>Records watched story scenes (keys like <c>lvl:c1-l1</c>, <c>res:c1-l1:win</c>) so they play only once per account.</summary>
+    public void MarkScenesSeen(Player player, IEnumerable<string>? keys)
+    {
+        var valid = (keys ?? []).Select(k => k?.Trim() ?? "")
+            .Where(k => k.Length is > 0 and <= 64 && k.All(c => char.IsAsciiLetterOrDigit(c) || c is ':' or '-' or '_' or '.'))
+            .Distinct().Take(20).ToList();
+        if (valid.Count == 0)
+        {
+            return;
+        }
+
+        UpdatePlayerRow(player.Id, row => row.SeenScenes = row.SeenScenes.Concat(valid).Distinct().TakeLast(MaxSeenScenes).ToList());
+    }
 
     public StoryView ChooseClan(Player player, string? clanId)
     {
@@ -207,7 +224,7 @@ public sealed class StoryService
 
     // ------------------------------------------------------------------ starting a level
 
-    public async Task<MatchState> StartLevelAsync(Player player, string levelId)
+    public async Task<MatchState> StartLevelAsync(Player player, string levelId, GameSpeed speed = GameSpeed.Normal)
     {
         var script = StoryContentService.Level(levelId) ?? throw new ApiException("LEVEL_UNKNOWN", "There is no such story level.", 404);
         if (!_flags.BotsEnabled)
@@ -235,7 +252,7 @@ public sealed class StoryService
                 throw new ApiException("LEVEL_LOCKED", "Clear the level before this one first.", 409);
             }
 
-            match = CreateMatch(player, level, progress);
+            match = CreateMatch(player, level, progress, MatchPace.For(speed));
             _db.Tx(ctx =>
             {
                 _db.LockPlayer(player.Id);
@@ -258,7 +275,7 @@ public sealed class StoryService
         return match;
     }
 
-    private MatchState CreateMatch(Player player, StoryLevelSettings level, Progress progress)
+    private MatchState CreateMatch(Player player, StoryLevelSettings level, Progress progress, MatchPace pace)
     {
         var bots = StoryContentService.OpponentCharacters(level.Script).Select(_content.StoryBot).ToList();
         var stored = progress.Player?.FingerHistory ?? new OpponentHistory();
@@ -288,7 +305,8 @@ public sealed class StoryService
             Histories = histories,
             BotPowers = botPowers,
             Salt = seed,
-            WhispersLeft = level.Hints == HintLevel.Whisper ? Math.Max(0, level.Whispers) : 0,
+            // The equipped character's Oracle's Favour adds whispers (never more powers, never Round Points).
+            WhispersLeft = level.Hints == HintLevel.Whisper ? Math.Max(0, level.Whispers) + CharacterKits.Perk(player.EquippedCharacter, PerkKind.StoryWhisper) : 0,
         };
 
         var ruleset = level.IsFinale
@@ -305,7 +323,7 @@ public sealed class StoryService
 
         var seats = new List<MatchPlayer> { PlayerService.ToMatchPlayer(player) };
         seats.AddRange(bots.Select(b => PlayerService.ToMatchPlayer(b)));
-        return _orchestrator.Create(new MatchSpec(ruleset, seats, true, null, null, null, seed, story));
+        return _orchestrator.Create(new MatchSpec(ruleset, seats, true, null, null, null, seed, story, pace));
     }
 
     // ------------------------------------------------------------------ finishing a level

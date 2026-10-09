@@ -9,6 +9,9 @@ public sealed class StoryPlayer
     public string? ClanId { get; set; }
     public bool PrologueSeen { get; set; }
 
+    /// <summary>Story scenes this player has watched (level intros, results, chapter intros): each plays only the first time, on any device.</summary>
+    public List<string> SeenScenes { get; set; } = new();
+
     /// <summary>The finale was won: the clan is saved (its reward hand was granted).</summary>
     public bool ClanSaved { get; set; }
 

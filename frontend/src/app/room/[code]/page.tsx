@@ -220,7 +220,7 @@ function RoomLobby({ code }: { code: string }) {
       .then((list) => setCharacters(list.filter((c) => c.botDifficulty)))
       .catch(() => undefined);
     gameApi
-      .directory({ status: "online", take: 100 })
+      .directory({ take: 20 })
       .then((d) => setPeople(d.players))
       .catch(() => undefined);
   }, [me]);
@@ -296,7 +296,10 @@ function RoomLobby({ code }: { code: string }) {
                   <div className="truncate text-sm font-bold">
                     {p.displayName} {p.playerId === me?.id ? "(you)" : ""}
                   </div>
-                  <div className="text-[11px] text-muted">{p.isHost ? "Host" : p.isBot ? `Character · ${p.difficulty ?? "bot"}` : "Player"}</div>
+                  <div className="text-[11px] text-muted">
+                    {p.isHost ? "Host" : p.isBot ? `Character · ${p.difficulty ?? "bot"}` : "Player"}
+                    {!p.isBot && (p.online === false ? <span className="font-black text-coral"> · away</span> : <span className="font-black text-green-glow"> · online</span>)}
+                  </div>
                 </div>
               </li>
             ))}
@@ -319,7 +322,7 @@ function RoomLobby({ code }: { code: string }) {
                     <li key={c.id} className="shrink-0">
                       <button
                         data-test="add-bot"
-                        className={`relative flex w-[5.6rem] flex-col items-center rounded-2xl px-1 pb-2 pt-1.5 text-center transition ${taken ? "bg-green/25 shadow-[0_0_0_2px_#2ed38f]" : "wood-tile active:translate-y-0.5"} disabled:opacity-60`}
+                        className={`relative flex w-[5.6rem] flex-col items-center rounded-2xl px-1 pb-2 pt-1.5 text-center transition ${taken ? "bg-green/25 shadow-[0_0_0_2px_#2ed38f]" : "wood-tile active:brightness-90"} disabled:opacity-60`}
                         disabled={taken || seating !== null || room.players.length >= room.maxPlayers}
                         onClick={() => seat(c)}
                         aria-label={`Seat ${c.name}, ${c.botDifficulty}`}
@@ -369,9 +372,11 @@ function RoomLobby({ code }: { code: string }) {
             <button className="btn3d mt-4 w-full" disabled={room.players.length < 2} onClick={() => api.startRoom(code).then((env) => router.replace(`/match/${env.match.matchId}`)).catch((e) => setError(e.message))}>
               ▶ Start match {room.players.length < 2 ? "(need 2+ players)" : ""}
             </button>
-          ) : (
-            <p className="mt-4 text-center text-sm text-muted">Waiting for the host to start…</p>
-          )}
+          ) : null}
+          {isHost && room.players.some((p) => !p.isBot && p.online === false) ? (
+            <p className="mt-2 text-center text-xs font-bold text-coral">Players marked away aren&apos;t in the game right now. They&apos;ll be taken off the table when you start.</p>
+          ) : null}
+          {!isHost && <p className="mt-4 text-center text-sm text-muted">Waiting for the host to start… Keep this screen open: players who are away when the match starts are left out.</p>}
           <button className="btn btn-ghost mt-2 w-full" onClick={() => api.leaveRoom(code).then(() => router.push("/"))}>
             Leave room
           </button>

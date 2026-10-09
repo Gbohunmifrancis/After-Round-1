@@ -1,0 +1,32 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "backend/src/AfterRound1.Api",
+        "--",
+        "--urls",
+        "http://localhost:5080",
+        "--ConnectionStrings:Postgres=Host=localhost;Port=55432;Database=afterround1;Username=afterround1;Password=afterround1",
+        "--ConnectionStrings:Redis=localhost:6379",
+        "--GOOGLE_CLIENT_IDS=127348009866-1m3s6mj206d0l50g99iopvir2umqa16b.apps.googleusercontent.com"
+      ],
+      "port": 5080
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "dev"
+      ],
+      "port": 3000
+    }
+  ]
+}

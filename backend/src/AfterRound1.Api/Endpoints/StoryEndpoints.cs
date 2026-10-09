@@ -7,6 +7,8 @@ using AfterRound1.Api.Story;
 namespace AfterRound1.Api.Endpoints;
 
 public sealed record ChooseClanRequest(string? ClanId);
+
+public sealed record ScenesSeenRequest(IReadOnlyList<string>? Keys);
 public sealed record WhisperRequest(bool? On, string? ClientActionId);
 public sealed record StoryResetRequest(string? Reason);
 
@@ -26,12 +28,17 @@ public static class StoryEndpoints
             story.MarkPrologueSeen(players.Require(user.PlayerId()));
             return Results.NoContent();
         }).RequireAuthorization();
+        api.MapPost("/story/scenes-seen", (ScenesSeenRequest? req, ClaimsPrincipal user, PlayerService players, StoryService story) =>
+        {
+            story.MarkScenesSeen(players.Require(user.PlayerId()), req?.Keys);
+            return Results.NoContent();
+        }).RequireAuthorization();
         api.MapPost("/story/clan", (ChooseClanRequest? req, ClaimsPrincipal user, PlayerService players, StoryService story) =>
             Results.Ok(story.ChooseClan(players.Require(user.PlayerId()), req?.ClanId))).RequireAuthorization();
-        api.MapPost("/story/levels/{levelId}/start", async (string levelId, ClaimsPrincipal user, PlayerService players, StoryService story, MatchOrchestrator orchestrator) =>
+        api.MapPost("/story/levels/{levelId}/start", async (string levelId, HttpContext http, ClaimsPrincipal user, PlayerService players, StoryService story, MatchOrchestrator orchestrator) =>
         {
             var me = players.Require(user.PlayerId());
-            var match = await story.StartLevelAsync(me, levelId);
+            var match = await story.StartLevelAsync(me, levelId, MatchPace.FromRequest(http));
             return Results.Ok(orchestrator.GetEnvelope(match.MatchId, me.Id));
         }).RequireAuthorization();
         api.MapGet("/story/clans/board", (string? period, ClaimsPrincipal user, StoryService story) =>
@@ -41,6 +48,13 @@ public static class StoryEndpoints
         api.MapPost("/matches/{matchId}/whisper", async (string matchId, WhisperRequest? req, ClaimsPrincipal user, MatchOrchestrator orchestrator) =>
         {
             var outcome = await orchestrator.SetWhisperAsync(matchId, user.PlayerId(), req?.On, req?.ClientActionId);
+            return outcome.Ok ? Results.Ok(outcome) : Results.Json(outcome, statusCode: 409);
+        }).RequireAuthorization();
+
+        // After a run of misses: agree to pick fresh numbers (both players must; computer players always agree).
+        api.MapPost("/matches/{matchId}/fresh-numbers", async (string matchId, ClaimsPrincipal user, MatchOrchestrator orchestrator) =>
+        {
+            var outcome = await orchestrator.VoteFreshNumbersAsync(matchId, user.PlayerId());
             return outcome.Ok ? Results.Ok(outcome) : Results.Json(outcome, statusCode: 409);
         }).RequireAuthorization();
 

@@ -21,6 +21,11 @@ export const avatars: AvatarDef[] = [
   { id: "avatar-10", name: "Ngozi", src: "/assets/avatars/avatar-10.webp" },
   { id: "avatar-11", name: "Chike", src: "/assets/avatars/avatar-11.webp" },
   { id: "avatar-12", name: "Zara", src: "/assets/avatars/avatar-12.webp" },
+  { id: "avatar-13", name: "Sade", src: "/assets/avatars/avatar-13.webp" },
+  { id: "avatar-14", name: "Chidi Varsity", src: "/assets/avatars/avatar-14.webp" },
+  { id: "avatar-15", name: "Zainab", src: "/assets/avatars/avatar-15.webp" },
+  { id: "avatar-16", name: "Tomi", src: "/assets/avatars/avatar-16.webp" },
+  { id: "avatar-17", name: "Emeka Senior", src: "/assets/avatars/avatar-17.webp" },
 ];
 
 export const botAvatar = "/assets/avatars/avatar-bot.webp";
@@ -75,9 +80,6 @@ export const itemArt: Record<string, string> = {
   "outfit-market-queen": "/assets/shop/outfit-market-queen.webp",
   "outfit-festival-flow": "/assets/shop/outfit-festival-flow.webp",
   "outfit-yoruba-royal": "/assets/shop/outfit-yoruba-royal.webp",
-  "room-lagos-night": "/assets/shop/room-lagos-night.webp",
-  "room-yard-game-day": "/assets/shop/room-yard-game-day.webp",
-  "room-owambe-gold": "/assets/shop/room-owambe-gold.webp",
   "chant-classic": "/assets/shop/chant-classic.webp",
   "chant-talking-drum": "/assets/shop/chant-talking-drum.webp",
 };
@@ -94,5 +96,11 @@ export const handSkins: Record<string, { name: string; css: string; tint: [numbe
 };
 
 export const skinOf = (id?: string | null) => handSkins[id ?? ""] ?? handSkins["hand-classic"];
+
+/** Catalog hand ids whose armory folder isn't the id without "hand-" (backend Economy/CatalogSeed.cs). */
+const ARMORY_KEYS: Record<string, string> = { "hand-gold-palm": "owambe-gold", "hand-ankara-palm": "ankara" };
+
+/** The armory folder of a hand skin ("hand-benin-bronze" → "benin-bronze"): its fingers-0..5 renders show the cuff and bracelets. */
+export const armoryKey = (id?: string | null) => (id ? ARMORY_KEYS[id] ?? id.replace(/^hand-/, "") : "classic");
 
 export const playerColors = ["#2ed38f", "#f6c744", "#f05d4e", "#38bdf8", "#c084fc", "#fb923c", "#f472b6", "#a3e635"];

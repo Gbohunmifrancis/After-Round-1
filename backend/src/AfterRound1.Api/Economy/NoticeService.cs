@@ -1,5 +1,6 @@
 using AfterRound1.Api.Infrastructure;
 using AfterRound1.Api.Persistence;
+using AfterRound1.Api.Realtime;
 using Microsoft.EntityFrameworkCore;
 
 namespace AfterRound1.Api.Economy;
@@ -7,20 +8,25 @@ namespace AfterRound1.Api.Economy;
 public sealed record NoticeView(string Id, string Kind, string Title, string? Body, string? ItemId, string? ItemName, string? ItemCategory, string? ItemArt, long? Coins, DateTimeOffset CreatedAt);
 
 /// <summary>
-/// In-app notices the player sees the next time they open the app: gifts and take-backs by an admin, coins granted or removed, the
-/// 7-day streak unlock. Written in the same transaction as the change they announce; read and acknowledged by the player.
+/// In-app notices: gifts and take-backs by an admin, coins granted or removed, role changes, the 7-day streak unlock. Written in the
+/// same transaction as the change they announce; once that commits the player's open app gets a <see cref="Event"/> push and shows it
+/// at once (otherwise it shows the next time they open the app). Read and acknowledged by the player.
 /// </summary>
 public sealed class NoticeService
 {
     private readonly Db _db;
     private readonly InMemoryStore _store;
     private readonly ISystemClock _clock;
+    private readonly IGameEventPublisher _publisher;
 
-    public NoticeService(Db db, InMemoryStore store, ISystemClock clock)
+    public const string Event = "Notice";
+
+    public NoticeService(Db db, InMemoryStore store, ISystemClock clock, IGameEventPublisher publisher)
     {
         _db = db;
         _store = store;
         _clock = clock;
+        _publisher = publisher;
     }
 
     /// <summary>Queues a notice (joins the open transaction).</summary>
@@ -37,6 +43,8 @@ public sealed class NoticeService
             Coins = coins,
             CreatedAt = _clock.UtcNow,
         });
+        // Live: the app shows it now, and refreshes the wallet and the profile.
+        _db.AfterCommit(() => _ = _publisher.PublishToPlayerAsync(playerId, Event, new { kind, title }));
     });
 
     /// <summary>The player's unseen notices, oldest first (at most 20).</summary>

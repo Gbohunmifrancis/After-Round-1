@@ -47,7 +47,8 @@ public sealed record StoryView(
     int TotalStars,
     bool Completed,
     bool ClanSaved,
-    string? NextLevelId);
+    string? NextLevelId,
+    IReadOnlyList<string>? SeenScenes = null);
 
 public sealed record ChapterScriptView(IReadOnlyList<DialogueLineView> Intro, IReadOnlyList<DialogueLineView> Outro);
 

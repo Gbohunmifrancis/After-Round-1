@@ -9,6 +9,7 @@ import type {
   InvitesView,
   LeaderboardView,
   PlayerDirectoryView,
+  PresenceView,
   PowerView,
   PremiumUsername,
   RoomView,
@@ -56,6 +57,35 @@ export function contentUrl(url: string | null | undefined): string | null {
 
 export type DirectoryStatus = "online" | "all" | "Online" | "InMatch" | "Spectating" | "Offline";
 
+export interface FriendRequestView {
+  id: string;
+  player: PresenceView;
+  createdAt: string;
+}
+
+/** Friends (online first), requests sent to me, requests I sent. */
+export interface FriendsView {
+  friends: PresenceView[];
+  incoming: FriendRequestView[];
+  outgoing: FriendRequestView[];
+}
+
+export type FriendRelation = "friend" | "incoming" | "outgoing" | "none";
+
+export interface PlayerSearchHit {
+  player: PresenceView;
+  relation: FriendRelation;
+  requestId?: string | null;
+}
+
+/** Lobby events about friends: "FriendOnline", "FriendRequest" and "FriendAccepted". */
+export interface FriendEventPayload {
+  playerId: string;
+  displayName: string;
+  username?: string | null;
+  avatarId: string;
+}
+
 export const gameApi = {
   directory: (opts: { q?: string; status?: DirectoryStatus; skip?: number; take?: number } = {}) => {
     const p = new URLSearchParams();
@@ -68,6 +98,15 @@ export const gameApi = {
   invite: (body: { toPlayerId: string; kind?: "duel" | "room"; roomCode?: string; scoreTarget?: number; ranked?: boolean; useAuction?: boolean }) =>
     call<InviteResult>("/invites", { method: "POST", body: JSON.stringify(body) }),
   invites: () => call<InvitesView>("/invites"),
+
+  friends: () => call<FriendsView>("/friends"),
+  /** Name or @username, at least 2 characters. Accounts only (no bots or guests). */
+  searchPlayers: (q: string) => call<PlayerSearchHit[]>(`/friends/search?q=${encodeURIComponent(q)}`),
+  addFriend: (playerId: string) => call<FriendsView>("/friends/requests", { method: "POST", body: JSON.stringify({ playerId }) }),
+  acceptFriend: (requestId: string) => call<FriendsView>(`/friends/requests/${encodeURIComponent(requestId)}/accept`, { method: "POST" }),
+  declineFriend: (requestId: string) => call<FriendsView>(`/friends/requests/${encodeURIComponent(requestId)}/decline`, { method: "POST" }),
+  /** Removes a friend, or cancels a request I sent. */
+  removeFriend: (playerId: string) => call<FriendsView>(`/friends/${encodeURIComponent(playerId)}`, { method: "DELETE" }),
 
   pressGauge: (matchId: string, duelId: string, clientActionId?: string) => action(`/matches/${matchId}/duel/press`, { duelId, clientActionId }),
   usePower: (matchId: string, power: string, targetPlayerId: string, clientActionId?: string) => action(`/matches/${matchId}/powers`, { power, targetPlayerId, clientActionId }),
@@ -100,7 +139,9 @@ export const gameApi = {
   premiumUsernames: (q?: string) => call<PremiumUsername[]>(`/usernames/premium${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   buyPremiumUsername: (username: string) => call<UsernameCheck>("/usernames/premium", { method: "POST", body: JSON.stringify({ username }) }),
 
-  leaderboard: (scope: string) => call<LeaderboardView>(`/leaderboards?scope=${encodeURIComponent(scope)}`),
+  /** Matches against the computer played offline in the Android app (the server replays and rewards them). */
+  syncOfflineMatches: (matches: unknown[]) => call<{ results: { clientMatchId: string; status: string; won: boolean; rewards: { label: string; currency: string; amount: number }[] }[]; balance: import("./types").Balance; player: import("./types").PlayerView }>("/me/offline-matches", { method: "POST", body: JSON.stringify({ matches }) }),
+  leaderboard: (scope: string, skip = 0) => call<LeaderboardView>(`/leaderboards?scope=${encodeURIComponent(scope)}&skip=${skip}`),
 };
 
 // ---------------------------------------------------------------- cached content

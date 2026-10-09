@@ -34,6 +34,12 @@ public static class EventTypes
     public const string SlapDuelStarted = "SlapDuelStarted";
     public const string SlapDuelPress = "SlapDuelPress";
     public const string SlapDuelResolved = "SlapDuelResolved";
+
+    /// <summary>The soft clock ran out: the players still choosing (playerIds) are nudged, and forfeit at forfeitAt.</summary>
+    public const string Nudge = "Nudge";
+
+    /// <summary>Somebody accepted fresh numbers after a run of misses (votes), or the table re-picked by itself (forced).</summary>
+    public const string FreshNumbersOffered = "FreshNumbersOffered";
 }
 
 public interface IGameEventPublisher

@@ -98,6 +98,11 @@ public class AppFactory : WebApplicationFactory<Program>
                 ["Admin:Password"] = AdminPassword,
                 ["Admin:Username"] = "admin",
                 ["Auth:PermitPerMinute"] = "100000",
+                ["RateLimits:PerMinute"] = "1000000",
+                // Cheap hashing keeps the suite fast and timing tests stable (production always uses PasswordHasher.ProductionIterations).
+                ["Auth:PasswordIterations"] = "10000",
+                ["RateLimits:CreatePerMinute"] = "1000000",
+                ["RateLimits:HubCallsPerSecond"] = "100000",
                 ["Auth:LoginPermitPerMinutePerAccount"] = "100000",
                 // Directory reads see presence changes at once (production reuses a 2 s snapshot; RealtimeScaleTests cover it).
                 ["Presence:DirectoryCacheMs"] = "0",

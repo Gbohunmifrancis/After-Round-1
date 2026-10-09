@@ -55,9 +55,25 @@ export interface AnalyticsReport {
   storyFunnel: { number: number; levelId: string; opponent: string; reached: number; cleared: number; clearedInRange: number }[];
   economy: { day: string; earned: number; spent: number; bought: number; gifted: number; takenBack: number; duelWon: number; duelLost: number; reversed: number; other: number }[];
   economyByReason: { day: string; reason: string; direction: string; category: string; coins: number; entries: number }[];
-  revenue: { day: string; currency: string; orders: number; amount: number; refunds: number; refunded: number }[];
+  /** source: "web" (checkout orders) or "google_play" (Android in-app purchases, at Google's listed price before its fee). */
+  revenue: { day: string; currency: string; orders: number; amount: number; refunds: number; refunded: number; source?: "web" | "google_play" }[];
   duels: { day: string; duels: number; coinsWon: number; coinsLost: number }[];
   topPlayers: { playerId: string; displayName: string; username?: string | null; role: string; matches: number; wins: number; roundPoints: number; coins: number; activeDays: number }[];
+  /** Web vs mobile (the Android and iOS apps): who used each app, who played matches on it, and the matches played there. */
+  platforms?: {
+    totals: PlatformTotal[];
+    webOnly: number;
+    mobileOnly: number;
+    both: number;
+    days: (PlatformTotal & { day: string })[];
+  };
+}
+
+export interface PlatformTotal {
+  platform: "web" | "android" | "ios" | string;
+  active: number;
+  played: number;
+  matches: number;
 }
 
 export type AdminRoleName = "player" | "admin" | "guest" | "bot";

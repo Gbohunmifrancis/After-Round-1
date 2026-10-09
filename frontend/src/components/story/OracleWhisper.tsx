@@ -7,11 +7,12 @@ import type { HintLevel, WhisperRow, WhisperView } from "@/lib/story";
 const pct = (p: number) => `${Math.round(p * 100)}%`;
 const COLLAPSE_KEY = "ar1-oracle-collapsed";
 
+/** Closed unless the player left it open: the one-line summary (and the odds on the finger buttons) is enough for most turns. */
 function readCollapsed(): boolean {
   try {
-    return localStorage.getItem(COLLAPSE_KEY) === "1";
+    return localStorage.getItem(COLLAPSE_KEY) !== "0";
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -47,7 +48,8 @@ interface Props {
 /**
  * The Oracle's Whisper (docs/story-mode.md §4.2): the opponent's forbidden finger, their legal fingers and, in Full mode, for each
  * of my legal fingers the finger they would need for my number, whether they can lay it, my odds, and a red warning when it hands
- * them theirs. Everything comes from the server (public information only). Compact and collapsible so it never hides the board.
+ * them theirs. Everything comes from the server (public information only). In the page it is only ever the one-line bar, so the table
+ * keeps its size; the full reading opens as a panel over the table, and the number pad and finger buttons below stay usable.
  */
 export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIndex, myTarget, names, busy, onWhisper }: Props) {
   const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -79,25 +81,34 @@ export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIn
         ? "Round 1: every finger is open"
         : "Listening…";
 
+  const header = (
+    <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left" onClick={toggle} aria-expanded={!collapsed} data-sfx={collapsed ? "open" : "close"}>
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-sky to-[#1d5fa8] text-ink shadow-[0_0_12px_rgba(56,189,248,.6)]" aria-hidden>
+        <Icon name="eye" size={16} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5">
+          <span className="heading text-[0.95rem] leading-none">Oracle&apos;s Whisper</span>
+          <span className="rounded-full bg-sky/20 px-1.5 text-[9px] font-black uppercase leading-4 tracking-wider text-sky">{badge}</span>
+        </span>
+        <span className="block truncate text-[11px] font-bold text-cream/80">{collapsed ? summary : "Tap here to close"}</span>
+      </span>
+      <span className={`text-cream/70 transition-transform ${collapsed ? "" : "rotate-180"}`} aria-hidden>
+        ▾
+      </span>
+    </button>
+  );
+
   return (
-    <section className="mt-2 overflow-hidden rounded-2xl bg-gradient-to-b from-[#1b2a5e] to-[#0e1433] shadow-[inset_0_1px_0_rgba(255,255,255,.12),0_0_0_1.5px_rgba(56,189,248,.45),0_8px_18px_rgba(0,0,0,.45)]" aria-label="Oracle's Whisper">
-      <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left" onClick={toggle} aria-expanded={!collapsed} data-sfx={collapsed ? "open" : "close"}>
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-sky to-[#1d5fa8] text-ink shadow-[0_0_12px_rgba(56,189,248,.6)]" aria-hidden>
-          <Icon name="eye" size={16} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5">
-            <span className="heading text-[0.95rem] leading-none">Oracle&apos;s Whisper</span>
-            <span className="rounded-full bg-sky/20 px-1.5 text-[9px] font-black uppercase leading-4 tracking-wider text-sky">{badge}</span>
-          </span>
-          {collapsed && <span className="block truncate text-[11px] font-bold text-cream/80">{summary}</span>}
-        </span>
-        <span className={`text-cream/70 transition-transform ${collapsed ? "" : "rotate-180"}`} aria-hidden>
-          ▾
-        </span>
-      </button>
+    <>
+      <section className="mt-2 overflow-hidden rounded-2xl bg-gradient-to-b from-[#1b2a5e] to-[#0e1433] shadow-[inset_0_1px_0_rgba(255,255,255,.12),0_0_0_1.5px_rgba(56,189,248,.45),0_8px_18px_rgba(0,0,0,.45)]" aria-label="Oracle's Whisper">
+        {header}
+      </section>
 
       {!collapsed && (
+        <div className="fixed inset-x-0 top-0 z-[60] mx-auto w-full max-w-md px-2 pt-[calc(env(safe-area-inset-top)+0.5rem)]">
+          <section className="anim-pop max-h-[min(30rem,58svh)] overflow-y-auto overscroll-contain rounded-2xl bg-gradient-to-b from-[#1b2a5e] to-[#0e1433] shadow-[inset_0_1px_0_rgba(255,255,255,.12),0_0_0_1.5px_rgba(56,189,248,.55),0_18px_40px_rgba(0,0,0,.65)]" aria-label="Oracle's Whisper reading">
+            <div className="sticky top-0 z-10 bg-[#1b2a5e]">{header}</div>
         <div className="px-3 pb-3">
           {!whisper ? (
             hints === "Whisper" ? (
@@ -218,7 +229,9 @@ export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIn
             </>
           )}
         </div>
+          </section>
+        </div>
       )}
-    </section>
+    </>
   );
 }

@@ -47,6 +47,11 @@ builder.Services.AddOptions<AuthOptions>().Configure<IConfiguration>((o, cfg) =>
     {
         o.Secret = secret;
     }
+
+    if (cfg["GOOGLE_CLIENT_IDS"] is { Length: > 0 } google)
+    {
+        o.GoogleClientIds = [.. google.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+    }
 });
 builder.Services.AddOptions<AdminOptions>().Configure<IConfiguration>((o, cfg) =>
 {
@@ -114,6 +119,7 @@ builder.Services.AddSingleton<FeatureFlags>();
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<AuthRateLimits>();
 builder.Services.AddSingleton<AccountService>();
+builder.Services.AddSingleton<IGoogleTokenValidator, GoogleTokenValidator>();
 // Deletes guests inactive for Auth:GuestRetentionDays (default 30) unless they signed up.
 builder.Services.AddSingleton<GuestSweeper>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<GuestSweeper>());
@@ -141,12 +147,48 @@ builder.Services.AddSingleton<AnalyticsService>();
 builder.Services.AddSingleton<AfterRound1.Api.Story.StoryContentService>();
 builder.Services.AddSingleton<AfterRound1.Api.Story.StoryService>();
 builder.Services.AddSingleton<IGameEventPublisher, SignalRGameEventPublisher>();
+builder.Services.AddSingleton<AfterRound1.Api.Moderation.BanService>();
+builder.Services.AddSingleton<AfterRound1.Api.Moderation.FraudService>();
+builder.Services.AddSingleton<AfterRound1.Api.Moderation.PlayerDeletionService>();
+builder.Services.AddSingleton<AfterRound1.Api.Social.FriendService>();
+builder.Services.AddSingleton<AfterRound1.Api.Social.ArrivalsService>();
+builder.Services.AddSingleton<AfterRound1.Api.Social.PuzzleService>();
+// Coin packs bought in the Android app through Google Play Billing (Payments/GooglePlayBilling.cs); off until a service account is set.
+builder.Services.AddOptions<AfterRound1.Api.Payments.GooglePlayOptions>().Configure<IConfiguration>((o, cfg) =>
+{
+    cfg.GetSection(AfterRound1.Api.Payments.GooglePlayOptions.Section).Bind(o);
+    if (cfg["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"] is { Length: > 0 } json)
+    {
+        o.ServiceAccountJson = json;
+    }
+});
+builder.Services.AddHttpClient("google-play", c => c.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddSingleton<AfterRound1.Api.Payments.IGooglePlayVerifier, AfterRound1.Api.Payments.GooglePlayVerifier>();
+builder.Services.AddSingleton<AfterRound1.Api.Payments.GooglePlayBilling>();
+builder.Services.AddSingleton<AfterRound1.Api.Game.OfflineMatchService>();
+// Push notifications to the mobile app through Expo's push service (Social/PushService.cs).
+builder.Services.AddOptions<AfterRound1.Api.Social.PushOptions>().Configure<IConfiguration>((o, cfg) =>
+{
+    cfg.GetSection("Push").Bind(o);
+    if (cfg["EXPO_ACCESS_TOKEN"] is { Length: > 0 } token)
+    {
+        o.AccessToken = token;
+    }
+});
+builder.Services.AddHttpClient("expo-push", c => c.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddSingleton<AfterRound1.Api.Social.PushService>();
 builder.Services.AddHostedService<MatchTickerService>();
 builder.Services.AddHttpClient("self");
 
 // Payments: Bachs__* env vars, plus the plain BACHS_API_KEY / BACHS_WEBHOOK_SECRET / BACHS_WEBHOOK_SECRET_PREVIOUS names used as GitHub
 // secrets. Fake client when no API key is configured, real client otherwise.
 builder.AddBachs();
+
+// Password hashing cost: only Development (and the test hosts) may lower it, so production always uses the full strength.
+if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<int?>("Auth:PasswordIterations") is { } rounds and > 0)
+{
+    PasswordHasher.Iterations = rounds;
+}
 
 // Account security, branded email (SMTP_* / EMAIL_FROM, outbox + worker) and moderation (suspensions, multi-account limits).
 AfterRound1.Api.Moderation.AccountsSetup.AddAccounts(builder);
@@ -157,7 +199,8 @@ builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
 });
 // Many long-lived connections: keep-alive and timeouts (SignalR:*), small client messages, one hub call in flight per connection.
-var signalR = builder.Services.AddSignalR().AddJsonProtocol(o =>
+builder.Services.AddSingleton<AfterRound1.Api.Realtime.HubRateLimitFilter>();
+var signalR = builder.Services.AddSignalR(o => o.AddFilter<AfterRound1.Api.Realtime.HubRateLimitFilter>()).AddJsonProtocol(o =>
 {
     o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     o.PayloadSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
@@ -252,14 +295,49 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
         AuthRateLimits.ClientKey(ctx.Connection.RemoteIpAddress),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, ctx.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value.PermitPerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // Everything else, per player (or per address when signed out): generous for real play (SignalR carries the match, REST is the
+    // fallback), but a script can't flood the single API process. Webhooks and health are never limited.
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+    {
+        var path = ctx.Request.Path.Value ?? "";
+        if (path.StartsWith("/health", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/v1/webhooks", StringComparison.OrdinalIgnoreCase))
+        {
+            return RateLimitPartition.GetNoLimiter("open");
+        }
+
+        var limits = ctx.RequestServices.GetRequiredService<IOptions<RateLimitOptions>>().Value;
+        var key = AuthClaims.PlayerId(ctx.User) is { } id ? "p:" + id : "ip:" + AuthRateLimits.ClientKey(ctx.Connection.RemoteIpAddress);
+        return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, limits.PerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
+    });
+    // Creating things (challenges, rooms, matches, friend requests, invites, queue joins): stops spam and memory abuse.
+    o.AddPolicy("create", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        AuthClaims.PlayerId(ctx.User) ?? "ip:" + AuthRateLimits.ClientKey(ctx.Connection.RemoteIpAddress),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, ctx.RequestServices.GetRequiredService<IOptions<RateLimitOptions>>().Value.CreatePerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     o.OnRejected = async (ctx, ct) =>
     {
+        // A signed-in account hammering the API earns fraud points (a few a minute at most; nothing for anonymous sign-in attempts).
+        if (AfterRound1.Api.Auth.AuthClaims.PlayerId(ctx.HttpContext.User) is { } who)
+        {
+            ctx.HttpContext.RequestServices.GetRequiredService<AfterRound1.Api.Moderation.FraudService>()
+                .FlagThrottled(who, AfterRound1.Api.Moderation.FraudService.RateLimited, "rate_limited", ctx.HttpContext.Request.Path.Value);
+        }
+
         ctx.HttpContext.Response.ContentType = "application/problem+json";
         await ctx.HttpContext.Response.WriteAsync("{\"code\":\"TOO_MANY_ATTEMPTS\",\"detail\":\"Too many attempts. Wait a minute and try again.\",\"status\":429}", ct);
     };
 });
+builder.Services.Configure<RateLimitOptions>(builder.Configuration.GetSection(RateLimitOptions.Section));
 
 var app = builder.Build();
+// Created up front: it listens for players coming online (friend popups).
+app.Services.GetRequiredService<AfterRound1.Api.Social.FriendService>();
+app.Services.GetRequiredService<AfterRound1.Api.Social.ArrivalsService>();
+// Stakes duels between accounts on the same device or browser move no coins (alt accounts throwing duels to a main one).
+{
+    var guard = app.Services.GetRequiredService<AfterRound1.Api.Moderation.AccountGuard>();
+    app.Services.GetRequiredService<MatchOrchestrator>().AccountsLinked = (a, b) =>
+        guard.LinkedTo(a).Any(l => l.PlayerId == b && (l.Shared.Contains("device") || l.Shared.Contains("fingerprint")));
+}
 
 {
     var authOptions = app.Services.GetRequiredService<IOptions<AuthOptions>>().Value;
@@ -335,6 +413,21 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
     },
 });
 
+// Security headers on every response: no MIME sniffing, never framed, no referrer leaks, HTTPS only from now on.
+app.Use((ctx, next) =>
+{
+    var h = ctx.Response.Headers;
+    h["X-Content-Type-Options"] = "nosniff";
+    h["X-Frame-Options"] = "DENY";
+    h["Referrer-Policy"] = "no-referrer";
+    if (ctx.Request.IsHttps)
+    {
+        h["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains";
+    }
+
+    return next(ctx);
+});
+
 if (compress)
 {
     app.UseResponseCompression();
@@ -357,7 +450,19 @@ app.UseCors();
     });
 }
 app.UseAuthentication();
+// Banned addresses and devices (admin probes) are refused here, before any endpoint or hub.
+app.UseMiddleware<AfterRound1.Api.Moderation.BanGateMiddleware>();
 app.UseAuthorization();
+// Web vs mobile analytics: which app each signed-in player used today (O(1), deduplicated in memory, batched by the analytics worker).
+app.Use((ctx, next) =>
+{
+    if (AfterRound1.Api.Auth.AuthClaims.PlayerId(ctx.User) is { } playerId)
+    {
+        ctx.RequestServices.GetService<AfterRound1.Api.Analytics.ActivityTracker>()?.SeenOn(playerId, AfterRound1.Api.Infrastructure.ClientPlatform.From(ctx));
+    }
+
+    return next(ctx);
+});
 app.UseRateLimiter();
 app.MapOpenApi().AllowAnonymous();
 app.MapGet("/", () => Results.Ok(new { name = "After Round 1 API", version = "0.2.0", docs = "/openapi/v1.json", health = "/health" })).AllowAnonymous();
@@ -365,7 +470,7 @@ app.MapGet("/", () => Results.Ok(new { name = "After Round 1 API", version = "0.
 // it never adds a query per call. With Health:Stats=true, /health?stats=true adds process and load figures (CPU, memory, connections,
 // live matches, ticker cost); off by default because it reveals load.
 var healthCache = new HealthCache();
-app.MapGet("/health", (bool? stats, FeatureFlags flags, IOptions<BachsOptions> bachsOptions, Db db, RedisConnection redisConnection, IConfiguration cfg,
+app.MapGet("/health", (bool? stats, HttpContext http, FeatureFlags flags, IOptions<BachsOptions> bachsOptions, Db db, RedisConnection redisConnection, IConfiguration cfg,
     RuntimeStats runtime, MatchOrchestrator orchestrator, PresenceService presence, LiveTopics topics) =>
 {
     var (database, cache) = healthCache.Get(() =>
@@ -389,9 +494,13 @@ app.MapGet("/health", (bool? stats, FeatureFlags flags, IOptions<BachsOptions> b
         ["time"] = DateTimeOffset.UtcNow,
         ["database"] = database,
         ["redis"] = cache,
-        ["flags"] = flags.Snapshot(),
-        ["bachs"] = bachsOptions.Value.Mode,
     };
+    // Payment mode and feature flags are for admins only (they told anyone how the game is configured).
+    if (AfterRound1.Api.Endpoints.GameContentEndpoints.AdminActor(http) is not null)
+    {
+        body["flags"] = flags.Snapshot();
+        body["bachs"] = bachsOptions.Value.Mode;
+    }
     if (stats == true && cfg.GetValue("Health:Stats", false))
     {
         body["stats"] = runtime.Snapshot(orchestrator.ActiveCount, presence.ConnectedPlayers, topics.Snapshot());

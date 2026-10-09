@@ -61,6 +61,11 @@ public static class BotBrain
         }
     }
 
+    /// <summary>
+    /// A bot's hand: completely random, with no reading of anyone (no odds, no peeking), but never more fingers than the number it called,
+    /// since laying more than your own number can only make you miss it. Picks uniformly from the legal values (no repeat of its last
+    /// value) that are at most its number; if none is (it called 0 but showed a fist last time), the smallest legal value.
+    /// </summary>
     public static int ChooseFinger(
         PlayerRoundState self,
         int ownTarget,
@@ -75,24 +80,15 @@ public static class BotBrain
             throw new RulesViolationException(RuleErrorCodes.FingerOutOfRange, "No legal finger values for bot.");
         }
 
-        if (difficulty == BotDifficulty.Chill)
+        // Raw totals: the bot's own hand counts toward its number, so it never lays more than it called. (Last-digit variants wrap,
+        // so any legal value can still reach the number there.)
+        var capped = ruleset.TargetTransform == TargetTransform.Raw ? legal.Where(v => v <= ownTarget).ToList() : legal.ToList();
+        if (capped.Count == 0)
         {
-            return legal[rng.Next(legal.Count)];
+            return legal.Min();
         }
 
-        var others = roster.Where(p => p.PlayerId != self.PlayerId && p.IsActive).ToList();
-        var scored = legal
-            .Select(v => (Value: v, P: TargetDistribution.HitProbability(self, v, ownTarget, others, ruleset)))
-            .OrderByDescending(x => x.P)
-            .ThenBy(x => x.Value)
-            .ToList();
-
-        if (difficulty == BotDifficulty.Sharp && rng.NextDouble() < 0.3)
-        {
-            return legal[rng.Next(legal.Count)];
-        }
-
-        return scored[0].Value;
+        return capped[rng.Next(capped.Count)];
     }
 
     private static int WeightedPick(IReadOnlyList<int> items, IReadOnlyList<double> weights, Random rng)

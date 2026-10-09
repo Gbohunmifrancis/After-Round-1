@@ -56,6 +56,9 @@ export function DailyChest() {
 
   return (
     <>
+      {/* The home card is only there while today's chest is waiting; once claimed it goes until tomorrow (the sheet stays open to show
+          the coins landing). */}
+      {status.canClaim && (
       <button
         data-sfx="open"
         onClick={() => setOpen(true)}
@@ -75,6 +78,7 @@ export function DailyChest() {
         </span>
         <span className={`btn3d sm ${status.canClaim ? "yellow" : "dark"}`}>{status.canClaim ? "Open" : "View"}</span>
       </button>
+      )}
 
       <Modal
         open={open}

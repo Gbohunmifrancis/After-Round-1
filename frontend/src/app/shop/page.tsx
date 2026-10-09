@@ -3,12 +3,15 @@
 /* eslint-disable @next/next/no-img-element */
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { CharacterSheet, PowerMeter, perkChips, powerLevel } from "@/components/CharacterSheet";
 import { Confetti } from "@/components/Confetti";
 import { handleAccountRequired, promptSignUp } from "@/components/Guest";
 import { NeedleSpeed } from "@/components/NeedleSpeed";
 import { Hand } from "@/components/Hand";
 import { Icon, type IconName } from "@/components/Icon";
+import { Modal } from "@/components/Modal";
 import { Shell } from "@/components/Shell";
+import { useInApp } from "@/lib/app-bridge";
 import { Tilt } from "@/components/Tilt";
 import { api, refreshBalance } from "@/lib/api";
 import { characters, itemArt } from "@/lib/assets";
@@ -41,11 +44,25 @@ function Shop() {
   const setPlayer = useSession((s) => s.setPlayer);
   const guest = useIsGuest();
   const [items, setItems] = useState<ShopItemView[]>([]);
+  // In the Android app coin packs aren't sold (Play Store rules for digital goods): no Coins tab there.
+  const app = useInApp();
+  const shownTabs = app ? tabs.filter((t) => t.key !== "CoinPack") : tabs;
   const initialTab = (tabs.find((t) => t.key === params.get("tab"))?.key ?? "Outfit") as ShopItemView["category"];
-  const [tab, setTab] = useState<ShopItemView["category"]>(initialTab);
+  const [pickedTab, setTab] = useState<ShopItemView["category"]>(initialTab);
+  const tab = app && pickedTab === "CoinPack" ? "Outfit" : pickedTab;
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [burst, setBurst] = useState<number | null>(null);
+  const [short, setShort] = useState<{ item: ShopItemView; need: number } | null>(null);
+  const [sheet, setSheet] = useState<ShopItemView | null>(null);
+  const coins = useSession((s) => s.balance?.gameCoinsAvailable ?? null);
+
+  // Messages pop up at the bottom of the screen (an inline one at the top was off screen when you tapped an item further down).
+  useEffect(() => {
+    if (!msg) return;
+    const t = setTimeout(() => setMsg(null), 3200);
+    return () => clearTimeout(t);
+  }, [msg]);
 
   const load = () => api.catalog().then(setItems).catch(() => undefined);
   useEffect(() => {
@@ -56,6 +73,12 @@ function Shop() {
     const reason = item.category === "CoinPack" ? "buy coins" : `buy ${item.name}`;
     // Guests can't buy: a friendly sign-up prompt instead of an error (the server answers ACCOUNT_REQUIRED anyway).
     if (guest) return promptSignUp(reason);
+    // Not enough coins: say so right away, with the ways to get more (instead of a server error you might not see).
+    if (item.category !== "CoinPack" && coins !== null && coins < item.priceGameCoins) {
+      sfx("error");
+      setShort({ item, need: item.priceGameCoins - coins });
+      return;
+    }
     setBusy(item.id);
     setMsg(null);
     try {
@@ -74,7 +97,14 @@ function Shop() {
     } catch (e) {
       if (handleAccountRequired(e, reason)) return;
       sfx("error");
-      setMsg({ ok: false, text: e instanceof Error ? e.message : "Purchase failed." });
+      const code = (e as { code?: string }).code;
+      if (code === "INSUFFICIENT_CREDITS") {
+        await refreshBalance().catch(() => undefined);
+        setShort({ item, need: Math.max(1, item.priceGameCoins - (useSession.getState().balance?.gameCoinsAvailable ?? 0)) });
+        return;
+      }
+      // EMAIL_NOT_VERIFIED opens the verify-email sheet by itself (lib/http.ts); still say why nothing was bought.
+      setMsg({ ok: false, text: code === "EMAIL_NOT_VERIFIED" ? "Verify your email first: enter the 6-digit code we sent you." : e instanceof Error ? e.message : "Purchase failed." });
     } finally {
       setBusy(null);
     }
@@ -99,6 +129,24 @@ function Shop() {
 
   const current = tabs.find((t) => t.key === tab)!;
   const list = items.filter((i) => i.category === tab);
+  // Coins per naira for each pack: the best one gets a badge.
+  const rate = (i: ShopItemView) => (i.priceMoney ? i.grantsGameCoins / Number(i.priceMoney) : 0);
+  const bestPack = items.filter((i) => i.category === "CoinPack").sort((a, b) => rate(b) - rate(a))[0]?.id;
+
+  const actionFor = (item: ShopItemView) =>
+    item.equipped ? (
+      <span className="btn3d sm dark w-full !cursor-default opacity-80">In use</span>
+    ) : item.owned ? (
+      <button className="btn3d sm blue w-full" data-sfx="none" disabled={busy === item.id} onClick={() => equip(item)}>
+        Equip
+      </button>
+    ) : item.unlock ? (
+      <p className="rounded-xl bg-ink-soft px-2 py-1.5 text-center text-[10px] font-black leading-tight text-yellow">{item.unlockHint ?? "Earn it in the game"}</p>
+    ) : (
+      <button className={`btn3d sm w-full ${coins !== null && !guest && coins < item.priceGameCoins ? "dark" : ""}`} data-sfx="none" disabled={busy === item.id} onClick={() => buy(item)}>
+        <i className="coin" style={{ ["--s" as string]: "1.1rem" }} /> {busy === item.id ? "Buying…" : item.priceGameCoins.toLocaleString()}
+      </button>
+    );
 
   return (
     <Shell hud>
@@ -125,7 +173,7 @@ function Shop() {
       </section>
 
       <div className="scrollbar-none -mx-4 flex gap-1.5 overflow-x-auto px-4" role="tablist">
-        {tabs.map((t) => (
+        {shownTabs.map((t) => (
           <button
             key={t.key}
             role="tab"
@@ -134,10 +182,16 @@ function Shop() {
               setTab(t.key);
               setMsg(null);
             }}
-            className={`flex min-w-[5.6rem] shrink-0 flex-col items-center gap-0.5 rounded-t-2xl px-2 pb-2 pt-2.5 text-[11px] font-black transition ${tab === t.key ? "bg-gradient-to-b from-green to-green-deep text-soft shadow-[inset_0_-3px_0_#f6c744]" : "bg-ink-soft text-muted"}`}
+            className={`relative flex min-w-[5.6rem] shrink-0 flex-col items-center gap-0.5 rounded-t-2xl px-2 pb-2 pt-2.5 text-[11px] font-black transition ${tab === t.key ? "bg-gradient-to-b from-green to-green-deep text-soft shadow-[inset_0_-3px_0_#f6c744]" : "bg-ink-soft text-muted"}`}
           >
             {t.icon === "coin" ? <i className="coin" style={{ ["--s" as string]: "1.4rem" }} /> : <Icon name={t.icon} size={22} />}
             {t.label}
+            {/* Pulsing badge to draw attention to the Coins tab */}
+            {t.key === "CoinPack" && tab !== "CoinPack" && (
+              <span className="absolute -right-0.5 -top-0.5 animate-pulse rounded-full bg-yellow px-1 py-px text-[8px] font-black leading-none text-ink shadow-sm">
+                TOP UP
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -149,89 +203,178 @@ function Shop() {
             <Icon name="lock" size={14} className="shrink-0" /> Guests can look around and equip what they own. Sign up to buy; your coins come with you.
           </p>
         )}
-        {msg && <p className={`anim-pop mt-2 rounded-xl px-3 py-2 text-sm font-bold ${msg.ok ? "bg-green/20 text-green-glow" : "bg-coral/20 text-coral"}`}>{msg.text}</p>}
 
-        <ul className="stagger mt-3 grid grid-cols-2 gap-3">
-          {list.map((item) => (
-            <li key={`${tab}-${item.id}`}>
-              <Tilt>
-                <div className={`relative flex flex-col overflow-hidden rounded-2xl bg-ink-deep/70 shadow-[0_6px_0_rgba(0,0,0,.35)] ${item.equipped ? "shadow-[0_0_0_3px_#2ed38f,0_0_20px_rgba(46,211,143,.45)]" : "shadow-[0_0_0_1.5px_rgba(255,255,255,.12)]"}`}>
-                  <div className="relative flex h-32 items-center justify-center overflow-hidden">
-                    {item.category === "CoinPack" ? (
-                      <div className="flex flex-col items-center">
-                        <div className="flex -space-x-3">
-                          {Array.from({ length: Math.min(4, Math.ceil(item.grantsGameCoins / 800)) }).map((_, i) => (
-                            <i key={i} className="coin" style={{ ["--s" as string]: "3rem", animationDelay: `${i * 0.2}s` }} />
-                          ))}
-                        </div>
-                        <span className="title-3d gold mt-2 text-2xl">{item.grantsGameCoins.toLocaleString()}</span>
-                      </div>
-                    ) : item.id === "hand-classic" ? (
-                      <Hand fingers={5} size={110} />
-                    ) : itemArt[item.id] ?? contentUrl(item.assetUrl) ? (
-                      <img src={(itemArt[item.id] ?? contentUrl(item.assetUrl))!} alt="" className="h-full w-full object-cover" style={{ objectPosition: "50% 25%" }} />
-                    ) : (
-                      <span className="text-5xl">🎁</span>
-                    )}
-                    {item.equipped && (
-                      <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-green px-2 py-0.5 text-[10px] font-black text-ink">
-                        <Icon name="check" size={10} /> Equipped
-                      </span>
-                    )}
-                    {!item.owned && item.unlock && (
-                      <span className="absolute inset-0 flex items-end justify-center bg-gradient-to-t from-ink-deep/90 via-ink-deep/30 to-transparent pb-2" aria-label="Locked">
-                        <span className="rounded-full bg-ink-deep/90 px-2 py-0.5 text-[10px] font-black text-yellow">🔒 Earn it</span>
-                      </span>
-                    )}
-                    {!item.owned && !item.unlock && item.category !== "CoinPack" && <span className="absolute right-2 top-2 rounded-full bg-ink-deep/80 px-1.5 py-0.5 text-[10px] font-black text-yellow">NEW</span>}
+        {/* Coin packs: single-column horizontal cards for clear price/value visibility on all screen sizes */}
+        {tab === "CoinPack" ? (
+          <ul className="stagger mt-3 grid grid-cols-1 gap-3">
+            {list.map((item) => (
+              <li key={`${tab}-${item.id}`}>
+                <div
+                  className={`relative flex flex-row items-center gap-3 overflow-hidden rounded-2xl bg-ink-deep/70 p-3 ${
+                    item.id === bestPack
+                      ? "shadow-[0_0_0_2px_#f6c744,0_6px_0_rgba(0,0,0,.35)]"
+                      : "shadow-[0_0_0_1.5px_rgba(255,255,255,.12),0_6px_0_rgba(0,0,0,.35)]"
+                  }`}
+                >
+                  {/* Coin stack graphic */}
+                  <div className="flex shrink-0 flex-col items-center">
+                    <div className="flex -space-x-3">
+                      {Array.from({ length: Math.min(4, Math.ceil(item.grantsGameCoins / 800)) }).map((_, i) => (
+                        <i key={i} className="coin" style={{ ["--s" as string]: "2.6rem", animationDelay: `${i * 0.2}s` }} />
+                      ))}
+                    </div>
+                    <span className="title-3d gold mt-1 text-xl">{item.grantsGameCoins.toLocaleString()}</span>
                   </div>
-                  <div className="p-2.5">
+                  {/* Info */}
+                  <div className="min-w-0 flex-1">
                     <div className="heading truncate text-[1.05rem] leading-tight">{item.name}</div>
-                    <div className="mb-2 line-clamp-2 min-h-8 text-[11px] text-muted">{item.description}</div>
-                    {item.category === "HandSkin" && (
-                      <div className="mb-2 flex flex-wrap items-center gap-1">
-                        <NeedleSpeed speed={item.needleSpeed} ms={item.needleMs} />
-                        {item.power != null && (
-                          <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-black text-cream/80">
-                            P {Number(item.power).toFixed(2)} · G {Number(item.guard ?? 1).toFixed(2)}
-                          </span>
+                    <div className="line-clamp-1 text-[11px] text-muted">{item.description}</div>
+                    {item.priceMoney && (
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-black text-cream/80">
+                          {rate(item).toFixed(1)} coins per ₦
+                        </span>
+                        {item.id === bestPack && (
+                          <span className="rounded-full bg-yellow px-1.5 py-0.5 text-[10px] font-black text-ink">BEST VALUE</span>
                         )}
                       </div>
                     )}
-                    {item.category === "Character" && item.powers && item.powers.length > 0 && (
-                      <div className="mb-2 flex flex-wrap gap-1">
-                        {item.powers.map((pw) => (
-                          <span key={pw.kind} title={pw.description} className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-black text-cream/85">
-                            {pw.name}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    {item.equipped ? (
-                      <span className="btn3d sm dark w-full !cursor-default opacity-80">In use</span>
-                    ) : item.owned ? (
-                      <button className="btn3d sm blue w-full" data-sfx="none" disabled={busy === item.id} onClick={() => equip(item)}>
-                        Equip
-                      </button>
-                    ) : item.unlock ? (
-                      <p className="rounded-xl bg-ink-soft px-2 py-1.5 text-center text-[10px] font-black leading-tight text-yellow">{item.unlockHint ?? "Earn it in the game"}</p>
-                    ) : item.category === "CoinPack" ? (
-                      <button className="btn3d sm yellow w-full" data-sfx="none" disabled={busy === item.id} onClick={() => buy(item)}>
-                        {item.moneyCurrency === "NGN" ? "₦" : item.moneyCurrency} {Number(item.priceMoney).toLocaleString()}
-                      </button>
-                    ) : (
-                      <button className="btn3d sm w-full" data-sfx="none" disabled={busy === item.id} onClick={() => buy(item)}>
-                        <i className="coin" style={{ ["--s" as string]: "1.1rem" }} /> {item.priceGameCoins.toLocaleString()}
-                      </button>
-                    )}
                   </div>
+                  {/* Buy button */}
+                  <button className="btn3d sm yellow shrink-0" data-sfx="none" disabled={busy === item.id} onClick={() => buy(item)}>
+                    {busy === item.id
+                      ? "Opening…"
+                      : `${item.moneyCurrency === "NGN" ? "₦" : item.moneyCurrency} ${Number(item.priceMoney).toLocaleString()}`}
+                  </button>
                 </div>
-              </Tilt>
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          /* All other tabs: 2-column vertical cards */
+          <ul className="stagger mt-3 grid grid-cols-2 gap-3">
+            {list.map((item) => (
+              <li key={`${tab}-${item.id}`}>
+                <Tilt>
+                  <div className={`relative flex flex-col overflow-hidden rounded-2xl bg-ink-deep/70 shadow-[0_6px_0_rgba(0,0,0,.35)] ${item.equipped ? "shadow-[0_0_0_3px_#2ed38f,0_0_20px_rgba(46,211,143,.45)]" : "shadow-[0_0_0_1.5px_rgba(255,255,255,.12)]"}`}>
+                    <div className="relative flex h-32 items-center justify-center overflow-hidden">
+                      {item.id === "hand-classic" ? (
+                        <Hand fingers={5} size={110} />
+                      ) : itemArt[item.id] ?? contentUrl(item.assets?.portrait ?? item.assetUrl) ? (
+                        <img
+                          src={(itemArt[item.id] ?? contentUrl(item.assets?.portrait ?? item.assetUrl))!}
+                          alt=""
+                          className={`h-full w-full ${(item.assetUrl ?? "").includes("/generated/") && item.category !== "RoomTheme" ? "object-contain p-1" : "object-cover"}`}
+                          style={{ objectPosition: "50% 25%" }}
+                        />
+                      ) : (
+                        <span className="text-5xl">🎁</span>
+                      )}
+                      {item.equipped && (
+                        <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-green px-2 py-0.5 text-[10px] font-black text-ink">
+                          <Icon name="check" size={10} /> Equipped
+                        </span>
+                      )}
+                      {!item.owned && item.unlock && (
+                        <span className="absolute inset-0 flex items-end justify-center bg-gradient-to-t from-ink-deep/90 via-ink-deep/30 to-transparent pb-2" aria-label="Locked">
+                          <span className="rounded-full bg-ink-deep/90 px-2 py-0.5 text-[10px] font-black text-yellow">🔒 Earn it</span>
+                        </span>
+                      )}
+                      {!item.owned && !item.unlock && <span className="absolute right-2 top-2 rounded-full bg-ink-deep/80 px-1.5 py-0.5 text-[10px] font-black text-yellow">NEW</span>}
+                    </div>
+                    <div className="p-2.5">
+                      <div className="heading truncate text-[1.05rem] leading-tight">{item.name}</div>
+                      <div className="mb-2 line-clamp-2 min-h-8 text-[11px] text-muted">{item.description}</div>
+                      {item.category === "HandSkin" && (
+                        <div className="mb-2 flex flex-wrap items-center gap-1">
+                          <NeedleSpeed speed={item.needleSpeed} ms={item.needleMs} />
+                          {item.power != null && (
+                            <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-black text-cream/80">
+                              P {Number(item.power).toFixed(2)} · G {Number(item.guard ?? 1).toFixed(2)}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {item.category === "Character" && (
+                        <button className="mb-2 block w-full text-left" onClick={() => setSheet(item)} aria-label={`What ${item.name} can do`}>
+                          <div className="flex items-center justify-between gap-1">
+                            <PowerMeter level={powerLevel(item)} small />
+                            <span className="text-[10px] font-black text-green-glow underline">Powers ›</span>
+                          </div>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {(item.powers ?? []).map((pw) => (
+                              <span key={pw.kind} title={pw.description} className="rounded-full bg-[#2a0b5c] px-1.5 py-0.5 text-[10px] font-black text-[#e7b6ff]">
+                                {pw.name}
+                              </span>
+                            ))}
+                            {perkChips(item.kit).map((c) => (
+                              <span key={c} className="rounded-full bg-green/20 px-1.5 py-0.5 text-[10px] font-black text-green-glow">
+                                {c}
+                              </span>
+                            ))}
+                          </div>
+                        </button>
+                      )}
+                      {actionFor(item)}
+                    </div>
+                  </div>
+                </Tilt>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {tab === "Character" && (
+          <p className="mt-4 rounded-xl bg-ink-deep/60 px-3 py-2 text-[11px] font-bold text-cream/80">
+            Every character brings a slap-duel power (casual rooms only, announced to the table) and perks that work everywhere: more coins per win, a fatter daily chest, a streak shield or extra Story whispers. Tap a character to see exactly what they do.
+          </p>
+        )}
         <p className="mt-4 text-[11px] text-muted">Game Coins buy cosmetics and optional reservations only. They never buy leaderboard rank or extra fingers. Pricier hands hit harder, guard better and slow the slap-duel needle, which makes the green easier to time. Prices and stats are shown up front; no paid randomness.</p>
       </section>
+      <CharacterSheet item={sheet} open={!!sheet} onClose={() => setSheet(null)} action={sheet ? actionFor(items.find((i) => i.id === sheet.id) ?? sheet) : null} />
+      <Modal open={!!short} onClose={() => setShort(null)} title={<h2 className="title-3d text-3xl">Not enough coins</h2>}>
+        {short && (
+          <div className="text-center">
+            <div className="flex justify-center -space-x-3" aria-hidden>
+              <i className="coin" style={{ ["--s" as string]: "2.6rem" }} />
+              <i className="coin" style={{ ["--s" as string]: "2.6rem" }} />
+            </div>
+            <p className="heading mt-2 text-lg">
+              {short.item.name} costs {short.item.priceGameCoins.toLocaleString()} coins
+            </p>
+            <p className="text-sm font-bold text-cream/80">
+              You have {(coins ?? 0).toLocaleString()}. You need <span className="text-yellow">{short.need.toLocaleString()} more</span>.
+            </p>
+            <div className="mt-4 grid gap-2">
+              <button
+                className={`btn3d yellow w-full ${app ? "hidden" : ""}`}
+                onClick={() => {
+                  setShort(null);
+                  setTab("CoinPack");
+                  window.scrollTo({ top: 0 });
+                }}
+              >
+                <i className="coin" style={{ ["--s" as string]: "1.2rem" }} /> Buy coins
+              </button>
+              <button
+                className="btn3d dark w-full"
+                onClick={() => {
+                  setShort(null);
+                  router.push("/play");
+                }}
+              >
+                Earn coins by playing
+              </button>
+            </div>
+            <p className="mt-2 text-[11px] text-muted">Every match pays coins: +5 to play, +10 a round, +50 for a win, plus the daily chest and the hidden cowries.</p>
+          </div>
+        )}
+      </Modal>
+      {msg && (
+        <div role="status" className={`anim-pop fixed inset-x-0 bottom-28 z-50 mx-auto w-fit max-w-[90%] rounded-xl px-4 py-2 text-center text-sm font-black shadow-lg ${msg.ok ? "bg-green text-ink" : "bg-coral text-ink"}`}>
+          {msg.text}
+        </div>
+      )}
     </Shell>
   );
 }

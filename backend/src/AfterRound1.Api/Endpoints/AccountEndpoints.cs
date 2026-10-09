@@ -25,6 +25,8 @@ public sealed record PolicyRequest(bool? Enabled, int? MaxAccountsPerDevice, int
 /// Account security for players (verify email, forgot / reset password, email preferences, unsubscribe) and the admin Emails and
 /// Moderation tabs. See docs/accounts-email.md.
 /// </summary>
+public sealed record DeletePlayersRequest(IReadOnlyList<string>? PlayerIds, string? Reason);
+
 public static class AccountEndpoints
 {
     /// <summary>Runs <paramref name="work"/> and answers no sooner than <paramref name="minMs"/> (plus jitter), success or failure.</summary>
@@ -65,6 +67,9 @@ public static class AccountEndpoints
         suspendedUntil = p.SuspendedUntil,
         suspensionReason = p.SuspensionReason,
         suspendedBy = p.SuspendedBy,
+        fraudScore = Math.Round(FraudService.Decayed(p.FraudScore, p.FraudUpdatedAt, clock.UtcNow), 1),
+        identityCheckRequired = p.IdentityCheckRequired,
+        hasSecretQuestion = p.SecretAnswerHash is not null,
     };
 
     private static object OutboxRow(EmailOutboxRow r, bool withBody) => new
@@ -109,13 +114,16 @@ public static class AccountEndpoints
             Padded(security.MinResponseMs, () => Results.Ok(security.Forgot(req.Email, ClientInfo.From(http))))).AllowAnonymous().RequireRateLimiting("auth");
 
         api.MapPost("/auth/password/reset", (ResetPasswordRequest req, HttpContext http, AccountSecurity security, AccountGuard guard, PlayerService players,
-            TokenService tokens, EconomyService economy, ISystemClock clock) => Padded(security.MinResponseMs, () =>
+            TokenService tokens, EconomyService economy, ISystemClock clock, FraudService fraud) => Padded(security.MinResponseMs, () =>
         {
             var p = security.Reset(req.Email, req.Code, req.NewPassword);
             if (p.IsSuspendedAt(clock.UtcNow))
             {
                 throw ModerationService.Suspended(p);
             }
+
+            // A code from the account's own inbox proves it's the owner: an identity check is passed.
+            fraud.Clear(p, "reset the password by email");
 
             guard.RecordLogin(p, ClientInfo.From(http));
             return Results.Ok(ApiEndpoints.Session(p, tokens.IssuePair(p, ApiEndpoints.UserAgent(http)), players, economy));
@@ -177,6 +185,22 @@ public static class AccountEndpoints
                 apiOrigin = email.Renderer.ApiOrigin,
                 last24h = counts.ToDictionary(c => c.Key.ToString(), c => c.Count),
             });
+        });
+
+        // ---- Admin: push notifications to the mobile app (Social/PushService) ------------------------------------------------
+        admin.MapGet("/push/audience", (string? playerId, AfterRound1.Api.Social.PushService push) => Results.Ok(new
+        {
+            audience = push.Audience(playerId),
+            links = AfterRound1.Api.Social.PushService.Links,
+            maxTitle = AfterRound1.Api.Social.PushService.MaxTitle,
+            maxBody = AfterRound1.Api.Social.PushService.MaxBody,
+        }));
+        admin.MapPost("/push", (AfterRound1.Api.Social.PushBroadcastRequest req, HttpContext http, AfterRound1.Api.Social.PushService push, ContentService content) =>
+        {
+            var audience = push.Broadcast(req);
+            content.Audit(Actor(http), "push.send", string.IsNullOrWhiteSpace(req.PlayerId) ? "everyone" : req.PlayerId!,
+                $"{req.Title} | {req.Body} | {req.Link} | {audience.Devices} devices");
+            return Results.Ok(audience);
         });
 
         admin.MapGet("/emails/templates", (EmailService email) => Results.Ok(email.Templates()));
@@ -302,7 +326,35 @@ public static class AccountEndpoints
             content.Audit(Actor(http), "player.reinstate", p.Id, $"@{p.Username ?? p.Id}" + (string.IsNullOrWhiteSpace(req?.Reason) ? "" : $" — {req.Reason}"));
             return Results.Ok(Summary(p, clock));
         });
+        // Clear a fraud score and its identity check (the admin vouches for the account).
+        admin.MapPost("/moderation/players/{id}/fraud/clear", (string id, HttpContext http, PlayerService players, FraudService fraud, ContentService content, ISystemClock clock) =>
+        {
+            var p = players.Require(id);
+            fraud.Clear(p, "cleared by an admin");
+            content.Audit(Actor(http), "fraud.clear", p.Id, $"@{p.Username ?? p.Id}");
+            return Results.Ok(Summary(p, clock));
+        });
         admin.MapGet("/moderation/suspended", (ModerationService moderation, ISystemClock clock) => Results.Ok(moderation.SuspendedPlayers().Select(p => Summary(p, clock))));
+        // Deleting players (test accounts): one, or a reviewed list. Refused for admins, bots, live matches and accounts with payments.
+        admin.MapGet("/moderation/test-accounts", (PlayerDeletionService deletion) => Results.Ok(deletion.TestAccounts()));
+        admin.MapPost("/moderation/players/delete", (DeletePlayersRequest req, HttpContext http, PlayerDeletionService deletion, ContentService content) =>
+        {
+            var results = (req.PlayerIds ?? []).Distinct().Take(200).Select(deletion.Delete).ToList();
+            foreach (var r in results.Where(r => r.Deleted))
+            {
+                content.Audit(Actor(http), "player.delete", r.PlayerId, string.IsNullOrWhiteSpace(req.Reason) ? null : req.Reason);
+            }
+
+            return Results.Ok(results);
+        });
+        // Permanent address / device bans (admin-area probes). Lifting one does not reinstate the account: do that separately.
+        admin.MapGet("/moderation/bans", (BanService bans) => Results.Ok(bans.List()));
+        admin.MapDelete("/moderation/bans/{id}", (string id, HttpContext http, BanService bans, ContentService content) =>
+        {
+            bans.Lift(id);
+            content.Audit(Actor(http), "ban.lift", id, null);
+            return Results.NoContent();
+        });
         admin.MapGet("/moderation/clusters", (string? by, int? days, int? min, AccountGuard guard) => Results.Ok(guard.Clusters(by ?? "device", days ?? 30, min ?? 2)));
         admin.MapGet("/moderation/policy", (AccountGuard guard) => Results.Ok(guard.Policy()));
         admin.MapPut("/moderation/policy", (PolicyRequest req, HttpContext http, AccountGuard guard, ContentService content) =>

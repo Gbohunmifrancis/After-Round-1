@@ -45,7 +45,20 @@ public sealed class EmailOptions
     /// <summary>Sent and failed outbox rows are deleted after this many days.</summary>
     public int RetentionDays { get; set; } = 90;
 
+    /// <summary>Resend's HTTPS API, used instead of SMTP when an API key is set (hosts that block outbound SMTP).</summary>
+    public ResendOptions Resend { get; set; } = new();
+
     public bool SmtpConfigured => !string.IsNullOrWhiteSpace(Smtp.Host);
+
+    public bool ResendConfigured => !string.IsNullOrWhiteSpace(Resend.ApiKey);
+}
+
+public sealed class ResendOptions
+{
+    /// <summary>Also RESEND_API_KEY. A key with "sending access" only is enough.</summary>
+    public string? ApiKey { get; set; }
+    public string BaseUrl { get; set; } = "https://api.resend.com";
+    public int TimeoutSeconds { get; set; } = 30;
 }
 
 public sealed class SmtpOptions

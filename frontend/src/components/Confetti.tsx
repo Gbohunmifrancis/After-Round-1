@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useLite } from "@/lib/lite";
 import { usePrefs } from "@/lib/session";
 
 const COLORS = ["#2ed38f", "#f6c744", "#f05d4e", "#fff9ee", "#38bdf8", "#d9a441"];
@@ -8,7 +9,8 @@ const COLORS = ["#2ed38f", "#f6c744", "#f05d4e", "#fff9ee", "#38bdf8", "#d9a441"
 /** Lightweight canvas confetti burst. Re-fires whenever `fireKey` changes. */
 export function Confetti({ fireKey, count = 140 }: { fireKey: string | number | null; count?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const reduced = usePrefs((s) => s.reducedMotion);
+  const lite = useLite();
+  const reduced = usePrefs((s) => s.reducedMotion) || lite;
   useEffect(() => {
     if (fireKey === null || reduced) return;
     const canvas = ref.current;

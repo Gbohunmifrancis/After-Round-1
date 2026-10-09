@@ -15,11 +15,13 @@ public sealed class ChallengeService
     private readonly PlayerService _players;
     private readonly MatchOrchestrator _orchestrator;
     private readonly IGameEventPublisher _publisher;
+    private readonly AfterRound1.Api.Social.PushService? _push;
     private readonly ISystemClock _clock;
     private readonly GameOptions _game;
 
-    public ChallengeService(InMemoryStore store, PlayerService players, MatchOrchestrator orchestrator, IGameEventPublisher publisher, ISystemClock clock, IOptions<GameOptions> game)
+    public ChallengeService(InMemoryStore store, PlayerService players, MatchOrchestrator orchestrator, IGameEventPublisher publisher, ISystemClock clock, IOptions<GameOptions> game, AfterRound1.Api.Social.PushService? push = null)
     {
+        _push = push;
         _store = store;
         _players = players;
         _orchestrator = orchestrator;
@@ -28,7 +30,7 @@ public sealed class ChallengeService
         _game = game.Value;
     }
 
-    public async Task<Challenge> CreateAsync(Player challenger, CreateChallengeRequest req)
+    public async Task<Challenge> CreateAsync(Player challenger, CreateChallengeRequest req, GameSpeed speed = GameSpeed.Normal)
     {
         if (req.ChallengedPlayerId is not null)
         {
@@ -49,6 +51,7 @@ public sealed class ChallengeService
             ScoreTarget = Math.Clamp(req.ScoreTarget ?? 5, 1, 10),
             Ranked = ranked,
             UseAuction = !ranked && (req.UseAuction ?? true),
+            Speed = speed,
             CreatedAt = _clock.UtcNow,
             ExpiresAt = _clock.UtcNow.AddMinutes(_game.ChallengeExpiryMinutes),
         };
@@ -57,6 +60,7 @@ public sealed class ChallengeService
         if (challenge.ChallengedId is not null)
         {
             await _publisher.PublishToPlayerAsync(challenge.ChallengedId, "ChallengeReceived", View(challenge, includeToken: true));
+            _push?.ChallengeReceived(challenger, challenge.ChallengedId, challenge.Id, challenge.Token);
         }
 
         return challenge;
@@ -67,7 +71,7 @@ public sealed class ChallengeService
     public Challenge RequireByToken(string token) =>
         _store.ChallengeIdByToken.TryGetValue(token, out var id) ? _store.Challenges[id] : throw ApiException.NotFound("Challenge");
 
-    public async Task<MatchState> AcceptAsync(Player acceptor, Challenge challenge)
+    public async Task<MatchState> AcceptAsync(Player acceptor, Challenge challenge, GameSpeed speed = GameSpeed.Normal)
     {
         MatchState match;
         lock (challenge)
@@ -95,7 +99,7 @@ public sealed class ChallengeService
                 ruleset = ruleset with { Reservation = ReservationPolicy.Disabled };
             }
 
-            match = _orchestrator.Create(new MatchSpec(ruleset, new[] { PlayerService.ToMatchPlayer(challenger), PlayerService.ToMatchPlayer(acceptor) }, false, null, null, null, null));
+            match = _orchestrator.Create(new MatchSpec(ruleset, new[] { PlayerService.ToMatchPlayer(challenger), PlayerService.ToMatchPlayer(acceptor) }, false, null, null, null, null, Pace: MatchPace.Slowest(challenge.Speed, speed)));
             challenge.Status = ChallengeStatus.Accepted;
             challenge.MatchId = match.MatchId;
         }

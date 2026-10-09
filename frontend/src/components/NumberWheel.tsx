@@ -58,7 +58,7 @@ export function NumberWheel({ snapshot, selected, locked, players, me, onPick, i
             <li key={t.target} className={grid ? "relative" : "absolute"} style={grid ? undefined : { left: x, top: y }}>
               <button
                 type="button"
-                className={`${base} ${look} ${disabled ? "cursor-not-allowed" : "active:scale-95"}`}
+                className={`${base} ${look} ${disabled ? "cursor-not-allowed" : "active:brightness-90"}`}
                 disabled={disabled}
                 onClick={() => onPick(t.target)}
                 aria-pressed={isMine}

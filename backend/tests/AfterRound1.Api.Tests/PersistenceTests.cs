@@ -152,7 +152,7 @@ public class PersistenceTests
 
             var ledger = await Get(client, "/api/v1/me/ledger");
             Assert.Equal(ledgerCount, ledger.GetArrayLength());
-            foreach (var reason in new[] { "starter_grant", "daily_reward", "admin_adjustment", "shop_purchase", "premium_username", "coin_purchase", "reward_match_win" })
+            foreach (var reason in new[] { "starter_grant", "daily_reward", "admin_adjustment", "shop_purchase", "premium_username", "coin_purchase", "reward_cpu_match_win" })
             {
                 Assert.Contains(ledger.EnumerateArray(), e => e.GetProperty("reasonCode").GetString() == reason);
             }
@@ -275,7 +275,7 @@ public class PersistenceTests
 
             var db = a.Services.GetRequiredService<Db>();
             Assert.Equal(1, db.Read(ctx => ctx.Ledger.Count(e => e.IdempotencyKey == $"fulfil:{orderId}")));
-            Assert.Equal(300 + 1200, db.Read(ctx => ctx.Balances.Single(x => x.PlayerId == playerId).GameCoinsAvailable));
+            Assert.Equal(300 + 1500, db.Read(ctx => ctx.Balances.Single(x => x.PlayerId == playerId).GameCoinsAvailable));
             Assert.Equal(8, db.Read(ctx => ctx.ProcessedWebhooks.Single(w => w.EventId == "evt_twice").Deliveries));
             Assert.Equal(OrderStatus.Fulfilled, db.Read(ctx => ctx.Orders.Single(o => o.Id == orderId).Status));
         }

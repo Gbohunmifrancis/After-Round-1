@@ -2,7 +2,7 @@
 
 import { useRef, type ReactNode } from "react";
 
-/** Pointer-driven 3D tilt for cards. Falls back to flat under reduced motion (via CSS). */
+/** Mouse-driven 3D tilt for cards (flat on touch screens and under reduced motion). */
 export function Tilt({ children, className = "", max = 10 }: { children: ReactNode; className?: string; max?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const onMove = (e: React.PointerEvent) => {
@@ -19,7 +19,9 @@ export function Tilt({ children, className = "", max = 10 }: { children: ReactNo
     ref.current?.style.setProperty("--rx", "0deg");
   };
   return (
-    <div ref={ref} className={`tilt ${className}`} onPointerMove={onMove} onPointerLeave={reset} onPointerDown={(e) => e.pointerType === "touch" && ref.current?.style.setProperty("--rx", "6deg")} onPointerUp={reset}>
+    // Mouse only. On touch the card must not move: tilting it under the finger dragged the Buy button out from under the tap, and the
+    // browser then dropped the click ("the button doesn't work").
+    <div ref={ref} className={`tilt ${className}`} onPointerMove={onMove} onPointerLeave={reset}>
       {children}
     </div>
   );

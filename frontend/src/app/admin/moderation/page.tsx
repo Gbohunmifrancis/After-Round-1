@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { avatarSrc } from "@/lib/assets";
-import { adminAccounts, type AccountCluster, type ClusterBy, type GuardPolicy, type LinkedAccount, type ModPlayer, type ModPlayerDetail } from "@/lib/admin-accounts";
+import { adminAccounts, type BanView, type TestAccountView, type AccountCluster, type ClusterBy, type GuardPolicy, type LinkedAccount, type ModPlayer, type ModPlayerDetail } from "@/lib/admin-accounts";
 import { useAdmin } from "../_components/AdminShell";
 import { EmptyState, ErrorNote, Label, PageHeader, SearchField, Segmented, Spinner, Toggle, Unavailable, copyText, fmtTime, timeAgo, useAdminData, useDebounced } from "../_components/ui";
 
@@ -18,7 +18,7 @@ export default function ModerationPage() {
   );
 }
 
-type Section = "players" | "suspended" | "linked" | "policy";
+type Section = "players" | "suspended" | "bans" | "tests" | "linked" | "policy";
 
 function Moderation() {
   const params = useSearchParams();
@@ -39,12 +39,16 @@ function Moderation() {
             options={[
               { value: "players", label: "Players" },
               { value: "suspended", label: "Suspended" },
+              { value: "bans", label: "Bans" },
+              { value: "tests", label: "Test accounts" },
               { value: "linked", label: "Linked" },
               { value: "policy", label: "Policy" },
             ]}
           />
           {section === "players" && <PlayerSearch selected={selected} onSelect={select} />}
           {section === "suspended" && <SuspendedList selected={selected} onSelect={select} />}
+          {section === "bans" && <BanList onSelect={select} />}
+          {section === "tests" && <TestAccounts onSelect={select} />}
           {section === "linked" && <Clusters onSelect={select} />}
           {section === "policy" && <Policy />}
         </div>
@@ -122,6 +126,133 @@ function SuspendedList({ selected, onSelect }: { selected: string | null; onSele
               <PlayerRow p={p} active={p.playerId === selected} onClick={() => onSelect(p.playerId)} />
               <p className="px-3 pb-1 pt-0.5 text-[11px] font-bold text-muted">
                 {p.suspendedUntil ? `until ${fmtTime(p.suspendedUntil)}` : "indefinitely"} · {p.suspensionReason}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Accounts that look like tests (test email domains, test names): review, untick any to keep, delete the rest in one go. */
+function TestAccounts({ onSelect }: { onSelect: (id: string) => void }) {
+  const list = useAdminData(() => adminAccounts.testAccounts(), "mod-tests");
+  const { toast, confirm } = useAdmin();
+  const [skip, setSkip] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const chosen = (list.data ?? []).filter((a) => !skip.has(a.playerId));
+
+  async function removeAll() {
+    const why = await confirm({
+      title: `Delete ${chosen.length} test account${chosen.length === 1 ? "" : "s"}?`,
+      body: "Each account and all its data (coins, items, story, friends, history) is removed for good. This can't be undone.",
+      confirmLabel: "Delete for good",
+      tone: "coral",
+      reason: { label: "Reason (for the audit log)", placeholder: "test accounts" },
+    });
+    if (why === null) return;
+    setBusy(true);
+    try {
+      const results = await adminAccounts.deletePlayers(chosen.map((a) => a.playerId), why || "test accounts");
+      const done = results.filter((r) => r.deleted).length;
+      const kept = results.filter((r) => !r.deleted);
+      toast(kept.length ? `Deleted ${done}. Kept ${kept.length}: ${kept[0].reason}` : `Deleted ${done} test account${done === 1 ? "" : "s"}.`, kept.length === 0);
+      setSkip(new Set());
+      list.reload();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't delete.", false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const toggle = (id: string) =>
+    setSkip((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  return (
+    <section className="panel flat p-3">
+      <p className="mb-2 text-xs font-bold text-muted">Accounts with test email domains (resend.dev, test.local, example.com) or test names. Untick any you want to keep.</p>
+      {!list.data ? (
+        list.error !== undefined ? <ErrorNote error={list.error} onRetry={list.reload} /> : <Spinner />
+      ) : list.data.length === 0 ? (
+        <EmptyState icon="check" title="No test accounts">Nothing to clean up.</EmptyState>
+      ) : (
+        <>
+          <ul className="max-h-[50vh] space-y-1 overflow-y-auto">
+            {list.data.map((a: TestAccountView) => (
+              <li key={a.playerId} className="flex items-center gap-2 rounded-xl bg-ink-deep/50 px-2 py-1.5">
+                <input type="checkbox" className="h-4 w-4 accent-coral" checked={!skip.has(a.playerId)} onChange={() => toggle(a.playerId)} aria-label={`Delete ${a.displayName}`} />
+                <button className="min-w-0 flex-1 text-left" onClick={() => onSelect(a.playerId)}>
+                  <span className="block truncate text-sm font-black">
+                    {a.displayName} {a.username ? <span className="text-muted">@{a.username}</span> : null}
+                  </span>
+                  <span className="block truncate text-[11px] font-bold text-muted">
+                    {a.email ?? a.role} · {a.why} · seen {timeAgo(a.lastSeenAt)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button className="btn3d coral mt-3 w-full" disabled={busy || chosen.length === 0} onClick={removeAll}>
+            Delete {chosen.length} test account{chosen.length === 1 ? "" : "s"}
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Permanent address and device bans (non-admins who probed the admin area). Lifting a ban doesn't reinstate the account. */
+function BanList({ onSelect }: { onSelect: (id: string) => void }) {
+  const list = useAdminData(() => adminAccounts.bans(), "mod-bans");
+  const { toast } = useAdmin();
+  const [busy, setBusy] = useState<string | null>(null);
+  async function lift(b: BanView) {
+    setBusy(b.id);
+    try {
+      await adminAccounts.liftBan(b.id);
+      toast(`Lifted the ${b.kind} ban on ${b.value}`);
+      list.reload();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not lift the ban.", false);
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <section className="panel flat p-3">
+      <p className="mb-2 text-xs font-bold text-muted">Signed-in players who open the admin area without admin rights are suspended, and their address and device are refused for good.</p>
+      {!list.data ? (
+        list.error !== undefined ? <ErrorNote error={list.error} onRetry={list.reload} /> : <Spinner />
+      ) : list.data.length === 0 ? (
+        <EmptyState icon="check" title="No bans">Nobody has tried the back door.</EmptyState>
+      ) : (
+        <ul className="space-y-1.5">
+          {list.data.map((b) => (
+            <li key={b.id} className="rounded-xl bg-ink-deep/50 px-3 py-2">
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-coral px-1.5 py-px text-[9px] font-black uppercase tracking-wider text-ink">{b.kind}</span>
+                <span className="min-w-0 flex-1 truncate font-mono text-xs">{b.value}</span>
+                <button className="btn3d dark sm !min-h-8 !px-2.5 !text-xs" disabled={busy === b.id} onClick={() => lift(b)}>
+                  Lift
+                </button>
+              </div>
+              <p className="mt-1 text-[11px] font-bold text-muted">
+                {timeAgo(b.createdAt)} · {b.reason}
+                {b.playerId && (
+                  <>
+                    {" · "}
+                    <button className="font-black text-green-glow underline" onClick={() => onSelect(b.playerId!)}>
+                      open player
+                    </button>
+                  </>
+                )}
               </p>
             </li>
           ))}
@@ -275,6 +406,31 @@ function PlayerPanel({ id, onSelect }: { id: string; onSelect: (id: string | nul
     }
   }
 
+  async function remove() {
+    const why = await confirm({
+      title: `Delete ${p.displayName}?`,
+      body: "Their account, coins, items, story progress, friends and history are removed for good. This can't be undone. Accounts with payments are refused (suspend them instead).",
+      confirmLabel: "Delete for good",
+      tone: "coral",
+      reason: { label: "Reason (for the audit log)", placeholder: "e.g. test account" },
+    });
+    if (why === null) return;
+    setBusy(true);
+    try {
+      const [r] = await adminAccounts.deletePlayers([p.playerId], why);
+      if (r?.deleted) {
+        toast(`${p.displayName} was deleted.`);
+        onSelect(null);
+      } else {
+        toast(r?.reason ?? "Couldn't delete.", false);
+      }
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't delete.", false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function reinstate() {
     const why = await confirm({
       title: `Reinstate ${p.displayName}?`,
@@ -366,6 +522,42 @@ function PlayerPanel({ id, onSelect }: { id: string; onSelect: (id: string | nul
               <Icon name="lock" size={18} /> Suspend
             </button>
           </div>
+        )}
+        {!p.isBot && p.role !== "admin" && (
+          <div className="mt-3 rounded-2xl bg-ink-deep/50 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-black">
+                Fraud score{" "}
+                <span className={(p.fraudScore ?? 0) >= 50 ? "text-coral" : (p.fraudScore ?? 0) >= 25 ? "text-yellow" : "text-green-glow"}>{(p.fraudScore ?? 0).toFixed(0)}</span>
+                <span className="text-muted"> / 50 check · 120 suspend</span>
+              </span>
+              {((p.fraudScore ?? 0) > 0 || p.identityCheckRequired) && (
+                <button
+                  className="chip !py-1 text-[11px]"
+                  disabled={busy}
+                  onClick={async () => {
+                    try {
+                      update(await adminAccounts.clearFraud(p.playerId));
+                      toast("Fraud score cleared.");
+                    } catch (e) {
+                      toast(e instanceof Error ? e.message : "Couldn't clear it.", false);
+                    }
+                  }}
+                >
+                  <Icon name="check" size={12} /> Clear
+                </button>
+              )}
+            </div>
+            <p className="mt-1 text-[11px] font-bold text-muted">
+              {p.identityCheckRequired ? "Must answer the secret question at the next sign-in. " : ""}
+              {p.hasSecretQuestion ? "Secret question set." : "No secret question: a password reset by email passes the check."} Points come from admin-area probes and API floods, and halve every week.
+            </p>
+          </div>
+        )}
+        {!p.isBot && p.role !== "admin" && (
+          <button className="mt-3 w-full text-center text-xs font-black text-coral underline" disabled={busy} onClick={remove}>
+            Delete this player and all their data
+          </button>
         )}
       </section>
 

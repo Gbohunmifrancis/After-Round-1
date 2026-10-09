@@ -51,6 +51,44 @@ public sealed class PlayerSession
     public DateTimeOffset LastSeenAt { get; set; }
 }
 
+/// <summary>
+/// Which app (web, android, ios) a player used on a calendar day: one row per (player, day, platform), so someone who played on the web and
+/// on their phone the same day has two rows. Written like <see cref="PlayerActivityDay"/>: deduplicated in memory, batched every few seconds.
+/// </summary>
+public sealed class PlayerPlatformDay
+{
+    public required string PlayerId { get; init; }
+    public DateOnly Day { get; init; }
+    public required string Platform { get; init; }
+    public DateTimeOffset FirstSeenAt { get; init; }
+}
+
+/// <summary>Which app each person sat down at a live match from (their first join of that match; a later reconnect from another app doesn't change it).</summary>
+public sealed class MatchPlatform
+{
+    public required string MatchId { get; init; }
+    public required string PlayerId { get; init; }
+    public required string Platform { get; init; }
+    public DateOnly Day { get; init; }
+    public DateTimeOffset JoinedAt { get; init; }
+}
+
+/// <summary>
+/// A Google Play coin purchase credited in the Android app, for the admin Revenue chart: keyed by the purchase token's hash (one row per
+/// purchase), with the price Google listed to the buyer (as the app reported it; it doesn't decide what is credited).
+/// </summary>
+public sealed class GooglePlayPurchase
+{
+    public required string TokenHash { get; init; }
+    public string? OrderId { get; init; }
+    public required string PlayerId { get; init; }
+    public required string ProductId { get; init; }
+    public long Coins { get; init; }
+    public decimal? Amount { get; init; }
+    public string? Currency { get; init; }
+    public DateTimeOffset CreditedAt { get; init; }
+}
+
 /// <summary>Concurrent players, sampled once a minute: people (not bots or admins) with a lobby connection, and how many of them were in a match.</summary>
 public sealed class OnlineSample
 {

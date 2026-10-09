@@ -1,6 +1,8 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
+import { GetTheApp } from "@/components/GetTheApp";
+import { OrynthBadge } from "@/components/OrynthBadge";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -11,12 +13,15 @@ import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { Modal } from "@/components/Modal";
 import { Shell, SoundToggles } from "@/components/Shell";
-import { ApiError, login, logout, playAsGuest, register } from "@/lib/api";
+import { ApiError, googleSignIn, identityCheck, login, logout, playAsGuest, register } from "@/lib/api";
+import { GoogleButton } from "@/components/GoogleButton";
 import { mmss } from "@/lib/account-api";
 import { SUSPENDED_NOTICE_KEY } from "@/lib/http";
 import { useUsernameCheck, usernameHint } from "@/components/Username";
 import { avatars, characters } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
+import { useLite } from "@/lib/lite";
+import { useAfterIdle } from "@/lib/idle";
 import { isGuestSession, usePrefs, useSession } from "@/lib/session";
 
 const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
@@ -24,6 +29,8 @@ const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
 /** Minimum age shown at sign-up. Business decision per the BRD (age policy); change here. */
 const MIN_AGE = 13;
 const MIN_PASSWORD = 8;
+/** Event-time clock (handlers only; the Google button calls them from its own callback). */
+const clock = () => Date.now();
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s.]{2,}$/;
 
 export default function LoginPage() {
@@ -39,12 +46,19 @@ type Mode = "create" | "login";
 function Login() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next") && params.get("next")!.startsWith("/") && !params.get("next")!.startsWith("/login") ? params.get("next")! : "/";
+  // Only paths on this site: "//host" and "/\\host" would leave the site (an open redirect a phishing link could use).
+  const rawNext = params.get("next");
+  const next = rawNext && /^\/(?![\/\\])/.test(rawNext) && !rawNext.startsWith("/login") ? rawNext : "/";
   const session = useSession();
-  const reduced = usePrefs((s) => s.reducedMotion);
+  const lite = useLite();
+  const idle = useAfterIdle();
+  const reduced = usePrefs((s) => s.reducedMotion) || lite;
   const [mode, setMode] = useState<Mode>(params.get("mode") === "login" ? "login" : "create");
   const [celebrate, setCelebrate] = useState<number | null>(null);
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
+  const [idCheck, setIdCheck] = useState<{ question: string | null; method: string; message: string } | null>(null);
+  const [idAnswer, setIdAnswer] = useState("");
+  const [idError, setIdError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   // Sign-in backoff: the server says how long to wait after repeated wrong passwords.
@@ -93,7 +107,7 @@ function Login() {
   function fail(e: unknown) {
     sfx("error");
     const err = e instanceof ApiError ? { code: e.code, message: e.message } : { code: "ERROR", message: "Something went wrong. Try again." };
-    if (e instanceof ApiError && e.retryAfterSeconds) setWaitUntil(Date.now() + e.retryAfterSeconds * 1000);
+    if (e instanceof ApiError && e.retryAfterSeconds) setWaitUntil(clock() + e.retryAfterSeconds * 1000);
     setError(err);
     cardRef.current?.classList.remove("anim-shake");
     void cardRef.current?.offsetWidth;
@@ -102,7 +116,7 @@ function Login() {
 
   function succeed() {
     sfx("levelUp");
-    setCelebrate(Date.now());
+    setCelebrate(clock());
     setTimeout(() => router.replace(next), reduced ? 100 : 1100);
   }
 
@@ -128,8 +142,81 @@ function Login() {
       await login(cleanEmail, password);
       succeed();
     } catch (err) {
+      if (err instanceof ApiError && err.code === "IDENTITY_CHECK") {
+        // Unusual activity on the account: the right password isn't enough, the owner answers their secret question.
+        setBusy(false);
+        setIdCheck({ question: (err.extra.question as string | null) ?? null, method: (err.extra.method as string) ?? "question", message: err.message });
+        return;
+      }
       fail(err);
       setBusy(false);
+    }
+  }
+
+  async function onIdentityAnswer(e: React.FormEvent) {
+    e.preventDefault();
+    setIdError(null);
+    setBusy(true);
+    try {
+      await identityCheck(cleanEmail, password, idAnswer);
+      setIdCheck(null);
+      succeed();
+    } catch (err) {
+      sfx("error");
+      setIdError(err instanceof Error ? err.message : "That didn't work. Try again.");
+      setBusy(false);
+    }
+  }
+
+  // Google: an existing account signs straight in; a new one picks a username and accepts the terms first.
+  const [googleSignup, setGoogleSignup] = useState<{ credential: string; email: string } | null>(null);
+  const [gUser, setGUser] = useState("");
+  const [gAgree, setGAgree] = useState(false);
+  const [gError, setGError] = useState<string | null>(null);
+  const gCheck = useUsernameCheck(gUser, !!googleSignup);
+  const gClean = gUser.trim().replace(/^@/, "").toLowerCase();
+  const gHint = usernameHint(gUser, gCheck, { signup: true });
+
+  async function onGoogle(credential: string) {
+    setError(null);
+    setBusy(true);
+    try {
+      await googleSignIn({ credential });
+      succeed();
+    } catch (err) {
+      setBusy(false);
+      if (err instanceof ApiError && err.code === "GOOGLE_DETAILS_REQUIRED") {
+        setGUser((err.extra.suggestedUsername as string) ?? "");
+        setGAgree(false);
+        setGError(null);
+        setGoogleSignup({ credential, email: (err.extra.email as string) ?? "" });
+        return;
+      }
+      if (err instanceof ApiError && err.code === "IDENTITY_CHECK") {
+        setIdCheck({ question: null, method: "email", message: err.message });
+        return;
+      }
+      fail(err);
+    }
+  }
+
+  async function onGoogleFinish(e: React.FormEvent) {
+    e.preventDefault();
+    if (!googleSignup) return;
+    setGError(null);
+    setBusy(true);
+    try {
+      await googleSignIn({ credential: googleSignup.credential, username: gClean, avatarId: guest && !avatarPick ? undefined : avatarId, acceptTerms: gAgree });
+      setGoogleSignup(null);
+      succeed();
+    } catch (err) {
+      sfx("error");
+      setBusy(false);
+      if (err instanceof ApiError && err.code === "GOOGLE_TOKEN_INVALID") {
+        setGoogleSignup(null);
+        return fail(new ApiError(err.code, "That Google sign-in expired. Tap the Google button again.", 401));
+      }
+      setGError(err instanceof Error ? err.message : "That didn't work. Try again.");
     }
   }
 
@@ -154,16 +241,12 @@ function Login() {
 
   return (
     <Shell nav={false} publicPage className="!px-0 !pt-0">
-      <LobbyScene className="fixed inset-0 z-0" reducedMotion={reduced} celebrateKey={celebrate} />
+      {!lite && idle && <LobbyScene className="fixed inset-0 z-0" reducedMotion={reduced} celebrateKey={celebrate} />}
       <div className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(ellipse_at_50%_35%,transparent_30%,rgba(5,8,25,0.75)_85%)]" />
 
       <div className="relative z-10 flex min-h-dvh flex-col px-4 pb-8 pt-3">
         <div className="flex items-start justify-between">
-          <p className="marker -rotate-6 text-left text-[0.95rem] leading-[1.05] text-cream/85">
-            Same games.
-            <br />
-            Bigger vibes.
-          </p>
+          <span />
           <SoundToggles />
         </div>
 
@@ -221,6 +304,8 @@ function Login() {
                   </button>
                 ))}
               </div>
+
+              <GoogleButton mode={mode} onCredential={(c) => void onGoogle(c)} disabled={busy} />
 
               {mode === "create" ? (
                 <form onSubmit={onCreate} className="space-y-3" noValidate>
@@ -345,6 +430,69 @@ function Login() {
           )}
         </div>
 
+        <Modal open={!!googleSignup} onClose={() => setGoogleSignup(null)} title={<h2 className="title-3d text-3xl">Almost in</h2>}>
+          {googleSignup && (
+            <form onSubmit={onGoogleFinish} className="space-y-3">
+              <p className="text-sm font-bold text-cream/90">
+                Signing up as <b className="text-yellow">{googleSignup.email}</b>. Pick the username other players will see.
+              </p>
+              <Field label="Username" hint={gHint.text} hintTone={gHint.tone}>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-black text-muted">@</span>
+                  <input className={`field !pl-9 ${gUser && gHint.tone === "bad" ? "invalid" : ""}`} value={gUser} onChange={(e) => setGUser(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={21} autoFocus />
+                  {gCheck?.available && <Icon name="check" size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-green-glow" />}
+                </div>
+              </Field>
+              <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-ink-deep/60 p-3 text-sm">
+                <input type="checkbox" checked={gAgree} onChange={(e) => setGAgree(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-green" />
+                <span>
+                  I&apos;m <b>{MIN_AGE} or older</b> and I agree to the{" "}
+                  <Link href="/terms" className="font-bold text-green-glow underline">
+                    Terms
+                  </Link>{" "}
+                  and{" "}
+                  <Link href="/privacy" className="font-bold text-green-glow underline">
+                    Privacy Policy
+                  </Link>
+                  .
+                </span>
+              </label>
+              {gError && <ErrorLine message={gError} />}
+              <button className="btn3d xl w-full" disabled={busy || !/^[a-z0-9_]{3,20}$/.test(gClean) || gCheck?.available === false || !gAgree} data-sfx="none">
+                {busy ? "Setting your seat…" : guest ? "Sign up · keep my coins" : "Sign up · it's free"}
+              </button>
+            </form>
+          )}
+        </Modal>
+
+        <Modal open={!!idCheck} onClose={() => setIdCheck(null)} title={<h2 className="title-3d text-3xl">Is it really you?</h2>}>
+          {idCheck && (
+            <div>
+              <p className="text-sm font-bold text-cream/90">{idCheck.message}</p>
+              {idCheck.method === "question" && idCheck.question ? (
+                <form onSubmit={onIdentityAnswer} className="mt-3 space-y-3">
+                  <p className="wood-tile px-3 py-2 text-center font-black text-yellow">{idCheck.question}</p>
+                  <input className="field" value={idAnswer} onChange={(e) => setIdAnswer(e.target.value)} placeholder="Your answer" autoComplete="off" autoCapitalize="none" maxLength={80} aria-label="Your answer" autoFocus />
+                  <p className="text-[11px] font-bold text-muted">Capitals, spaces and punctuation don&apos;t matter.</p>
+                  {idError && <ErrorLine message={idError} />}
+                  <button className="btn3d w-full" disabled={busy || idAnswer.trim().length < 2}>
+                    {busy ? "Checking…" : "Confirm it's me"}
+                  </button>
+                  <Link href={`/reset-password?email=${encodeURIComponent(cleanEmail)}`} className="block text-center text-xs font-black text-green-glow underline">
+                    Forgot the answer? Reset your password by email instead
+                  </Link>
+                </form>
+              ) : (
+                <div className="mt-3 space-y-3">
+                  <p className="text-sm font-bold text-cream/80">This account has no secret question yet, so we&apos;ll confirm it&apos;s you through your email.</p>
+                  <Link href={`/reset-password?email=${encodeURIComponent(cleanEmail)}`} className="btn3d w-full">
+                    Send me a code by email
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
+        </Modal>
         <Modal open={guestOpen} onClose={() => setGuestOpen(false)} title={<h2 className="title-3d text-3xl">Play as guest</h2>}>
           <div className="space-y-3 text-sm">
             <p className="flex items-start gap-3 rounded-2xl bg-ink-deep/70 p-3 font-bold text-cream/95 shadow-[0_0_0_2px_#f6c744]">
@@ -381,7 +529,25 @@ function Login() {
           </div>
         </Modal>
 
-        <p className="mt-6 text-center text-[10px] font-black uppercase tracking-[0.35em] text-cream/60">Nigerian childhood lives on</p>
+        <nav className="mt-6 flex justify-center gap-4 text-xs font-black text-green-glow" aria-label="About the game">
+          <Link href="/rules" className="underline">
+            How to play
+          </Link>
+          <Link href="/about" className="underline">
+            About
+          </Link>
+          <Link href="/privacy" className="underline">
+            Privacy
+          </Link>
+          <Link href="/terms" className="underline">
+            Terms
+          </Link>
+        </nav>
+        <GetTheApp compact className="mx-auto mt-4 max-w-md" />
+        <p className="mt-3 text-center text-[10px] font-black uppercase tracking-[0.35em] text-cream/60">Nigerian childhood lives on</p>
+        <div className="mt-4 flex justify-center">
+          <OrynthBadge />
+        </div>
       </div>
     </Shell>
   );

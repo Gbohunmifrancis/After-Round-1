@@ -52,6 +52,7 @@ public sealed class AnalyticsWorker : BackgroundService
                 _tracker.EndAllSessions();
                 _tracker.FlushDays();
                 _tracker.FlushSessions();
+                _tracker.FlushPlatforms();
             }
             catch (Exception ex)
             {
@@ -75,6 +76,7 @@ public sealed class AnalyticsWorker : BackgroundService
 
             _tracker.FlushDays();
             _tracker.FlushSessions();
+            _tracker.FlushPlatforms();
         }
         catch (Exception ex)
         {

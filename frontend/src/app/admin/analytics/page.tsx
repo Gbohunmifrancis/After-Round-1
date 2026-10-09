@@ -93,14 +93,24 @@ function Report({ r, dim }: { r: AnalyticsReport; dim: boolean }) {
   const k = r.kpis;
   const days = r.active.map((a) => a.day);
   const revenueByDay = useMemo(() => {
-    const m = new Map<string, { amount: number; orders: number; refunded: number; refunds: number }>();
+    const m = new Map<string, { amount: number; web: number; play: number; orders: number; playOrders: number; refunded: number; refunds: number }>();
     for (const x of r.revenue.filter((x) => x.currency === "NGN" || r.revenue.every((y) => y.currency === x.currency))) {
-      const cur = m.get(x.day) ?? { amount: 0, orders: 0, refunded: 0, refunds: 0 };
-      m.set(x.day, { amount: cur.amount + x.amount, orders: cur.orders + x.orders, refunded: cur.refunded + x.refunded, refunds: cur.refunds + x.refunds });
+      const cur = m.get(x.day) ?? { amount: 0, web: 0, play: 0, orders: 0, playOrders: 0, refunded: 0, refunds: 0 };
+      const play = x.source === "google_play";
+      m.set(x.day, {
+        amount: cur.amount + x.amount,
+        web: cur.web + (play ? 0 : x.amount),
+        play: cur.play + (play ? x.amount : 0),
+        orders: cur.orders + x.orders,
+        playOrders: cur.playOrders + (play ? x.orders : 0),
+        refunded: cur.refunded + x.refunded,
+        refunds: cur.refunds + x.refunds,
+      });
     }
     return m;
   }, [r.revenue]);
-  const revenueTotal = r.revenue.reduce((a, x) => a + x.amount, 0);
+  const revenueTotal = [...revenueByDay.values()].reduce((a, x) => a + x.amount, 0);
+  const playTotal = [...revenueByDay.values()].reduce((a, x) => a + x.play, 0);
   const refundedTotal = r.revenue.reduce((a, x) => a + x.refunded, 0);
   const modes = MODES.filter((m) => r.matches.some((x) => x.mode === m.key));
   const sessionsByDay = new Map(r.sessions.map((s) => [s.day, s]));
@@ -134,9 +144,11 @@ function Report({ r, dim }: { r: AnalyticsReport; dim: boolean }) {
         <Kpi label="Avg session" value={mins(k.avgSessionSeconds)} sub={`${compact(k.sessions)} sessions`} def="From first lobby connection to last disconnect, any tab or device; a reconnect within 5 minutes continues the same session. Sessions that started in the range." />
         <Kpi label="Coins earned" value={compact(k.coinsEarned)} sub={`${compact(k.coinsSpent)} spent`} def="Game Coins credited for play and rewards (match rewards, daily chest, story clears, starter coins) vs debited for the shop, premium names and auction wins. From the ledger." tone="#ffd34d" />
         <Kpi label="Coins bought" value={compact(k.coinsBought)} sub={`${compact(k.coinsGifted)} gifted · ${compact(k.coinsTakenBack)} taken back`} def="Coins credited by fulfilled coin-pack orders; admin grants and deductions are shown separately. From the ledger." tone="#ffd34d" />
-        <Kpi label="Revenue" value={`₦${compact(revenueTotal)}`} sub={`₦${compact(refundedTotal)} refunded`} def="Coin-pack orders fulfilled in the range (amount charged, on the day fulfilled), and refunds paid (on the day refunded)." tone="#4cf0a8" />
+        <Kpi label="Revenue" value={`₦${compact(revenueTotal)}`} sub={`₦${compact(playTotal)} via Google Play · ₦${compact(refundedTotal)} refunded`} def="Coin packs bought in the range: web checkout orders (amount charged, on the day fulfilled) and Android in-app purchases through Google Play (Google's listed price, before its fee, on the day credited). Web refunds are on the day refunded." tone="#4cf0a8" />
         <Kpi label="Devices" value={k.distinctDevices == null ? "—" : fmtInt(k.distinctDevices)} sub="signed in or up in range" def="Distinct devices seen at sign-up, guest start or sign-in in the range (account security records). Shown when that data exists." />
       </section>
+
+      <Platforms r={r} days={days} />
 
       <div className="mt-5 grid gap-5 xl:grid-cols-2">
         <ChartCard
@@ -200,15 +212,16 @@ function Report({ r, dim }: { r: AnalyticsReport; dim: boolean }) {
 
         <ChartCard
           title="Revenue"
-          def="Coin-pack orders fulfilled each day (amount charged, NGN). Refunds are in the tooltip and table, on the day they were paid back."
-          csv={{ name: `revenue-${r.from}-${r.to}`, rows: r.revenue.map((x) => ({ day: x.day, currency: x.currency, orders: x.orders, amount: x.amount, refunds: x.refunds, refunded: x.refunded })) }}
+          def="Coin packs bought each day (NGN): web checkout orders (amount charged) and Google Play in-app purchases (Google's listed price, before its 15% fee). Refunds of web orders are in the tooltip and table, on the day they were paid back."
+          csv={{ name: `revenue-${r.from}-${r.to}`, rows: r.revenue.map((x) => ({ day: x.day, source: x.source ?? "web", currency: x.currency, orders: x.orders, amount: x.amount, refunds: x.refunds, refunded: x.refunded })) }}
         >
           <ColumnChart
             days={days}
-            series={series([days.map((d) => revenueByDay.get(d)?.amount ?? 0)], ["Revenue"])}
+            series={series([days.map((d) => revenueByDay.get(d)?.web ?? 0), days.map((d) => revenueByDay.get(d)?.play ?? 0)], ["Web", "Google Play"])}
             format={(n) => `₦${compact(n)}`}
             extra={(i) => [
               { label: "orders", value: fmtInt(revenueByDay.get(days[i])?.orders ?? 0) },
+              { label: "of them on Google Play", value: fmtInt(revenueByDay.get(days[i])?.playOrders ?? 0) },
               { label: "refunded", value: `₦${compact(revenueByDay.get(days[i])?.refunded ?? 0)}` },
             ]}
           />
@@ -321,6 +334,44 @@ function Retention({ r }: { r: AnalyticsReport }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+const PLATFORMS = [
+  { key: "web", label: "Web", color: "#86b6ef" },
+  { key: "android", label: "Android", color: "#4cf0a8" },
+  { key: "ios", label: "iOS", color: "#ffd34d" },
+];
+
+/** Web vs mobile: who used each app and who played on it, as totals for the range and per day. */
+function Platforms({ r, days }: { r: AnalyticsReport; days: string[] }) {
+  const p = r.platforms;
+  if (!p) return null;
+  const total = (key: string) => p.totals.find((t) => t.platform === key) ?? { platform: key, active: 0, played: 0, matches: 0 };
+  const mobile = ["android", "ios"].map(total).reduce((a, t) => ({ active: a.active + t.active, played: a.played + t.played, matches: a.matches + t.matches }), { active: 0, played: 0, matches: 0 });
+  const web = total("web");
+  const shown = PLATFORMS.filter((x) => x.key !== "ios" || total("ios").active + total("ios").played > 0);
+  const at = (d: string, key: string) => p.days.find((x) => x.day === d && x.platform === key);
+  return (
+    <div className="mt-5 grid gap-5 xl:grid-cols-[1fr_1.6fr]">
+      <section className="grid grid-cols-2 gap-3 self-start">
+        <Kpi label="Played on web" value={fmtInt(web.played)} sub={`${fmtInt(web.active)} used it · ${compact(web.matches)} matches`} def="People who sat down at a match from the website in the range (and how many opened the site at all), and the matches they played there." tone="#86b6ef" />
+        <Kpi label="Played on mobile" value={fmtInt(mobile.played)} sub={`${fmtInt(mobile.active)} used it · ${compact(mobile.matches)} matches`} def="People who sat down at a match from the Android or iOS app in the range (including offline games against the computer), how many opened the app, and the matches played there." tone="#4cf0a8" />
+        <Kpi label="Web only · mobile only" value={`${fmtInt(p.webOnly)} · ${fmtInt(p.mobileOnly)}`} sub="people in the range" def="People who used only the website, and people who used only the phone app, in the range." />
+        <Kpi label="Both" value={fmtInt(p.both)} sub="used web and mobile" def="People who used the website and the phone app in the range (same player id)." tone="#ffd34d" />
+      </section>
+      <ChartCard
+        title="Web vs mobile"
+        def="People who played at least one match each day, by the app they sat down from (a player on both counts once in each). How many opened each app and the matches played are in the tooltip and table. Older app builds are recognised by their network signature."
+        csv={{ name: `platforms-${r.from}-${r.to}`, rows: p.days.map((x) => ({ day: x.day, platform: x.platform, used: x.active, played: x.played, matches: x.matches })) }}
+      >
+        <ColumnChart
+          days={days}
+          series={shown.map((x) => ({ key: x.key, label: `Played · ${x.label}`, color: x.color, values: days.map((d) => at(d, x.key)?.played ?? 0) }))}
+          extra={(i) => shown.flatMap((x) => [{ label: `${x.label}: used`, value: fmtInt(at(days[i], x.key)?.active ?? 0) }, { label: `${x.label}: matches`, value: fmtInt(at(days[i], x.key)?.matches ?? 0) }])}
+        />
+      </ChartCard>
     </div>
   );
 }

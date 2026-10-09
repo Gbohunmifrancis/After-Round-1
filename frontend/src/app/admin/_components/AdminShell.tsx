@@ -53,6 +53,7 @@ const NAV: { href: string; label: string; icon: AnyIcon }[] = [
   { href: "/admin/players", label: "Players", icon: { icon: "users" } },
   { href: "/admin/moderation", label: "Moderation", icon: { icon: "shield" } },
   { href: "/admin/emails", label: "Emails", icon: { icon: "send" } },
+  { href: "/admin/notifications", label: "Notifications", icon: { icon: "bolt" } },
   { href: "/admin/flags", label: "Flags", icon: { icon: "settings" } },
   { href: "/admin/orders", label: "Orders", icon: { coin: true } },
   { href: "/admin/audit", label: "Audit log", icon: { glyph: "list" } },
@@ -105,12 +106,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     try {
-      const session = await login(email, password);
-      if (session.account.role !== "admin") {
-        setAuth({ status: "out", error: new ApiError("ADMIN_REQUIRED", `You're signed in as @${session.player.username}, but this account is not an admin.`, 403) });
-        return;
-      }
-
+      await login(email, password);
+      // The server decides: a non-admin account that reaches the admin API is banned (and is sent to the banned page).
       const r = await admin.whoami();
       setAuth({ status: "in", actor: r.actor, playerId: r.player.id, email: r.account.email });
     } catch (error) {

@@ -7,6 +7,7 @@ import { Modal } from "./Modal";
 import { refreshBalance } from "@/lib/api";
 import { contentUrl } from "@/lib/game-api";
 import { API_URL, authFetch } from "@/lib/http";
+import { useLobbyEvents } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
 import type { NoticeView } from "@/lib/types";
@@ -24,29 +25,38 @@ async function call<T>(path: string, init?: RequestInit): Promise<T | null> {
 }
 
 /**
- * "You received …" / "… was removed": gifts and take-backs from the team, coins granted or removed, and the 7-day streak unlock.
- * Shown the next time the player opens the app, then acknowledged so they don't come back.
+ * "You received …" / "… was removed": gifts and take-backs from the team, coins granted or removed, role changes and the 7-day
+ * streak unlock. Shown the moment it happens when the app is open (the server pushes a "Notice"), otherwise the next time the player
+ * opens the app; then acknowledged so they don't come back.
  */
 export function Notices() {
   const playerId = useSession((s) => s.player?.id);
   const [notices, setNotices] = useState<NoticeView[]>([]);
   const [burst, setBurst] = useState<number | null>(null);
 
-  useEffect(() => {
-    if (!playerId || checkedFor === playerId) return;
-    // Once per app load: no cancellation on cleanup (a dev-mode double effect would otherwise drop the only fetch).
-    checkedFor = playerId;
+  const load = () =>
     call<NoticeView[]>("/me/notices").then((list) => {
       if (!list?.length) return;
       setNotices(list);
       if (list.some((n) => n.kind !== "take_back" && n.kind !== "coins_removed")) {
         setBurst(Date.now());
         sfx("chest");
-      }
-      // Coins and items changed while they were away.
+      } else sfx("notify");
+      // Coins, items or the role changed: refresh the wallet and the profile.
       refreshBalance().catch(() => undefined);
     });
+
+  useEffect(() => {
+    if (!playerId || checkedFor === playerId) return;
+    // Once per app load: no cancellation on cleanup (a dev-mode double effect would otherwise drop the only fetch).
+    checkedFor = playerId;
+    void load();
   }, [playerId]);
+
+  // An admin changed something on this account just now: show it at once.
+  useLobbyEvents((type) => {
+    if (type === "Notice") void load();
+  });
 
   if (!notices.length) return null;
 
@@ -66,7 +76,7 @@ export function Notices() {
         tone="wood"
         title={
           <div>
-            <span className="eyebrow !text-cream/70">While you were away</span>
+            <span className="eyebrow !text-cream/70">From the After Round 1 team</span>
             <h2 className="title-3d gold text-3xl">{notices.length === 1 ? "News for you" : `${notices.length} updates`}</h2>
           </div>
         }
