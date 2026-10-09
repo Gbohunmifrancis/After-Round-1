@@ -1578,6 +1578,57 @@ namespace AfterRound1.Api.Persistence.Migrations
                     b.ToTable("friendships", (string)null);
                 });
 
+            modelBuilder.Entity("AfterRound1.Api.Persistence.GooglePlayPurchase", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<long>("Coins")
+                        .HasColumnType("bigint")
+                        .HasColumnName("coins");
+
+                    b.Property<DateTimeOffset>("CreditedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("credited_at");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<string>("OrderId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("order_id");
+
+                    b.Property<string>("PlayerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<string>("ProductId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("product_id");
+
+                    b.HasKey("TokenHash")
+                        .HasName("pk_google_play_purchases");
+
+                    b.HasIndex("CreditedAt")
+                        .HasDatabaseName("ix_google_play_purchases_credited_at");
+
+                    b.ToTable("google_play_purchases", (string)null);
+                });
+
             modelBuilder.Entity("AfterRound1.Api.Persistence.ItemGrant", b =>
                 {
                     b.Property<long>("Id")

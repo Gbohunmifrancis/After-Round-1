@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using AfterRound1.Api.Domain;
 using AfterRound1.Api.Economy;
 using AfterRound1.Api.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -13,10 +14,11 @@ using Microsoft.IdentityModel.Tokens;
 namespace AfterRound1.Api.Payments;
 
 /// <summary>
-/// Coin packs bought inside the Android app with Google Play Billing (Play's rules for digital goods). The packs and their coins are
-/// the same as on the web (catalog CoinPack items); the Play product id is the catalog id with "_" for "-" ("coins-500" → "coins_500").
-/// The app sends the purchase token; the server asks Google whether it is a real, paid purchase of that product for this app, and only
-/// then credits the coins, once per token (ledger idempotency key "gplay:{token}"). The app consumes the purchase after the credit.
+/// Coin packs bought inside the Android app with Google Play Billing (Play's rules for digital goods). The Play products are their own
+/// list (<see cref="GooglePlayBilling.Products"/>, matching the Play Console), priced by Google in the buyer's currency. The app sends the
+/// purchase token; the server asks Google whether it is a real, paid purchase of that product for this app, and only then credits the
+/// coins, once per token (ledger idempotency key "gplay:{token}"), and records it for the admin Revenue chart. The app consumes the
+/// purchase after the credit.
 /// </summary>
 public sealed class GooglePlayOptions
 {
@@ -29,7 +31,14 @@ public sealed class GooglePlayOptions
     public string? ServiceAccountJson { get; set; }
 }
 
-public sealed record GooglePurchaseRequest(string? ProductId, string? PurchaseToken);
+/// <summary>
+/// A purchase to redeem. <c>Price</c> and <c>Currency</c> are the listing Google showed the buyer (from the app's product details): used
+/// only for the admin Revenue chart, never for what is credited.
+/// </summary>
+public sealed record GooglePurchaseRequest(string? ProductId, string? PurchaseToken, decimal? Price = null, string? Currency = null);
+
+/// <summary>A one-time product in the Play Console: its id there, its name and the Game Coins it gives.</summary>
+public sealed record GooglePlayProduct(string ProductId, string Name, long Coins);
 
 /// <summary>What Google says about a one-time product purchase (purchases.products.get).</summary>
 public sealed record GooglePurchaseState(int PurchaseState, int ConsumptionState, string? OrderId, string? ObfuscatedAccountId);
@@ -157,20 +166,30 @@ public sealed record GooglePurchaseResult(string Status, long Coins, Balance Bal
 public sealed class GooglePlayBilling
 {
     private readonly IGooglePlayVerifier _google;
-    private readonly InMemoryStore _store;
     private readonly EconomyService _economy;
+    private readonly AfterRound1.Api.Persistence.Db _db;
+    private readonly ISystemClock _clock;
     private readonly ILogger<GooglePlayBilling> _log;
 
-    public GooglePlayBilling(IGooglePlayVerifier google, InMemoryStore store, EconomyService economy, ILogger<GooglePlayBilling> log)
+    public GooglePlayBilling(IGooglePlayVerifier google, EconomyService economy, AfterRound1.Api.Persistence.Db db, ISystemClock clock, ILogger<GooglePlayBilling> log)
     {
         _google = google;
-        _store = store;
         _economy = economy;
+        _db = db;
+        _clock = clock;
         _log = log;
     }
 
-    /// <summary>The Play product id of a catalog coin pack.</summary>
-    public static string ProductId(string catalogId) => catalogId.Replace('-', '_');
+    /// <summary>The coin packs set up in the Play Console (Monetize → Products → In-app products), in shop order.</summary>
+    public static readonly IReadOnlyList<GooglePlayProduct> Products =
+    [
+        new("coins_500_game", "Handful", 500),
+        new("coins_1200", "Stack", 1_200),
+        new("coins_3000", "Stack Plus", 3_000),
+        new("coins_6500", "Calabash", 6_500),
+        new("coins_14000", "Chest", 14_000),
+        new("coins_30000", "Owambe Pile", 30_000),
+    ];
 
     /// <summary>A stable, non-reversible tag of the player for Play's obfuscatedAccountId (ties a purchase to the account that made it).</summary>
     public static string AccountTag(string playerId) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"ar1:{playerId}")))[..40].ToLowerInvariant();
@@ -189,7 +208,7 @@ public sealed class GooglePlayBilling
 
         var productId = req.ProductId?.Trim() ?? "";
         var token = req.PurchaseToken?.Trim() ?? "";
-        var item = _store.Catalog.Values.FirstOrDefault(i => i.Category == CatalogCategory.CoinPack && ProductId(i.Id) == productId);
+        var item = Products.FirstOrDefault(p => p.ProductId == productId);
         if (item is null || token.Length is < 10 or > 4096)
         {
             throw new ApiException("INVALID_PURCHASE", "That purchase isn't one of our coin packs.");
@@ -215,8 +234,30 @@ public sealed class GooglePlayBilling
             throw new ApiException("INVALID_PURCHASE", "That purchase belongs to another account.", 403);
         }
 
-        _economy.Post(player.Id, Currency.GameCoins, item.GrantsGameCoins, "coin_purchase", "google_play", state.OrderId ?? token[..Math.Min(40, token.Length)], key);
-        _log.LogInformation("Google Play purchase {OrderId} credited {Coins} coins to {PlayerId}", state.OrderId, item.GrantsGameCoins, player.Id);
-        return new GooglePurchaseResult("credited", item.GrantsGameCoins, _economy.GetBalance(player.Id));
+        _economy.Post(player.Id, Currency.GameCoins, item.Coins, "coin_purchase", "google_play", state.OrderId ?? token[..Math.Min(40, token.Length)], key);
+        Record(player.Id, item, token, state.OrderId, req.Price, req.Currency);
+        _log.LogInformation("Google Play purchase {OrderId} credited {Coins} coins to {PlayerId}", state.OrderId, item.Coins, player.Id);
+        return new GooglePurchaseResult("credited", item.Coins, _economy.GetBalance(player.Id));
+    }
+
+    /// <summary>The purchase for the admin Revenue chart (once per token; a retried redeem changes nothing).</summary>
+    private void Record(string playerId, GooglePlayProduct item, string token, string? orderId, decimal? price, string? currency)
+    {
+        var tokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+        var amount = price is > 0 and < 100_000_000 ? decimal.Round(price.Value, 2) : (decimal?)null;
+        var cur = currency?.Trim().ToUpperInvariant() is { Length: 3 } c && c.All(char.IsAsciiLetterUpper) ? c : null;
+        try
+        {
+            _db.Tx(ctx => ctx.Database.ExecuteSql($"""
+                INSERT INTO google_play_purchases (token_hash, order_id, player_id, product_id, coins, amount, currency, credited_at)
+                VALUES ({tokenHash}, {orderId}, {playerId}, {item.ProductId}, {item.Coins}, {amount}, {cur}, {_clock.UtcNow.UtcDateTime})
+                ON CONFLICT (token_hash) DO NOTHING
+                """));
+        }
+        catch (Exception ex)
+        {
+            // The coins are already credited; only the chart misses this one.
+            _log.LogWarning(ex, "Could not record Google Play purchase {OrderId} for revenue", orderId);
+        }
     }
 }

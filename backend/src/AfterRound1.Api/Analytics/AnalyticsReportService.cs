@@ -27,7 +27,8 @@ public sealed record SessionDay(DateOnly Day, long Sessions, long Players, doubl
 public sealed record StoryFunnelRow(int Number, string LevelId, string Opponent, long Reached, long Cleared, long ClearedInRange);
 public sealed record EconomyDay(DateOnly Day, long Earned, long Spent, long Bought, long Gifted, long TakenBack, long DuelWon, long DuelLost, long Reversed, long Other);
 public sealed record LedgerReasonRow(DateOnly Day, string Reason, string Direction, string Category, long Coins, long Entries);
-public sealed record RevenueDay(DateOnly Day, string Currency, long Orders, decimal Amount, long Refunds, decimal Refunded);
+/// <summary>Money in per day, currency and source: "web" (coin-pack checkout orders) or "google_play" (Android in-app purchases, at Google's listed price before its fee).</summary>
+public sealed record RevenueDay(DateOnly Day, string Currency, long Orders, decimal Amount, long Refunds, decimal Refunded, string Source = "web");
 public sealed record DuelDay(DateOnly Day, long Duels, long CoinsWon, long CoinsLost);
 /// <summary>One app on one day: people who used it, people who played a match on it, and the matches they played there.</summary>
 public sealed record PlatformDay(DateOnly Day, string Platform, long Active, long Played, long Matches);
@@ -270,6 +271,12 @@ public sealed class AnalyticsReportService
             SELECT COALESCE(f.d, r.d), COALESCE(f.currency, r.currency), COALESCE(f.n, 0), COALESCE(f.amt, 0), COALESCE(r.n, 0), COALESCE(r.amt, 0)
             FROM f FULL JOIN r ON r.d = f.d AND r.currency = f.currency ORDER BY 1, 2
             """, r => new RevenueDay(r.Date(0), r.Str(1), r.Long(2), r.Dec(3), r.Long(4), r.Dec(5)));
+        revenue.AddRange(q.Rows($"""
+            SELECT (g.credited_at AT TIME ZONE @tz)::date, COALESCE(g.currency, '?'), count(*), COALESCE(sum(g.amount), 0)
+            FROM google_play_purchases g LEFT JOIN players p ON p.id = g.player_id
+            WHERE g.credited_at >= @from_utc AND g.credited_at < @to_utc AND {Human}
+            GROUP BY 1, 2 ORDER BY 1, 2
+            """, r => new RevenueDay(r.Date(0), r.Str(1), r.Long(2), r.Dec(3), 0, 0, "google_play")));
 
         // ---- Slap duels: duels played (from the match records) and the coins people won and lost in them (ledger transfers).
         var duelCounts = q.Rows($"""

@@ -73,6 +73,22 @@ public sealed class MatchPlatform
     public DateTimeOffset JoinedAt { get; init; }
 }
 
+/// <summary>
+/// A Google Play coin purchase credited in the Android app, for the admin Revenue chart: keyed by the purchase token's hash (one row per
+/// purchase), with the price Google listed to the buyer (as the app reported it; it doesn't decide what is credited).
+/// </summary>
+public sealed class GooglePlayPurchase
+{
+    public required string TokenHash { get; init; }
+    public string? OrderId { get; init; }
+    public required string PlayerId { get; init; }
+    public required string ProductId { get; init; }
+    public long Coins { get; init; }
+    public decimal? Amount { get; init; }
+    public string? Currency { get; init; }
+    public DateTimeOffset CreditedAt { get; init; }
+}
+
 /// <summary>Concurrent players, sampled once a minute: people (not bots or admins) with a lobby connection, and how many of them were in a match.</summary>
 public sealed class OnlineSample
 {

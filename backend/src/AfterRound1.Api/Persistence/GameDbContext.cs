@@ -44,6 +44,7 @@ public sealed class GameDbContext : DbContext
     public DbSet<OnlineSample> OnlineSamples => Set<OnlineSample>();
     public DbSet<PlayerPlatformDay> PlatformDays => Set<PlayerPlatformDay>();
     public DbSet<MatchPlatform> MatchPlatforms => Set<MatchPlatform>();
+    public DbSet<GooglePlayPurchase> GooglePlayPurchases => Set<GooglePlayPurchase>();
     public DbSet<ItemGrant> ItemGrants => Set<ItemGrant>();
     public DbSet<PlayerNotice> Notices => Set<PlayerNotice>();
 
@@ -424,6 +425,19 @@ public sealed class GameDbContext : DbContext
             b.Property(x => x.PlayerId).HasMaxLength(64);
             b.Property(x => x.Platform).HasMaxLength(16);
             b.HasIndex(x => new { x.Day, x.Platform });
+        });
+
+        m.Entity<GooglePlayPurchase>(b =>
+        {
+            b.ToTable("google_play_purchases");
+            b.HasKey(x => x.TokenHash);
+            b.Property(x => x.TokenHash).HasMaxLength(64);
+            b.Property(x => x.OrderId).HasMaxLength(128);
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.ProductId).HasMaxLength(64);
+            b.Property(x => x.Currency).HasMaxLength(3);
+            b.Property(x => x.Amount).HasPrecision(14, 2);
+            b.HasIndex(x => x.CreditedAt);
         });
 
         m.Entity<MatchPlatform>(b =>

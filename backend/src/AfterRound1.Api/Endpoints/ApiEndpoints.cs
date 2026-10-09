@@ -359,13 +359,13 @@ public static class ApiEndpoints
         }).RequireAuthorization();
 
         // Google Play Billing (Android app): the coin packs as Play products, and redeeming a purchase token for the coins.
-        api.MapGet("/purchases/google/products", (ClaimsPrincipal user, InMemoryStore store, AfterRound1.Api.Payments.IGooglePlayVerifier google) =>
+        api.MapGet("/purchases/google/products", (ClaimsPrincipal user, AfterRound1.Api.Payments.IGooglePlayVerifier google) =>
             Results.Ok(new
             {
                 enabled = google.Enabled,
                 accountTag = AfterRound1.Api.Payments.GooglePlayBilling.AccountTag(user.PlayerId()),
-                products = store.Catalog.Values.Where(i => i.Category == CatalogCategory.CoinPack && i.Enabled).OrderBy(i => i.SortOrder)
-                    .Select(i => new { productId = AfterRound1.Api.Payments.GooglePlayBilling.ProductId(i.Id), catalogId = i.Id, i.Name, coins = i.GrantsGameCoins, i.Description }),
+                products = AfterRound1.Api.Payments.GooglePlayBilling.Products
+                    .Select(p => new { productId = p.ProductId, catalogId = p.ProductId, name = p.Name, coins = p.Coins, description = $"{p.Coins:N0} Game Coins" }),
             })).RequireAuthorization();
 
         api.MapPost("/purchases/google", async (AfterRound1.Api.Payments.GooglePurchaseRequest req, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Payments.GooglePlayBilling billing, HttpContext http) =>

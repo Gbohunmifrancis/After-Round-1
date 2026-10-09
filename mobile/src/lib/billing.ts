@@ -17,13 +17,15 @@ import { useSession } from "@/shared/session";
 import type { Balance } from "@/shared/types";
 
 /**
- * Coin packs through Google Play Billing (Play's rule for digital goods in an Android app). The packs, coins and prices are the same
- * as on the web; the server (POST /purchases/google) checks every purchase with Google before crediting it, once per purchase token,
+ * Coin packs through Google Play Billing (Play's rule for digital goods in an Android app). The packs are the Play Console's products
+ * (the server lists them, with their coins); Google prices them in the buyer's currency. The server (POST /purchases/google) checks
+ * every purchase with Google before crediting it, once per purchase token,
  * and only then is the purchase consumed so it can be bought again. A purchase that was paid but never credited (app closed, no
  * connection) is picked up again the next time the shop opens.
  */
 
-export type CoinProduct = { productId: string; catalogId: string; name: string; coins: number; description: string; price: string | null };
+/** price: Google's display price ("₦700.00"); amount: the same as a number, when Google gave one. */
+export type CoinProduct = { productId: string; catalogId: string; name: string; coins: number; description: string; price: string | null; amount?: number | null };
 
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
@@ -39,9 +41,16 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 type ServerProducts = { enabled: boolean; accountTag: string; products: Omit<CoinProduct, "price">[] };
 
+/** What Google listed each product at for this buyer (from the store's product details): sent along for the admin Revenue chart only. */
+const listed = new Map<string, { price: number; currency: string }>();
+
 async function redeem(purchase: Purchase): Promise<{ status: string; coins: number; balance: Balance } | null> {
   if (!purchase.purchaseToken) return null;
-  const r = await api<{ status: string; coins: number; balance: Balance }>("/purchases/google", { method: "POST", body: JSON.stringify({ productId: purchase.productId, purchaseToken: purchase.purchaseToken }) });
+  const price = listed.get(purchase.productId);
+  const r = await api<{ status: string; coins: number; balance: Balance }>("/purchases/google", {
+    method: "POST",
+    body: JSON.stringify({ productId: purchase.productId, purchaseToken: purchase.purchaseToken, price: price?.price, currency: price?.currency }),
+  });
   useSession.getState().setBalance(r.balance);
   if (r.status === "credited") await finishTransaction({ purchase, isConsumable: true }).catch(() => undefined);
   return r;
@@ -81,9 +90,15 @@ export function useCoinStore(onCredited: (coins: number) => void, onError: (mess
             if (!isUserCancelledError(e)) onError("The purchase didn't go through. You weren't charged.");
           }),
         );
-        const store = (await fetchProducts({ skus: server.products.map((p) => p.productId), type: "in-app" })) ?? [];
+        const store = ((await fetchProducts({ skus: server.products.map((p) => p.productId), type: "in-app" })) ?? []) as { id: string; displayPrice: string; price?: number | null; currency: string }[];
         if (!alive) return;
-        setProducts(server.products.map((p) => ({ ...p, price: (store as { id: string; displayPrice: string }[]).find((x) => x.id === p.productId)?.displayPrice ?? null })));
+        for (const x of store) if (x.price != null && x.currency) listed.set(x.id, { price: x.price, currency: x.currency });
+        setProducts(
+          server.products.map((p) => {
+            const x = store.find((y) => y.id === p.productId);
+            return { ...p, price: x?.displayPrice ?? null, amount: x?.price ?? null };
+          }),
+        );
         // Paid earlier but never credited: credit it now.
         const owed = await getAvailablePurchases().catch(() => [] as Purchase[]);
         for (const p of owed) await redeem(p).catch(() => undefined);

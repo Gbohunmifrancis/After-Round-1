@@ -106,9 +106,23 @@ export default function Shop() {
   }
 
   const current = tabs.find((t) => t.key === tab)!;
-  const list = items.filter((i) => i.category === tab);
+  // On Android the coin packs are the Play Console's products (Google prices them); elsewhere the web packs.
+  const playPacks: ShopItemView[] = store.products.map((p) => ({
+    id: p.productId,
+    category: "CoinPack",
+    name: p.name,
+    description: p.description,
+    priceGameCoins: 0,
+    priceMoney: p.amount != null ? String(p.amount) : null,
+    grantsGameCoins: p.coins,
+    theme: "",
+    owned: false,
+    equipped: false,
+  }));
+  const packs = playPacks.length ? playPacks : items.filter((i) => i.category === "CoinPack");
+  const list = tab === "CoinPack" ? packs : items.filter((i) => i.category === tab);
   const rate = (i: ShopItemView) => (i.priceMoney ? i.grantsGameCoins / Number(i.priceMoney) : 0);
-  const bestPack = items.filter((i) => i.category === "CoinPack").sort((a, b) => rate(b) - rate(a))[0]?.id;
+  const bestPack = packs.filter((i) => rate(i) > 0).sort((a, b) => rate(b) - rate(a))[0]?.id;
 
   const actionFor = (item: ShopItemView) =>
     item.equipped ? (
@@ -236,7 +250,7 @@ export default function Shop() {
                   {item.category === "CoinPack" && item.id === bestPack && <Text style={s.best}>BEST VALUE</Text>}
                   {item.category === "CoinPack" ? (
                     <Btn
-                      label={store.busy === pack?.productId ? "Opening Google Play…" : (pack?.price ?? `₦ ${Number(item.priceMoney ?? 0).toLocaleString()}`)}
+                      label={store.busy === pack?.productId ? "Opening Google Play…" : (pack?.price ?? (pack ? "Google Play" : `₦ ${Number(item.priceMoney ?? 0).toLocaleString()}`))}
                       tone="yellow"
                       size="sm"
                       busy={store.busy === pack?.productId}

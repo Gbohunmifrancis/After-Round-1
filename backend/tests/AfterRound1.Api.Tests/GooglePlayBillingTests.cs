@@ -45,26 +45,32 @@ public class GooglePlayBillingTests : IClassFixture<GooglePlayFactory>
         var (client, _) = await _factory.PlayerAsync("Buyer");
         var products = await client.GetFromJsonAsync<JsonElement>("/api/v1/purchases/google/products");
         Assert.True(products.GetProperty("enabled").GetBoolean());
-        Assert.Contains(products.GetProperty("products").EnumerateArray(), p => p.GetProperty("productId").GetString() == "coins_500" && p.GetProperty("coins").GetInt64() == 600);
+        // The Play Console's six products, in shop order.
+        Assert.Equal(["coins_500_game", "coins_1200", "coins_3000", "coins_6500", "coins_14000", "coins_30000"], products.GetProperty("products").EnumerateArray().Select(p => p.GetProperty("productId").GetString()));
+        Assert.Contains(products.GetProperty("products").EnumerateArray(), p => p.GetProperty("productId").GetString() == "coins_500_game" && p.GetProperty("coins").GetInt64() == 500);
 
         var before = (await client.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("balance").GetProperty("gameCoinsAvailable").GetInt64();
         var token = Token("paid");
-        var first = await (await client.PostAsJsonAsync("/api/v1/purchases/google", new { productId = "coins_500", purchaseToken = token })).Content.ReadFromJsonAsync<JsonElement>();
+        var first = await (await client.PostAsJsonAsync("/api/v1/purchases/google", new { productId = "coins_500_game", purchaseToken = token, price = 700m, currency = "ngn" })).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("credited", first.GetProperty("status").GetString());
-        Assert.Equal(before + 600, first.GetProperty("balance").GetProperty("gameCoinsAvailable").GetInt64());
+        Assert.Equal(before + 500, first.GetProperty("balance").GetProperty("gameCoinsAvailable").GetInt64());
 
         // The same token again (a retry or a replay) never pays twice.
-        var again = await (await client.PostAsJsonAsync("/api/v1/purchases/google", new { productId = "coins_500", purchaseToken = token })).Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(before + 600, again.GetProperty("balance").GetProperty("gameCoinsAvailable").GetInt64());
+        var again = await (await client.PostAsJsonAsync("/api/v1/purchases/google", new { productId = "coins_500_game", purchaseToken = token, price = 700m, currency = "NGN" })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(before + 500, again.GetProperty("balance").GetProperty("gameCoinsAvailable").GetInt64());
+
+        // Recorded once for the admin Revenue chart, at the price Google listed.
+        var row = _factory.Services.GetRequiredService<AfterRound1.Api.Persistence.Db>().Read(ctx => ctx.GooglePlayPurchases.Single(g => g.OrderId == $"GPA.{token}"));
+        Assert.Equal((500L, 700m, "NGN"), (row.Coins, row.Amount!.Value, row.Currency));
     }
 
     [Fact]
     public async Task Unknown_pending_foreign_and_guest_purchases_are_not_credited()
     {
         var (client, _) = await _factory.PlayerAsync("Careful");
-        Assert.Equal("INVALID_PURCHASE", await TestAuth.CodeOf(await client.PostAsJsonAsync("/api/v1/purchases/google", new { productId = "coins_500", purchaseToken = Token("fake") })));
+        Assert.Equal("INVALID_PURCHASE", await TestAuth.CodeOf(await client.PostAsJsonAsync("/api/v1/purchases/google", new { productId = "coins_500_game", purchaseToken = Token("fake") })));
         Assert.Equal("INVALID_PURCHASE", await TestAuth.CodeOf(await client.PostAsJsonAsync("/api/v1/purchases/google", new { productId = "hand_gold", purchaseToken = Token("paid") })));
-        Assert.Equal("INVALID_PURCHASE", await TestAuth.CodeOf(await client.PostAsJsonAsync("/api/v1/purchases/google", new { productId = "coins_500", purchaseToken = Token("other") })));
+        Assert.Equal("INVALID_PURCHASE", await TestAuth.CodeOf(await client.PostAsJsonAsync("/api/v1/purchases/google", new { productId = "coins_500_game", purchaseToken = Token("other") })));
         var pending = await (await client.PostAsJsonAsync("/api/v1/purchases/google", new { productId = "coins_1200", purchaseToken = Token("pending") })).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("pending", pending.GetProperty("status").GetString());
 
@@ -72,7 +78,7 @@ public class GooglePlayBillingTests : IClassFixture<GooglePlayFactory>
         var guest = await (await anonymous.PostAsJsonAsync("/api/v1/auth/guest", new { })).Content.ReadFromJsonAsync<JsonElement>();
         var guestClient = _factory.CreateClient();
         guestClient.DefaultRequestHeaders.Authorization = new("Bearer", guest.GetProperty("accessToken").GetString());
-        var res = await guestClient.PostAsJsonAsync("/api/v1/purchases/google", new { productId = "coins_500", purchaseToken = Token("paid") });
+        var res = await guestClient.PostAsJsonAsync("/api/v1/purchases/google", new { productId = "coins_500_game", purchaseToken = Token("paid") });
         Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
     }
 }
