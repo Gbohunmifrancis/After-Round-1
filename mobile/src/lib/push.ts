@@ -33,11 +33,24 @@ Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
 });
 
+/**
+ * Android channels (the server picks one per message: Social/PushService.cs). Challenges and room invites, and news, are heads-up alerts
+ * (HIGH: a banner over whatever is on screen, with sound); friends coming online stay in the tray. A channel's importance can't be
+ * raised once created, so the first builds' quiet "social" and "news" channels are replaced by these.
+ */
 async function channels() {
   if (Platform.OS !== "android") return;
-  await Notifications.setNotificationChannelAsync("social", { name: "Challenges and friends", importance: Notifications.AndroidImportance.DEFAULT, vibrationPattern: [0, 120], lightColor: "#f6c744" });
-  await Notifications.setNotificationChannelAsync("news", { name: "News and events", importance: Notifications.AndroidImportance.DEFAULT });
+  await Notifications.setNotificationChannelAsync("invites", { name: "Challenges and invites", importance: Notifications.AndroidImportance.HIGH, vibrationPattern: [0, 160, 80, 160], lightColor: "#f6c744", sound: "default" });
+  await Notifications.setNotificationChannelAsync("friends", { name: "Friends coming online", importance: Notifications.AndroidImportance.DEFAULT, vibrationPattern: [0, 120], lightColor: "#2ed38f" });
+  await Notifications.setNotificationChannelAsync("announcements", { name: "News and events", importance: Notifications.AndroidImportance.HIGH, sound: "default" });
   await Notifications.setNotificationChannelAsync("reminders", { name: "Reminders", importance: Notifications.AndroidImportance.LOW });
+  await Notifications.deleteNotificationChannelAsync("social").catch(() => undefined);
+  await Notifications.deleteNotificationChannelAsync("news").catch(() => undefined);
+}
+
+/** Whether this phone lets the app show notifications at all (they can be switched off in the phone's settings). */
+export async function notificationsAllowed(): Promise<boolean> {
+  return granted();
 }
 
 async function granted() {
@@ -93,6 +106,7 @@ async function scheduleReminders() {
 function open(data: Record<string, unknown> | undefined) {
   if (!data || !useSession.getState().refreshToken) return;
   if (data.type === "challenge" && typeof data.token === "string") router.push(`/challenge/${data.token}`);
+  else if (data.type === "room" && typeof data.roomCode === "string" && /^[A-Z0-9]{4,10}$/.test(data.roomCode)) router.push(`/room/${data.roomCode}`);
   else if (data.type === "friend") router.push("/players");
   else if (data.type === "news" && typeof data.link === "string" && NEWS_LINKS.has(data.link)) router.push(data.link as "/");
 }

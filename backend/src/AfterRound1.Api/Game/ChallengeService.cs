@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace AfterRound1.Api.Game;
 
 public sealed record CreateChallengeRequest(string? ChallengedPlayerId, int? ScoreTarget, bool? Ranked, bool? UseAuction);
-public sealed record ChallengeView(string Id, string ChallengerId, string ChallengerName, string? ChallengedId, string? ChallengedName, int ScoreTarget, bool Ranked, bool UseAuction, string Status, string? MatchId, string? Token, DateTimeOffset ExpiresAt);
+public sealed record ChallengeView(string Id, string ChallengerId, string ChallengerName, string? ChallengedId, string? ChallengedName, int ScoreTarget, bool Ranked, bool UseAuction, string Status, string? MatchId, string? Token, DateTimeOffset ExpiresAt, string? ChallengerAvatarId = null);
 
 public sealed class ChallengeService
 {
@@ -131,7 +131,7 @@ public sealed class ChallengeService
         Expire(c);
         var challenger = _store.Players.GetValueOrDefault(c.ChallengerId);
         var challenged = c.ChallengedId is null ? null : _store.Players.GetValueOrDefault(c.ChallengedId);
-        return new ChallengeView(c.Id, c.ChallengerId, challenger?.DisplayName ?? "?", c.ChallengedId, challenged?.DisplayName, c.ScoreTarget, c.Ranked, c.UseAuction, c.Status.ToString(), c.MatchId, includeToken ? c.Token : null, c.ExpiresAt);
+        return new ChallengeView(c.Id, c.ChallengerId, challenger?.DisplayName ?? "?", c.ChallengedId, challenged?.DisplayName, c.ScoreTarget, c.Ranked, c.UseAuction, c.Status.ToString(), c.MatchId, includeToken ? c.Token : null, c.ExpiresAt, challenger?.AvatarId);
     }
 
     private void Expire(Challenge c)

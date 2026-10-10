@@ -21,12 +21,11 @@ import { useIsGuest, useSession } from "@/lib/session";
 import type { ShopItemView } from "@/lib/types";
 
 const tabs: { key: ShopItemView["category"]; label: string; icon: IconName | "coin"; title: string; tagline: string }[] = [
-  { key: "Outfit", label: "Wardrobe", icon: "user", title: "Outfits", tagline: "Show your style. Rep your roots." },
-  { key: "HandSkin", label: "Hand Skins", icon: "sparkle", title: "Hand Skins", tagline: "Different hands. Same energy." },
-  { key: "Character", label: "Characters", icon: "users", title: "Characters", tagline: "Play as someone with a story. Some can't be bought, only earned." },
-  { key: "RoomTheme", label: "Room Themes", icon: "home", title: "Room Themes", tagline: "Set the table your way." },
-  { key: "ChantPack", label: "Chant Packs", icon: "music", title: "Chant Packs", tagline: "Original beats, no borrowed music." },
   { key: "CoinPack", label: "Coins", icon: "coin", title: "Game Coins", tagline: "Top up through secure hosted checkout." },
+  { key: "HandSkin", label: "Hands", icon: "sparkle", title: "Hand Skins", tagline: "Different hands. Same energy." },
+  { key: "Character", label: "Characters", icon: "users", title: "Characters", tagline: "Play as someone with a story. Some can't be bought, only earned." },
+  { key: "Outfit", label: "Wardrobe", icon: "user", title: "Outfits", tagline: "Show your style. Rep your roots." },
+  { key: "RoomTheme", label: "Rooms", icon: "home", title: "Room Themes", tagline: "Set the table your way." },
 ];
 
 export default function ShopPage() {
@@ -151,9 +150,15 @@ function Shop() {
   return (
     <Shell hud>
       <Confetti fireKey={burst} count={90} />
-      <section className="relative -mx-4 h-56 overflow-hidden">
-        <img src={characters.kechi} alt="" className="absolute left-1/2 top-0 h-[115%] -translate-x-1/2 object-contain" style={{ maskImage: "linear-gradient(180deg,#000 65%,transparent)" }} />
-        <p className="marker absolute left-4 top-6 -rotate-6 text-2xl leading-[0.95] text-green-glow/80">
+      <section className="relative -mx-4 h-44 overflow-hidden">
+        {/* Feathered all round, so the art never shows as a box behind the words. */}
+        <img
+          src={characters.kechi}
+          alt=""
+          className="absolute left-1/2 top-0 h-[120%] -translate-x-1/2 object-contain"
+          style={{ maskImage: "radial-gradient(ellipse 46% 78% at 50% 38%, #000 62%, transparent 100%)", WebkitMaskImage: "radial-gradient(ellipse 46% 78% at 50% 38%, #000 62%, transparent 100%)" }}
+        />
+        <p className="marker absolute left-4 top-4 -rotate-6 text-xl leading-[0.95] text-green-glow/80">
           Good
           <br />
           people
@@ -162,38 +167,54 @@ function Shop() {
           <br />
           games
         </p>
-        <p className="marker absolute right-4 top-16 rotate-6 text-right text-lg leading-[0.95] text-cream/70">
+        <p className="marker absolute right-4 top-11 rotate-6 text-right text-base leading-[0.95] text-cream/70">
           Same culture
           <br />
           more wins
         </p>
-        <button className="btn3d dark sm absolute bottom-3 right-4" onClick={() => router.push("/profile")}>
-          <Icon name="user" size={16} /> Edit Profile
-        </button>
       </section>
 
-      <div className="scrollbar-none -mx-4 flex gap-1.5 overflow-x-auto px-4" role="tablist">
-        {shownTabs.map((t) => (
+      {/* Your coins, up front, with the way to top up. */}
+      <div className="mb-3 flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-yellow/20 to-yellow/5 py-2.5 pl-3.5 pr-2.5 shadow-[inset_0_0_0_1.5px_rgba(246,199,68,.45)]">
+        <i className="coin shrink-0" style={{ ["--s" as string]: "1.9rem" }} aria-hidden />
+        <div className="min-w-0">
+          <div className="font-[family-name:var(--font-heading)] text-2xl leading-none text-yellow">{(coins ?? 0).toLocaleString()}</div>
+          <div className="text-[11px] font-bold text-cream/80">Game Coins</div>
+        </div>
+        {!app && (
           <button
-            key={t.key}
-            role="tab"
-            aria-selected={tab === t.key}
+            className="ml-auto rounded-xl bg-gradient-to-b from-[#ffe27a] to-yellow-deep px-3.5 py-2 text-[13px] font-black text-ink shadow-[0_4px_0_#7a5208] active:translate-y-0.5"
+            data-sfx="open"
             onClick={() => {
-              setTab(t.key);
+              setTab("CoinPack");
               setMsg(null);
             }}
-            className={`relative flex min-w-[5.6rem] shrink-0 flex-col items-center gap-0.5 rounded-t-2xl px-2 pb-2 pt-2.5 text-[11px] font-black transition ${tab === t.key ? "bg-gradient-to-b from-green to-green-deep text-soft shadow-[inset_0_-3px_0_#f6c744]" : "bg-ink-soft text-muted"}`}
           >
-            {t.icon === "coin" ? <i className="coin" style={{ ["--s" as string]: "1.4rem" }} /> : <Icon name={t.icon} size={22} />}
-            {t.label}
-            {/* Pulsing badge to draw attention to the Coins tab */}
-            {t.key === "CoinPack" && tab !== "CoinPack" && (
-              <span className="absolute -right-0.5 -top-0.5 animate-pulse rounded-full bg-yellow px-1 py-px text-[8px] font-black leading-none text-ink shadow-sm">
-                TOP UP
-              </span>
-            )}
+            + Top up
           </button>
-        ))}
+        )}
+      </div>
+
+      <div className="flex gap-1" role="tablist">
+        {shownTabs.map((t) => {
+          const on = tab === t.key;
+          const gold = t.key === "CoinPack" && !on;
+          return (
+            <button
+              key={t.key}
+              role="tab"
+              aria-selected={on}
+              onClick={() => {
+                setTab(t.key);
+                setMsg(null);
+              }}
+              className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-t-2xl px-1 pb-2 pt-2.5 text-[11px] font-black transition ${on ? "bg-gradient-to-b from-green to-green-deep text-soft shadow-[inset_0_-3px_0_#f6c744]" : gold ? "bg-gradient-to-b from-[#ffe27a] to-yellow-deep text-ink" : "bg-ink-soft text-muted"}`}
+            >
+              {t.icon === "coin" ? <i className="coin" style={{ ["--s" as string]: "1.4rem" }} /> : <Icon name={t.icon} size={22} />}
+              <span className="w-full truncate text-center">{t.label}</span>
+            </button>
+          );
+        })}
       </div>
       <section className="panel flat -mx-1 rounded-t-none p-4">
         <h2 className="title-3d text-2xl">{current.title}</h2>

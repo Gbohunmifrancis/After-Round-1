@@ -1,12 +1,12 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, BackHandler, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { sfx, sound as engine } from "@/lib/sound";
 import { confirm } from "@/ui/overlays";
-import { Avatar, Body, Btn, Heading, IconBtn, Panel, Title } from "@/ui/kit";
+import { Avatar, Body, Btn, Heading, IconBtn, Img, Panel, Title } from "@/ui/kit";
 import { hands } from "@/ui/hands";
 import { LOCATIONS } from "@/constants/locations";
 import { C, F } from "@/ui/theme";
@@ -14,7 +14,17 @@ import { available, callNumber, layHand, legalForMe, newMatch, nextDrop, type Ma
 import { accuracy, botDuelAccuracy, DUEL, gaugePosition, rate, resolveDuel, seeded, zoneCenter, type Difficulty, type DuelOutcome, type Rating } from "@/game/rules";
 import { sound, success, tap, thud } from "@/lib/feedback";
 import { saveMatch, useSync } from "@/lib/offline";
+import { DuelRings, GUARD_ASPECT, sprite } from "@/components/match/SlapDuel";
+import { ASSETS } from "@/shared/asset-index";
+import { useFrameCallback, useSharedValue } from "react-native-reanimated";
 import { useLocal } from "@/lib/session";
+import { useSession } from "@/shared/session";
+import type { TargetAvailability } from "@/shared/types";
+import type { TableReveal, TableSeat } from "@/three/TableScene";
+
+// The same 3D table as online play (loaded on first use; the flat board below stands in if 3D can't run on this phone).
+const TableScene = lazy(() => import("@/three/TableScene").then((x) => ({ default: x.TableScene })));
+const NO_AUCTION = new Set<number>();
 
 export default function Match() {
   const params = useLocalSearchParams<{ difficulty?: string; to?: string }>();
@@ -22,11 +32,13 @@ export default function Match() {
   const to = [3, 5, 7].includes(Number(params.to)) ? Number(params.to) : 3;
   const [m, setM] = useState<MatchState>(() => newMatch(difficulty, to));
   const { name, avatarId, room } = useLocal();
+  const mySkin = useSession((x) => x.player?.equippedHandSkin) ?? "hand-classic";
 
   // Reveal → next drop (or a fresh pick) once the fingers have been seen.
   useEffect(() => {
     if (m.phase !== "reveal") return;
-    const t = setTimeout(() => setM((s) => nextDrop(s)), 1800);
+    // long enough for the hands to slam on the table and the count to land
+    const t = setTimeout(() => setM((s) => nextDrop(s)), 2600);
     return () => clearTimeout(t);
   }, [m.phase, m.drops.length]);
 
@@ -69,12 +81,12 @@ export default function Match() {
 
         {m.phase === "done" ? (
           <View style={{ flex: 1, justifyContent: "center" }}>
-            <Finish m={m} />
+            <Finish m={m} name={name ?? "You"} avatarId={avatarId} skin={mySkin} />
           </View>
         ) : (
           <View style={{ flex: 1, justifyContent: "center", gap: 10, paddingBottom: 8 }}>
             <Seat name="Computer" avatar="avatar-bot" score={m.bot} ring={C.bot} called={m.botTarget} difficulty={m.difficulty} />
-            <Table m={m} />
+            <Board m={m} name={name ?? "You"} avatarId={avatarId} skin={mySkin} onPick={(n) => setM((s) => callNumber(s, n))} />
             <Seat name={name ?? "You"} avatar={avatarId} score={m.me} ring={C.greenGlow} called={m.myTarget} />
             <View>
               {m.phase === "pick" && <PickNumber m={m} onPick={(n) => setM((s) => callNumber(s, n))} />}
@@ -116,7 +128,56 @@ function Seat({ name, avatar, score, ring, called, difficulty }: { name: string;
   );
 }
 
-/** The table: a tilted wooden board with a kente rim; the hands land on it and the total shows in the middle. */
+/** The 3D table, fed from the offline match: you and the computer as two seats, the numbers you can call, the drop and the count. */
+function Board({ m, name, avatarId, skin, onPick }: { m: MatchState; name: string; avatarId?: string | null; skin: string; onPick: (n: number) => void }) {
+  const can = available(m);
+  const targets: TargetAvailability[] = Array.from({ length: 11 }, (_, n) => ({
+    target: n,
+    status: n === m.myTarget || n === m.botTarget ? "Selected" : can.includes(n) ? "Reachable" : "DisabledByRule",
+    heldBy: n === m.myTarget ? "me" : n === m.botTarget ? "bot" : null,
+  }));
+  const seats: TableSeat[] = [
+    { playerId: "me", name, avatarId: avatarId ?? "avatar-1", isBot: false, isMe: true, skin, locked: m.phase === "drop" ? false : m.myTarget !== null, color: C.greenGlow, score: m.me, target: m.myTarget },
+    { playerId: "bot", name: "Computer", avatarId: "avatar-bot", isBot: true, isMe: false, skin: "hand-classic", locked: m.botTarget !== null, color: C.bot, score: m.bot, target: m.botTarget },
+  ];
+  const r = m.phase === "reveal" ? m.reveal : null;
+  const key = `${m.id}:${m.drops.length}`;
+  const reveal: TableReveal | null = useMemo(
+    () => (r ? { key, fingers: { me: r.fingers, bot: r.botFingers }, winners: r.winner ? [r.winner] : [], rawTotal: r.total, transformedTotal: r.total } : null),
+    [r, key],
+  );
+  useEffect(() => {
+    if (r?.winner === "me") success();
+  }, [r]);
+  const phase = m.phase === "pick" ? "targets" : m.phase === "drop" ? "fingers" : "reveal";
+  const flat = <Table m={m} />;
+  return (
+    <Suspense fallback={flat}>
+      <TableScene
+        phase={phase}
+        targets={targets}
+        range={{ min: 0, max: 10 }}
+        me="me"
+        selected={m.myTarget}
+        interactive={m.phase === "pick"}
+        inAuction={NO_AUCTION}
+        seats={seats}
+        reveal={reveal}
+        reducedMotion={false}
+        onPick={(n) => {
+          if (m.phase !== "pick" || !can.includes(n) || n === m.botTarget) return;
+          tap();
+          sfx("lock");
+          onPick(n);
+        }}
+        center={r ? <Text style={s.totalText}>{r.total}</Text> : undefined}
+        fallback={flat}
+      />
+    </Suspense>
+  );
+}
+
+/** The flat board (when 3D can't run): a tilted wooden board with a kente rim; the hands land on it and the total shows in the middle. */
 function Table({ m }: { m: MatchState }) {
   const r = m.phase === "reveal" ? m.reveal : null;
   const [slam] = useState(() => new Animated.Value(0));
@@ -237,11 +298,11 @@ function RevealLine({ m }: { m: MatchState }) {
 }
 
 /** End of the match: the slap duel, then the result. */
-function Finish({ m }: { m: MatchState }) {
+function Finish({ m, name, avatarId, skin }: { m: MatchState; name: string; avatarId?: string | null; skin: string }) {
   const won = m.me > m.bot;
   const [duel, setDuel] = useState<{ outcome: DuelOutcome; mine: Rating } | null>(null);
   const { pending } = useSync();
-  if (!duel) return <SlapDuel won={won} difficulty={m.difficulty} seed={m.seed} onDone={setDuel} />;
+  if (!duel) return <SlapDuel won={won} difficulty={m.difficulty} seed={m.seed} skin={skin} name={name} avatarId={avatarId} onDone={setDuel} />;
   const line =
     duel.outcome === "Hit"
       ? won
@@ -253,9 +314,7 @@ function Finish({ m }: { m: MatchState }) {
           ? won
             ? "They dodged it!"
             : "You dodged it!"
-          : won
-            ? "You froze. No slap."
-            : "The computer froze. No slap.";
+          : "No slap this time.";
   return (
     <Panel style={{ alignItems: "center", gap: 12 }}>
       <Title size={48} tone={won ? "gold" : "coral"}>
@@ -275,52 +334,71 @@ function Finish({ m }: { m: MatchState }) {
 }
 
 /**
- * The slap duel (practice offline: no coins move). A needle sweeps the gauge; press once as close to the centre of the green as
- * you can. The winner's precision is the slap, the loser's is the dodge, exactly as online.
+ * The slap duel (practice offline: no coins move), drawn like the online one: the table from above, your hand and the computer's in
+ * their skins, and the gold ring closing on the green; press once as it sits on the green. The winner's precision is the slap, the
+ * loser's the dodge, exactly as online; a slapper who never presses still lands a weak slap.
  */
-function SlapDuel({ won, difficulty, seed, onDone }: { won: boolean; difficulty: Difficulty; seed: number; onDone: (r: { outcome: DuelOutcome; mine: Rating }) => void }) {
+function SlapDuel({ won, difficulty, seed, skin, name, avatarId, onDone }: { won: boolean; difficulty: Difficulty; seed: number; skin: string; name: string; avatarId?: string | null; onDone: (r: { outcome: DuelOutcome; mine: Rating }) => void }) {
   const [{ rng, zone }] = useState(() => {
     const r = seeded(seed ^ 0x5eed);
     return { rng: r, zone: zoneCenter(r) };
   });
   const period = DUEL.periodMs;
-  const [width, setWidth] = useState(300);
+  const [box, setBox] = useState({ w: 0, h: 0 });
   const [started, setStarted] = useState<number | null>(null);
   const [mine, setMine] = useState<Rating | null>(null);
-  const [needle] = useState(() => new Animated.Value(0));
+  const [outcome, setOutcome] = useState<DuelOutcome | null>(null);
+  const [swing] = useState(() => new Animated.Value(0));
+  const [shake] = useState(() => new Animated.Value(0));
+  const needle = useSharedValue(0);
+  const clock = useSharedValue({ start: 0, live: false });
+  const ticker = useFrameCallback(() => {
+    const c = clock.value;
+    if (!c.live) return;
+    const ph = (Math.max(0, Date.now() - c.start) / period) % 2;
+    needle.value = ph < 1 ? ph : 2 - ph;
+  }, false);
   const done = useRef(false);
 
   function finish(myAcc: number, myRating: Rating) {
     if (done.current) return;
     done.current = true;
-    needle.stopAnimation();
+    clock.set({ start: clock.value.start, live: false });
+    ticker.setActive(false);
     const botAcc = botDuelAccuracy(difficulty, rng);
     const r = won ? resolveDuel(myAcc, botAcc) : resolveDuel(botAcc, myAcc);
     setMine(myRating);
-    if (r.outcome === "Hit" || r.outcome === "Glancing") {
-      sound("slap", 0.5 + 0.4 * r.intensity);
-      thud(true);
-    } else sound("dodge", 0.5);
-    setTimeout(() => onDone({ outcome: r.outcome, mine: myRating }), 1200);
+    setOutcome(r.outcome);
+    Animated.timing(swing, { toValue: 1, duration: 160, easing: Easing.in(Easing.quad), useNativeDriver: true }).start();
+    setTimeout(() => {
+      if (r.outcome === "Hit" || r.outcome === "Glancing") {
+        sound("slap", 0.5 + 0.4 * r.intensity);
+        thud(true);
+        shake.setValue(1);
+        Animated.timing(shake, { toValue: 0, duration: 380, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+      } else sound("dodge", 0.5);
+    }, 160);
+    setTimeout(() => onDone({ outcome: r.outcome, mine: myRating }), 1900);
   }
 
   useEffect(() => {
     const go = setTimeout(() => {
-      setStarted(Date.now());
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(needle, { toValue: 1, duration: period, easing: Easing.linear, useNativeDriver: true }),
-          Animated.timing(needle, { toValue: 0, duration: period, easing: Easing.linear, useNativeDriver: true }),
-        ]),
-      ).start();
+      const now = Date.now();
+      setStarted(now);
+      clock.set({ start: now, live: true });
+      ticker.setActive(true);
     }, 900);
-    return () => clearTimeout(go);
-  }, [needle, period]);
+    return () => {
+      clearTimeout(go);
+      ticker.setActive(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  // Nobody pressed within the window: frozen.
+  // Nobody pressed within the window: the slapper still slaps (weakly); a defender who never moves can't dodge.
   useEffect(() => {
     if (started === null) return;
-    const t = setTimeout(() => finish(0, "Frozen"), DUEL.windowMs);
+    const t = setTimeout(() => (won ? finish(0.2, "Weak") : finish(0, "Frozen")), DUEL.windowMs);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started]);
@@ -331,21 +409,64 @@ function SlapDuel({ won, difficulty, seed, onDone }: { won: boolean; difficulty:
     finish(accuracy(pos, zone), rate(pos, zone));
   }
 
-  const greenW = DUEL.good * 2 * width;
+  const landed = outcome === "Hit" || outcome === "Glancing";
+  const meSide = { name, avatarId: avatarId ?? "avatar-1", skin, isBot: false };
+  const botSide = { name: "Computer", avatarId: "avatar-bot", skin: "hand-classic", isBot: true };
+  const slapper = won ? meSide : botSide;
+  const defender = won ? botSide : meSide;
+  const shakeX = shake.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [0, -8, 8, -6, 0] });
+  const swingDown = swing.interpolate({ inputRange: [0, 1], outputRange: [0, outcome === "Dodged" ? 1.16 : 0.84] });
+  const gH = box.h * 0.58;
   return (
-    <Panel style={{ alignItems: "center", gap: 16 }}>
-      <Title size={40} tone={won ? "gold" : "coral"}>
-        {won ? "Slap time!" : "Dodge it!"}
-      </Title>
-      <Body muted style={{ textAlign: "center" }}>
-        {won ? "You won. Stop the needle in the green to land a big slap." : "You lost. Stop the needle closer to the green than the computer to dodge."}
-      </Body>
-      <View style={s.gauge} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-        <View style={[s.zone, { left: zone * width - greenW / 2, width: greenW }]} />
-        <View style={[s.zoneCore, { left: zone * width - DUEL.perfect * width, width: DUEL.perfect * 2 * width }]} />
-        <Animated.View style={[s.needle, { transform: [{ translateX: needle.interpolate({ inputRange: [0, 1], outputRange: [0, width - 4] }) }] }]} />
+    <Panel style={{ gap: 12 }}>
+      <View style={{ alignItems: "center" }}>
+        <Title size={30} tone={won ? "gold" : "coral"}>
+          SLAP TIME!
+        </Title>
+        <Body muted style={{ textAlign: "center" }}>
+          {won ? "You won: you slap the computer." : "You lost: the computer slaps you."} Practice, no coins move.
+        </Body>
       </View>
-      {mine ? <Heading style={{ color: C.yellow }}>{mine}!</Heading> : <Btn label={started === null ? "Get ready…" : won ? "SLAP!" : "DODGE!"} size="xl" tone={won ? "coral" : "yellow"} disabled={started === null} style={{ alignSelf: "stretch" }} onPress={press} />}
+      <Animated.View style={[s.duelScene, { transform: [{ translateX: shakeX }] }]} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+        <LinearGradient colors={["#8a5529", "#5a3416", "#2a1608"]} start={{ x: 0.5, y: 0.3 }} end={{ x: 0.5, y: 1.1 }} style={StyleSheet.absoluteFill} />
+        {box.w > 0 && (
+          <>
+            <View style={[s.duelGuard, { width: gH * GUARD_ASPECT, height: gH, left: box.w / 2 - (gH * GUARD_ASPECT) / 2, top: box.h * 0.66 - gH / 2 }]}>
+              {[0, 1].map((side) => (
+                <View key={side} style={[s.duelHalf, outcome === "Dodged" ? { transform: [{ translateX: side === 0 ? -box.h * 0.12 : box.h * 0.12 }, { rotate: side === 0 ? "-12deg" : "12deg" }] } : null]}>
+                  <Img source={sprite(defender.skin, "guard")} style={[s.duelHalfImg, { left: side === 0 ? 0 : "-100%" }]} contentFit="contain" />
+                </View>
+              ))}
+            </View>
+            <DuelRings w={box.w} h={box.h} duel={{ zoneCenter: zone, goodBand: DUEL.good }} mine={needle} show={!outcome} intro={started === null} locked={!!mine} />
+            <Animated.View style={[s.duelSlap, { height: box.h * 0.4, top: box.h * 0.02, transform: [{ translateY: Animated.multiply(swingDown, box.h * 0.4) }, { rotate: "180deg" }] }]}>
+              <Img source={sprite(slapper.skin, outcome ? "swing" : "slap")} style={StyleSheet.absoluteFill} contentFit="contain" />
+            </Animated.View>
+          </>
+        )}
+        {landed && <Img source={ASSETS["/assets/armory/fx/impact-pah.webp"]} style={s.duelPah} contentFit="contain" />}
+        {outcome === "Dodged" && <Img source={ASSETS["/assets/armory/fx/dodge-whiff.webp"]} style={s.duelWhiff} contentFit="contain" />}
+        <View style={[s.duelTag, { top: 8 }]}>
+          <Avatar id={slapper.avatarId} size={22} ring={C.yellow} isBot={slapper.isBot} />
+          <Text style={s.duelTagText} numberOfLines={1}>
+            {won ? "You" : "Computer"}
+          </Text>
+        </View>
+        <View style={[s.duelTag, { bottom: 8 }]}>
+          <Avatar id={defender.avatarId} size={22} ring={C.coral} isBot={defender.isBot} />
+          <Text style={s.duelTagText} numberOfLines={1}>
+            {won ? "Computer" : "You"}
+          </Text>
+        </View>
+      </Animated.View>
+      {mine ? (
+        <Heading style={{ color: C.yellow, textAlign: "center" }}>{mine}!</Heading>
+      ) : (
+        <>
+          <Text style={s.duelHint}>{started === null ? "Get ready…" : `Tap ${won ? "SLAP" : "DODGE"} as the gold ring closes on the green one`}</Text>
+          <Btn label={started === null ? "Get ready…" : won ? "SLAP!" : "DODGE!"} size="xl" tone={won ? "yellow" : "coral"} disabled={started === null} style={{ alignSelf: "stretch" }} onPress={press} />
+        </>
+      )}
     </Panel>
   );
 }
@@ -379,8 +500,14 @@ const s = StyleSheet.create({
   handGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 6 },
   hand: { width: 72, alignItems: "center", padding: 4, borderRadius: 16, backgroundColor: "rgba(10,14,34,0.6)", borderWidth: 2, borderColor: "rgba(255,255,255,0.12)" },
   handNum: { fontFamily: F.heading, fontSize: 15, color: C.cream },
-  gauge: { alignSelf: "stretch", height: 54, borderRadius: 16, backgroundColor: C.inkDeep, borderWidth: 2, borderColor: "rgba(255,255,255,0.15)", overflow: "hidden" },
-  zone: { position: "absolute", top: 0, bottom: 0, backgroundColor: "rgba(46,211,143,0.35)" },
-  zoneCore: { position: "absolute", top: 0, bottom: 0, backgroundColor: C.greenGlow },
-  needle: { position: "absolute", top: 0, bottom: 0, width: 4, backgroundColor: C.yellow },
+  duelScene: { width: "100%", maxWidth: 420, aspectRatio: 3 / 4, alignSelf: "center", borderRadius: 24, overflow: "hidden", borderWidth: 3, borderColor: "#3b210c" },
+  duelGuard: { position: "absolute", flexDirection: "row", zIndex: 2 },
+  duelHalf: { flex: 1, overflow: "hidden" },
+  duelHalfImg: { position: "absolute", top: 0, bottom: 0, width: "200%" },
+  duelSlap: { position: "absolute", left: 0, right: 0, zIndex: 3 },
+  duelPah: { position: "absolute", left: "21%", top: "36%", width: "58%", aspectRatio: 1, zIndex: 5 },
+  duelWhiff: { position: "absolute", left: "15%", top: "62%", width: "70%", height: 110, zIndex: 5 },
+  duelTag: { position: "absolute", left: 8, maxWidth: "94%", flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, backgroundColor: "rgba(10,14,34,0.78)", paddingVertical: 3, paddingLeft: 3, paddingRight: 10, zIndex: 6 },
+  duelTagText: { fontFamily: F.bodyBlack, fontSize: 12, color: C.cream },
+  duelHint: { fontFamily: F.bodyBlack, fontSize: 14, color: C.cream, textAlign: "center" },
 });

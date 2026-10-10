@@ -387,6 +387,7 @@ export interface ChallengeView {
   matchId?: string | null;
   token?: string | null;
   expiresAt: string;
+  challengerAvatarId?: string | null;
 }
 
 /** A character's identity and perks (backend Economy/CharacterKits.cs). */

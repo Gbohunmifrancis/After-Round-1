@@ -64,7 +64,7 @@ public class PushTests : IClassFixture<PushFactory>
 
         (await challenger.PostAsJsonAsync("/api/v1/challenges", new { challengedPlayerId = targetId })).EnsureSuccessStatusCode();
         Assert.True(await SentContaining(token));
-        Assert.Contains(_factory.Expo.Sent, s => s.Contains("Pusher challenged you!"));
+        Assert.Contains(_factory.Expo.Sent, s => s.Contains("Pusher challenged you!") && s.Contains("\"channelId\":\"invites\"") && s.Contains("\"priority\":\"high\""));
 
         // A second challenge straight away is not pushed again.
         var before = _factory.Expo.Sent.Count(s => s.Contains(token));
@@ -111,5 +111,32 @@ public class PushTests : IClassFixture<PushFactory>
         // Bad input and non-admins are refused.
         Assert.Equal("INVALID_PUSH", await TestAuth.CodeOf(await admin.PostAsJsonAsync("/api/v1/admin/push", new { title = "x", body = "y", link = "https://evil.example" })));
         Assert.NotEqual(HttpStatusCode.OK, (await fan.PostAsJsonAsync("/api/v1/admin/push", new { title = "x", body = "y", link = "/" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Admins_can_send_to_a_chosen_list_of_players()
+    {
+        var (a, aId) = await _factory.PlayerAsync("Chosen One");
+        var (b, bId) = await _factory.PlayerAsync("Chosen Two");
+        var (_, leftOutId) = await _factory.PlayerAsync("Left Out");
+        var aToken = Token();
+        var bToken = Token();
+        (await a.PostAsJsonAsync("/api/v1/me/push-devices", new { token = aToken })).EnsureSuccessStatusCode();
+        (await b.PostAsJsonAsync("/api/v1/me/push-devices", new { token = bToken })).EnsureSuccessStatusCode();
+
+        var admin = await _factory.AdminAsync();
+        var reach = await (await admin.GetAsync($"/api/v1/admin/push/audience?playerIds={aId},{bId},{leftOutId}")).Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.Equal(2, reach.GetProperty("audience").GetProperty("devices").GetInt32());
+
+        var sent = await (await admin.PostAsJsonAsync("/api/v1/admin/push", new { title = "Tournament tonight", body = "You're on the list for the 8pm table.", link = "/play", playerIds = new[] { aId, bId } }))
+            .Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.Equal(2, sent.GetProperty("players").GetInt32());
+        Assert.True(await SentContaining(aToken));
+        Assert.True(await SentContaining(bToken));
+        Assert.Contains(_factory.Expo.Sent, s => s.Contains("Tournament tonight") && s.Contains("\"channelId\":\"announcements\""));
+
+        // Not a broadcast: a second chosen send straight away is fine, and an unknown player is refused.
+        (await admin.PostAsJsonAsync("/api/v1/admin/push", new { title = "Reminder", body = "Starting in 10 minutes.", link = "/play", playerIds = new[] { aId } })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync("/api/v1/admin/push", new { title = "x", body = "y", link = "/", playerIds = new[] { "plr_nobody" } })).StatusCode);
     }
 }

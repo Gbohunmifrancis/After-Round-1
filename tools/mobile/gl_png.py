@@ -2,9 +2,10 @@
 PNG copies of every texture the 3D table loads, for expo-gl.
 
 expo-gl decodes texture files with stb_image, which reads PNG/JPEG but not WebP, so a WebP texture uploads as nothing and the table
-renders blank. This writes mobile/assets/gl/** (the table and token textures from tools/mobile/bake_textures.ts, the default hands and
-each armory skin's finger poses) and mobile/src/three/gl-assets.ts. Flat art (tokens, hands) is palette-quantized to keep the app small;
-the table wood stays full colour. Run after bake_textures.ts or sync_assets.py.
+renders blank. This writes mobile/assets/gl/** (the table and token textures from tools/mobile/bake_textures.ts and every skin's palm-down
+table hands) and mobile/src/three/gl-assets.ts. Flat art (tokens, hands) is palette-quantized to keep the app small;
+the table wood stays full colour. The hands are the web's photo hands (frontend/public/assets/armory/<skin>/flat-0..5.webp), so run
+after tools/armory/flat_hands.py too.
 """
 from pathlib import Path
 from PIL import Image
@@ -13,15 +14,18 @@ ROOT = Path(__file__).resolve().parents[2]
 MOBILE = ROOT / "mobile"
 OUT = MOBILE / "assets" / "gl"
 MAX = 1024
+HAND_H = 400  # the table hands' height in px (a hand covers well under half the phone's width)
 
 
-def convert(src: Path, dst: Path, quantize: bool) -> None:
+def convert(src: Path, dst: Path, quantize: bool, height: int | None = None, dither: bool = False) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     im = Image.open(src).convert("RGBA")
+    if height and im.height > height:
+        im = im.resize((round(im.width * height / im.height), height), Image.LANCZOS)
     if max(im.size) > MAX:
         im.thumbnail((MAX, MAX), Image.LANCZOS)
     if quantize:
-        im = im.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+        im = im.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.FLOYDSTEINBERG if dither else Image.Dither.NONE)
     im.save(dst, optimize=True)
 
 
@@ -51,26 +55,26 @@ def main() -> None:
         lines.append(f'  "{src.stem}": require("{rel(dst)}"),')
     lines.append("};")
 
-    web = MOBILE / "assets" / "web"
-    lines.append("export const HAND_TEX: number[] = [")
-    for n in range(6):
-        dst = OUT / "hands" / f"hand-{n}.png"
-        convert(web / "hands" / f"hand-{n}.webp", dst, quantize=True)
-        lines.append(f'  require("{rel(dst)}"),')
-    lines.append("];")
-
-    lines.append("export const ARMORY_TEX: Record<string, number[]> = {")
-    for skin in sorted(p for p in (web / "armory").iterdir() if p.is_dir()):
-        files = [skin / f"fingers-{n}.webp" for n in range(6)]
+    # The table's hands: the owner's palm-down photos in each skin (tools/armory/flat_hands.py), and each pose's soft shadow.
+    armory = ROOT / "frontend" / "public" / "assets" / "armory"
+    lines.append("export const FLAT_TEX: Record<string, number[]> = {")
+    for skin in sorted(p for p in armory.iterdir() if p.is_dir()):
+        files = [skin / f"flat-{n}.webp" for n in range(6)]
         if not all(f.exists() for f in files):
             continue
         reqs = []
         for n, f in enumerate(files):
-            dst = OUT / "armory" / skin.name / f"fingers-{n}.png"
-            convert(f, dst, quantize=True)
+            dst = OUT / "flat" / skin.name / f"flat-{n}.png"
+            convert(f, dst, quantize=True, height=HAND_H, dither=True)
             reqs.append(f'require("{rel(dst)}")')
         lines.append(f'  "{skin.name}": [{", ".join(reqs)}],')
     lines.append("};")
+    lines.append("export const FLAT_SHADOW_TEX: number[] = [")
+    for n in range(6):
+        dst = OUT / "flat" / "shadow" / f"flat-shadow-{n}.png"
+        convert(ROOT / "frontend" / "public" / "assets" / "hands" / f"flat-shadow-{n}.webp", dst, quantize=True, height=HAND_H // 2)
+        lines.append(f'  require("{rel(dst)}"),')
+    lines.append("];")
     lines.append("")
 
     (MOBILE / "src" / "three" / "gl-assets.ts").write_text("\n".join(lines), encoding="utf-8")

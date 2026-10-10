@@ -330,6 +330,8 @@ export interface PushAudienceInfo {
   links: string[];
   maxTitle: number;
   maxBody: number;
+  /** Most players a "Chosen players" send can go to. */
+  maxSelected?: number;
 }
 
 export const admin = {
@@ -358,8 +360,8 @@ export const admin = {
   adjustCoins: (playerId: string, amount: number, reason: string) => request<AdminLedgerEntry>(`/players/${encodeURIComponent(playerId)}/coins`, json("POST", { amount, reason })),
 
   /** Push notifications to the mobile app: who a message would reach, and sending one (everyone who allows news, or one player). */
-  pushAudience: (playerId?: string) => request<PushAudienceInfo>(`/push/audience${qs({ playerId })}`),
-  sendPush: (body: { title: string; body: string; link: string; playerId?: string }) => request<PushAudience>("/push", json("POST", body)),
+  pushAudience: (playerId?: string, playerIds?: string[]) => request<PushAudienceInfo>(`/push/audience${qs({ playerId, playerIds: playerIds?.length ? playerIds.join(",") : undefined })}`),
+  sendPush: (body: { title: string; body: string; link: string; playerId?: string; playerIds?: string[] }) => request<PushAudience>("/push", json("POST", body)),
 
   live: () => request<LiveMatchView[]>("/live"),
   flags: () => request<FeatureFlagsView>("/flags"),

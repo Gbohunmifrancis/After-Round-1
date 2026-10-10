@@ -17,25 +17,27 @@ const SCREENS: Record<string, string> = {
   "/challenge": "Challenge a player",
 };
 
-/** Push a notification to the mobile app: to everyone who allows news, or to one player. */
+/** Push a notification to the mobile app: to everyone who allows news, to one player, or to a chosen list of players. */
 export default function NotificationsPage() {
   const { toast, confirm } = useAdmin();
-  const [who, setWho] = useState<"everyone" | "player">("everyone");
+  const [who, setWho] = useState<"everyone" | "player" | "chosen">("everyone");
   const [player, setPlayer] = useState<PresenceView | null>(null);
+  const [chosen, setChosen] = useState<PresenceView[]>([]);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [link, setLink] = useState("/");
   const [sending, setSending] = useState(false);
   const target = who === "player" ? player?.playerId : undefined;
-  const info = useAdminData(() => admin.pushAudience(target), `push:${target ?? "all"}`);
+  const chosenIds = who === "chosen" ? chosen.map((p) => p.playerId) : undefined;
+  const info = useAdminData(() => admin.pushAudience(target, chosenIds), `push:${target ?? (chosenIds ? `chosen:${chosenIds.join(",")}` : "all")}`);
   const maxTitle = info.data?.maxTitle ?? 65;
   const maxBody = info.data?.maxBody ?? 240;
   const reach = info.data?.audience;
-  const ready = title.trim().length > 0 && body.trim().length > 0 && (who === "everyone" || !!player) && (reach?.devices ?? 0) > 0;
+  const ready = title.trim().length > 0 && body.trim().length > 0 && (who === "everyone" || (who === "player" ? !!player : chosen.length > 0)) && (reach?.devices ?? 0) > 0;
 
   async function send() {
     const reason = await confirm({
-      title: who === "everyone" ? `Send to ${reach?.players ?? 0} players?` : `Send to ${player?.displayName}?`,
+      title: who === "player" ? `Send to ${player?.displayName}?` : `Send to ${reach?.players ?? 0} players?`,
       body: (
         <span>
           It goes to {reach?.devices ?? 0} phone{reach?.devices === 1 ? "" : "s"} straight away and can&apos;t be taken back.
@@ -48,7 +50,7 @@ export default function NotificationsPage() {
     if (reason === null) return;
     setSending(true);
     try {
-      const res = await admin.sendPush({ title: title.trim(), body: body.trim(), link, playerId: target });
+      const res = await admin.sendPush({ title: title.trim(), body: body.trim(), link, playerId: target, playerIds: chosenIds });
       toast(`Sent to ${res.devices} phone${res.devices === 1 ? "" : "s"}.`);
       setTitle("");
       setBody("");
@@ -64,7 +66,7 @@ export default function NotificationsPage() {
       <PageHeader
         eyebrow="Mobile app"
         title="Notifications"
-        sub="Send a push notification to players' phones. Only players who allow “News and events” in the app get these, and every send is in the audit log."
+        sub="Send a push notification to players' phones: everyone, one player, or a list you pick. Only players who allow “News and events” in the app get these, and every send is in the audit log."
       />
 
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
@@ -78,11 +80,13 @@ export default function NotificationsPage() {
               options={[
                 { value: "everyone", label: "Everyone" },
                 { value: "player", label: "One player" },
+                { value: "chosen", label: "Chosen players" },
               ]}
             />
           </div>
 
           {who === "player" && <PlayerPick value={player} onChange={setPlayer} />}
+          {who === "chosen" && <PlayersPick value={chosen} onChange={setChosen} max={info.data?.maxSelected ?? 500} />}
 
           <div>
             <Label htmlFor="push-title" hint={`${title.length}/${maxTitle}`}>
@@ -116,7 +120,11 @@ export default function NotificationsPage() {
               ) : (
                 <>
                   Reaches <b className="text-yellow">{reach.devices}</b> phone{reach.devices === 1 ? "" : "s"} · {reach.players} player{reach.players === 1 ? "" : "s"}
-                  {reach.devices === 0 && <span className="block text-xs text-muted">{who === "player" && !player ? "Pick a player first." : "Nobody here has notifications on yet."}</span>}
+                  {reach.devices === 0 && (
+                    <span className="block text-xs text-muted">
+                      {who === "player" && !player ? "Pick a player first." : who === "chosen" && chosen.length === 0 ? "Pick some players first." : "Nobody here has notifications on yet."}
+                    </span>
+                  )}
                 </>
               )}
             </div>
@@ -146,6 +154,67 @@ export default function NotificationsPage() {
           <p className="text-xs text-muted">Tapping it opens the app on {SCREENS[link] ?? link}.</p>
         </aside>
       </div>
+    </div>
+  );
+}
+
+/** Several players: search, tick to add or remove, and the picks as removable chips. */
+function PlayersPick({ value, onChange, max }: { value: PresenceView[]; onChange: (list: PresenceView[]) => void; max: number }) {
+  const [q, setQ] = useState("");
+  const query = useDebounced(q, 300);
+  const [hits, setHits] = useState<PresenceView[]>([]);
+  const picked = new Set(value.map((p) => p.playerId));
+
+  useEffect(() => {
+    if (query.trim().length < 2) return;
+    let live = true;
+    admin
+      .players(query.trim(), undefined, 0, 8, "player")
+      .then((r) => live && setHits(r.players.map((x) => x.player).filter((p) => !p.isBot)))
+      .catch(() => live && setHits([]));
+    return () => {
+      live = false;
+    };
+  }, [query]);
+
+  const toggle = (p: PresenceView) => onChange(picked.has(p.playerId) ? value.filter((x) => x.playerId !== p.playerId) : value.length >= max ? value : [...value, p]);
+  return (
+    <div>
+      <Label hint={`${value.length}/${max}`}>Players</Label>
+      <SearchField value={q} onChange={setQ} placeholder="Search by name, username or email" />
+      {query.trim().length >= 2 && (
+        <ul className="mt-2 space-y-1">
+          {hits.length === 0 && <li className="text-xs text-muted">No players found.</li>}
+          {hits.map((p) => (
+            <li key={p.playerId}>
+              <button className="flex w-full items-center gap-3 rounded-xl bg-ink-deep/60 p-2 text-left hover:bg-ink-deep" onClick={() => toggle(p)} aria-pressed={picked.has(p.playerId)}>
+                <Avatar id={p.avatarId} name={p.displayName} size={30} />
+                <span className="font-bold">{p.displayName}</span>
+                {p.username && <span className="text-xs text-muted">@{p.username}</span>}
+                <span className={`ml-auto flex h-5 w-5 items-center justify-center rounded-md ${picked.has(p.playerId) ? "bg-green text-soft" : "bg-white/10"}`} aria-hidden>
+                  {picked.has(p.playerId) && <Icon name="check" size={12} />}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {value.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {value.map((p) => (
+            <span key={p.playerId} className="flex items-center gap-1.5 rounded-full bg-green/15 py-1 pl-1 pr-2 text-xs font-black">
+              <Avatar id={p.avatarId} name={p.displayName} size={22} />
+              {p.displayName}
+              <button className="ml-0.5 text-muted hover:text-cream" aria-label={`Remove ${p.displayName}`} onClick={() => toggle(p)}>
+                <Icon name="x" size={11} />
+              </button>
+            </span>
+          ))}
+          <button className="text-xs font-bold text-muted underline" onClick={() => onChange([])}>
+            Clear
+          </button>
+        </div>
+      )}
     </div>
   );
 }

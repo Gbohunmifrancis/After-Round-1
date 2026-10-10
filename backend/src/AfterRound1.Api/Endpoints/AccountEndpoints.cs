@@ -188,9 +188,11 @@ public static class AccountEndpoints
         });
 
         // ---- Admin: push notifications to the mobile app (Social/PushService) ------------------------------------------------
-        admin.MapGet("/push/audience", (string? playerId, AfterRound1.Api.Social.PushService push) => Results.Ok(new
+        // playerIds: comma-separated, for a notification to a chosen list of players.
+        admin.MapGet("/push/audience", (string? playerId, string? playerIds, AfterRound1.Api.Social.PushService push) => Results.Ok(new
         {
-            audience = push.Audience(playerId),
+            audience = push.Audience(playerId, string.IsNullOrWhiteSpace(playerIds) ? null : playerIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)),
+            maxSelected = AfterRound1.Api.Social.PushService.MaxSelected,
             links = AfterRound1.Api.Social.PushService.Links,
             maxTitle = AfterRound1.Api.Social.PushService.MaxTitle,
             maxBody = AfterRound1.Api.Social.PushService.MaxBody,
@@ -198,7 +200,8 @@ public static class AccountEndpoints
         admin.MapPost("/push", (AfterRound1.Api.Social.PushBroadcastRequest req, HttpContext http, AfterRound1.Api.Social.PushService push, ContentService content) =>
         {
             var audience = push.Broadcast(req);
-            content.Audit(Actor(http), "push.send", string.IsNullOrWhiteSpace(req.PlayerId) ? "everyone" : req.PlayerId!,
+            var to = req.PlayerIds is { Count: > 0 } ids ? $"{ids.Count} players" : string.IsNullOrWhiteSpace(req.PlayerId) ? "everyone" : req.PlayerId!;
+            content.Audit(Actor(http), "push.send", to,
                 $"{req.Title} | {req.Body} | {req.Link} | {audience.Devices} devices");
             return Results.Ok(audience);
         });

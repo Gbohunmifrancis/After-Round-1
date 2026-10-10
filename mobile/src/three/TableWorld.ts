@@ -2,7 +2,8 @@ import type { ExpoWebGLRenderingContext } from "expo-gl";
 import { AppState, PixelRatio } from "react-native";
 import * as THREE from "three";
 import { sfx } from "@/lib/sound";
-import { fontsReady, glowTexture, loadArmoryHands, loadHands, shadowTexture, tableTopTexture, tokenTexture, woodSideTexture, type TokenState } from "./textures";
+import { FlatHand, HAND_LENGTH } from "./flatHand";
+import { fontsReady, glowTexture, loadFlatPoses, loadFlatShadows, tableTopTexture, tokenTexture, woodSideTexture, type TokenState } from "./textures";
 
 export type TablePhase = "lobby" | "targets" | "fingers" | "reveal" | "done";
 export type RevealStage = "ready" | "set" | "drop" | "count" | "done";
@@ -96,14 +97,18 @@ export function boardLayout(n: number): { x: number; z: number; s: number }[] {
   ring(n, TOKEN_R, 0.36, 0);
   return out;
 }
-// A low, close camera (the reference shot): the board fills the view and the hands reach in from the sides.
-const ELEV = THREE.MathUtils.degToRad(36);
-const LOOK = new THREE.Vector3(0, 0, 2.6);
-// Hands rest beyond the board's edge (wrists off the table) and slam towards the middle.
-const R_IDLE = 4.55;
-const R_LIFT = 4.7;
-const R_IMPACT = 3.35;
-const HAND_SIZE = 3.25;
+// Nearly top-down (as on the web): the board fills the view and every hand lies flat on it, cuff on the rim.
+const ELEV = THREE.MathUtils.degToRad(64);
+const LOOK = new THREE.Vector3(0, 0, 0.1);
+// Wrist distance from the middle: fists hover over the table's edge, wind up, and slam palm-down onto the board.
+const R_IDLE = TABLE_R + 0.9;
+const R_LIFT = TABLE_R + 1.1;
+/** On the board: the cuff on the rim, the hand flat on the wood. */
+const R_IMPACT = TABLE_R;
+const Y_IDLE = 1.2;
+const Y_LIFT = 2.4;
+/** Just clear of the tokens (sunk into the board at the reveal), so no token pokes through a hand. */
+const Y_IMPACT = 0.28;
 /** Where the first seat (you) sits: left of the camera, a little towards it; the others go round the far side to the right. */
 const SEAT_EDGE = 1.25;
 // The reveal is timed in beats of the chant: hands lift on the pickup and slam on the beat ("GBE-de ooh").
@@ -127,11 +132,11 @@ interface TokenObj {
 interface SeatObj {
   spec: SeatSpec;
   angle: number;
-  group: THREE.Group;
-  sprite: THREE.Sprite;
+  hand: FlatHand;
   glow: THREE.Sprite;
-  shadow: THREE.Mesh;
   shownFingers: number;
+  /** The skin whose cuff and colour the hand is wearing. */
+  skinKey: string | null;
   r: number;
   y: number;
 }
@@ -160,8 +165,9 @@ export class TableWorld {
   private tokenGeo = new THREE.CylinderGeometry(0.52, TOKEN_SIZE, 0.2, 48);
   private tokenBottom = new THREE.MeshStandardMaterial({ color: 0x2a160a });
   private seats = new Map<string, SeatObj>();
-  private handTex: THREE.Texture[] = [];
-  private skinTex = new Map<string, THREE.Texture[] | null>();
+  private poseTex = new Map<string, Promise<(THREE.Texture | null)[]>>();
+  private handShadows = loadFlatShadows();
+  private palm = new THREE.Vector3();
   private glowTex = glowTexture();
   private selRing!: THREE.Mesh;
   private centerLight!: THREE.PointLight;
@@ -210,7 +216,6 @@ export class TableWorld {
 
   async init() {
     await fontsReady();
-    this.handTex = await loadHands();
     if (this.disposed) return;
     this.buildLights();
     this.buildTable();
@@ -372,20 +377,33 @@ export class TableWorld {
   }
 
   private makeSeat(spec: SeatSpec): SeatObj {
-    const group = new THREE.Group();
-    const mat = new THREE.SpriteMaterial({ map: this.handTex[0], transparent: true, depthWrite: false });
-    mat.color.setRGB(...spec.skinTint);
-    const sprite = new THREE.Sprite(mat);
-    sprite.scale.set(2.3, 2.3, 1);
-    sprite.renderOrder = 5;
+    const hand = new FlatHand();
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: new THREE.Color(spec.color), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
-    glow.scale.set(2.6, 2.6, 1);
+    glow.scale.set(3.6, 3.6, 1);
     glow.renderOrder = 4;
-    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false }));
-    shadow.rotation.x = -Math.PI / 2;
-    group.add(glow, sprite);
-    this.scene.add(group, shadow);
-    return { spec, angle: 0, group, sprite, glow, shadow, shownFingers: 0, r: 3.9, y: 1.4 };
+    this.scene.add(hand.shadow, hand.root, glow);
+    void this.handShadows.then((list) => !this.disposed && hand.setShadows(list));
+    return { spec, angle: 0, hand, glow, shownFingers: -1, skinKey: null, r: R_IDLE, y: Y_IDLE };
+  }
+
+  /** A skin's six palm-down poses (bundled with the app); a skin the app has no photos for plays with the classic hand. */
+  private poses(key: string): Promise<(THREE.Texture | null)[]> {
+    let p = this.poseTex.get(key);
+    if (!p) {
+      p = loadFlatPoses(key);
+      this.poseTex.set(key, p);
+    }
+    return p;
+  }
+
+  /** The hand wears its skin: the poses with that skin's cuff fabric. */
+  private dressHand(seat: SeatObj) {
+    const key = seat.spec.armory ?? "classic";
+    if (seat.skinKey === key) return;
+    seat.skinKey = key;
+    void this.poses(key).then((list) => {
+      if (!this.disposed && seat.skinKey === key) seat.hand.setPoses(list);
+    });
   }
 
   // ---------------------------------------------------------------- state
@@ -415,20 +433,10 @@ export class TableWorld {
     }
     // seats: add/remove/update
     const wanted = new Set(s.seats.map((x) => x.playerId));
-    for (const spec of s.seats) {
-      const key = spec.armory;
-      if (key && !this.skinTex.has(key)) {
-        this.skinTex.set(key, null);
-        void loadArmoryHands(key).then((tex) => {
-          if (this.disposed) return;
-          this.skinTex.set(key, tex);
-          for (const seat of this.seats.values()) if (seat.spec.armory === key) seat.shownFingers = -1;
-        });
-      }
-    }
     for (const [id, seat] of this.seats) {
       if (!wanted.has(id)) {
-        this.scene.remove(seat.group, seat.shadow);
+        this.scene.remove(seat.hand.root, seat.hand.shadow, seat.glow);
+        seat.hand.dispose();
         this.seats.delete(id);
       }
     }
@@ -440,9 +448,8 @@ export class TableWorld {
         this.seats.set(spec.playerId, seat);
       }
       seat.spec = spec;
-      (seat.sprite.material as THREE.SpriteMaterial).color.setRGB(...spec.skinTint);
+      this.dressHand(seat);
       (seat.glow.material as THREE.SpriteMaterial).color.set(spec.color);
-      // me at the front (+z), everyone else clockwise around the table
       // You on the left, the others from the far side round to the right (1v1: face to face across the board, like the photo).
       const span = Math.PI * 2 - 2 * SEAT_EDGE;
       seat.angle = Math.PI + SEAT_EDGE + (n <= 1 ? 0 : (k / (n - 1)) * span);
@@ -530,8 +537,9 @@ export class TableWorld {
     const vf = THREE.MathUtils.degToRad(this.camera.fov / 2);
     const hf = Math.atan(Math.tan(vf) * this.camera.aspect);
     // Close-up: the board nearly fills the width; the hands reach in from beyond the frame (the reference shot).
-    const dW = 4.7 / Math.tan(hf);
-    const dH = (5.0 * Math.sin(ELEV) + 1.6) / Math.tan(vf);
+    // Near top-down and close: the number ring fills the view; the board's rim and the cuffs on it run to the frame's edge.
+    const dW = 3.8 / Math.tan(hf);
+    const dH = (3.9 * Math.sin(ELEV) + 0.2) / Math.tan(vf);
     this.dist = Math.max(dW, dH, 9);
     this.camera.updateProjectionMatrix();
     this.labelCamera.updateProjectionMatrix();
@@ -617,50 +625,58 @@ export class TableWorld {
     }
   }
 
-  private seatPose(seat: SeatObj, index: number, now: number, t: number) {
+  private seatPose(seat: SeatObj, now: number, t: number) {
     const s = this.state!;
     const { T_SET, T_DROP, T_IMPACT, T_DONE } = this.timeline();
     const beat = Math.sin(t * Math.PI * 2 * (1000 / (s.beatMs ?? BEAT_MS)) / 2);
-    const idle = { r: R_IDLE, y: 1.2 + (s.reducedMotion ? 0 : beat * 0.1), sx: 1, sy: 1, fingers: 0, tint: 1, glow: seat.spec.locked ? 0.55 : 0, glowColor: seat.spec.color, rot: 0 };
+    // waiting: a fist hovering over the edge, bouncing lightly to the beat
+    const idle = { r: R_IDLE, y: Y_IDLE + (s.reducedMotion ? 0 : beat * 0.12), pitch: 0.12, sx: 1, sy: 1, sz: 1, fingers: 0, dim: 0, glow: seat.spec.locked ? 0.55 : 0, glowColor: seat.spec.color, inner: 0 };
     const rv = s.reveal;
     if (!rv || this.revealKey !== rv.key) return idle;
     const el = now - this.revealStart;
     const fingers = rv.fingers[seat.spec.playerId] ?? 0;
-    const doneAt = T_DONE;
     const pose = { ...idle, glow: 0 };
     if (el < T_SET) {
+      // anticipation: lift and cock the wrist
       const k = easeOut(clamp01(el / T_SET));
       pose.r = lerp(R_IDLE, R_LIFT, k);
-      pose.y = lerp(1.2, 1.9, k);
+      pose.y = lerp(Y_IDLE, Y_LIFT, k);
+      pose.pitch = lerp(0.12, 0.35, k);
     } else if (el < T_DROP) {
       const k = easeOut(clamp01((el - T_SET) / (T_DROP - T_SET)));
       pose.r = R_LIFT;
-      pose.y = lerp(1.9, 2.3, k);
-      pose.rot = Math.sin(el / 30) * 0.05;
+      pose.y = lerp(Y_LIFT, Y_LIFT + 0.4, k);
+      pose.pitch = 0.35 + Math.sin(el / 30) * 0.03;
     } else if (el < T_IMPACT) {
+      // the drop: fast, stretched
       const k = easeIn(clamp01((el - T_DROP) / (T_IMPACT - T_DROP)));
       pose.r = lerp(R_LIFT, R_IMPACT, k);
-      pose.y = lerp(2.3, 0.7, k);
-      pose.sy = lerp(1, 1.12, k);
+      pose.y = lerp(Y_LIFT + 0.4, Y_IMPACT, k);
+      pose.pitch = lerp(0.35, 0, k);
+      pose.sz = lerp(1, 1.06, k);
     } else {
+      // landed palm-down: squash, then the fingers unfold to show the count
       pose.r = R_IMPACT;
-      pose.y = 0.7;
-      pose.fingers = fingers;
+      pose.y = Y_IMPACT;
+      pose.pitch = 0;
+      pose.fingers = el - T_IMPACT > 60 ? fingers : 0;
       const sq = clamp01((el - T_IMPACT) / 260);
       const spring = Math.exp(-sq * 5) * Math.cos(sq * 14);
-      pose.sx = 1 + spring * 0.22;
-      pose.sy = 1 - spring * 0.2;
-      if (el >= doneAt) {
+      pose.sx = 1 + spring * 0.07;
+      pose.sz = 1 - spring * 0.05;
+      if (el >= T_DONE) {
         const won = rv.winners.includes(seat.spec.playerId);
-        const anyWinner = rv.winners.length > 0;
-        const k = easeOut(clamp01((el - doneAt) / 300));
+        const k = easeOut(clamp01((el - T_DONE) / 300));
         if (won) {
+          // the winner pulses green-gold and bounces
+          pose.inner = 0.6 + Math.sin(t * 6) * 0.3;
           pose.glow = 0.75 + Math.sin(t * 6) * 0.2;
           pose.glowColor = "#2ed38f";
-          pose.y = 0.7 + (s.reducedMotion ? 0 : Math.abs(Math.sin(t * 5)) * 0.22);
-        } else if (anyWinner) {
-          pose.tint = lerp(1, 0.45, k);
-          pose.r = lerp(R_IMPACT, R_IMPACT + 0.4, k);
+          pose.y = Y_IMPACT + (s.reducedMotion ? 0 : Math.abs(Math.sin(t * 5)) * 0.25);
+        } else if (rv.winners.length > 0) {
+          // everyone else fades and slides gently back
+          pose.dim = k;
+          pose.r = lerp(R_IMPACT, R_IMPACT + 0.8, k);
         }
       }
     }
@@ -694,7 +710,7 @@ export class TableWorld {
       fire("drop", T_IMPACT, () => {
         sfx("slam");
         this.shake = 1;
-        for (const seat of this.seats.values()) this.burst(seat.group.position, seat.spec.color, 16);
+        for (const seat of this.seats.values()) this.burst(this.palmOf(seat), seat.spec.color, 16);
         this.cb.onStage("drop", { running: 0, index: -1 });
       });
       fire("done", T_DONE, () => {
@@ -707,7 +723,7 @@ export class TableWorld {
           else sfx("spotlight");
           for (const id of rv.winners) {
             const seat = this.seats.get(id);
-            if (seat) this.burst(seat.group.position, "#2ed38f", 30);
+            if (seat) this.burst(this.palmOf(seat), "#2ed38f", 30);
           }
         }
         this.cb.onStage("done", { running: rv.rawTotal, index: n });
@@ -715,40 +731,29 @@ export class TableWorld {
     }
     this.centerLight.intensity = rv && el > T_IMPACT ? 6 + Math.sin(t * 8) * 1.5 : lerp(this.centerLight.intensity, 0, 0.1);
 
-    const c = this.tmpCentre.set(0, 0.4, 0).project(this.camera);
-    let k = 0;
     for (const spec of s.seats) {
       const seat = this.seats.get(spec.playerId);
       if (!seat) continue;
-      const pose = this.seatPose(seat, k++, now, t);
+      const pose = this.seatPose(seat, now, t);
       seat.r = pose.r;
       seat.y = pose.y;
-      const x = Math.sin(seat.angle) * pose.r;
-      const z = -Math.cos(seat.angle) * pose.r;
-      seat.group.position.set(x, pose.y, z);
-      // The skin's own renders (cuff, bracelets) once they're in; the shared tinted hand until then.
-      const own = spec.armory ? this.skinTex.get(spec.armory) : null;
+      // flat on the board, fingers to the middle, cuff on the rim
       if (pose.fingers !== seat.shownFingers) {
         seat.shownFingers = pose.fingers;
-        (seat.sprite.material as THREE.SpriteMaterial).map = (own ?? this.handTex)[pose.fingers];
-        (seat.sprite.material as THREE.SpriteMaterial).needsUpdate = true;
+        seat.hand.show(pose.fingers);
       }
-      seat.sprite.scale.set(HAND_SIZE * pose.sx, HAND_SIZE * pose.sy, 1);
-      const sm = seat.sprite.material as THREE.SpriteMaterial;
-      const tint = own ? [1, 1, 1] : spec.skinTint;
-      sm.color.setRGB(tint[0] * pose.tint, tint[1] * pose.tint, tint[2] * pose.tint);
-      // fingers point at the table centre in screen space
-      const a = this.tmp.copy(seat.group.position).project(this.camera);
-      sm.rotation = Math.atan2(-(c.x - a.x) * this.camera.aspect, c.y - a.y) + pose.rot;
+      seat.hand.place(Math.sin(seat.angle) * pose.r, pose.y, -Math.cos(seat.angle) * pose.r, Math.PI - seat.angle, pose.pitch, { x: pose.sx, z: pose.sz ?? 1 }, pose.dim, pose.inner);
+      const palm = this.palmOf(seat);
+      seat.glow.position.copy(palm).setY(palm.y + 0.2);
       const gm = seat.glow.material as THREE.SpriteMaterial;
       gm.opacity = lerp(gm.opacity, pose.glow, 0.25);
       gm.color.set(pose.glowColor);
-      // blob shadow shrinks as the hand lifts
-      seat.shadow.position.set(x * 0.98, 0.02, z * 0.98);
-      const sh = THREE.MathUtils.clamp(1.3 - (pose.y - 0.8) * 0.35, 0.5, 1.3);
-      seat.shadow.scale.set(sh, sh, 1);
-      (seat.shadow.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.clamp(1 - (pose.y - 0.8) * 0.4, 0.25, 1);
     }
+  }
+
+  /** The middle of a hand's palm in world space (bursts, glow and contact shadow go there). */
+  private palmOf(seat: SeatObj) {
+    return seat.hand.root.localToWorld(this.palm.set(0, 0, -HAND_LENGTH * 0.45));
   }
 
   private burst(at: THREE.Vector3, color: string, count: number) {
@@ -852,7 +857,9 @@ export class TableWorld {
     for (const [id, seat] of this.seats) {
       const far = Math.cos(seat.angle);
       const r = 4.75 + Math.max(0, far) * 1.6;
-      out.seats[id] = this.project(new THREE.Vector3(Math.sin(seat.angle) * r, far > 0.3 ? 1.6 : -0.2, -Math.cos(seat.angle) * r), cam);
+      const p = this.project(new THREE.Vector3(Math.sin(seat.angle) * r, far > 0.3 ? 1.6 : -0.2, -Math.cos(seat.angle) * r), cam);
+      // Zoomed in, a seat's tag would fall off the frame: keep every tag inside it.
+      out.seats[id] = { x: Math.min(Math.max(p.x, 56), this.size.w - 56), y: Math.min(Math.max(p.y, 22), this.size.h - 22) };
     }
     for (const tok of this.tokens.values()) {
       out.tokens[tok.target] = this.project(new THREE.Vector3(tok.group.position.x + 0.42 * tok.s, tok.restY + 0.35 * tok.s, tok.group.position.z - 0.3 * tok.s), cam);

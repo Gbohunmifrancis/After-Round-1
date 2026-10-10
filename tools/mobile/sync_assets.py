@@ -27,6 +27,9 @@ for dirpath, _, files in os.walk(SRC):
     for f in sorted(files):
         if os.path.splitext(f)[1].lower() not in EXTS:
             continue
+        # The table's photo hands ship as PNG textures for the 3D table instead (tools/mobile/gl_png.py: expo-gl can't read WebP).
+        if f.startswith("flat-"):
+            continue
         rel = os.path.normpath(os.path.join(rel_dir, f))
         os.makedirs(os.path.join(DST, os.path.dirname(rel)), exist_ok=True)
         cut = os.path.join(CUTOUTS, rel)

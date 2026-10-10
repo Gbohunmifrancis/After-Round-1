@@ -1,7 +1,7 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { CharacterSheet, NeedleSpeed, PowerMeter, perkChips, powerLevel } from "@/components/CharacterSheet";
 import { useCoinStore } from "@/lib/billing";
 import { useCached } from "@/lib/cache";
@@ -21,12 +21,11 @@ import { C, F } from "@/ui/theme";
 
 type Cat = ShopItemView["category"];
 const tabs: { key: Cat; label: string; icon: IconName | "coin"; title: string; tagline: string }[] = [
-  { key: "Outfit", label: "Wardrobe", icon: "user", title: "Outfits", tagline: "Show your style. Rep your roots." },
-  { key: "HandSkin", label: "Hand Skins", icon: "sparkle", title: "Hand Skins", tagline: "Different hands. Same energy." },
-  { key: "Character", label: "Characters", icon: "users", title: "Characters", tagline: "Play as someone with a story. Some can't be bought, only earned." },
-  { key: "RoomTheme", label: "Room Themes", icon: "home", title: "Room Themes", tagline: "Set the table your way." },
-  { key: "ChantPack", label: "Chant Packs", icon: "music", title: "Chant Packs", tagline: "Original beats, no borrowed music." },
   { key: "CoinPack", label: "Coins", icon: "coin", title: "Game Coins", tagline: "Top up through Google Play." },
+  { key: "HandSkin", label: "Hands", icon: "sparkle", title: "Hand Skins", tagline: "Different hands. Same energy." },
+  { key: "Character", label: "Characters", icon: "users", title: "Characters", tagline: "Play as someone with a story. Some can't be bought, only earned." },
+  { key: "Outfit", label: "Wardrobe", icon: "user", title: "Outfits", tagline: "Show your style. Rep your roots." },
+  { key: "RoomTheme", label: "Rooms", icon: "home", title: "Room Themes", tagline: "Set the table your way." },
 ];
 
 /** Shop (the web's app/shop/page.tsx). Coin packs are bought through Google Play Billing. */
@@ -140,27 +139,42 @@ export default function Shop() {
       <Hud />
       <View style={s.hero}>
         <Img source={img(characters.kechi)} style={s.kechi} contentFit="contain" contentPosition="bottom" />
-        <LinearGradient colors={["transparent", "#10163a"]} style={[StyleSheet.absoluteFill, { top: "60%" }]} />
-        <Text style={[s.marker, { left: 16, top: 20, color: "rgba(46,211,143,0.8)", fontSize: 22, transform: [{ rotate: "-6deg" }] }]}>Good{"\n"}people{"\n"}great{"\n"}games</Text>
-        <Text style={[s.marker, { right: 16, top: 60, textAlign: "right", transform: [{ rotate: "6deg" }] }]}>Same culture{"\n"}more wins</Text>
-        <View style={{ position: "absolute", right: 16, bottom: 12 }}>
-          <Btn label="Edit Profile" icon="user" tone="dark" size="sm" onPress={() => router.navigate("/profile")} />
-        </View>
+        {/* Feathered all round, so the art never shows as a box behind the words. */}
+        <LinearGradient colors={["#10163a", "transparent"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[StyleSheet.absoluteFill, { right: "62%" }]} />
+        <LinearGradient colors={["transparent", "#10163a"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[StyleSheet.absoluteFill, { left: "62%" }]} />
+        <LinearGradient colors={["transparent", "#10163a"]} style={[StyleSheet.absoluteFill, { top: "58%" }]} />
+        <Text style={[s.marker, { left: 16, top: 14, color: "rgba(46,211,143,0.8)", fontSize: 20, transform: [{ rotate: "-6deg" }] }]}>Good{"\n"}people{"\n"}great{"\n"}games</Text>
+        <Text style={[s.marker, { right: 16, top: 44, textAlign: "right", transform: [{ rotate: "6deg" }] }]}>Same culture{"\n"}more wins</Text>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} style={{ marginHorizontal: -16, paddingHorizontal: 16, flexGrow: 0 }}>
+      {/* Your coins, up front, with the way to top up. */}
+      <View style={s.wallet}>
+        <Coin size={30} />
+        <View>
+          <Text style={s.walletCoins}>{(coins ?? 0).toLocaleString()}</Text>
+          <Text style={s.walletSub}>Game Coins</Text>
+        </View>
+        <Pressable onPress={() => setTab("CoinPack")} style={({ pressed }) => [s.topUp, pressed && { transform: [{ translateY: 2 }] }]} accessibilityRole="button">
+          <Text style={s.topUpText}>+ Top up</Text>
+        </Pressable>
+      </View>
+
+      <View style={s.tabs}>
         {tabs.map((t) => {
           const on = tab === t.key;
+          const gold = t.key === "CoinPack" && !on;
           return (
-            <Pressable key={t.key} onPress={() => setTab(t.key)} accessibilityRole="tab" accessibilityState={{ selected: on }}>
-              <LinearGradient colors={on ? [C.green, C.greenDeep] : [C.inkSoft, C.inkSoft]} style={[s.tab, on && { borderBottomColor: C.yellow }]}>
+            <Pressable key={t.key} onPress={() => setTab(t.key)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ flex: 1 }}>
+              <LinearGradient colors={on ? [C.green, C.greenDeep] : gold ? ["#ffe27a", C.yellowDeep] : [C.inkSoft, C.inkSoft]} style={[s.tab, on && { borderBottomColor: C.yellow }]}>
                 {t.icon === "coin" ? <Coin size={22} /> : <Icon name={t.icon} size={22} color={on ? C.soft : C.muted} />}
-                <Text style={[s.tabText, on && { color: C.soft }]}>{t.label}</Text>
+                <Text style={[s.tabText, on && { color: C.soft }, gold && { color: C.ink }]} numberOfLines={1}>
+                  {t.label}
+                </Text>
               </LinearGradient>
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
 
       <Panel flat style={{ marginTop: -14, borderTopLeftRadius: 0, borderTopRightRadius: 0, gap: 10 }}>
         <Title size={24}>{current.title}</Title>
@@ -328,10 +342,16 @@ export default function Shop() {
 }
 
 const s = StyleSheet.create({
-  hero: { height: 224, marginHorizontal: -16, overflow: "hidden" },
-  kechi: { position: "absolute", left: "15%", right: "15%", top: 0, height: "115%" },
+  hero: { height: 176, marginHorizontal: -16, overflow: "hidden" },
+  kechi: { position: "absolute", left: "18%", right: "18%", top: 0, height: "118%" },
+  wallet: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12, borderRadius: 18, paddingVertical: 10, paddingLeft: 14, paddingRight: 10, backgroundColor: "rgba(246,199,68,0.13)", borderWidth: 1.5, borderColor: "rgba(246,199,68,0.45)" },
+  walletCoins: { fontFamily: F.heading, fontSize: 24, color: C.yellow, lineHeight: 26 },
+  walletSub: { fontFamily: F.body, fontSize: 11, color: "rgba(244,235,208,0.8)" },
+  topUp: { marginLeft: "auto", borderRadius: 14, backgroundColor: C.yellow, paddingVertical: 9, paddingHorizontal: 14, borderBottomWidth: 4, borderBottomColor: "#7a5208" },
+  topUpText: { fontFamily: F.bodyBlack, fontSize: 13, color: C.ink },
+  tabs: { flexDirection: "row", gap: 4 },
   marker: { position: "absolute", fontFamily: F.marker, fontSize: 17, lineHeight: 18, color: "rgba(244,235,208,0.7)" },
-  tab: { minWidth: 88, alignItems: "center", gap: 2, paddingTop: 10, paddingBottom: 8, paddingHorizontal: 8, borderTopLeftRadius: 16, borderTopRightRadius: 16, borderBottomWidth: 3, borderBottomColor: "transparent" },
+  tab: { alignItems: "center", gap: 2, paddingTop: 10, paddingBottom: 8, paddingHorizontal: 2, borderTopLeftRadius: 16, borderTopRightRadius: 16, borderBottomWidth: 3, borderBottomColor: "transparent" },
   tabText: { fontFamily: F.bodyBlack, fontSize: 11, color: C.muted },
   guest: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 12, backgroundColor: "rgba(246,199,68,0.15)", padding: 10 },
   guestText: { flex: 1, fontFamily: F.bodyBlack, fontSize: 12, color: C.yellow },

@@ -277,7 +277,7 @@ export interface PresenceBatch {
 export type LobbyEventPayloads = {
   PresenceBatch: PresenceBatch;
   LeaderboardUpdated: LeaderboardView;
-  RoomInvite: { from: string; fromName: string; roomCode: string; roomName: string };
+  RoomInvite: { from: string; fromName: string; fromAvatarId?: string | null; roomCode: string; roomName: string; players?: number };
 };
 
 /**

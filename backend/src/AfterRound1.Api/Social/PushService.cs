@@ -27,8 +27,11 @@ public sealed class PushDeviceRow
 
 public sealed record PushDeviceRequest(string? Token, string? Platform, bool? Challenges, bool? Friends, bool? Announcements = null);
 
-/// <summary>An admin's notification: to everyone who allows news, or to one player. <c>Link</c> is the app screen it opens.</summary>
-public sealed record PushBroadcastRequest(string? Title, string? Body, string? Link, string? PlayerId);
+/// <summary>
+/// An admin's notification: to everyone who allows news, to one player, or to a chosen list of players (<c>PlayerIds</c>, up to
+/// <see cref="PushService.MaxSelected"/>). <c>Link</c> is the app screen it opens.
+/// </summary>
+public sealed record PushBroadcastRequest(string? Title, string? Body, string? Link, string? PlayerId, IReadOnlyList<string>? PlayerIds = null);
 
 public sealed record PushAudienceView(int Devices, int Players);
 
@@ -46,7 +49,8 @@ public sealed class PushOptions
 /// <summary>
 /// Push notifications to the mobile app, kept rare on purpose:
 /// <list type="bullet">
-/// <item>a challenge, only when the challenged player doesn't have the game open (at most one per challenger every 10 minutes);</item>
+/// <item>a challenge or a room invite, at once and as a heads-up alert (at most one per sender every 2 minutes; in the app the live popup
+/// shows it instead);</item>
 /// <item>a friend came online, only when you are away, at most one every 3 hours and never in the quiet hours (22:00–08:00 game time);</item>
 /// <item>the daily reminder is scheduled on the phone itself, not sent from here;</item>
 /// <item>news from the admin dashboard, to the players who allow it (at most one broadcast to everyone every 10 minutes).</item>
@@ -56,7 +60,12 @@ public sealed class PushOptions
 /// </summary>
 public sealed partial class PushService
 {
-    private static readonly TimeSpan ChallengeQuiet = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan ChallengeQuiet = TimeSpan.FromMinutes(2);
+    /// <summary>Android notification channels (the app creates them): invites pop up as heads-up alerts, news too, friends quietly.</summary>
+    public const string InvitesChannel = "invites";
+    public const string FriendsChannel = "friends";
+    public const string NewsChannel = "announcements";
+    public const int MaxSelected = 500;
     private static readonly TimeSpan FriendQuiet = TimeSpan.FromHours(3);
     private const int QuietFromHour = 22;
     private const int QuietToHour = 8;
@@ -132,18 +141,32 @@ public sealed partial class PushService
     public void Unregister(Player player, string token) =>
         _db.Tx(ctx => ctx.PushDevices.Where(d => d.Token == token && d.PlayerId == player.Id).ExecuteDelete());
 
-    /// <summary>"<i>Name</i> challenged you": only when the challenged player is away.</summary>
+    /// <summary>"<i>Name</i> challenged you": straight away, as an alert (the app shows its own popup instead while it is open).</summary>
     public void ChallengeReceived(Player challenger, string challengedId, string challengeId, string? token)
     {
-        if (_presence.IsConnected(challengedId) || !Throttle($"chal:{challenger.Id}:{challengedId}", ChallengeQuiet))
+        if (!Throttle($"chal:{challenger.Id}:{challengedId}", ChallengeQuiet))
         {
             return;
         }
 
         Send(challengedId, d => d.Challenges, new PushMessage(
             $"{challenger.DisplayName} challenged you!",
-            "Open After Round 1 to accept before it expires.",
-            new { type = "challenge", challengeId, token }));
+            "Tap to accept before it expires.",
+            new { type = "challenge", challengeId, token }), InvitesChannel, "high");
+    }
+
+    /// <summary>"<i>Name</i> invited you to their room": straight away, as an alert.</summary>
+    public void RoomInvited(Player from, string toId, string roomCode, string roomName)
+    {
+        if (!Throttle($"room:{from.Id}:{toId}", ChallengeQuiet))
+        {
+            return;
+        }
+
+        Send(toId, d => d.Challenges, new PushMessage(
+            $"{from.DisplayName} invited you to play",
+            $"Join {roomName} (code {roomCode}) before the game starts.",
+            new { type = "room", roomCode }), InvitesChannel, "high");
     }
 
     /// <summary>"<i>Name</i> is online": only to friends who are away, rarely, and never at night.</summary>
@@ -164,21 +187,33 @@ public sealed partial class PushService
             Send(id, d => d.Friends, new PushMessage(
                 $"{friend.DisplayName} is online",
                 "Your friend just opened the game. Fancy a round?",
-                new { type = "friend", playerId = friend.Id }));
+                new { type = "friend", playerId = friend.Id }), FriendsChannel, "normal");
         }
     }
 
-    /// <summary>How many phones (and players) an admin notification would reach.</summary>
-    public PushAudienceView Audience(string? playerId) => _db.Read(ctx =>
+    /// <summary>How many phones (and players) an admin notification would reach: everyone, one player, or the chosen players.</summary>
+    public PushAudienceView Audience(string? playerId, IReadOnlyList<string>? playerIds = null) => _db.Read(ctx =>
     {
         var q = ctx.PushDevices.AsNoTracking().Where(d => d.Announcements);
-        if (!string.IsNullOrWhiteSpace(playerId))
+        var ids = Targets(playerId, playerIds);
+        if (ids is not null)
         {
-            q = q.Where(d => d.PlayerId == playerId);
+            q = q.Where(d => ids.Contains(d.PlayerId));
         }
 
         return new PushAudienceView(q.Count(), q.Select(d => d.PlayerId).Distinct().Count());
     });
+
+    /// <summary>The players an admin notification is for (null = everyone).</summary>
+    private static List<string>? Targets(string? playerId, IReadOnlyList<string>? playerIds)
+    {
+        if (playerIds is { Count: > 0 })
+        {
+            return playerIds.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()).Distinct().ToList();
+        }
+
+        return string.IsNullOrWhiteSpace(playerId) ? null : [playerId.Trim()];
+    }
 
     /// <summary>Sends an admin's notification in the background; returns the audience it is going to.</summary>
     public PushAudienceView Broadcast(PushBroadcastRequest req)
@@ -186,7 +221,7 @@ public sealed partial class PushService
         var title = req.Title?.Trim() ?? "";
         var body = req.Body?.Trim() ?? "";
         var link = string.IsNullOrWhiteSpace(req.Link) ? "/" : req.Link.Trim();
-        var playerId = string.IsNullOrWhiteSpace(req.PlayerId) ? null : req.PlayerId.Trim();
+        var targets = Targets(req.PlayerId, req.PlayerIds);
         if (title.Length is 0 or > MaxTitle)
         {
             throw ApiException.BadRequest("INVALID_PUSH", $"Give it a title of up to {MaxTitle} characters.");
@@ -207,17 +242,22 @@ public sealed partial class PushService
             throw new ApiException("PUSH_DISABLED", "Push notifications are turned off on the server.", 503);
         }
 
-        if (playerId is not null && (!_store.Players.TryGetValue(playerId, out var p) || p.IsBot))
+        if (targets is { Count: > MaxSelected })
+        {
+            throw ApiException.BadRequest("INVALID_PUSH", $"Pick at most {MaxSelected} players (or send to everyone).");
+        }
+
+        if (targets is not null && targets.Any(id => !_store.Players.TryGetValue(id, out var p) || p.IsBot))
         {
             throw ApiException.NotFound("Player");
         }
 
-        if (playerId is null && !Throttle("broadcast", BroadcastQuiet))
+        if (targets is null && !Throttle("broadcast", BroadcastQuiet))
         {
             throw new ApiException("TOO_SOON", "A notification just went to everyone. Wait 10 minutes before sending another.", 429);
         }
 
-        var audience = Audience(playerId);
+        var audience = Audience(null, targets);
         var message = new PushMessage(title, body, new { type = "news", link });
         _ = Task.Run(async () =>
         {
@@ -230,9 +270,9 @@ public sealed partial class PushService
                     var page = _db.Read(ctx =>
                     {
                         var q = ctx.PushDevices.AsNoTracking().Where(d => d.Announcements);
-                        if (playerId is not null)
+                        if (targets is not null)
                         {
-                            q = q.Where(d => d.PlayerId == playerId);
+                            q = q.Where(d => targets.Contains(d.PlayerId));
                         }
 
                         if (after is not null)
@@ -247,7 +287,7 @@ public sealed partial class PushService
                         break;
                     }
 
-                    await SendTokensAsync(page, message, "news", 60 * 60 * 6);
+                    await SendTokensAsync(page, message, NewsChannel, 60 * 60 * 6, "high");
                     after = page[^1];
                 }
             }
@@ -284,7 +324,7 @@ public sealed partial class PushService
 
     private sealed record PushMessage(string Title, string Body, object Data);
 
-    private void Send(string playerId, Func<PushDeviceRow, bool> wants, PushMessage message)
+    private void Send(string playerId, Func<PushDeviceRow, bool> wants, PushMessage message, string channel, string priority)
     {
         if (!_options.Enabled || !_store.Players.TryGetValue(playerId, out var p) || p.IsBot || p.IsGuest)
         {
@@ -301,7 +341,7 @@ public sealed partial class PushService
                     return;
                 }
 
-                await SendTokensAsync(tokens, message, "social", 60 * 30);
+                await SendTokensAsync(tokens, message, channel, 60 * 30, priority);
             }
             catch (Exception ex)
             {
@@ -311,7 +351,7 @@ public sealed partial class PushService
     }
 
     /// <summary>Sends one message to these tokens, 100 per request (Expo's limit), and forgets tokens that are gone.</summary>
-    private async Task SendTokensAsync(IReadOnlyList<string> tokens, PushMessage message, string channel, int ttlSeconds)
+    private async Task SendTokensAsync(IReadOnlyList<string> tokens, PushMessage message, string channel, int ttlSeconds, string priority)
     {
         foreach (var batch in tokens.Chunk(100))
         {
@@ -323,7 +363,7 @@ public sealed partial class PushService
                 data = message.Data,
                 sound = "default",
                 channelId = channel,
-                priority = "normal",
+                priority,
                 ttl = ttlSeconds,
             }).ToList();
 
@@ -358,9 +398,17 @@ public sealed partial class PushService
         var i = 0;
         foreach (var ticket in data.EnumerateArray())
         {
-            if (i < tokens.Count && ticket.TryGetProperty("details", out var details) && details.TryGetProperty("error", out var error) && error.GetString() == "DeviceNotRegistered")
+            if (i < tokens.Count && ticket.TryGetProperty("details", out var details) && details.TryGetProperty("error", out var error))
             {
-                gone.Add(tokens[i]);
+                if (error.GetString() == "DeviceNotRegistered")
+                {
+                    gone.Add(tokens[i]);
+                }
+                else
+                {
+                    // e.g. InvalidCredentials: the project's FCM key isn't on EAS, so Android phones get nothing.
+                    _log.LogWarning("Expo push ticket error {Error}: {Message}", error.GetString(), ticket.TryGetProperty("message", out var m) ? m.GetString() : null);
+                }
             }
 
             i++;

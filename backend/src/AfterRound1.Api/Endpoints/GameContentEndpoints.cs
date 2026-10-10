@@ -113,7 +113,7 @@ public static class GameContentEndpoints
             Results.Ok(friends.Remove(players.Require(user.PlayerId()), playerId))).RequireAuthorization();
 
         api.MapPost("/invites", async (InviteRequest req, HttpContext http, ClaimsPrincipal user, PlayerService players, ChallengeService challenges, MatchmakingService mm,
-            RoomService rooms, IGameEventPublisher publisher, MatchOrchestrator orchestrator) =>
+            RoomService rooms, IGameEventPublisher publisher, MatchOrchestrator orchestrator, AfterRound1.Api.Social.PushService push) =>
         {
             var me = players.Require(user.PlayerId());
             var target = players.Require(req.ToPlayerId);
@@ -136,7 +136,8 @@ public static class GameContentEndpoints
                     return Results.Ok(new { kind = "room", roomCode = room.Code, botSeated = true });
                 }
 
-                await publisher.PublishToPlayerAsync(target.Id, "RoomInvite", new { from = me.Id, fromName = me.DisplayName, roomCode = room.Code, roomName = room.Name });
+                await publisher.PublishToPlayerAsync(target.Id, "RoomInvite", new { from = me.Id, fromName = me.DisplayName, fromAvatarId = me.AvatarId, roomCode = room.Code, roomName = room.Name, players = room.PlayerIds.Count });
+                push.RoomInvited(me, target.Id, room.Code, room.Name);
                 return Results.Ok(new { kind = "room", roomCode = room.Code, sent = true });
             }
 

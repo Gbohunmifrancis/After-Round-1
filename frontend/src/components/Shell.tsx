@@ -22,6 +22,7 @@ import { HowToPlay, openHowToPlay } from "./HowToPlay";
 import { InstallPrompt } from "./InstallPrompt";
 import { SideMenu, openSideMenu } from "./SideMenu";
 import { HiddenCowrie } from "./DailyHunt";
+import { InviteTakeover } from "./InviteTakeover";
 import { LiveAlerts } from "./LiveAlerts";
 import { SocialToasts } from "./SocialToasts";
 import { SpeedPicker } from "./SpeedPicker";
@@ -341,6 +342,7 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
           <HowToPlay />
           <SocialToasts />
           <LiveAlerts />
+          <InviteTakeover />
           <HiddenCowrie />
           <Modal open={install} onClose={() => setInstall(false)} title={<h2 className="title-3d text-3xl">Install the app</h2>}>
             <InstallPrompt force onDone={() => setInstall(false)} />
