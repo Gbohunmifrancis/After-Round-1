@@ -25,7 +25,8 @@ public sealed record PlayerDirectoryView(IReadOnlyList<PresenceView> Players, in
 public sealed record AdminPresenceRow(Player Player, PresenceView View);
 
 /// <summary>A page of the admin Players tab. <paramref name="ByStatus"/>: people (no bots) per status. <paramref name="AsOf"/>: when the presence snapshot was taken.</summary>
-public sealed record AdminDirectoryView(IReadOnlyList<AdminPresenceRow> Rows, int Total, int Online, IReadOnlyDictionary<string, int> ByStatus, DateTimeOffset AsOf);
+/// <summary><paramref name="ByStatus"/> and <paramref name="Online"/> count signed-up people only; <paramref name="Guests"/> is how many guests there are.</summary>
+public sealed record AdminDirectoryView(IReadOnlyList<AdminPresenceRow> Rows, int Total, int Online, IReadOnlyDictionary<string, int> ByStatus, DateTimeOffset AsOf, int Guests);
 
 /// <summary>Lobby topic "presence": the players whose status changed since the last batch (most recent first) and everyone online now.</summary>
 public sealed record PresenceBatch(IReadOnlyList<PresenceView> Players, int Online);
@@ -177,7 +178,9 @@ public sealed class PresenceService
     /// and sorted by status or last seen. Each (status, role, sort) list is built once per snapshot and reused by every admin poll until
     /// the snapshot is rebuilt (<c>Presence:DirectoryCacheMs</c>); only a name search walks the list.
     /// </summary>
-    public AdminDirectoryView AdminDirectory(string? query, string? status, string? role, string? sort, int skip, int take)
+    /// <remarks>"humans" means signed-up people (players and admins): guests only appear under the "guest" role. <paramref name="keep"/> is an
+    /// extra filter on the player (the admin app filter), applied before paging.</remarks>
+    public AdminDirectoryView AdminDirectory(string? query, string? status, string? role, string? sort, int skip, int take, Func<Player, bool>? keep = null)
     {
         var snap = Current();
         var st = string.IsNullOrWhiteSpace(status) ? "all" : status.Trim().ToLowerInvariant();
@@ -189,7 +192,7 @@ public sealed class PresenceService
             e = rl switch
             {
                 "all" => e,
-                "humans" => e.Where(x => !x.Player.IsBot),
+                "humans" => e.Where(x => !x.Player.IsBot && !x.Player.IsGuest),
                 "bot" or "bots" => e.Where(x => x.Player.IsBot),
                 _ => e.Where(x => !x.Player.IsBot && string.Equals(Roles.Of(x.Player), rl, StringComparison.Ordinal)),
             };
@@ -207,17 +210,24 @@ public sealed class PresenceService
                 _ => e, // the snapshot's order: online first, people before bots, most recently seen first
             }).ToList();
         });
-        var counts = snap.Counts ??= snap.Entries.Where(x => !x.Player.IsBot).GroupBy(x => x.Status.ToString()).ToDictionary(g => g.Key, g => g.Count());
+        var counts = snap.Counts ??= snap.Entries.Where(x => !x.Player.IsBot && !x.Player.IsGuest).GroupBy(x => x.Status.ToString()).ToDictionary(g => g.Key, g => g.Count());
+        var guests = snap.Guests ??= snap.Entries.Count(x => !x.Player.IsBot && x.Player.IsGuest);
         IReadOnlyList<Entry> matching = list;
+        if (keep is not null)
+        {
+            matching = matching.Where(x => keep(x.Player)).ToList();
+        }
+
         if (!string.IsNullOrWhiteSpace(query))
         {
             var q = query.Trim().TrimStart('@');
-            matching = list.Where(x => x.Player.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase) || (x.Player.Username?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+            matching = matching.Where(x => x.Player.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase) || (x.Player.Username?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
                 || x.Player.Id.Equals(q, StringComparison.Ordinal) || (x.Player.Email?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
         }
 
         var page = matching.Skip(Math.Max(0, skip)).Take(Math.Clamp(take, 1, 200)).Select(x => new AdminPresenceRow(x.Player, View(x.Player, x.Status, x.MatchId))).ToList();
-        return new AdminDirectoryView(page, matching.Count, snap.Online, counts, DateTimeOffset.UtcNow - Stopwatch.GetElapsedTime(snap.BuiltAt));
+        var online = counts.Where(c => c.Key != nameof(PresenceStatus.Offline)).Sum(c => c.Value);
+        return new AdminDirectoryView(page, matching.Count, online, counts, DateTimeOffset.UtcNow - Stopwatch.GetElapsedTime(snap.BuiltAt), guests);
     }
 
     /// <summary>People online right now (bots are never counted).</summary>
@@ -329,8 +339,11 @@ public sealed class PresenceService
         /// <summary>Admin lists derived from this snapshot, keyed by (status, role, sort); built on first use.</summary>
         public ConcurrentDictionary<string, List<Entry>> Views { get; } = new();
 
-        /// <summary>People per status (bots left out), for the admin filter chips.</summary>
+        /// <summary>Signed-up people per status (bots and guests left out), for the admin filter chips.</summary>
         public Dictionary<string, int>? Counts { get; set; }
+
+        /// <summary>How many guests (no account yet) there are.</summary>
+        public int? Guests { get; set; }
     }
 }
 

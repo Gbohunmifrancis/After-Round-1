@@ -8,7 +8,7 @@ import { Avatar } from "@/components/Avatar";
 import { Icon } from "@/components/Icon";
 import { Modal } from "@/components/Modal";
 import { admin, assetSrc, type CatalogItemView, type PresenceView } from "@/lib/admin";
-import { adminOps, newKey, type AdminRoleName, type OwnedItemView, type PlayerSort } from "@/lib/admin-ops";
+import { adminOps, newKey, type AdminRoleName, type OwnedItemView, type PlatformFilter, type PlayerSort } from "@/lib/admin-ops";
 import { useAdmin } from "../_components/AdminShell";
 import { Art, BotBadge, Coins, EmptyState, PageHeader, SearchField, Segmented, Spinner, TierBadge, Unavailable, timeAgo, useAdminData, useDebounced } from "../_components/ui";
 
@@ -34,6 +34,35 @@ function Face({ p, size = 44 }: { p: PresenceView; size?: number }) {
     );
   }
   return <Avatar id={p.avatarId} name={p.displayName} size={size} bot={p.isBot} />;
+}
+
+const PLATFORM_LOOK: Record<string, { label: string; glyph: string; cls: string }> = {
+  web: { label: "Web", glyph: "🌐", cls: "bg-[#38bdf8]/15 text-[#7dd3fc] ring-[#38bdf8]/30" },
+  android: { label: "Android", glyph: "📱", cls: "bg-green/15 text-green-glow ring-green/30" },
+  ios: { label: "iPhone", glyph: "📱", cls: "bg-white/10 text-soft ring-white/20" },
+};
+
+/** The apps a player used in the last 30 days; the most recent one is outlined. */
+function PlatformBadges({ platforms, last }: { platforms?: string[]; last?: string | null }) {
+  if (!platforms?.length) return null;
+  return (
+    <span className="flex shrink-0 gap-1">
+      {platforms.map((p) => {
+        const look = PLATFORM_LOOK[p];
+        if (!look) return null;
+        return (
+          <span
+            key={p}
+            title={p === last ? `${look.label} (most recent)` : look.label}
+            className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-black ring-1 ${look.cls} ${p === last ? "outline outline-1 outline-offset-1 outline-yellow/60" : ""}`}
+          >
+            <span aria-hidden>{look.glyph}</span>
+            {look.label}
+          </span>
+        );
+      })}
+    </span>
+  );
 }
 
 function RoleChip({ role }: { role: AdminRoleName }) {
@@ -79,10 +108,11 @@ function Players() {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [role, setRole] = useState<RoleFilter>("humans");
   const [sort, setSort] = useState<PlayerSort>("status");
+  const [platform, setPlatform] = useState<PlatformFilter>("all");
   const [page, setPage] = useState(0);
   const dq = useDebounced(q.trim(), 300);
-  const key = `${dq}|${status}|${role}|${sort}|${page}`;
-  const data = useAdminData(() => adminOps.players({ q: dq || undefined, status, role, sort, skip: page * PAGE, take: PAGE }), key);
+  const key = `${dq}|${status}|${role}|${sort}|${platform}|${page}`;
+  const data = useAdminData(() => adminOps.players({ q: dq || undefined, status, role, sort, platform, skip: page * PAGE, take: PAGE }), key);
   const [viewing, setViewing] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
@@ -105,7 +135,7 @@ function Players() {
       <PageHeader
         eyebrow="Players"
         title="The yard"
-        sub="Who's around right now and when everyone was last seen (refreshes every 15 s). Open a player to gift or take back items, adjust coins, change their role or moderate."
+        sub="Signed-up players: who's around now, when they were last seen and which app they play on (refreshes every 15 s). Guests appear only under the Guests filter, once they sign up they join the list. Open a player to gift or take back items, adjust coins, change their role or moderate."
       />
 
       <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -146,7 +176,7 @@ function Players() {
               reset();
             }}
             options={[
-              { value: "humans", label: "People" },
+              { value: "humans", label: "Accounts" },
               { value: "player", label: "Players" },
               { value: "guest", label: "Guests" },
               { value: "admin", label: "Admins" },
@@ -155,6 +185,8 @@ function Players() {
           />
         </div>
       </div>
+      <AppSplit apps={data.data?.apps} value={platform} onChange={(v) => { setPlatform(v); reset(); }} />
+
       <div className="mb-3 flex flex-col gap-2 sm:flex-row">
         <div className="sm:flex-1">
           <Segmented<StatusFilter>
@@ -192,7 +224,8 @@ function Players() {
 
       {data.data && (
         <p className="mb-2 text-xs font-bold text-muted">
-          {data.data.total.toLocaleString()} found · {humans.toLocaleString()} people · {(data.data.byStatus.Online ?? 0) + (data.data.byStatus.InMatch ?? 0) + (data.data.byStatus.Spectating ?? 0)} around now · as of{" "}
+          {data.data.total.toLocaleString()} found · {humans.toLocaleString()} accounts · {data.data.online.toLocaleString()} around now
+          {role !== "guest" && !!data.data.guests && ` · ${data.data.guests.toLocaleString()} guests hidden`} · as of{" "}
           {new Date(data.data.asOf).toLocaleTimeString()} {data.loading && "· updating…"}
         </p>
       )}
@@ -217,6 +250,7 @@ function Players() {
                       <span className="heading truncate text-[1.05rem]">{r.player.displayName}</span>
                       {r.player.isBot && <Icon name="robot" size={14} className="shrink-0 text-yellow" />}
                       <RoleChip role={r.role} />
+                      <PlatformBadges platforms={r.platforms} last={r.lastPlatform} />
                       {r.suspended && <span className="shrink-0 rounded-full bg-coral/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-coral">Suspended</span>}
                     </span>
                     <span className="block truncate text-[11px] font-bold text-muted">
@@ -610,5 +644,38 @@ function CoinsDialog({ playerId, name, have, onClose, onDone }: { playerId: stri
         </div>
       )}
     </Modal>
+  );
+}
+
+/** Web vs mobile at a glance (signed-up players, last 30 days); each tile also filters the list. */
+function AppSplit({ apps, value, onChange }: { apps?: { web: number; mobile: number; both: number; webOnly: number; mobileOnly: number; windowDays: number }; value: PlatformFilter; onChange: (v: PlatformFilter) => void }) {
+  const tiles: { id: PlatformFilter; label: string; glyph: string; n?: number; hint: string }[] = [
+    { id: "web", label: "Web", glyph: "🌐", n: apps?.web, hint: apps ? `${apps.webOnly.toLocaleString()} web only` : "" },
+    { id: "mobile", label: "Mobile app", glyph: "📱", n: apps?.mobile, hint: apps ? `${apps.mobileOnly.toLocaleString()} app only` : "" },
+    { id: "both", label: "Both", glyph: "🔁", n: apps?.both, hint: "web and app" },
+  ];
+  return (
+    <section className="mb-3" aria-label="Web and mobile players">
+      <p className="mb-1.5 text-[10px] font-black uppercase tracking-wider text-muted">Plays on · last {apps?.windowDays ?? 30} days · tap to filter</p>
+      <div className="grid grid-cols-3 gap-2">
+        {tiles.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => onChange(value === t.id ? "all" : t.id)}
+            aria-pressed={value === t.id}
+            className={`panel flat flex items-center gap-2 p-2.5 text-left transition hover:brightness-110 ${value === t.id ? "ring-2 ring-yellow" : ""}`}
+          >
+            <span className="text-xl" aria-hidden>
+              {t.glyph}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[10px] font-black uppercase tracking-wider text-muted">{t.label}</span>
+              <span className="title-3d digits text-xl leading-none">{t.n === undefined ? "…" : t.n.toLocaleString()}</span>
+              <span className="block truncate text-[10px] font-bold text-muted">{t.hint}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }

@@ -12,6 +12,7 @@ public static class AdminOpsSetup
         services.Configure<AnalyticsOptions>(config.GetSection(AnalyticsOptions.Section));
         services.AddSingleton<GameCalendar>();
         services.AddSingleton<ActivityTracker>();
+        services.AddSingleton<PlatformIndex>();
         services.AddSingleton<AnalyticsWorker>();
         services.AddHostedService(sp => sp.GetRequiredService<AnalyticsWorker>());
         services.AddSingleton<AnalyticsReportService>();

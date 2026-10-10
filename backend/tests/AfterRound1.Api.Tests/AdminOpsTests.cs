@@ -249,4 +249,52 @@ public class AdminOpsTests : IClassFixture<AdminOpsFactory>
         Assert.False(Owns(p));
         Assert.Equal(1, S<Db>().Read(ctx => ctx.ItemGrants.Count(g => g.PlayerId == p.Id && g.Source == "streak")));
     }
+
+    [Fact]
+    public async Task Players_list_hides_guests_and_tells_web_from_mobile()
+    {
+        // Real time: another test moves this host's clock days ahead, and sign-in tokens dated in the future are refused.
+        _factory.Clock.Fixed = null;
+        var admin = await _factory.AdminAsync();
+        var (_, webId) = await _factory.PlayerAsync("Web Only Wale");
+        var (_, phoneId) = await _factory.PlayerAsync("Phone Only Funke");
+        var (_, bothId) = await _factory.PlayerAsync("Both Apps Bisi");
+        var anon = _factory.CreateClient();
+        var guest = await (await anon.PostAsJsonAsync("/api/v1/auth/guest", new { })).Content.ReadFromJsonAsync<JsonElement>();
+        var guestId = guest.GetProperty("player").GetProperty("id").GetString();
+
+        var tracker = S<AfterRound1.Api.Analytics.ActivityTracker>();
+        tracker.SeenOn(webId, AfterRound1.Api.Infrastructure.ClientPlatform.Web);
+        tracker.SeenOn(phoneId, AfterRound1.Api.Infrastructure.ClientPlatform.Android);
+        tracker.SeenOn(bothId, AfterRound1.Api.Infrastructure.ClientPlatform.Web);
+        tracker.SeenOn(bothId, AfterRound1.Api.Infrastructure.ClientPlatform.Android);
+        tracker.FlushPlatforms();
+        S<AfterRound1.Api.Analytics.PlatformIndex>().Invalidate();
+
+        static List<string?> Ids(JsonElement page) => page.GetProperty("players").EnumerateArray().Select(r => r.GetProperty("player").GetProperty("playerId").GetString()).ToList();
+
+        // People = signed-up accounts: the guest is left out of the list and the counts, and shows up only under role=guest.
+        var people = await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/players?role=humans&take=200&q=" + Uri.EscapeDataString("Web Only Wale"));
+        Assert.Contains(webId, Ids(people));
+        var everyone = await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/players?role=humans&take=200");
+        Assert.DoesNotContain(guestId, Ids(everyone));
+        Assert.True(everyone.GetProperty("guests").GetInt32() >= 1);
+        var guests = await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/players?role=guest&take=200&q=" + guestId);
+        Assert.Contains(guestId, Ids(guests));
+
+        // The app filter, and each row's apps.
+        var web = Ids(await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/players?role=humans&platform=web&take=200"));
+        var mobile = Ids(await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/players?role=humans&platform=mobile&take=200"));
+        var both = Ids(await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/players?role=humans&platform=both&take=200"));
+        Assert.Contains(webId, web);
+        Assert.DoesNotContain(phoneId, web);
+        Assert.Contains(phoneId, mobile);
+        Assert.DoesNotContain(webId, mobile);
+        Assert.Equal([bothId], both.Where(id => id == bothId || id == webId || id == phoneId).ToList());
+
+        var row = (await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/players?role=humans&take=200&q=" + Uri.EscapeDataString("Both Apps Bisi")))
+            .GetProperty("players").EnumerateArray().Single(r => r.GetProperty("player").GetProperty("playerId").GetString() == bothId);
+        Assert.Equal(["android", "web"], row.GetProperty("platforms").EnumerateArray().Select(x => x.GetString()).ToList());
+        Assert.True(everyone.GetProperty("apps").GetProperty("both").GetInt32() >= 0);
+    }
 }

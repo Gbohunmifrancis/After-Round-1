@@ -88,13 +88,25 @@ export interface AdminPlayerRow {
   /** Moderation: suspended right now (until null = indefinitely). */
   suspended?: boolean;
   suspendedUntil?: string | null;
+  /** Apps used in the last 30 days ("web", "android", "ios"), and the most recent one. */
+  platforms?: string[];
+  lastPlatform?: string | null;
 }
+
+/** Which app filter the Players list applies (apps used in the last 30 days). */
+export type PlatformFilter = "all" | "web" | "mobile" | "both";
 
 export interface AdminPresencePage {
   total: number;
+  /** Signed-up people around now (guests left out). */
   online: number;
+  /** Signed-up people per status (guests left out). */
   byStatus: Record<string, number>;
   asOf: string;
+  /** How many guests there are; they're listed only under the Guests filter. */
+  guests?: number;
+  /** Signed-up players by the apps they used in the last `windowDays` days. */
+  apps?: { web: number; mobile: number; both: number; webOnly: number; mobileOnly: number; windowDays: number };
   players: AdminPlayerRow[];
 }
 
@@ -182,7 +194,7 @@ export const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in cr
 
 export const adminOps = {
   report: (from: string, to: string, admins = false) => request<AnalyticsReport>(`/analytics/report${qs({ from, to, admins })}`),
-  players: (o: { q?: string; status?: string; role?: string; sort?: PlayerSort; skip?: number; take?: number }) => request<AdminPresencePage>(`/players${qs(o)}`),
+  players: (o: { q?: string; status?: string; role?: string; sort?: PlayerSort; platform?: PlatformFilter; skip?: number; take?: number }) => request<AdminPresencePage>(`/players${qs(o)}`),
   player: (id: string) => request<AdminPlayerDetail>(`/players/${encodeURIComponent(id)}`),
   gift: (playerId: string, itemId: string, reason: string, idempotencyKey: string) => request<ItemGrantResult>(`/players/${encodeURIComponent(playerId)}/items`, post({ itemId, reason, idempotencyKey })),
   takeBack: (playerId: string, itemId: string, reason: string, idempotencyKey: string) =>

@@ -286,15 +286,33 @@ public static class GameContentEndpoints
         // Players with their presence (Online / InMatch / Spectating / Offline) and last seen, from the shared in-memory presence snapshot:
         // filter by status (all, online, Online, InMatch, Spectating, Offline) and role (admin, player, guest, bot, humans), sort by status
         // (default), lastSeen, lastSeenAsc or name. The dashboard polls it every ~15 s; see PresenceService.AdminDirectory.
-        admin.MapGet("/players", (string? q, string? status, string? role, string? sort, int? skip, int? take, PresenceService presence, EconomyService economy) =>
+        // Guests stay out of the list (and the counts) unless role=guest. platform=web|mobile|both|android|ios keeps players who used that
+        // app in the last 30 days; each row carries the apps it used (Analytics/PlatformIndex).
+        admin.MapGet("/players", (string? q, string? status, string? role, string? sort, string? platform, int? skip, int? take, PresenceService presence, EconomyService economy,
+            AfterRound1.Api.Analytics.PlatformIndex platforms, InMemoryStore store) =>
         {
-            var dir = presence.AdminDirectory(q, status, role, sort, skip ?? 0, take ?? 100);
+            var apps = platforms.Current();
+            var filter = string.IsNullOrWhiteSpace(platform) || platform == "all" ? null : platform;
+            var dir = presence.AdminDirectory(q, status, role, sort, skip ?? 0, take ?? 100,
+                filter is null ? null : p => AfterRound1.Api.Analytics.PlatformIndex.Matches(apps.GetValueOrDefault(p.Id), filter));
+            var accounts = apps.Where(kv => store.Players.TryGetValue(kv.Key, out var p) && !p.IsBot && !p.IsGuest).Select(kv => kv.Value).ToList();
             return Results.Ok(new
             {
                 dir.Total,
                 dir.Online,
                 byStatus = dir.ByStatus,
                 asOf = dir.AsOf,
+                guests = dir.Guests,
+                // Signed-up players by the apps they used in the last 30 days.
+                apps = new
+                {
+                    web = accounts.Count(a => a.Web),
+                    mobile = accounts.Count(a => a.Mobile),
+                    both = accounts.Count(a => a is { Web: true, Mobile: true }),
+                    webOnly = accounts.Count(a => a is { Web: true, Mobile: false }),
+                    mobileOnly = accounts.Count(a => a is { Web: false, Mobile: true }),
+                    windowDays = AfterRound1.Api.Analytics.PlatformIndex.WindowDays,
+                },
                 players = dir.Rows.Select(x => new
                 {
                     player = x.View,
@@ -307,6 +325,8 @@ public static class GameContentEndpoints
                     // Moderation: suspended right now (null end = indefinitely).
                     suspended = x.Player.IsSuspendedAt(DateTimeOffset.UtcNow),
                     suspendedUntil = x.Player.IsSuspendedAt(DateTimeOffset.UtcNow) ? x.Player.SuspendedUntil : null,
+                    platforms = apps.GetValueOrDefault(x.Player.Id)?.Platforms ?? [],
+                    lastPlatform = apps.GetValueOrDefault(x.Player.Id)?.Last,
                 }),
             });
         });
