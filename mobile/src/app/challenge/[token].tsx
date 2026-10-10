@@ -48,7 +48,7 @@ export default function AcceptChallenge() {
       {challenge ? (
         <Panel style={{ alignItems: "center", gap: 10, paddingVertical: 22 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-            <Avatar id="avatar-6" size={72} ring={C.yellow} />
+            <Avatar id={challenge.challengerAvatarId ?? "avatar-1"} size={72} ring={C.yellow} />
             <Title size={36} tone="gold">
               VS
             </Title>

@@ -15,7 +15,8 @@ import { StreakRewardCard } from "@/components/StreakReward";
 import { SettingsSheet, Shell, TopBar } from "@/components/Shell";
 import { UsernameCard } from "@/components/Username";
 import { api, logout, refreshBalance } from "@/lib/api";
-import { avatars, skinOf } from "@/lib/assets";
+import { avatarSrc, skinOf } from "@/lib/assets";
+import { PictureChooser } from "@/components/AvatarPicker";
 import { sfx } from "@/lib/sound";
 import { useIsGuest, useSession } from "@/lib/session";
 import type { DailyRewardStatus, LedgerEntry, MatchHistoryItem } from "@/lib/types";
@@ -23,6 +24,7 @@ import type { DailyRewardStatus, LedgerEntry, MatchHistoryItem } from "@/lib/typ
 export default function ProfilePage() {
   const { player, balance, setPlayer, account } = useSession();
   const router = useRouter();
+  const [choosing, setChoosing] = useState(false);
   const [draft, setDraft] = useState<{ forId: string; value: string } | null>(null);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [history, setHistory] = useState<MatchHistoryItem[] | null>(null);
@@ -152,23 +154,22 @@ export default function ProfilePage() {
         </div>
       </section>
 
-      <section className="panel mt-4 p-4">
-        <h2 className="eyebrow">Pick your player</h2>
-        <div className="mt-3 grid grid-cols-6 gap-2">
-          {avatars.map((a) => (
-            <button
-              key={a.id}
-              data-sfx="select"
-              className={`overflow-hidden rounded-full transition ${player.avatarId === a.id ? "scale-110 shadow-[0_0_0_3px_#f6c744,0_0_16px_rgba(246,199,68,.6)]" : "opacity-70 shadow-[0_0_0_2px_rgba(255,255,255,.15)]"}`}
-              onClick={() => save(a.id)}
-              aria-label={`Avatar ${a.name}`}
-              aria-pressed={player.avatarId === a.id}
-            >
-              <img src={a.src} alt="" className="aspect-square w-full" />
-            </button>
-          ))}
+      <section className="panel mt-4 flex items-center gap-3 p-4">
+        <button className="relative shrink-0" onClick={() => setChoosing(true)} aria-label="Change your picture" data-sfx="open">
+          <img src={avatarSrc(player.avatarId)} alt="" className="h-16 w-16 rounded-full object-cover shadow-[0_0_0_3px_#f6c744]" />
+          <span className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-yellow text-ink shadow">
+            <Icon name="edit" size={14} />
+          </span>
+        </button>
+        <div className="min-w-0 flex-1">
+          <h2 className="eyebrow">Your picture</h2>
+          <p className="text-xs text-muted">A starter face, or the picture of a character you own. It never changes your powers.</p>
         </div>
+        <button className="btn3d sm" onClick={() => setChoosing(true)}>
+          Change
+        </button>
       </section>
+      <PictureChooser open={choosing} onClose={() => setChoosing(false)} onSaved={setPlayer} />
 
       <section className="panel mt-4 p-4" aria-label="Recent matches">
         <h2 className="eyebrow">Recent matches</h2>

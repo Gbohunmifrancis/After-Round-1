@@ -1,4 +1,5 @@
 import { LinearGradient } from "expo-linear-gradient";
+import { useCharacter } from "@/lib/character";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from "react-native";
@@ -27,6 +28,7 @@ const modes = [
 
 /** Play (the web's app/play/page.tsx): quick match, or the computer (offline on the phone when there's no connection). */
 export default function Play() {
+  const baba = useCharacter("char-baba-byte", { name: "Baba Byte", art: characters.babaByte });
   const online = useNet((n) => n.online);
   const [scoreTarget, setScoreTarget] = useState(5);
   const [searching, setSearching] = useState(false);
@@ -143,13 +145,13 @@ export default function Play() {
 
       <Panel tone="green" style={{ padding: 0, overflow: "hidden" }}>
         <View style={s.babaWrap}>
-          <Img source={img(characters.babaByte)} style={s.baba} contentFit="contain" contentPosition="bottom" accessibilityLabel="Baba Byte, the computer opponent" />
+          <Img source={img(baba.art)} style={s.baba} contentFit="contain" contentPosition="bottom" accessibilityLabel={`${baba.name}, the computer opponent`} />
           <View style={s.babaSide}>
             <View style={s.bubble}>
               <Text style={s.bubbleText}>I&apos;m your computer opponent!</Text>
               <Text style={[s.bubbleText, { fontSize: 19 }]}>Let&apos;s play!</Text>
             </View>
-            <Title size={28}>Baba Byte</Title>
+            <Title size={28}>{baba.name}</Title>
             <Text style={s.always}>ALWAYS FAIR · ALWAYS A GOOD GAME</Text>
             <Chip style={{ borderColor: C.greenGlow, backgroundColor: "rgba(10,14,34,0.5)" }}>
               <Icon name="robot" size={14} color={C.greenGlow} />
@@ -190,7 +192,7 @@ export default function Play() {
               <Switch value={auction} onValueChange={setAuction} trackColor={{ true: C.green, false: "rgba(255,255,255,0.15)" }} thumbColor="#fff" accessibilityLabel="Number reservation auction" />
             </View>
           )}
-          <Btn label="Play Computer" sub={online ? "Start a game with Baba Byte" : "Offline · on this phone"} tone="yellow" size="xl" align="left" busy={busy} icon="play" onPress={() => void playComputer()} style={{ marginTop: 14 }} />
+          <Btn label="Play Computer" sub={online ? `Start a game with ${baba.name}` : "Offline · on this phone"} tone="yellow" size="xl" align="left" busy={busy} icon="play" onPress={() => void playComputer()} style={{ marginTop: 14 }} />
         </View>
       </Panel>
       {error && <ErrorLine message={error} />}

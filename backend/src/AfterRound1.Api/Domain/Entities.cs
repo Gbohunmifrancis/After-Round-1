@@ -8,6 +8,13 @@ public sealed class Player
     public required string Id { get; init; }
     public required string DisplayName { get; set; }
     public string AvatarId { get; set; } = "avatar-1";
+
+    /// <summary>
+    /// When the picture is a character's (one the player owns), that character's id: an admin re-arting the character changes the picture
+    /// too, and losing the character puts the player back on a starter face (Content/AvatarService).
+    /// </summary>
+    public string? AvatarCharacterId { get; set; }
+
     public bool IsBot { get; init; }
     public string? City { get; set; }
     public string Tagline { get; set; } = "";
@@ -308,6 +315,12 @@ public sealed record CatalogItem(
     /// The shop shows it locked with how to earn it until the player owns it.
     /// </summary>
     public string? Unlock { get; init; }
+
+    /// <summary>
+    /// Characters only: the personality an admin set in the dashboard (title, frame, lines, perks, theme). Null means the default written in
+    /// code (Economy/CharacterKits.cs).
+    /// </summary>
+    public AfterRound1.Api.Economy.CharacterKit? Kit { get; init; }
 
     public bool Enabled { get; init; } = true;
     public int SortOrder { get; init; }

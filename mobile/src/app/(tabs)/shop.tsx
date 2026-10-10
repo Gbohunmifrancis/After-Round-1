@@ -1,4 +1,5 @@
 import { LinearGradient } from "expo-linear-gradient";
+import { useCharacter } from "@/lib/character";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -30,6 +31,7 @@ const tabs: { key: Cat; label: string; icon: IconName | "coin"; title: string; t
 
 /** Shop (the web's app/shop/page.tsx). Coin packs are bought through Google Play Billing. */
 export default function Shop() {
+  const kechi = useCharacter("char-kechi", { name: "Kechi", art: characters.kechi });
   const params = useLocalSearchParams<{ tab?: string }>();
   const player = useSession((x) => x.player);
   const balance = useSession((x) => x.balance);
@@ -138,7 +140,7 @@ export default function Shop() {
     <Page tabs onRefresh={catalog.reload} refreshing={catalog.loading}>
       <Hud />
       <View style={s.hero}>
-        <Img source={img(characters.kechi)} style={s.kechi} contentFit="contain" contentPosition="bottom" />
+        <Img source={img(kechi.art)} style={s.kechi} contentFit="contain" contentPosition="bottom" />
         {/* Feathered all round, so the art never shows as a box behind the words. */}
         <LinearGradient colors={["#10163a", "transparent"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[StyleSheet.absoluteFill, { right: "62%" }]} />
         <LinearGradient colors={["transparent", "#10163a"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[StyleSheet.absoluteFill, { left: "62%" }]} />

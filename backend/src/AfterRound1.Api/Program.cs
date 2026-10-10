@@ -133,6 +133,7 @@ builder.Services.AddSingleton<LeaderboardService>();
 builder.Services.AddSingleton<PlayerService>();
 builder.Services.Configure<AfterRound1.Api.Content.ContentOptions>(builder.Configuration.GetSection(AfterRound1.Api.Content.ContentOptions.Section));
 builder.Services.AddSingleton<AfterRound1.Api.Content.ContentService>();
+builder.Services.AddSingleton<AfterRound1.Api.Content.AvatarService>();
 builder.Services.AddSingleton<AfterRound1.Api.Content.UsernameService>();
 builder.Services.AddSingleton<AfterRound1.Api.Content.AssetStorage>();
 builder.Services.AddSingleton<PresenceService>();

@@ -7,6 +7,7 @@ import { Icon } from "@/components/Icon";
 import { Shell, TopBar } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { characters } from "@/lib/assets";
+import { useCharacter } from "@/lib/catalog";
 import { useLobbyEvents } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
@@ -25,6 +26,7 @@ const modes = [
 
 export default function PlayPage() {
   const router = useRouter();
+  const baba = useCharacter("char-baba-byte", { name: "Baba Byte", art: characters.babaByte });
   const player = useSession((s) => s.player);
   const [scoreTarget, setScoreTarget] = useState(5);
   const [searching, setSearching] = useState(false);
@@ -142,13 +144,13 @@ export default function PlayPage() {
       {/* Baba Byte card */}
       <section className={`panel green relative mt-5 overflow-hidden p-0 ${suggest ? "anim-glow" : ""}`}>
         <div className="relative h-56">
-          <img src={characters.babaByte} alt="Baba Byte, the computer opponent" className="absolute -left-4 bottom-0 h-60 w-auto" style={{ maskImage: "linear-gradient(90deg,#000 70%,transparent), linear-gradient(180deg,#000 80%,transparent)" }} />
+          <img src={baba.art} alt={`${baba.name}, the computer opponent`} className="absolute -left-4 bottom-0 h-60 w-auto" style={{ maskImage: "linear-gradient(90deg,#000 70%,transparent), linear-gradient(180deg,#000 80%,transparent)" }} />
           <div className="absolute right-3 top-3 w-[52%]">
             <div className="relative rounded-2xl bg-cream px-3 py-2 text-center font-[family-name:var(--font-heading)] leading-tight text-wood-dark shadow-lg">
               I&apos;m your computer opponent! <span className="block text-xl">Let&apos;s play!</span>
               <span className="absolute -left-2 bottom-4 h-4 w-4 rotate-45 bg-cream" />
             </div>
-            <h2 className="title-3d mt-3 text-[1.9rem] leading-none">Baba Byte</h2>
+            <h2 className="title-3d mt-3 text-[1.9rem] leading-none">{baba.name}</h2>
             <p className="mt-1 text-[9px] font-black uppercase tracking-[0.22em] text-cream/80">Always fair · always a good game</p>
             <span className="chip mt-2 !border-green-glow !bg-ink-deep/50 !text-green-glow">
               <Icon name="robot" size={14} /> Computer opponent
@@ -198,7 +200,7 @@ export default function PlayPage() {
             </svg>
             <span className="text-left">
               <span className="block leading-none">Play Computer</span>
-              <span className="sub">Start a game with Baba Byte</span>
+              <span className="sub">Start a game with {baba.name}</span>
             </span>
           </button>
           {searching && (

@@ -197,18 +197,30 @@ public static class ApiEndpoints
             return Results.Ok(new { player = players.View(p), balance = economy.GetBalance(p.Id), account = Account(p) });
         }).RequireAuthorization();
 
-        api.MapPut("/me", (UpdateProfileRequest req, ClaimsPrincipal user, PlayerService players) =>
+        api.MapPut("/me", (UpdateProfileRequest req, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Content.AvatarService avatars) =>
         {
             var p = players.Require(user.PlayerId());
+            // A starter face, or "char:{id}" for a character the player owns (checked); the picture never changes powers.
+            if (!string.IsNullOrWhiteSpace(req.AvatarId)) avatars.Choose(p, req.AvatarId);
             players.Update(p, x =>
             {
                 if (!string.IsNullOrWhiteSpace(req.DisplayName)) x.DisplayName = req.DisplayName.Trim()[..Math.Min(24, req.DisplayName.Trim().Length)];
-                if (!string.IsNullOrWhiteSpace(req.AvatarId)) x.AvatarId = req.AvatarId.Trim()[..Math.Min(256, req.AvatarId.Trim().Length)];
                 if (req.City is not null) x.City = req.City[..Math.Min(48, req.City.Length)];
                 if (req.Tagline is not null) x.Tagline = req.Tagline[..Math.Min(60, req.Tagline.Length)];
             });
             return Results.Ok(players.View(p));
         }).RequireAuthorization();
+
+        // Sign-up teaser (no sign-in needed): a few characters with powers from the live catalog, so renames and new art show at once.
+        api.MapGet("/characters/featured", (InMemoryStore store) => Results.Ok(store.Catalog.Values
+            .Where(c => c.Category == CatalogCategory.Character && c.Enabled && !c.StoryOnly && c.Unlock is null && c.PriceGameCoins > 0 && AfterRound1.Api.Content.AvatarService.ArtOf(c) is not null)
+            .GroupBy(c => c.Tier).OrderBy(g => g.Key).Select(g => g.OrderBy(c => c.SortOrder).ThenBy(c => c.PriceGameCoins).First())
+            .Take(4)
+            .Select(c => new { characterId = c.Id, c.Name, src = AfterRound1.Api.Content.AvatarService.ArtOf(c), priceGameCoins = c.PriceGameCoins, tier = c.Tier.ToString() }))).AllowAnonymous();
+
+        // The profile-picture chooser: starter faces, and every character's picture (owned ones usable, the rest shown locked).
+        api.MapGet("/me/avatars", (ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Content.AvatarService avatars) =>
+            Results.Ok(avatars.Options(players.Require(user.PlayerId())))).RequireAuthorization();
 
         api.MapGet("/players/online", (ClaimsPrincipal user, PlayerService players) => Results.Ok(players.Online(user.PlayerId()))).RequireAuthorization();
         api.MapGet("/players/{playerId}", (string playerId, PlayerService players) => Results.Ok(players.View(players.Require(playerId)))).RequireAuthorization();

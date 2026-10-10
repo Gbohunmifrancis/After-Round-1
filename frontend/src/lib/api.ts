@@ -4,6 +4,8 @@ import { API_URL, ApiError, authFetch, errorFrom, logout, parseJson } from "./ht
 import { deviceHeaders } from "./device";
 import { isGuestSession, useSession, type AccountInfo, type AuthResult } from "./session";
 import type {
+  AvatarOptions,
+  FeaturedCharacter,
   ActionOutcome,
   DailyClaimResult,
   DailyRewardStatus,
@@ -87,6 +89,11 @@ export async function login(email: string, password: string): Promise<AuthResult
   return r;
 }
 
+/** A few characters with powers for the sign-up page (no sign-in needed). */
+export async function featuredCharacters(): Promise<FeaturedCharacter[]> {
+  return request("/characters/featured", {}, false);
+}
+
 /** Which sign-in methods the API has switched on (Google needs its web client id). */
 export async function authProviders(): Promise<{ google: { webClientId: string } | null }> {
   return request("/auth/providers", {}, false);
@@ -141,6 +148,8 @@ export const api = {
   me: () => request<{ player: PlayerView; balance: Balance; account: AccountInfo }>("/me"),
   /** Finished matches (durable history). */
   matchHistory: (take = 20) => request<MatchHistoryItem[]>(`/me/matches?take=${take}`),
+  /** The profile-picture chooser: starter faces and every character's picture (owned ones usable). */
+  avatarOptions: () => request<AvatarOptions>("/me/avatars"),
   updateProfile: (body: { displayName?: string; avatarId?: string; city?: string; tagline?: string }) => request<PlayerView>("/me", { method: "PUT", body: JSON.stringify(body) }),
   ledger: () => request<LedgerEntry[]>("/me/ledger"),
   onlinePlayers: () => request<PlayerView[]>("/players/online"),

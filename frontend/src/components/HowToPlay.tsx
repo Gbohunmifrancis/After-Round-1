@@ -19,7 +19,7 @@ const ME = "demo-me";
 const RIVAL = "demo-rival";
 const players: MatchPlayerView[] = [
   { playerId: ME, displayName: "You", avatarId: "avatar-3", isBot: false, connected: true, score: 0, handSkin: "hand-classic", active: true },
-  { playerId: RIVAL, displayName: "Tunde", avatarId: "avatar-7", isBot: true, connected: true, score: 0, handSkin: "hand-classic", active: true },
+  { playerId: RIVAL, displayName: "Tunde", avatarId: "avatar-2", isBot: true, connected: true, score: 0, handSkin: "hand-classic", active: true },
 ];
 
 /** A 2-player board (0–10) where Tunde already took 3. */
@@ -65,7 +65,7 @@ function PickScene() {
           <Avatar id="avatar-3" name="You" size={24} /> You {picked !== null && <span className="anim-pop rounded-full bg-green-glow px-1.5 text-ink">🎯 7</span>}
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="rounded-full bg-yellow px-1.5 text-ink">🎯 3</span> Tunde <Avatar id="avatar-7" name="Tunde" size={24} bot />
+          <span className="rounded-full bg-yellow px-1.5 text-ink">🎯 3</span> Tunde <Avatar id="avatar-2" name="Tunde" size={24} bot />
         </span>
       </div>
       <div className="relative">
@@ -106,7 +106,7 @@ function DropScene({ mine, theirs, myNumber }: { mine: number; theirs: number; m
       <div className="flex items-end justify-center gap-6">
         {[
           { name: "You", avatar: "avatar-3", fingers: mine, bot: false },
-          { name: "Tunde", avatar: "avatar-7", fingers: theirs, bot: true },
+          { name: "Tunde", avatar: "avatar-2", fingers: theirs, bot: true },
         ].map((h) => (
           <div key={h.name} className="flex flex-col items-center">
             <div className={`transition-transform duration-300 ${down ? "translate-y-0" : "-translate-y-6"}`}>

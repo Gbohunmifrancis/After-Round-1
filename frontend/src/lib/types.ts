@@ -655,3 +655,37 @@ export interface MatchHistoryItem {
   gameCoins: number;
   players: { playerId: string; displayName: string; isBot: boolean; placement?: number | null; won: boolean }[];
 }
+
+/** A free starter face (sign-up and profile). */
+export interface StarterAvatar {
+  id: string;
+  name: string;
+  src: string;
+}
+
+/** A character's picture in the profile chooser: usable when owned, otherwise shown locked with its price or how to earn it. */
+export interface CharacterAvatar {
+  characterId: string;
+  name: string;
+  src: string;
+  tier: string;
+  priceGameCoins: number;
+  unlock?: string | null;
+  owned: boolean;
+}
+
+export interface AvatarOptions {
+  current: string;
+  currentCharacterId?: string | null;
+  starters: StarterAvatar[];
+  characters: CharacterAvatar[];
+}
+
+/** Sign-up teaser: characters with powers from the live catalog. */
+export interface FeaturedCharacter {
+  characterId: string;
+  name: string;
+  src: string;
+  priceGameCoins: number;
+  tier: string;
+}

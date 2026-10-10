@@ -21,6 +21,7 @@ public sealed class ItemGrantService
 {
     private static readonly CatalogCategory[] Giftable = { CatalogCategory.HandSkin, CatalogCategory.Outfit, CatalogCategory.Character, CatalogCategory.RoomTheme, CatalogCategory.ChantPack };
     private readonly InMemoryStore _store;
+    private readonly AvatarService _avatars;
     private readonly ShopService _shop;
     private readonly PlayerRepository _players;
     private readonly ContentService _content;
@@ -28,8 +29,9 @@ public sealed class ItemGrantService
     private readonly Db _db;
     private readonly ISystemClock _clock;
 
-    public ItemGrantService(InMemoryStore store, ShopService shop, PlayerRepository players, ContentService content, NoticeService notices, Db db, ISystemClock clock)
+    public ItemGrantService(InMemoryStore store, ShopService shop, PlayerRepository players, ContentService content, NoticeService notices, Db db, ISystemClock clock, AvatarService avatars)
     {
+        _avatars = avatars;
         _store = store;
         _shop = shop;
         _players = players;
@@ -98,6 +100,11 @@ public sealed class ItemGrantService
                         case CatalogCategory.Character: p.EquippedCharacter = null; break;
                     }
                 });
+            }
+
+            if (item.Category == CatalogCategory.Character)
+            {
+                _avatars.CharacterLost(target, item.Id);
             }
 
             _notices.Add(target.Id, "take_back", $"{item.Name} was removed from your collection", unequipped ? "It was equipped, so you're back on the default." : null, item.Id);

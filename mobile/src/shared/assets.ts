@@ -53,6 +53,11 @@ export function img(path: string | null | undefined): number | { uri: string } |
 }
 
 /** Avatar ids are preset keys ("avatar-3") or, for characters and uploads, URLs starting with "/". */
+/** The free starter faces offered at sign-up and in the profile (the server's AvatarService.Starters). The rest of `avatars` stays for
+ * players who picked them before, but isn't offered any more. */
+export const STARTER_IDS = ["avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5", "avatar-9", "avatar-10", "avatar-12"];
+export const starterAvatars: AvatarDef[] = STARTER_IDS.map((id) => avatars.find((a) => a.id === id)!).filter(Boolean);
+
 export function avatarSrc(id: string | null | undefined, isBot = false): string {
   if (id && id.startsWith("/")) return mediaUrl(id);
   if (isBot || id === "avatar-bot") return botAvatar;

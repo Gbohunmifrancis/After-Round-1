@@ -18,7 +18,8 @@ import { GoogleButton } from "@/components/GoogleButton";
 import { mmss } from "@/lib/account-api";
 import { SUSPENDED_NOTICE_KEY } from "@/lib/http";
 import { useUsernameCheck, usernameHint } from "@/components/Username";
-import { avatars, characters } from "@/lib/assets";
+import { characters, starterAvatars } from "@/lib/assets";
+import { CharacterTeaser, StarterPicker } from "@/components/AvatarPicker";
 import { sfx } from "@/lib/sound";
 import { useLite } from "@/lib/lite";
 import { useAfterIdle } from "@/lib/idle";
@@ -325,24 +326,13 @@ function Login() {
                   <Field label="Display name" hint={guest ? "Leave it empty to keep your guest name (a generated one becomes your username)." : "What the table calls you. You can change it later."}>
                     <input className="field" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Tolu Adebayo" maxLength={24} autoComplete="nickname" />
                   </Field>
-                  <div>
-                    <span className="mb-1.5 block text-sm font-extrabold text-cream/90">Pick your player</span>
-                    <div className="scrollbar-none -mx-1 flex gap-2 overflow-x-auto px-1 py-1" role="radiogroup" aria-label="Avatar">
-                      {avatars.map((a) => (
-                        <button
-                          key={a.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={avatarId === a.id}
-                          aria-label={a.name}
-                          data-sfx="select"
-                          onClick={() => setAvatarId(a.id)}
-                          className={`shrink-0 rounded-full transition ${avatarId === a.id ? "scale-110 shadow-[0_0_0_3px_#f6c744,0_0_18px_rgba(246,199,68,.7)]" : "opacity-70 shadow-[0_0_0_2px_rgba(255,255,255,.15)]"}`}
-                        >
-                          <img src={a.src} alt="" width={52} height={52} className="h-[52px] w-[52px] rounded-full" />
-                        </button>
-                      ))}
+                  <div className="space-y-3">
+                    <div>
+                      <span className="block text-sm font-extrabold text-cream/90">Pick your look</span>
+                      <span className="block text-[11px] text-muted">{starterAvatars.length} free starter faces. You can change it any time in your profile.</span>
                     </div>
+                    <StarterPicker value={avatarId} onChange={setAvatarId} />
+                    <CharacterTeaser />
                   </div>
                   <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-ink-deep/60 p-3 text-sm">
                     <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-green" />

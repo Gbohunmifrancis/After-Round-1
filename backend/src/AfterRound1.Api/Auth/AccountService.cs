@@ -125,7 +125,8 @@ public sealed partial class AccountService
         {
             Id = Ids.New("plr"),
             DisplayName = displayName,
-            AvatarId = string.IsNullOrWhiteSpace(req?.AvatarId) ? $"avatar-{Random.Shared.Next(1, 18)}" : req.AvatarId.Trim()[..Math.Min(256, req.AvatarId.Trim().Length)],
+            // Only the free starter faces: characters' pictures come with the character (Content/AvatarService).
+            AvatarId = AfterRound1.Api.Content.AvatarService.StarterOr(req?.AvatarId),
             CreatedAt = now,
             LastSeenAt = now,
             LastLoginAt = now,
@@ -199,7 +200,7 @@ public sealed partial class AccountService
         {
             Id = Ids.New("plr"),
             DisplayName = displayName,
-            AvatarId = string.IsNullOrWhiteSpace(req.AvatarId) ? $"avatar-{Random.Shared.Next(1, 18)}" : req.AvatarId.Trim(),
+            AvatarId = AfterRound1.Api.Content.AvatarService.StarterOr(req.AvatarId),
             CreatedAt = now,
             LastSeenAt = now,
             LastLoginAt = now,
@@ -288,9 +289,10 @@ public sealed partial class AccountService
                         p.DisplayName = check.Username;
                     }
 
-                    if (!string.IsNullOrWhiteSpace(req.AvatarId))
+                    if (AfterRound1.Api.Content.AvatarService.IsStarter(req.AvatarId?.Trim()))
                     {
-                        p.AvatarId = req.AvatarId.Trim()[..Math.Min(256, req.AvatarId.Trim().Length)];
+                        p.AvatarId = req.AvatarId!.Trim();
+                        p.AvatarCharacterId = null;
                     }
                 });
 

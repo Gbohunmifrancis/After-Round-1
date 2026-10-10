@@ -1478,7 +1478,7 @@ public sealed partial class MatchOrchestrator
             var coins = (long)Math.Round(_rewards.MatchWinGameCoins * weight);
             Reward(s, p.PlayerId, label, Currency.GameCoins, coins, "reward_match_win", $"{s.MatchId}:win:gc:{p.PlayerId}");
             // The equipped character's Coin Boost: extra Game Coins only (never Round Points), inside the same computer-match cap.
-            if (CharacterKits.Perk(record.EquippedCharacter, PerkKind.CoinBoost) is > 0 and var boost && coins > 0)
+            if (CharacterKits.Perk(_store.Catalog, record.EquippedCharacter, PerkKind.CoinBoost) is > 0 and var boost && coins > 0)
             {
                 var name = _store.Catalog.GetValueOrDefault(record.EquippedCharacter!)?.Name ?? "Character";
                 Reward(s, p.PlayerId, $"{name}'s Coin Boost (+{boost}%)", Currency.GameCoins, Math.Max(1, coins * boost / 100), "reward_perk_coins", $"{s.MatchId}:win:perk:{p.PlayerId}");

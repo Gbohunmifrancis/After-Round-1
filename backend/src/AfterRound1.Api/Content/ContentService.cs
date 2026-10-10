@@ -33,7 +33,14 @@ public sealed record CatalogItemInput(
     string? Region,
     bool? Enabled,
     int? SortOrder,
-    bool? StoryOnly = null);
+    bool? StoryOnly = null,
+    CharacterKitInput? Kit = null,
+    bool? ResetKit = null);
+
+/// <summary>A character's personality as edited in the dashboard; every field is required when a kit is sent.</summary>
+public sealed record CharacterKitInput(string? Title, string? Frame, string? Entrance, List<string>? Taunts, string? Victory, List<PerkInput>? Perks, string? Theme);
+
+public sealed record PerkInput(string Kind, int Value);
 
 public sealed record PowerView(string Kind, string Name, string Description, int UsesPerMatch);
 
@@ -41,7 +48,7 @@ public sealed record CatalogItemView(
     string Id, string Category, string Name, string Description, long PriceGameCoins, string? PriceMoney, string? MoneyCurrency, long GrantsGameCoins,
     string Theme, bool DefaultOwned, string? AssetUrl, IReadOnlyDictionary<string, string> Assets, string Tier, decimal Power, decimal Guard,
     IReadOnlyList<PowerView> Powers, bool Diabolical, string? BotDifficulty, string? SoundEvent, string? Region, bool Enabled, int SortOrder, DateTimeOffset UpdatedAt,
-    bool StoryOnly = false, int? NeedleMs = null, string? NeedleSpeed = null, string? Unlock = null, CharacterKitView? Kit = null);
+    bool StoryOnly = false, int? NeedleMs = null, string? NeedleSpeed = null, string? Unlock = null, CharacterKitView? Kit = null, bool KitEdited = false);
 
 /// <summary>
 /// Everything an admin can manage at runtime: hands, characters (and the bots that play as them), sounds, other
@@ -117,7 +124,7 @@ public sealed partial class ContentService
         i.Diabolical, i.BotDifficulty?.ToString(), i.SoundEvent, i.Region, i.Enabled, i.SortOrder, i.UpdatedAt, i.StoryOnly,
         i.Category == CatalogCategory.HandSkin ? NeedleMs(i) : null,
         i.Category == CatalogCategory.HandSkin ? HandNeedle.Label(NeedleMs(i)) : null, i.Unlock,
-        i.Category == CatalogCategory.Character ? CharacterKits.View(i.Id) : null);
+        i.Category == CatalogCategory.Character ? CharacterKits.View(i) : null, i.Kit is not null);
 
     public IReadOnlyList<CatalogItem> Items(CatalogCategory? category = null, bool includeDisabled = false) =>
         _store.Catalog.Values
@@ -263,6 +270,10 @@ public sealed partial class ContentService
             StoryOnly = category == CatalogCategory.Character && (input.StoryOnly ?? existing?.StoryOnly ?? false),
             // How a not-for-sale item is earned is set by the game (the seed), never by an edit.
             Unlock = existing?.Unlock,
+            Kit = category != CatalogCategory.Character ? null
+                : input.ResetKit == true ? null
+                : input.Kit is not null ? BuildKit(input.Kit)
+                : existing?.Kit,
             Enabled = input.Enabled ?? existing?.Enabled ?? true,
             SortOrder = input.SortOrder ?? existing?.SortOrder ?? 0,
             UpdatedAt = _clock.UtcNow,
@@ -279,6 +290,7 @@ public sealed partial class ContentService
 
         Save(item, existing is null);
         SyncBotsFor(item);
+        SyncPicturesFor(item);
         if (item is { Category: CatalogCategory.Character, BotDifficulty: { } level, Enabled: true })
         {
             EnsureBot(item, level);
@@ -299,6 +311,76 @@ public sealed partial class ContentService
         Save(next, isNew: false);
         Audit(actor, enabled ? "catalog.enable" : "catalog.disable", id, null);
         return next;
+    }
+
+    /// <summary>Checks an edited character personality: known frame and perks, sensible lengths, a local theme file.</summary>
+    private static Economy.CharacterKit BuildKit(CharacterKitInput k)
+    {
+        static string Text(string? s, string field, int max) =>
+            string.IsNullOrWhiteSpace(s) ? throw new ApiException("INVALID_KIT", $"The character needs a {field}.")
+            : s.Trim().Length > max ? throw new ApiException("INVALID_KIT", $"The {field} can be at most {max} characters.")
+            : s.Trim();
+
+        var title = Text(k.Title, "title", 40);
+        var frame = (k.Frame ?? "").Trim().ToLowerInvariant();
+        if (!Economy.CharacterKits.Frames.Contains(frame))
+        {
+            throw new ApiException("INVALID_KIT", $"Frame must be one of {string.Join(", ", Economy.CharacterKits.Frames)}.");
+        }
+
+        var taunts = (k.Taunts ?? []).Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => Text(t, "taunt", 100)).ToList();
+        if (taunts.Count is < 1 or > 8)
+        {
+            throw new ApiException("INVALID_KIT", "Give the character 1 to 8 taunts.");
+        }
+
+        var perks = new List<Economy.PerkGrant>();
+        foreach (var p in k.Perks ?? [])
+        {
+            if (!Enum.TryParse<Economy.PerkKind>(p.Kind, true, out var kind))
+            {
+                throw new ApiException("INVALID_KIT", $"Unknown perk {p.Kind}.");
+            }
+
+            if (p.Value == 0)
+            {
+                continue;
+            }
+
+            var max = Economy.CharacterKits.MaxPerk(kind);
+            if (p.Value < 0 || p.Value > max)
+            {
+                throw new ApiException("INVALID_KIT", $"{Economy.CharacterKits.Name(kind)} can be 0 to {max}.");
+            }
+
+            perks.Add(new Economy.PerkGrant(kind, p.Value));
+        }
+
+        var theme = string.IsNullOrWhiteSpace(k.Theme) ? null : k.Theme.Trim();
+        if (theme is not null)
+        {
+            CheckLocalUrl(theme);
+        }
+
+        return new Economy.CharacterKit(title, frame, Text(k.Entrance, "entrance line", 140), taunts, Text(k.Victory, "victory line", 140),
+            perks.DistinctBy(p => p.Kind).ToList(), theme);
+    }
+
+    /// <summary>
+    /// Players using a character's picture as their own follow the character's art: a re-art reaches every one of them (Content/AvatarService
+    /// sets <see cref="Player.AvatarCharacterId"/> when they choose it).
+    /// </summary>
+    private void SyncPicturesFor(CatalogItem item)
+    {
+        if (item.Category != CatalogCategory.Character || AvatarService.ArtOf(item) is not { } art)
+        {
+            return;
+        }
+
+        foreach (var p in _store.Players.Values.Where(p => p.AvatarCharacterId == item.Id && p.AvatarId != art).ToList())
+        {
+            _players.Update(p, x => x.AvatarId = art);
+        }
     }
 
     /// <summary>Bots play as characters: renaming or re-arting a character renames its bot everywhere, leaderboard included.</summary>

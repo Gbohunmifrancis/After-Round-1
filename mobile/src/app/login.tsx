@@ -33,10 +33,10 @@ import {
   playAsGuest,
   register,
 } from "@/shared/api";
-import { img, avatars } from "@/shared/assets";
+import { img, starterAvatars } from "@/shared/assets";
+import { CharacterTeaser, StarterPicker } from "@/components/AvatarPicker";
 import { isGuestSession, useSession } from "@/shared/session";
 import {
-  Avatar,
   Body,
   Btn,
   Coin,
@@ -315,22 +315,15 @@ export default function Login() {
                     : "What the table calls you. You can change it later."
                 }
               />
-              <View style={{ gap: 6 }}>
-                <Text style={s.label}>Pick your player</Text>
-                <View style={s.avatars}>
-                  {avatars.map((a) => (
-                    <Pressable
-                      key={a.id}
-                      onPress={() => setAvatarPick(a.id)}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: avatarId === a.id }}
-                      accessibilityLabel={a.name}
-                      style={[s.avatarPick, avatarId === a.id && s.avatarOn]}
-                    >
-                      <Avatar id={a.id} size={48} />
-                    </Pressable>
-                  ))}
+              <View style={{ gap: 8 }}>
+                <View>
+                  <Text style={s.label}>Pick your look</Text>
+                  <Text style={{ fontFamily: F.body, fontSize: 11, color: C.muted }}>
+                    {starterAvatars.length} free starter faces. You can change it any time in your profile.
+                  </Text>
                 </View>
+                <StarterPicker value={avatarId} onChange={setAvatarPick} />
+                <CharacterTeaser />
               </View>
               <Terms value={agree} onChange={setAgree} />
             </>

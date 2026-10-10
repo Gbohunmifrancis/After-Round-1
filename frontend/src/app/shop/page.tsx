@@ -15,6 +15,7 @@ import { useInApp } from "@/lib/app-bridge";
 import { Tilt } from "@/components/Tilt";
 import { api, refreshBalance } from "@/lib/api";
 import { characters, itemArt } from "@/lib/assets";
+import { useCharacter } from "@/lib/catalog";
 import { contentUrl } from "@/lib/game-api";
 import { sfx } from "@/lib/sound";
 import { useIsGuest, useSession } from "@/lib/session";
@@ -38,6 +39,7 @@ export default function ShopPage() {
 
 function Shop() {
   const params = useSearchParams();
+  const kechi = useCharacter("char-kechi", { name: "Kechi", art: characters.kechi });
   const router = useRouter();
   const player = useSession((s) => s.player);
   const setPlayer = useSession((s) => s.setPlayer);
@@ -153,7 +155,7 @@ function Shop() {
       <section className="relative -mx-4 h-44 overflow-hidden">
         {/* Feathered all round, so the art never shows as a box behind the words. */}
         <img
-          src={characters.kechi}
+          src={kechi.art}
           alt=""
           className="absolute left-1/2 top-0 h-[120%] -translate-x-1/2 object-contain"
           style={{ maskImage: "radial-gradient(ellipse 46% 78% at 50% 38%, #000 62%, transparent 100%)", WebkitMaskImage: "radial-gradient(ellipse 46% 78% at 50% 38%, #000 62%, transparent 100%)" }}

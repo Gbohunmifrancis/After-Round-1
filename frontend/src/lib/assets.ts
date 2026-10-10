@@ -28,6 +28,11 @@ export const avatars: AvatarDef[] = [
   { id: "avatar-17", name: "Emeka Senior", src: "/assets/avatars/avatar-17.webp" },
 ];
 
+/** The free starter faces offered at sign-up and in the profile (the server's AvatarService.Starters). The rest of `avatars` stays for
+ * players who picked them before, but isn't offered any more. */
+export const STARTER_IDS = ["avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5", "avatar-9", "avatar-10", "avatar-12"];
+export const starterAvatars: AvatarDef[] = STARTER_IDS.map((id) => avatars.find((a) => a.id === id)!).filter(Boolean);
+
 export const botAvatar = "/assets/avatars/avatar-bot.webp";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5080").replace(/\/$/, "");

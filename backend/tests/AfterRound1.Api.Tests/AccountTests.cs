@@ -39,12 +39,12 @@ public class AccountTests : IClassFixture<AccountFactory>
     {
         var client = _factory.CreateClient();
         var username = Unique("kechi");
-        var reg = await client.PostAsJsonAsync("/api/v1/auth/register", new { email = $"{username}@Example.com", password = "sharp-fingers", username, displayName = "Kechi", avatarId = "avatar-7", acceptTerms = true });
+        var reg = await client.PostAsJsonAsync("/api/v1/auth/register", new { email = $"{username}@Example.com", password = "sharp-fingers", username, displayName = "Kechi", avatarId = "avatar-3", acceptTerms = true });
         Assert.Equal(HttpStatusCode.OK, reg.StatusCode);
         var regBody = await reg.Content.ReadFromJsonAsync<JsonElement>();
         var id = regBody.GetProperty("player").GetProperty("id").GetString();
         Assert.Equal(username, regBody.GetProperty("player").GetProperty("username").GetString());
-        Assert.Equal("avatar-7", regBody.GetProperty("player").GetProperty("avatarId").GetString());
+        Assert.Equal("avatar-3", regBody.GetProperty("player").GetProperty("avatarId").GetString());
         Assert.Equal("player", regBody.GetProperty("account").GetProperty("role").GetString());
         Assert.False(string.IsNullOrEmpty(regBody.GetProperty("accessToken").GetString()));
         Assert.False(string.IsNullOrEmpty(regBody.GetProperty("refreshToken").GetString()));

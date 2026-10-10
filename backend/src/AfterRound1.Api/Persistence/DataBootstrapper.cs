@@ -81,6 +81,8 @@ public sealed class DataBootstrapper
         _services.GetRequiredService<AfterRound1.Api.Story.StoryContentService>().EnsureStoryBots();
         ReleaseStaleHolds();
         _services.GetRequiredService<AccountService>().BootstrapAdmins();
+        // Starter faces only, and character pictures only for players who own the character.
+        _services.GetRequiredService<AvatarService>().Tidy();
 
         // Registers the player board's ledger source, then rebuilds any leaderboard set Redis is missing.
         _services.GetRequiredService<LeaderboardService>();

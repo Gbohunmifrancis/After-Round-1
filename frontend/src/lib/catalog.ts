@@ -57,3 +57,25 @@ export function useRoomLook(roomThemeId: string | null | undefined): RoomLook {
   }, [roomThemeId]);
   return look;
 }
+
+/**
+ * A character's live name and art from the catalog (its portrait, else its main art), so an admin rename or re-art shows here too.
+ * Until the catalog loads, or if the character is gone, the built-in fallback is used.
+ */
+export function useCharacter(id: string, fallback: { name: string; art: string }): { name: string; art: string } {
+  const [live, setLive] = useState<{ name: string; art: string } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void loadCatalog().then((items) => {
+      const c = items.find((i) => i.id === id);
+      const art = c?.assets?.portrait ?? c?.assetUrl;
+      if (alive && c) setLive({ name: c.name, art: (art && contentUrl(art)) || fallback.art });
+    });
+    return () => {
+      alive = false;
+    };
+    // The fallback is a constant at each call site.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  return live ?? fallback;
+}

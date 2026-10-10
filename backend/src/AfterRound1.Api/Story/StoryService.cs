@@ -306,7 +306,7 @@ public sealed class StoryService
             BotPowers = botPowers,
             Salt = seed,
             // The equipped character's Oracle's Favour adds whispers (never more powers, never Round Points).
-            WhispersLeft = level.Hints == HintLevel.Whisper ? Math.Max(0, level.Whispers) + CharacterKits.Perk(player.EquippedCharacter, PerkKind.StoryWhisper) : 0,
+            WhispersLeft = level.Hints == HintLevel.Whisper ? Math.Max(0, level.Whispers) + CharacterKits.Perk(_store.Catalog, player.EquippedCharacter, PerkKind.StoryWhisper) : 0,
         };
 
         var ruleset = level.IsFinale

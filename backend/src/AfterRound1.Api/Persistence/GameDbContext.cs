@@ -111,6 +111,7 @@ public sealed class GameDbContext : DbContext
             b.Property(p => p.EmailNormalized).HasMaxLength(254);
             b.Property(p => p.Role).HasMaxLength(16);
             b.Property(p => p.AvatarId).HasMaxLength(256);
+            b.Property(p => p.AvatarCharacterId).HasMaxLength(64);
             b.Property(p => p.CharacterId).HasMaxLength(64);
             b.Property(p => p.EquippedCharacter).HasMaxLength(64);
             b.Ignore(p => p.IsAdmin);
@@ -190,6 +191,11 @@ public sealed class GameDbContext : DbContext
             b.Property(i => i.Guard).HasPrecision(4, 2);
             b.Property(i => i.Assets).HasColumnType("jsonb").HasConversion(JsonConverter<IReadOnlyDictionary<string, string>, Dictionary<string, string>>(), JsonComparer<IReadOnlyDictionary<string, string>>());
             b.Property(i => i.Powers).HasColumnType("jsonb").HasConversion(JsonConverter<IReadOnlyList<PowerGrant>, List<PowerGrant>>(), JsonComparer<IReadOnlyList<PowerGrant>>());
+            b.Property(i => i.Kit).HasColumnType("jsonb").HasConversion(
+                new ValueConverter<AfterRound1.Api.Economy.CharacterKit?, string?>(
+                    v => v == null ? null : JsonSerializer.Serialize(v, Json),
+                    v => v == null ? null : JsonSerializer.Deserialize<AfterRound1.Api.Economy.CharacterKit>(v, Json)),
+                JsonComparer<AfterRound1.Api.Economy.CharacterKit?>());
             b.Ignore(i => i.Diabolical);
             b.HasIndex(i => i.Category);
         });

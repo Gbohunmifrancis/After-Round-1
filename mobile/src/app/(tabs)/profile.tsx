@@ -6,7 +6,8 @@ import { GUEST_DISCLAIMER } from "@/components/username";
 import { useCached } from "@/lib/cache";
 import { history as localHistory } from "@/lib/offline";
 import { api } from "@/shared/api";
-import { avatars, skinOf } from "@/shared/assets";
+import { skinOf } from "@/shared/assets";
+import { PictureChooser } from "@/components/AvatarPicker";
 import { logout } from "@/shared/http";
 import { isGuestSession, useSession } from "@/shared/session";
 import type { DailyRewardStatus, LedgerEntry, MatchHistoryItem } from "@/shared/types";
@@ -24,6 +25,7 @@ export default function Profile() {
   const { player, balance, setPlayer, account } = useSession();
   const guest = useSession(isGuestSession);
   const id = player?.id;
+  const [choosing, setChoosing] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const [leave, setLeave] = useState(false);
   const ledger = useCached<LedgerEntry[]>(id ? `${id}:ledger` : null, () => api.ledger(), [id]);
@@ -153,19 +155,22 @@ export default function Profile() {
         </View>
       </Panel>
 
-      <Panel style={{ gap: 10 }}>
-        <Eyebrow>Pick your player</Eyebrow>
-        <View style={s.avatars}>
-          {avatars.map((a) => {
-            const on = player.avatarId === a.id;
-            return (
-              <Pressable key={a.id} onPress={() => void save(a.id)} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`Avatar ${a.name}`} style={[s.avatar, on && s.avatarOn]}>
-                <Avatar id={a.id} size={46} />
-              </Pressable>
-            );
-          })}
+      <Panel style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <Pressable onPress={() => setChoosing(true)} accessibilityRole="button" accessibilityLabel="Change your picture">
+          <Avatar id={player.avatarId} size={64} ring={C.yellow} />
+          <View style={s.editBadge}>
+            <Icon name="edit" size={14} color={C.ink} />
+          </View>
+        </Pressable>
+        <View style={{ flex: 1 }}>
+          <Eyebrow>Your picture</Eyebrow>
+          <Body muted style={{ fontSize: 12 }}>
+            A starter face, or the picture of a character you own. It never changes your powers.
+          </Body>
         </View>
+        <Btn label="Change" size="sm" onPress={() => setChoosing(true)} />
       </Panel>
+      <PictureChooser open={choosing} onClose={() => setChoosing(false)} onSaved={setPlayer} />
 
       <Panel style={{ gap: 6 }}>
         <Eyebrow>Recent matches</Eyebrow>
@@ -271,7 +276,7 @@ const s = StyleSheet.create({
   walletLabel: { flex: 1, fontFamily: F.bodyBlack, fontSize: 13, color: C.cream },
   walletValue: { fontFamily: F.heading, fontSize: 20, color: C.cream },
   link: { fontFamily: F.bodyBlack, fontSize: 12, color: C.greenGlow },
-  avatars: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  editBadge: { position: "absolute", right: -4, bottom: -4, width: 26, height: 26, borderRadius: 13, backgroundColor: C.yellow, alignItems: "center", justifyContent: "center" },
   avatar: { borderRadius: 26, padding: 2, opacity: 0.7 },
   avatarOn: { opacity: 1, backgroundColor: C.yellow, transform: [{ scale: 1.08 }] },
   line: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.08)" },

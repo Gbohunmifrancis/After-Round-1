@@ -12,6 +12,7 @@ export type IconName =
   | "mute"
   | "music"
   | "lock"
+  | "edit"
   | "back"
   | "share"
   | "link"
@@ -63,6 +64,7 @@ const paths: Record<IconName, React.ReactNode> = {
   mute: <path d="M4 9h4l5-4v14l-5-4H4zM16.5 9.5l5 5M21.5 9.5l-5 5" strokeWidth="2" strokeLinecap="round" />,
   music: <path d="M9 18.5a2.5 2.5 0 1 1-2.5-2.5H9V5l11-2v13a2.5 2.5 0 1 1-2.5-2.5H20V7.4l-9 1.7v9.4z" />,
   lock: <path d="M6 10V8a6 6 0 0 1 12 0v2h1v11H5V10zm2.5 0h7V8a3.5 3.5 0 0 0-7 0z" />,
+  edit: <path d="M4 17.25V20h2.75l8.1-8.1-2.75-2.75L4 17.25zm13.7-7.45a1 1 0 0 0 0-1.4l-1.8-1.8a1 1 0 0 0-1.4 0l-1.45 1.45 2.75 2.75z" />,
   back: <path d="M15 4 7 12l8 8" fill="none" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />,
   share: (
     <>

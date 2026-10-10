@@ -42,7 +42,28 @@ interface Draft {
   region: string;
   sortOrder: string;
   enabled: boolean;
+  /** Characters: the personality (CharacterKits); sent only when edited. */
+  kitTitle: string;
+  kitFrame: string;
+  kitEntrance: string;
+  /** One taunt per line. */
+  kitTaunts: string;
+  kitVictory: string;
+  kitTheme: string;
+  kitPerks: Record<string, number>;
+  kitDirty: boolean;
+  resetKit: boolean;
 }
+
+/** The avatar frames the table can draw, and the perks a character can give (with the server's limits, CharacterKits.MaxPerk). */
+const FRAMES = ["ankara", "chalk", "creek", "ember", "emerald", "gold", "neon", "royal"];
+const PERKS: { kind: string; name: string; max: number; hint: string }[] = [
+  { kind: "CoinBoost", name: "Coin Boost (%)", max: 100, hint: "extra Game Coins on every match win" },
+  { kind: "ChestBoost", name: "Fat Chest (%)", max: 100, hint: "extra coins from the daily chest" },
+  { kind: "StreakShield", name: "Streak Shield (0 or 1)", max: 1, hint: "missing a day keeps the daily streak" },
+  { kind: "StoryWhisper", name: "Oracle's Favour (max 5)", max: 5, hint: "extra Oracle's Whispers in Story levels" },
+];
+const tauntList = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 
 function draftFrom(category: CatalogCategory, item?: CatalogItemView): Draft {
   return {
@@ -65,6 +86,16 @@ function draftFrom(category: CatalogCategory, item?: CatalogItemView): Draft {
     region: item?.region ?? "",
     sortOrder: String(item?.sortOrder ?? 0),
     enabled: item?.enabled ?? true,
+    kitTitle: item?.kit?.title ?? "",
+    kitFrame: item?.kit?.frame ?? "gold",
+    kitEntrance: item?.kit?.entrance ?? "",
+    kitTaunts: (item?.kit?.taunts ?? []).join("\n"),
+    kitVictory: item?.kit?.victory ?? "",
+    kitTheme: item?.kit?.theme ?? "",
+    kitPerks: Object.fromEntries(PERKS.map((p) => [p.kind, item?.kit?.perks.find((x) => x.kind === p.kind)?.value ?? 0])),
+    // A new character starts its own personality; an existing one sends it only once it's touched.
+    kitDirty: !item && category === "Character",
+    resetKit: false,
   };
 }
 
@@ -85,6 +116,7 @@ const FIELD_OF: Record<string, string> = {
   INVALID_DIFFICULTY: "bot",
   INVALID_SOUND_EVENT: "soundEvent",
   INVALID_ASSET_URL: "art",
+  INVALID_KIT: "kit",
 };
 
 export function CatalogEditor({
@@ -114,6 +146,8 @@ export function CatalogEditor({
     setLocal({});
   };
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
+  // Editing any personality field sends the whole personality on save (and cancels a pending reset).
+  const setKit = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v, kitDirty: true, resetKit: false }));
   const isEdit = !!item;
   const isHand = category === "HandSkin";
   const isChar = category === "Character";
@@ -145,6 +179,11 @@ export function CatalogEditor({
     if (!/^-?\d+$/.test(d.sortOrder)) e.sortOrder = "Whole number.";
     const keys = d.assets.map((a) => a.key.trim()).filter(Boolean);
     if (new Set(keys).size !== keys.length) e.assets = "Each asset key once.";
+    if (isChar && d.kitDirty) {
+      const taunts = tauntList(d.kitTaunts);
+      if (!d.kitTitle.trim() || !d.kitEntrance.trim() || !d.kitVictory.trim()) e.kit = "Give the character a title, an entrance line and a victory line.";
+      else if (taunts.length < 1 || taunts.length > 8) e.kit = "Give the character 1 to 8 taunts (one per line).";
+    }
     return e;
   }
 
@@ -172,6 +211,19 @@ export function CatalogEditor({
       region: d.region.trim() || null,
       enabled: d.enabled,
       sortOrder: Number(d.sortOrder),
+      kit:
+        isChar && d.kitDirty
+          ? {
+              title: d.kitTitle.trim(),
+              frame: d.kitFrame,
+              entrance: d.kitEntrance.trim(),
+              taunts: tauntList(d.kitTaunts),
+              victory: d.kitVictory.trim(),
+              perks: PERKS.map((p) => ({ kind: p.kind, value: d.kitPerks[p.kind] ?? 0 })).filter((p) => p.value > 0),
+              theme: d.kitTheme.trim() || null,
+            }
+          : undefined,
+      resetKit: isChar && d.resetKit ? true : undefined,
     };
   }
 
@@ -353,6 +405,80 @@ export function CatalogEditor({
                     ? `This character is a bot. It can be dealt as a ${d.bot} computer opponent, keeps its own record on the leaderboard, and renaming it renames the bot everywhere.`
                     : "Players can equip this character, but it won't be dealt as a computer opponent."}
                 </p>
+              </div>
+            )}
+
+            {/* Personality */}
+            {isChar && (
+              <div className="md:col-span-2">
+                <Field
+                  label="Personality"
+                  hint="Shown at the table for everyone who has this character equipped, and for its computer player. Perks apply at once."
+                  error={fieldErr("kit")}
+                >
+                  <div className={`space-y-3 rounded-2xl p-3 ${d.resetKit ? "bg-yellow/10 shadow-[inset_0_0_0_1.5px_rgba(246,199,68,.5)]" : "bg-ink-deep/50"}`}>
+                    {d.resetKit && <p className="text-xs font-black text-yellow">Goes back to the default personality when you save.</p>}
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="block text-xs font-bold text-muted">
+                        Title
+                        <input className="field mt-1" value={d.kitTitle} maxLength={40} onChange={(e) => setKit("kitTitle", e.target.value)} placeholder="e.g. The Gist Queen" />
+                      </label>
+                      <label className="block text-xs font-bold text-muted">
+                        Avatar frame
+                        <select className="field mt-1" value={d.kitFrame} onChange={(e) => setKit("kitFrame", e.target.value)}>
+                          {FRAMES.map((f) => (
+                            <option key={f} value={f}>
+                              {f[0].toUpperCase() + f.slice(1)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <label className="block text-xs font-bold text-muted">
+                      Entrance line
+                      <input className="field mt-1" value={d.kitEntrance} maxLength={140} onChange={(e) => setKit("kitEntrance", e.target.value)} placeholder="What they say as they sit down" />
+                    </label>
+                    <label className="block text-xs font-bold text-muted">
+                      Taunts, one per line (up to 8, said when they win a round)
+                      <textarea className="field mt-1 min-h-24" value={d.kitTaunts} onChange={(e) => setKit("kitTaunts", e.target.value)} />
+                    </label>
+                    <label className="block text-xs font-bold text-muted">
+                      Victory line
+                      <input className="field mt-1" value={d.kitVictory} maxLength={140} onChange={(e) => setKit("kitVictory", e.target.value)} />
+                    </label>
+                    <div>
+                      <p className="text-xs font-bold text-muted">Perks (they never touch Round Points or the number round)</p>
+                      <ul className="mt-1 grid gap-2 sm:grid-cols-2">
+                        {PERKS.map((p) => (
+                          <li key={p.kind} className="flex items-center gap-2 rounded-xl bg-ink-deep/80 p-2">
+                            <input
+                              type="number"
+                              min={0}
+                              max={p.max}
+                              className="field !h-9 w-20 text-center"
+                              value={d.kitPerks[p.kind] ?? 0}
+                              onChange={(e) => setKit("kitPerks", { ...d.kitPerks, [p.kind]: Math.max(0, Math.min(p.max, Math.round(Number(e.target.value) || 0))) })}
+                              aria-label={p.name}
+                            />
+                            <span className="min-w-0 text-xs">
+                              <b className="block text-cream">{p.name}</b>
+                              <span className="text-muted">{p.hint}</span>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <label className="block text-xs font-bold text-muted">
+                      Theme music (optional MP3 address, e.g. an upload)
+                      <input className="field mt-1" value={d.kitTheme} onChange={(e) => setKit("kitTheme", e.target.value)} placeholder="/uploads/... or /assets/generated/music/..." />
+                    </label>
+                    {isEdit && item?.kitEdited && !d.resetKit && (
+                      <button type="button" className="btn3d dark sm" onClick={() => setD((x) => ({ ...x, resetKit: true, kitDirty: false }))}>
+                        <Icon name="refresh" size={14} /> Reset to default personality
+                      </button>
+                    )}
+                  </div>
+                </Field>
               </div>
             )}
 

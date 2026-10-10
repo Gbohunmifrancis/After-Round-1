@@ -153,10 +153,32 @@ public static class CharacterKits
 
     private static string Music(string key) => $"/assets/generated/music/{key}.mp3";
 
-    public static CharacterKit? For(string? characterId) => characterId is not null && All.TryGetValue(characterId, out var kit) ? kit : null;
+    /// <summary>The kit written in code for a character (the default an admin edit starts from and a reset returns to).</summary>
+    public static CharacterKit? Default(string? characterId) => characterId is not null && All.TryGetValue(characterId, out var kit) ? kit : null;
 
-    /// <summary>The value of one perk on an equipped character (0 when it has none).</summary>
-    public static int Perk(string? characterId, PerkKind kind) => For(characterId)?.Perks.Where(p => p.Kind == kind).Sum(p => p.Value) ?? 0;
+    /// <summary>A character's kit: the admin's edit stored on the catalog item (<see cref="Domain.CatalogItem.Kit"/>), else the default.</summary>
+    public static CharacterKit? For(Domain.CatalogItem? item) => item is null ? null : item.Kit ?? Default(item.Id);
+
+    /// <summary>A character's kit by id, from the live catalog (admin edits included).</summary>
+    public static CharacterKit? For(IReadOnlyDictionary<string, Domain.CatalogItem> catalog, string? characterId) =>
+        characterId is null ? null : catalog.TryGetValue(characterId, out var item) ? For(item) : Default(characterId);
+
+    /// <summary>The value of one perk on an equipped character (0 when it has none), admin edits included.</summary>
+    public static int Perk(IReadOnlyDictionary<string, Domain.CatalogItem> catalog, string? characterId, PerkKind kind) =>
+        For(catalog, characterId)?.Perks.Where(p => p.Kind == kind).Sum(p => p.Value) ?? 0;
+
+    /// <summary>The avatar frames the table can draw (an edited kit must use one of them).</summary>
+    public static IReadOnlyList<string> Frames { get; } = All.Values.Select(k => k.Frame).Distinct().Order(StringComparer.Ordinal).ToList();
+
+    /// <summary>Highest value an admin can give each perk.</summary>
+    public static int MaxPerk(PerkKind kind) => kind switch
+    {
+        PerkKind.CoinBoost => 100,
+        PerkKind.ChestBoost => 100,
+        PerkKind.StreakShield => 1,
+        PerkKind.StoryWhisper => 5,
+        _ => 0,
+    };
 
     public static string Name(PerkKind kind) => kind switch
     {
@@ -176,7 +198,7 @@ public static class CharacterKits
         _ => "",
     };
 
-    public static CharacterKitView? View(string characterId) => For(characterId) is { } k
+    public static CharacterKitView? View(Domain.CatalogItem item) => For(item) is { } k
         ? new CharacterKitView(k.Title, k.Frame, k.Entrance, k.Taunts, k.Victory, k.Perks.Select(p => new PerkView(p.Kind.ToString(), Name(p.Kind), Describe(p), p.Value)).ToList(), k.Theme)
         : null;
 }

@@ -73,7 +73,7 @@ public sealed class DailyRewardService
             });
             _economy.Post(p.Id, Currency.GameCoins, granted, "daily_reward", "daily", today.ToString("yyyy-MM-dd"), $"daily:{p.Id}:{today:yyyy-MM-dd}");
             // The equipped character's Fat Chest: a separate ledger line, so the bonus is visible and idempotent.
-            if (CharacterKits.Perk(p.EquippedCharacter, PerkKind.ChestBoost) is > 0 and var boost)
+            if (CharacterKits.Perk(_store.Catalog, p.EquippedCharacter, PerkKind.ChestBoost) is > 0 and var boost)
             {
                 var bonus = Math.Max(1, granted * boost / 100);
                 _economy.Post(p.Id, Currency.GameCoins, bonus, "daily_reward_perk", "daily", today.ToString("yyyy-MM-dd"), $"daily:{p.Id}:{today:yyyy-MM-dd}:perk");
@@ -88,7 +88,7 @@ public sealed class DailyRewardService
 
     /// <summary>Streak Shield: the last claim was the day before yesterday (one missed day) and the equipped character carries the shield.</summary>
     private bool Shielded(Player p) =>
-        p.LastDailyClaim == Today.AddDays(-2) && p.DailyStreak > 0 && CharacterKits.Perk(p.EquippedCharacter, PerkKind.StreakShield) > 0;
+        p.LastDailyClaim == Today.AddDays(-2) && p.DailyStreak > 0 && CharacterKits.Perk(_store.Catalog, p.EquippedCharacter, PerkKind.StreakShield) > 0;
 
     private DailyRewardStatus BuildStatus(Player p)
     {
@@ -100,9 +100,9 @@ public sealed class DailyRewardService
         var todayIndex = claimedToday ? (streak - 1) % Track.Length : streak % Track.Length;
         var claimedInCycle = claimedToday ? todayIndex + 1 : todayIndex;
         var track = Track.Select((c, i) => new DailyRewardDay(i + 1, c, i < claimedInCycle, i == todayIndex)).ToList();
-        var bonus = CharacterKits.Perk(p.EquippedCharacter, PerkKind.ChestBoost);
+        var bonus = CharacterKits.Perk(_store.Catalog, p.EquippedCharacter, PerkKind.ChestBoost);
         var from = p.EquippedCharacter is { } c && _store.Catalog.TryGetValue(c, out var item) ? item.Name : null;
         return new DailyRewardStatus(!claimedToday, streak, todayIndex, track, _calendar.StartOf(today.AddDays(1)), _streak.View(p, streak), _calendar.ZoneId,
-            bonus, bonus > 0 ? from : null, CharacterKits.Perk(p.EquippedCharacter, PerkKind.StreakShield) > 0);
+            bonus, bonus > 0 ? from : null, CharacterKits.Perk(_store.Catalog, p.EquippedCharacter, PerkKind.StreakShield) > 0);
     }
 }

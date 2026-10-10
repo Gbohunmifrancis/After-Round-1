@@ -117,6 +117,10 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasColumnType("numeric(4,2)")
                         .HasColumnName("guard");
 
+                    b.Property<string>("Kit")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("kit");
+
                     b.Property<string>("MoneyCurrency")
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)")
@@ -598,6 +602,11 @@ namespace AfterRound1.Api.Persistence.Migrations
                     b.Property<int>("Abandonments")
                         .HasColumnType("integer")
                         .HasColumnName("abandonments");
+
+                    b.Property<string>("AvatarCharacterId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("avatar_character_id");
 
                     b.Property<string>("AvatarId")
                         .IsRequired()

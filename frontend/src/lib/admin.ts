@@ -1,6 +1,7 @@
 "use client";
 
 import { API_URL, ApiError, authFetch, errorFrom, getAccessToken, parseJson, refreshSession } from "./http";
+import type { CharacterKitView } from "./types";
 
 /* ------------------------------------------------------------------ */
 /* Shapes (mirror backend/src/AfterRound1.Api: Content, Domain, Payments) */
@@ -55,6 +56,21 @@ export interface CatalogItemView {
   enabled: boolean;
   sortOrder: number;
   updatedAt: string;
+  /** Characters: their personality (the admin's edit, else the default in code). */
+  kit?: CharacterKitView | null;
+  /** Characters: true when an admin edited the personality (Reset returns to the default). */
+  kitEdited?: boolean;
+}
+
+/** A character's personality as sent from the editor; all of it is replaced on save. */
+export interface CharacterKitInput {
+  title: string;
+  frame: string;
+  entrance: string;
+  taunts: string[];
+  victory: string;
+  perks: { kind: string; value: number }[];
+  theme?: string | null;
 }
 
 export interface CatalogItemInput {
@@ -79,6 +95,10 @@ export interface CatalogItemInput {
   region?: string | null;
   enabled?: boolean | null;
   sortOrder?: number | null;
+  /** Characters: a new personality (replaces the current one). */
+  kit?: CharacterKitInput | null;
+  /** Characters: go back to the default personality written in code. */
+  resetKit?: boolean | null;
 }
 
 export interface UploadedAssetView {
