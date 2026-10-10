@@ -99,14 +99,18 @@ export function TableScene(props: Props) {
         },
         LITE,
       );
-    } catch {
+    } catch (e) {
+      console.warn("[table] could not start:", e instanceof Error ? e.message : e);
       setFailed(true);
       return;
     }
     world.current = w;
     w.setSize(size.current.w, size.current.h);
     w.onLabels(setLabels);
-    w.init().catch(() => setFailed(true));
+    w.init().catch((e: unknown) => {
+      console.warn("[table] could not load:", e instanceof Error ? e.message : e);
+      setFailed(true);
+    });
   }
 
   useEffect(() => () => {

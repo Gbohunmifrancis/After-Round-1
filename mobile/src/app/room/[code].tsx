@@ -57,7 +57,7 @@ function CreateRoom() {
   return (
     <Page>
       <Hud back />
-      <TopBar back={false} title="Create Room" />
+      <TopBar back={false} menu={false} title="Create Room" />
       <Panel style={{ gap: 12 }}>
         <Field label="Room name" value={name} onChangeText={setName} placeholder="Ludo Evening Vibes" maxLength={40} />
         <View style={{ flexDirection: "row", gap: 8 }}>
@@ -234,7 +234,7 @@ function RoomLobby({ code }: { code: string }) {
   return (
     <Page>
       <Hud back />
-      <TopBar onBack={() => void leave()} title={room?.name ?? "Room"} />
+      <TopBar onBack={() => void leave()} menu={false} title={room?.name ?? "Room"} />
       {room ? (
         <>
           <Panel style={{ alignItems: "center", gap: 6 }}>

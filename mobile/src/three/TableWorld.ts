@@ -146,6 +146,25 @@ const easeIn = (t: number) => t * t * t;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const lerp = THREE.MathUtils.lerp;
 
+/**
+ * three's WebGLRenderer refuses a context that is `instanceof WebGLRenderingContext` ("WebGL 1 is not supported since r163"). expo-gl 57
+ * makes its WebGL2 context extend WebGLRenderingContext (as the spec's IDL does), so a real WebGL2 context fails that check and the table
+ * never started. On a genuine WebGL2 context the WebGL1 global is hidden just while three builds its renderer; a phone without WebGL2
+ * still throws, and the table falls back to the flat board.
+ */
+function createRenderer(gl: ExpoWebGLRenderingContext, canvas: HTMLCanvasElement, lite: boolean): THREE.WebGLRenderer {
+  const g = globalThis as { WebGLRenderingContext?: unknown; WebGL2RenderingContext?: new () => unknown };
+  const webgl2 = (gl as unknown as { supportsWebGL2?: boolean }).supportsWebGL2 === true || (!!g.WebGL2RenderingContext && gl instanceof g.WebGL2RenderingContext);
+  if (!webgl2) throw new Error("This phone's GPU has no WebGL2 (OpenGL ES 3.0), which the 3D table needs.");
+  const webgl1 = g.WebGLRenderingContext;
+  g.WebGLRenderingContext = undefined;
+  try {
+    return new THREE.WebGLRenderer({ canvas, context: gl as unknown as WebGL2RenderingContext, antialias: !lite, alpha: true, powerPreference: "high-performance" });
+  } finally {
+    g.WebGLRenderingContext = webgl1;
+  }
+}
+
 export class TableWorld {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -204,7 +223,7 @@ export class TableWorld {
       clientHeight: gl.drawingBufferHeight,
       getContext: () => gl,
     } as unknown as HTMLCanvasElement;
-    this.renderer = new THREE.WebGLRenderer({ canvas, context: gl as unknown as WebGLRenderingContext, antialias: !lite, alpha: true, powerPreference: "high-performance" });
+    this.renderer = createRenderer(gl, canvas, lite);
     this.renderer.setPixelRatio(Math.min(PixelRatio.get(), lite ? 1.25 : 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;

@@ -2,7 +2,7 @@
   "expo": {
     "name": "After Round 1",
     "slug": "after-round-1",
-    "version": "1.1.0",
+    "version": "1.1.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "afterround1",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.afterround1.com",
-      "versionCode": 2,
+      "versionCode": 4,
       "adaptiveIcon": {
         "backgroundColor": "#161e4a",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -79,9 +79,10 @@
         "expo-build-properties",
         {
           "android": {
-            "enableMinifyInReleaseBuilds": true,
-            "enableShrinkResourcesInReleaseBuilds": true,
-            "buildArchs": ["armeabi-v7a", "arm64-v8a"]
+            "buildArchs": [
+              "armeabi-v7a",
+              "arm64-v8a"
+            ]
           }
         }
       ]

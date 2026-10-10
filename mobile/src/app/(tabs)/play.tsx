@@ -95,7 +95,7 @@ export default function Play() {
   return (
     <Page tabs>
       <Hud />
-      <TopBar back={false} eyebrow="Count · Guess · Outsmart" title={searching ? (suggest ? "No player found" : "Searching…") : "Play"} />
+      <TopBar back={false} menu={false} eyebrow="Count · Guess · Outsmart" title={searching ? (suggest ? "No player found" : "Searching…") : "Play"} />
 
       {!searching ? (
         <Panel>

@@ -138,17 +138,26 @@ export function MenuGlyph() {
 }
 
 /** Back (or home) and the menu on screens without the HUD (PageControls), plus an optional title (TopBar). */
-export function TopBar({ title, eyebrow, right, back = true, onBack }: { title?: string; eyebrow?: string; right?: ReactNode; back?: boolean; onBack?: () => void }) {
+/**
+ * A page header: back and menu buttons, then the eyebrow and title. Pass `menu={false}` under the <Hud />, which already has the menu
+ * button; the button row is left out when it would be empty.
+ */
+export function TopBar({ title, eyebrow, right, back = true, onBack, menu = true }: { title?: string; eyebrow?: string; right?: ReactNode; back?: boolean; onBack?: () => void; menu?: boolean }) {
+  const showBack = back || !!onBack;
   return (
     <View style={{ gap: 10, marginBottom: 6 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        {(back || onBack) && <IconBtn name="back" label="Back" onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace("/")))} />}
-        <IconBtn label="Open menu" onPress={openMenu}>
-          <MenuGlyph />
-        </IconBtn>
-        <View style={{ flex: 1 }} />
-        {right}
-      </View>
+      {(showBack || menu || right) && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          {showBack && <IconBtn name="back" label="Back" onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace("/")))} />}
+          {menu && (
+            <IconBtn label="Open menu" onPress={openMenu}>
+              <MenuGlyph />
+            </IconBtn>
+          )}
+          <View style={{ flex: 1 }} />
+          {right}
+        </View>
+      )}
       {(title || eyebrow) && (
         <View>
           {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}

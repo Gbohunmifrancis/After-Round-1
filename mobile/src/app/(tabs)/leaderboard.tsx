@@ -68,7 +68,7 @@ export default function Leaderboard() {
   const header = (
     <View style={{ gap: 14 }}>
       <Hud />
-      <TopBar back={false} eyebrow="Our people play further" title="Leaderboard" />
+      <TopBar back={false} menu={false} eyebrow="Our people play further" title="Leaderboard" />
       <WoodTile style={s.tabs}>
         {SCOPES.map(([k, l]) => (
           <Pressable key={k} onPress={() => setScope(k)} style={[s.tab, scope === k && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: scope === k }}>

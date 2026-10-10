@@ -147,7 +147,7 @@ export default function Players() {
   return (
     <Page onRefresh={() => (loadOnline(), loadFriends())}>
       <Hud back />
-      <TopBar back={false} eyebrow="Your people" title="Players" />
+      <TopBar back={false} menu={false} eyebrow="Your people" title="Players" />
       <WoodTile style={s.tabs}>
         {TABS.map((t) => (
           <Pressable key={t.id} onPress={() => setTab(t.id)} style={[s.tab, tab === t.id && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === t.id }}>
