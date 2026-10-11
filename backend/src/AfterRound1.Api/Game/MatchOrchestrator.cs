@@ -1595,6 +1595,12 @@ public sealed partial class MatchOrchestrator
 
     private void Reward(MatchState s, string playerId, string label, Currency currency, long amount, string reason, string idempotencyKey)
     {
+        if (currency == Currency.GameCoins)
+        {
+            // Lagos Life players: half coins against people, none from the computer (Economy/LagosLife.cs).
+            amount = _economy.FaucetCoins(playerId, s.VsComputer ? LagosFaucet.ComputerMatch : LagosFaucet.HumanMatch, amount);
+        }
+
         if (amount <= 0)
         {
             return;

@@ -37,9 +37,13 @@ export const botAvatar = "/assets/avatars/avatar-bot.webp";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5080").replace(/\/$/, "");
 
-/** Admin uploads ("/uploads/…") are served by the API host; bundled art ("/assets/…") by this app. */
+// With an API host configured (production), uploads go through this app's /uploads rewrite (next.config.ts): Vercel's CDN caches them at
+// the edge, so visitors don't all download art and music from the single API process. Locally they come from the API directly.
+const UPLOADS_VIA_CDN = !!process.env.NEXT_PUBLIC_API_URL;
+
+/** Admin uploads ("/uploads/…") come from the API (through the CDN in production); bundled art ("/assets/…") from this app. */
 export function mediaUrl(url: string): string {
-  return url.startsWith("/uploads/") ? `${API_BASE}${url}` : url;
+  return url.startsWith("/uploads/") ? (UPLOADS_VIA_CDN ? url : `${API_BASE}${url}`) : url;
 }
 
 /** Avatar ids are preset keys ("avatar-3") or, for characters and uploads, URLs starting with "/". */

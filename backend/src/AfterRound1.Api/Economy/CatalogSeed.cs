@@ -207,6 +207,15 @@ public static class CatalogSeed
         PackCharacter("river-queen", "River Queen", ItemTier.Mythic, 20000, BotDifficulty.Oga,
             "The champion of the creeks: her slaps land harder twice a match, and every win and daily chest pays her more.",
             new PowerGrant(PowerKind.DoubleSlap, 2)),
+        // The Lagos Life exclusive (Economy/LagosLife.cs): sold only to Lagos Life players, at a price that takes serious buying, and
+        // unlocked free by each week's Lagos Life #1. The strongest duel kit in the game. Art is uploaded in the admin catalog editor.
+        Character(AfterRound1.Api.Economy.LagosLifeEconomy.CrownItemId, "Adé Eko", "", ItemTier.Mythic, 250_000, null,
+            "The Crown of Lagos. Lagos Life players only: win the week on the Lagos Life board and Adé Eko is yours free. Slaps land harder, take more coins, the needle crawls for them and the first slap that would land on them bounces off.",
+            new PowerGrant(PowerKind.DoubleSlap, 2), new PowerGrant(PowerKind.CoinLeech, 2), new PowerGrant(PowerKind.SlowNeedle, 2), new PowerGrant(PowerKind.IronPalm, 1)) with
+        {
+            AssetUrl = null,
+            SortOrder = 990,
+        },
         // The 7-day streak reward: never sold, earned by collecting the daily reward seven days in a row (Economy/StreakRewards.cs).
         // One mild perk, well below the paid characters: Steady Breath, the needle 10% slower in every duel (Slow Needle is 35%).
         Character("char-mai-gadi", "Mai Gadi Sule", "/assets/characters/mai-gadi.webp", ItemTier.Rare, 0, null,

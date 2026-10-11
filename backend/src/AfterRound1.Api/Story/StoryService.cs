@@ -424,8 +424,8 @@ public sealed class StoryService
                     row.FirstClearMatchId = input.MatchId;
                     var coinsKey = $"story:{input.PlayerId}:{level.Id}:first";
                     var pointsKey = $"{coinsKey}:rp";
-                    var coins = StoryContentService.FirstClearCoins(level.Script);
-                    if (_economy.FindByIdempotencyKey(coinsKey) is null)
+                    var coins = _economy.FaucetCoins(input.PlayerId, LagosFaucet.Story, StoryContentService.FirstClearCoins(level.Script));
+                    if (coins > 0 && _economy.FindByIdempotencyKey(coinsKey) is null)
                     {
                         _economy.Post(input.PlayerId, Currency.GameCoins, coins, "story_first_clear", "story_level", level.Id, coinsKey, "story");
                         gameCoins = coins;

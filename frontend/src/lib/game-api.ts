@@ -7,7 +7,7 @@ import type {
   CatalogItemView,
   InviteResult,
   InvitesView,
-  LeaderboardView,
+  LeaderboardRow, LeaderboardView,
   PlayerDirectoryView,
   PresenceView,
   PowerView,
@@ -141,8 +141,33 @@ export const gameApi = {
 
   /** Matches against the computer played offline in the Android app (the server replays and rewards them). */
   syncOfflineMatches: (matches: unknown[]) => call<{ results: { clientMatchId: string; status: string; won: boolean; rewards: { label: string; currency: string; amount: number }[] }[]; balance: import("./types").Balance; player: import("./types").PlayerView }>("/me/offline-matches", { method: "POST", body: JSON.stringify({ matches }) }),
-  leaderboard: (scope: string, skip = 0) => call<LeaderboardView>(`/leaderboards?scope=${encodeURIComponent(scope)}&skip=${skip}`),
+  /** board "lagos": the Lagos Life weekly board (Lagos Life players' Round Points from matches against people). */
+  leaderboard: (scope: string, skip = 0, board?: "lagos") =>
+    call<LeaderboardView>(`/leaderboards?scope=${encodeURIComponent(scope)}&skip=${skip}${board ? `&board=${board}` : ""}`),
+  /** The Lagos Life weekly crown: prize, race, rules and past winners. */
+  lagosCrown: () => call<LagosCrownView>("/lagos/crown"),
 };
+
+/** GET /lagos/crown. */
+export interface LagosCrownView {
+  week: string;
+  endsAt: string;
+  minScore: number;
+  repeatWinnerCoins: number;
+  prize: {
+    itemId: string;
+    name: string;
+    description: string;
+    tier: string;
+    priceGameCoins: number;
+    art: string | null;
+    powers: { kind: string; name: string; usesPerMatch: number }[];
+    owned: boolean;
+  } | null;
+  top: LeaderboardRow[];
+  me?: LeaderboardRow | null;
+  winners: { week: string; playerId: string; displayName: string; avatarId: string; score: number; prize: "character" | "coins"; at: string }[];
+}
 
 // ---------------------------------------------------------------- cached content
 

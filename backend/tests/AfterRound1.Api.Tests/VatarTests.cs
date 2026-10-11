@@ -272,15 +272,15 @@ public class VatarTests : IClassFixture<VatarFactory>
     }
 
     [Fact]
-    public async Task Rooms_made_in_Lagos_Life_are_friendly()
+    public async Task Lagos_Life_rooms_keep_their_stakes()
     {
         var (c, _) = await LagosAsync(NewVatarId());
         var room = await (await c.PostAsJsonAsync("/api/v1/rooms", new { mode = "group", maxPlayers = 4, slapDuel = "Stakes" })).Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("Practice", room.GetProperty("slapDuel").GetString());
+        Assert.Equal("Stakes", room.GetProperty("slapDuel").GetString());
     }
 
     [Fact]
-    public async Task A_duel_with_a_Lagos_Life_player_moves_no_coins()
+    public async Task A_Lagos_Life_player_slaps_a_real_player_for_coins()
     {
         var (a, session) = await LagosAsync(NewVatarId(), "Lagos Slapper");
         var aId = session.GetProperty("player").GetProperty("id").GetString()!;
@@ -312,7 +312,7 @@ public class VatarTests : IClassFixture<VatarFactory>
 
         var duel = (await Env()).Match.Duel!;
         Assert.Equal(aId, duel.SlapperId);
-        Assert.False(duel.Stakes);
+        Assert.True(duel.Stakes);
 
         var offset = duel.ServerNowMs - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var wait = duel.StartsAtMs + (long)(duel.ZoneCenter * duel.SlapperPeriodMs) - (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + offset);
@@ -327,8 +327,174 @@ public class VatarTests : IClassFixture<VatarFactory>
             env = await Env();
         } while (env.Match.Phase != "Completed" && DateTime.UtcNow < deadline);
 
-        Assert.Equal("Hit", env.Match.Result!.Duels!.Single().Outcome);
+        var resolved = env.Match.Result!.Duels!.Single();
+        Assert.Equal("Hit", resolved.Outcome);
+        Assert.True(resolved.Coins > 0);
+        var ledgerA = await a.GetFromJsonAsync<JsonElement>("/api/v1/me/ledger");
         var ledgerB = await b.GetFromJsonAsync<JsonElement>("/api/v1/me/ledger");
-        Assert.DoesNotContain(ledgerB.EnumerateArray(), e => e.GetProperty("reasonCode").GetString() == "slap_loss");
+        Assert.Contains(ledgerA.EnumerateArray(), e => e.GetProperty("reasonCode").GetString() == "slap_win" && e.GetProperty("amount").GetInt64() == resolved.Coins);
+        Assert.Contains(ledgerB.EnumerateArray(), e => e.GetProperty("reasonCode").GetString() == "slap_loss" && e.GetProperty("amount").GetInt64() == resolved.Coins);
+
+        // A match against people pays a Lagos Life player half the coins a web player gets (the win is 50 coins on the web).
+        Assert.Contains(ledgerA.EnumerateArray(), e => e.GetProperty("reasonCode").GetString() == "reward_match_win" && e.GetProperty("currency").GetString() == "GameCoins" && e.GetProperty("amount").GetInt64() == 25);
+        // And it counts on the Lagos Life weekly board.
+        var board = await a.GetFromJsonAsync<JsonElement>("/api/v1/leaderboards?scope=weekly&board=lagos");
+        Assert.Contains(board.GetProperty("rows").EnumerateArray(), r => r.GetProperty("playerId").GetString() == aId);
+        Assert.DoesNotContain(board.GetProperty("rows").EnumerateArray(), r => r.GetProperty("playerId").GetString() == bId);
+    }
+
+    [Fact]
+    public async Task Lagos_Life_players_get_a_small_trickle_of_free_coins_and_nothing_from_the_computer()
+    {
+        var (c, session) = await LagosAsync(NewVatarId());
+        var id = session.GetProperty("player").GetProperty("id").GetString()!;
+        // 100 starter coins (web players get 300).
+        Assert.Equal(100, session.GetProperty("balance").GetProperty("gameCoinsAvailable").GetInt64());
+
+        // Half the daily chest.
+        var status = await c.GetFromJsonAsync<JsonElement>("/api/v1/rewards/daily");
+        var claim = await (await c.PostAsync("/api/v1/rewards/daily/claim", null)).Content.ReadFromJsonAsync<JsonElement>();
+        var (web, _) = await _factory.PlayerAsync("Web Chest");
+        var webClaim = await (await web.PostAsync("/api/v1/rewards/daily/claim", null)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(webClaim.GetProperty("coins").GetInt64() / 2, claim.GetProperty("coins").GetInt64());
+        Assert.True(status.ValueKind == JsonValueKind.Object);
+
+        var economy = _factory.Services.GetRequiredService<AfterRound1.Api.Economy.EconomyService>();
+        Assert.Equal(0, economy.FaucetCoins(id, AfterRound1.Api.Economy.LagosFaucet.ComputerMatch, 50));
+        Assert.Equal(25, economy.FaucetCoins(id, AfterRound1.Api.Economy.LagosFaucet.HumanMatch, 50));
+        Assert.Equal(1, economy.FaucetCoins(id, AfterRound1.Api.Economy.LagosFaucet.HumanMatch, 1));
+        Assert.Equal(50, economy.FaucetCoins(_factory.Services.GetRequiredService<InMemoryStore>().Players.Values.First(p => !p.IsBot && !p.IsVatar).Id, AfterRound1.Api.Economy.LagosFaucet.ComputerMatch, 50));
+    }
+
+    [Fact]
+    public async Task The_computer_never_pays_or_takes_coins_from_a_Lagos_Life_player()
+    {
+        var (c, _) = await LagosAsync(NewVatarId(), "Bot Basher");
+        var before = await Coins(c);
+        var duels = new List<bool>();
+        for (var i = 0; i < 3; i++)
+        {
+            var start = await c.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Chill", scoreTarget = 1, useAuction = false });
+            start.EnsureSuccessStatusCode();
+            var id = (await start.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("match").GetProperty("matchId").GetString()!;
+            await PlayOut(c, id, TimeSpan.FromSeconds(90), duels);
+        }
+
+        // Round Points still come (for levels), but not one coin from the computer, the match or the slap duel, either way.
+        var ledger = (await c.GetFromJsonAsync<JsonElement>("/api/v1/me/ledger")).EnumerateArray().ToList();
+        Assert.DoesNotContain(ledger, e => e.GetProperty("currency").GetString() == "GameCoins" && e.GetProperty("reasonCode").GetString() is not ("starter_grant"));
+        Assert.Contains(ledger, e => e.GetProperty("currency").GetString() == "RoundPoints");
+        Assert.All(duels, stakes => Assert.False(stakes));
+        Assert.Equal(before, await Coins(c));
+
+        // Computer points never count on the Lagos Life board.
+        var me = await c.GetFromJsonAsync<JsonElement>("/api/v1/leaderboards?scope=weekly&board=lagos");
+        Assert.True(!me.TryGetProperty("me", out var row) || row.ValueKind == JsonValueKind.Null);
+    }
+
+    /// <summary>Plays a match to the end with the first legal moves; records each slap duel's stakes flag.</summary>
+    private static async Task PlayOut(HttpClient c, string matchId, TimeSpan limit, List<bool> duels)
+    {
+        var deadline = DateTime.UtcNow + limit;
+        string? seenDuel = null;
+        while (DateTime.UtcNow < deadline)
+        {
+            var e = await c.GetFromJsonAsync<JsonElement>($"/api/v1/matches/{matchId}");
+            var m = e.GetProperty("match");
+            var phase = m.GetProperty("phase").GetString();
+            if (phase is "Completed" or "Abandoned")
+            {
+                return;
+            }
+
+            if (phase == "SlapDuel" && m.TryGetProperty("duel", out var duel) && duel.ValueKind == JsonValueKind.Object && duel.GetProperty("duelId").GetString() != seenDuel)
+            {
+                seenDuel = duel.GetProperty("duelId").GetString();
+                duels.Add(duel.GetProperty("stakes").GetBoolean());
+            }
+
+            var mine = e.TryGetProperty("mine", out var mv) && mv.ValueKind == JsonValueKind.Object ? mv : default;
+            var round = m.TryGetProperty("roundId", out var r) ? r.GetString() : null;
+            if (phase == "TargetSelection" && mine.ValueKind == JsonValueKind.Object && !mine.GetProperty("targetLocked").GetBoolean() && m.TryGetProperty("snapshot", out var snap) && snap.ValueKind == JsonValueKind.Object)
+            {
+                var t = snap.GetProperty("targets").EnumerateArray().FirstOrDefault(x => x.GetProperty("status").GetString() == "Reachable");
+                if (t.ValueKind == JsonValueKind.Object)
+                {
+                    await c.PostAsJsonAsync($"/api/v1/rounds/{round}/target", new { target = t.GetProperty("target").GetInt32() });
+                    await c.PostAsJsonAsync($"/api/v1/rounds/{round}/lock", new { });
+                }
+            }
+            else if (phase == "FingerSelection" && mine.ValueKind == JsonValueKind.Object && !mine.GetProperty("fingerLocked").GetBoolean() && m.TryGetProperty("snapshot", out var s2) && s2.ValueKind == JsonValueKind.Object)
+            {
+                var me = s2.GetProperty("playerFingers").EnumerateObject().First();
+                foreach (var pf in s2.GetProperty("playerFingers").EnumerateObject())
+                {
+                    if (m.GetProperty("players").EnumerateArray().Any(p => p.GetProperty("playerId").GetString() == pf.Name && !p.GetProperty("isBot").GetBoolean()))
+                    {
+                        me = pf;
+                    }
+                }
+
+                await c.PostAsJsonAsync($"/api/v1/rounds/{round}/finger", new { value = me.Value.GetProperty("legalValues")[0].GetInt32() });
+                await c.PostAsJsonAsync($"/api/v1/rounds/{round}/lock", new { });
+            }
+
+            await Task.Delay(80);
+        }
+
+        throw new TimeoutException("The computer match didn't finish.");
+    }
+
+    [Fact]
+    public async Task The_crown_is_for_Lagos_Life_only_and_the_weekly_number_one_wins_it()
+    {
+        var (lagosClient, session) = await LagosAsync(NewVatarId(), "Crown Chaser");
+        var champId = session.GetProperty("player").GetProperty("id").GetString()!;
+        var crownId = AfterRound1.Api.Economy.LagosLifeEconomy.CrownItemId;
+
+        // Hidden from web players' shop and never sold to them; Lagos Life players see it at its very high price.
+        var (web, _) = await _factory.PlayerAsync("Web Window Shopper");
+        var webShop = await web.GetFromJsonAsync<JsonElement>("/api/v1/shop/catalog");
+        Assert.DoesNotContain(webShop.EnumerateArray(), i => i.GetProperty("id").GetString() == crownId);
+        Assert.Equal(HttpStatusCode.NotFound, (await web.PostAsJsonAsync("/api/v1/shop/purchase", new { itemId = crownId })).StatusCode);
+        var lagosShop = await lagosClient.GetFromJsonAsync<JsonElement>("/api/v1/shop/catalog");
+        var crown = lagosShop.EnumerateArray().Single(i => i.GetProperty("id").GetString() == crownId);
+        Assert.Equal(250_000, crown.GetProperty("priceGameCoins").GetInt64());
+        Assert.Equal("INSUFFICIENT_CREDITS", await TestAuth.CodeOf(await lagosClient.PostAsJsonAsync("/api/v1/shop/purchase", new { itemId = crownId })));
+
+        // A week: the champion's points against people count; computer points don't.
+        var economy = _factory.Services.GetRequiredService<AfterRound1.Api.Economy.EconomyService>();
+        var start = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var week = $"T-{Guid.NewGuid():N}"[..12];
+        economy.Post(champId, AfterRound1.Api.Domain.Currency.RoundPoints, 5_000_000, "reward_match_win", "match", "m1", $"{week}:a");
+        economy.Post(champId, AfterRound1.Api.Domain.Currency.RoundPoints, 9_000_000, "reward_cpu_match_win", "match", "m2", $"{week}:b");
+        var crowns = _factory.Services.GetRequiredService<AfterRound1.Api.Economy.LagosCrownService>();
+        await Task.Delay(5);
+        var period = new AfterRound1.Api.Leaderboards.LeaderboardPeriod("weekly", week, start, DateTimeOffset.UtcNow);
+        var won = crowns.Crown(period);
+        Assert.NotNull(won);
+        Assert.Equal((champId, 5_000_000L, "character"), (won!.PlayerId, won.Score, won.Prize));
+
+        // In their inventory now, with a notice; the same week is never crowned twice.
+        var after = await lagosClient.GetFromJsonAsync<JsonElement>("/api/v1/shop/catalog");
+        Assert.True(after.EnumerateArray().Single(i => i.GetProperty("id").GetString() == crownId).GetProperty("owned").GetBoolean());
+        Assert.Null(crowns.Crown(period));
+
+        // Winning again pays coins instead.
+        var before = await Coins(lagosClient);
+        var week2 = $"T-{Guid.NewGuid():N}"[..12];
+        var start2 = DateTimeOffset.UtcNow.AddMilliseconds(-1);
+        economy.Post(champId, AfterRound1.Api.Domain.Currency.RoundPoints, 6_000_000, "reward_match_win", "match", "m3", $"{week2}:a");
+        await Task.Delay(5);
+        var again = crowns.Crown(new AfterRound1.Api.Leaderboards.LeaderboardPeriod("weekly", week2, start2, DateTimeOffset.UtcNow));
+        Assert.Equal("coins", again!.Prize);
+        Assert.Equal(before + 10_000, await Coins(lagosClient));
+
+        // The crown page: the prize, the race and the winners.
+        var page = await lagosClient.GetFromJsonAsync<JsonElement>("/api/v1/lagos/crown");
+        Assert.Equal(crownId, page.GetProperty("prize").GetProperty("itemId").GetString());
+        Assert.True(page.GetProperty("prize").GetProperty("owned").GetBoolean());
+        Assert.Contains(page.GetProperty("winners").EnumerateArray(), w => w.GetProperty("week").GetString() == week);
+        Assert.Equal(1_000, page.GetProperty("minScore").GetInt64());
     }
 }

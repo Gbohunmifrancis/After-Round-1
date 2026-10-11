@@ -34,14 +34,16 @@ public sealed class ShopService
     /// (<see cref="CatalogItem.Unlock"/>, e.g. the 7-day streak character) are shown locked with how to earn them until owned.
     /// </summary>
     public IReadOnlyList<ShopItemView> Catalog(Player player) =>
-        _store.Catalog.Values.Where(i => i.Enabled && i.Category != CatalogCategory.Sound && (!i.StoryOnly || Owns(player.Id, i)))
+        _store.Catalog.Values.Where(i => i.Enabled && i.Category != CatalogCategory.Sound && (!i.StoryOnly || Owns(player.Id, i))
+                && (LagosLifeEconomy.VisibleTo(i, player) || Owns(player.Id, i)))
             .OrderBy(i => i.Category).ThenBy(i => i.SortOrder).ThenBy(i => i.PriceGameCoins).Select(i => View(player, i)).ToList();
 
     public bool Owns(string playerId, CatalogItem item) => item.DefaultOwned || _store.Inventory.ContainsKey(InMemoryStore.InventoryKey(playerId, item.Id));
 
     public ShopItemView Purchase(Player player, string itemId, string idempotencyKey)
     {
-        if (!_store.Catalog.TryGetValue(itemId, out var item) || item.Category is CatalogCategory.CoinPack or CatalogCategory.Sound || !item.Enabled)
+        if (!_store.Catalog.TryGetValue(itemId, out var item) || item.Category is CatalogCategory.CoinPack or CatalogCategory.Sound || !item.Enabled
+            || !LagosLifeEconomy.VisibleTo(item, player))
         {
             throw ApiException.NotFound("Item");
         }

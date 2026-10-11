@@ -24,6 +24,10 @@ public sealed class InMemoryStore
     public ConcurrentDictionary<string, string> PlayerIdByUsernameSkeleton { get; } = new();
     /// <summary>Keyed by the trimmed, lower-case email.</summary>
     public ConcurrentDictionary<string, string> PlayerIdByEmail { get; } = new(StringComparer.Ordinal);
+    /// <summary>Lagos Life players ("test:t_…" / "live:p_…"): every frame load and webhook looks one up, so never by scanning.</summary>
+    public ConcurrentDictionary<string, string> PlayerIdByVatarId { get; } = new(StringComparer.Ordinal);
+    /// <summary>Google account id ("sub") of players who sign in with Google.</summary>
+    public ConcurrentDictionary<string, string> PlayerIdByGoogleSub { get; } = new(StringComparer.Ordinal);
     /// <summary>Snapshots: an entry is replaced, never mutated, so readers need no lock.</summary>
     public ConcurrentDictionary<string, Balance> Balances { get; } = new();
     public ConcurrentDictionary<string, CatalogItem> Catalog { get; } = new();
@@ -45,6 +49,13 @@ public sealed class InMemoryStore
 
     public object LockFor(string playerId) => PlayerLocks.GetOrAdd(playerId, _ => new object());
 
+    /// <summary>The cached player behind an index entry (null when there is none, or it no longer matches).</summary>
+    public Player? PlayerByVatarId(string key) =>
+        PlayerIdByVatarId.TryGetValue(key, out var id) && Players.TryGetValue(id, out var p) && p.VatarId == key ? p : null;
+
+    public Player? PlayerByGoogleSub(string sub) =>
+        PlayerIdByGoogleSub.TryGetValue(sub, out var id) && Players.TryGetValue(id, out var p) && p.GoogleSub == sub ? p : null;
+
     public static string InventoryKey(string playerId, string itemId) => $"{playerId}:{itemId}";
 
     /// <summary>Adds or refreshes a player in the cache and its username/email indexes.</summary>
@@ -64,6 +75,16 @@ public sealed class InMemoryStore
         if (p.EmailNormalized is { } e)
         {
             PlayerIdByEmail[e] = p.Id;
+        }
+
+        if (p.VatarId is { } v && !p.IsBot)
+        {
+            PlayerIdByVatarId[v] = p.Id;
+        }
+
+        if (p.GoogleSub is { } g && !p.IsBot)
+        {
+            PlayerIdByGoogleSub[g] = p.Id;
         }
 
         if (p.IsBot && p.CharacterId is { } c)

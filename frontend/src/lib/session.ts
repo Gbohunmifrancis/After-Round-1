@@ -22,6 +22,8 @@ export interface AccountInfo {
   secretQuestion?: string | null;
   /** Signed in through Lagos Life (no email or password here). */
   lagosLife?: boolean;
+  /** "test:t_…" / "live:p_…": which Lagos Life player this account is (lib/vatar.ts reuses the session for the same player). */
+  lagosLifeId?: string | null;
 }
 
 /** POST /auth/guest | /auth/register | /auth/login | /auth/refresh. */

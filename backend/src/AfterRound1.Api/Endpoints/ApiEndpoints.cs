@@ -50,6 +50,8 @@ public static class ApiEndpoints
         secretQuestion = p.SecretQuestion,
         // Signed in through Lagos Life (no email or password; the page hides account screens).
         lagosLife = p.IsVatar,
+        // "test:t_…" / "live:p_…": the page reuses this session when Lagos Life hands it the same player (lib/vatar.ts).
+        lagosLifeId = p.IsVatar ? p.VatarId : null,
     };
 
     internal static object Session(Player p, TokenPair t, PlayerService players, EconomyService economy) => new
@@ -162,7 +164,7 @@ public static class ApiEndpoints
             var identity = await vatar.VerifySessionAsync(req.Session ?? "", http.RequestAborted);
             var player = accounts.VatarSignIn(identity, ClientInfo.From(http));
             return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
-        }).AllowAnonymous().RequireRateLimiting("auth");
+        }).AllowAnonymous().RequireRateLimiting("vatar");
 
         // Which sign-in methods are on, for the login screens (the web client id is public by design).
         api.MapGet("/auth/providers", (IGoogleTokenValidator google) =>
@@ -408,8 +410,41 @@ public static class ApiEndpoints
         api.MapPost("/vatar/purchases/{purchaseId}/claim", async (string purchaseId, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Payments.VatarBilling billing, HttpContext http) =>
             Results.Ok(await billing.ClaimAsync(players.Require(user.PlayerId()), purchaseId, http.RequestAborted))).RequireAuthorization().RequireRateLimiting("create");
 
-        api.MapGet("/leaderboards", (string? scope, int? skip, int? take, ClaimsPrincipal user, LeaderboardService leaderboards) =>
-            Results.Ok(leaderboards.Get(scope ?? "weekly", user.PlayerId(), Math.Clamp(take ?? 50, 1, 100), Math.Max(skip ?? 0, 0)))).RequireAuthorization();
+        api.MapGet("/leaderboards", (string? scope, string? board, int? skip, int? take, ClaimsPrincipal user, LeaderboardService leaderboards) =>
+            Results.Ok(leaderboards.Get(scope ?? "weekly", user.PlayerId(), Math.Clamp(take ?? 50, 1, 100), Math.Max(skip ?? 0, 0),
+                board == AfterRound1.Api.Economy.LagosLifeEconomy.Board ? board : AfterRound1.Api.Leaderboards.LeaderboardStore.Players))).RequireAuthorization();
+
+        // The Lagos Life weekly crown: the prize character, this week's race (top 10 and you), when it ends, the qualifying score and
+        // past winners. Economy/LagosLife.cs.
+        api.MapGet("/lagos/crown", (ClaimsPrincipal user, PlayerService players, LeaderboardService leaderboards, ShopService shop, InMemoryStore store,
+            AfterRound1.Api.Economy.LagosCrownService crowns, AfterRound1.Api.Economy.LagosLifeEconomy lagos, ISystemClock clock) =>
+        {
+            var me = players.Require(user.PlayerId());
+            var week = AfterRound1.Api.Leaderboards.LeaderboardPeriods.For(AfterRound1.Api.Leaderboards.LeaderboardPeriods.Weekly, clock.UtcNow);
+            var crown = store.Catalog.TryGetValue(AfterRound1.Api.Economy.LagosLifeEconomy.CrownItemId, out var c) ? c : null;
+            var race = leaderboards.Get("weekly", me.Id, 10, 0, AfterRound1.Api.Economy.LagosLifeEconomy.Board);
+            return Results.Ok(new
+            {
+                week = week.Label,
+                endsAt = week.End,
+                minScore = lagos.Options.CrownMinWeeklyScore,
+                repeatWinnerCoins = lagos.Options.CrownRepeatWinnerCoins,
+                prize = crown is null ? null : new
+                {
+                    itemId = crown.Id,
+                    name = crown.Name,
+                    description = crown.Description,
+                    tier = crown.Tier.ToString(),
+                    priceGameCoins = crown.PriceGameCoins,
+                    art = AfterRound1.Api.Content.AvatarService.ArtOf(crown),
+                    powers = crown.Powers.Select(p => new { kind = p.Kind.ToString(), name = AfterRound1.Rules.Powers.DisplayName(p.Kind), usesPerMatch = p.UsesPerMatch }),
+                    owned = shop.Owns(me.Id, crown),
+                },
+                top = race.Rows,
+                me = race.Me,
+                winners = crowns.History().Take(8),
+            });
+        }).RequireAuthorization();
 
         // ---- Payments -------------------------------------------------------
         api.MapPost("/orders", async (OrderRequest req, ClaimsPrincipal user, PlayerService players, PaymentService payments, AccountSecurity security, CancellationToken ct) =>

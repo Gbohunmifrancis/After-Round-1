@@ -179,6 +179,11 @@ builder.Services.AddHttpClient("vatar", c => c.Timeout = TimeSpan.FromSeconds(10
 builder.Services.AddSingleton<AfterRound1.Api.Payments.IVatarClient, AfterRound1.Api.Payments.VatarClient>();
 builder.Services.AddSingleton<AfterRound1.Api.Payments.VatarWebhookVerifier>();
 builder.Services.AddSingleton<AfterRound1.Api.Payments.VatarBilling>();
+// Lagos Life players' economy (smaller free-coin faucets) and the weekly crown (Economy/LagosLife.cs).
+builder.Services.Configure<AfterRound1.Api.Economy.LagosLifeOptions>(builder.Configuration.GetSection(AfterRound1.Api.Economy.LagosLifeOptions.Section));
+builder.Services.AddSingleton<AfterRound1.Api.Economy.LagosLifeEconomy>();
+builder.Services.AddSingleton<AfterRound1.Api.Economy.LagosCrownService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<AfterRound1.Api.Economy.LagosCrownService>());
 AfterRound1.Api.Payments.VatarBilling.ValidateProducts(AfterRound1.Api.Payments.VatarBilling.Products);
 builder.Services.AddSingleton<AfterRound1.Api.Game.OfflineMatchService>();
 // Push notifications to the mobile app through Expo's push service (Social/PushService.cs).
@@ -287,7 +292,9 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy("admin", p => p.RequireAuthenticatedUser().RequireRole(Roles.Admin));
 
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? new[] { "http://localhost:3000" };
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+// Every call from the web app is cross-origin with an Authorization header, so browsers send an OPTIONS preflight first: cached for two
+// hours (Chrome's ceiling) instead of the 5-second default, which otherwise doubles the request count.
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials().SetPreflightMaxAge(TimeSpan.FromHours(2))));
 builder.Services.AddOpenApi();
 // JSON compression in the app is off by default: Caddy compresses responses at the edge (deploy/Caddyfile `encode`). Turn it on with
 // Http:ResponseCompression=true when the API is exposed without such a proxy.
@@ -315,8 +322,10 @@ builder.Services.AddRateLimiter(o =>
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
     {
         var path = ctx.Request.Path.Value ?? "";
-        if (path.StartsWith("/health", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/v1/webhooks", StringComparison.OrdinalIgnoreCase))
+        if (path.StartsWith("/health", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/v1/webhooks", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/api/v1/auth/vatar", StringComparison.OrdinalIgnoreCase))
         {
+            // Lagos Life sign-in has its own limiter ("vatar"): every call carries a session Vatar must vouch for.
             return RateLimitPartition.GetNoLimiter("open");
         }
 
@@ -324,6 +333,11 @@ builder.Services.AddRateLimiter(o =>
         var key = AuthClaims.PlayerId(ctx.User) is { } id ? "p:" + id : "ip:" + AuthRateLimits.ClientKey(ctx.Connection.RemoteIpAddress);
         return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, limits.PerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
     });
+    // Lagos Life sign-in: per address, but sized for carrier-grade NAT (thousands of phones behind one mobile-network IP); each call is
+    // checked with Vatar, so a forged flood costs us one HTTP call each and signs nobody in.
+    o.AddPolicy("vatar", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        "vatar:" + AuthRateLimits.ClientKey(ctx.Connection.RemoteIpAddress),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, ctx.RequestServices.GetRequiredService<IOptions<RateLimitOptions>>().Value.VatarSignInPerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     // Creating things (challenges, rooms, matches, friend requests, invites, queue joins): stops spam and memory abuse.
     o.AddPolicy("create", ctx => RateLimitPartition.GetFixedWindowLimiter(
         AuthClaims.PlayerId(ctx.User) ?? "ip:" + AuthRateLimits.ClientKey(ctx.Connection.RemoteIpAddress),
@@ -460,6 +474,8 @@ app.UseCors();
         {
             ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff";
             ctx.Context.Response.Headers["Cache-Control"] = "public, max-age=31536000, immutable";
+            // The web app proxies /uploads through Vercel (next.config.ts): cached at its edge, so visitors don't all download from here.
+            ctx.Context.Response.Headers["CDN-Cache-Control"] = "public, max-age=31536000, immutable";
             ctx.Context.Response.Headers["Access-Control-Allow-Origin"] = "*";
         },
     });

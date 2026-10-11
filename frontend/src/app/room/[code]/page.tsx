@@ -10,7 +10,6 @@ import { api } from "@/lib/api";
 import { avatarSrc } from "@/lib/assets";
 import { gameApi, loadCharacters } from "@/lib/game-api";
 import { useSession } from "@/lib/session";
-import { useInVatar } from "@/lib/vatar";
 import type { CatalogItemView, PresenceView, RoomView } from "@/lib/types";
 
 type SlapMode = "Off" | "Practice" | "Stakes";
@@ -30,10 +29,7 @@ function CreateRoom() {
   const [auction, setAuction] = useState(true);
   const [isPublic, setIsPublic] = useState(true);
   const [format, setFormat] = useState<"elimination" | "rounds">("elimination");
-  // Inside Lagos Life rooms are friendly: no coin stakes (the server makes those duels practice anyway).
-  const vatar = useInVatar();
-  const [pickedSlap, setSlapDuel] = useState<SlapMode>("Stakes");
-  const slapDuel: SlapMode = vatar && pickedSlap === "Stakes" ? "Practice" : pickedSlap;
+  const [slapDuel, setSlapDuel] = useState<SlapMode>("Stakes");
   const [powers, setPowers] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -114,14 +110,10 @@ function CreateRoom() {
             options={[
               ["Off", "Off", "No slaps"],
               ["Practice", "Practice", "Slaps, no coins"],
-              ...(vatar ? [] : ([["Stakes", "Stakes", "Loser pays the slapper"]] as [SlapMode, string, string][])),
+              ["Stakes", "Stakes", "Loser pays the slapper"],
             ]}
           />
-          <p className="mt-1 px-1 text-[11px] text-muted">
-            {vatar
-              ? "The champion slaps every loser, last place first. Friendly only in Lagos Life: no coins change hands."
-              : "The champion slaps every loser, last place first. Coins only move between two people, never with bots."}
-          </p>
+          <p className="mt-1 px-1 text-[11px] text-muted">The champion slaps every loser, last place first. Coins only move between two people, never with bots.</p>
         </div>
         <label className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-ink-soft px-3 py-2 text-sm">
           <span>

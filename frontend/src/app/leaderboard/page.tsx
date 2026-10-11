@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { LagosCrownBanner, useLagosCrown } from "@/components/LagosCrown";
 import { Avatar } from "@/components/Avatar";
 import { Icon } from "@/components/Icon";
 import { Shell, TopBar } from "@/components/Shell";
@@ -9,6 +11,7 @@ import { gameApi } from "@/lib/game-api";
 import { useLobbyEvents, type LobbyTopic } from "@/lib/realtime";
 import { useIsGuest, useSession } from "@/lib/session";
 import type { LeaderboardRow, LeaderboardView } from "@/lib/types";
+import { useInVatar } from "@/lib/vatar";
 
 /** Scopes as the server names them (the "leaderboard:{scope}" topics push "weekly", "season" and "all-time"). */
 const SCOPES = [
@@ -17,11 +20,27 @@ const SCOPES = [
   ["all-time", "All-time"],
 ] as const;
 
+/** Inside Lagos Life: its own weekly board (the Crown of Lagos race) comes first. */
+const LAGOS = "lagos";
+
 export default function LeaderboardPage() {
+  return (
+    <Suspense fallback={null}>
+      <Leaderboard />
+    </Suspense>
+  );
+}
+
+function Leaderboard() {
   const player = useSession((s) => s.player);
   const balance = useSession((s) => s.balance);
   const guest = useIsGuest();
-  const [scope, setScope] = useState<string>("weekly");
+  const vatar = useInVatar();
+  const params = useSearchParams();
+  const [picked, setScope] = useState<string | null>(null);
+  const scope = picked ?? (vatar && params.get("tab") !== "weekly" ? LAGOS : "weekly");
+  const tabs = vatar ? ([[LAGOS, "Lagos Life"], ...SCOPES] as const) : SCOPES;
+  const crown = useLagosCrown(vatar);
   const [boards, setBoards] = useState<Record<string, LeaderboardView>>({});
   const [pulse, setPulse] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -32,14 +51,14 @@ export default function LeaderboardPage() {
     if (!board || loadingMore) return;
     const at = board.rows.at(-1)?.rank ?? 0;
     setLoadingMore(true);
-    gameApi
-      .leaderboard(scope, at)
+    const key = scope;
+    (scope === LAGOS ? gameApi.leaderboard("weekly", at, LAGOS) : gameApi.leaderboard(scope, at))
       .then((b) =>
         setBoards((all) => {
-          const prev = all[b.scope];
+          const prev = all[key];
           if (!prev) return all;
           const seen = new Set(prev.rows.map((r) => r.playerId));
-          return { ...all, [b.scope]: { ...prev, rows: [...prev.rows, ...b.rows.filter((r) => !seen.has(r.playerId))], hasMore: b.hasMore } };
+          return { ...all, [key]: { ...prev, rows: [...prev.rows, ...b.rows.filter((r) => !seen.has(r.playerId))], hasMore: b.hasMore } };
         }),
       )
       .catch(() => undefined)
@@ -48,14 +67,13 @@ export default function LeaderboardPage() {
 
   useEffect(() => {
     if (!player) return;
-    gameApi
-      .leaderboard(scope)
+    (scope === LAGOS ? gameApi.leaderboard("weekly", 0, LAGOS) : gameApi.leaderboard(scope))
       .then((b) => setBoards((all) => ({ ...all, [scope]: b })))
       .catch(() => undefined);
   }, [scope, player]);
 
   // Live: while a tab is open the server pushes that board when it changes after matches (bots included). Pushed boards carry no "me" row.
-  const topics = useMemo<LobbyTopic[]>(() => [`leaderboard:${scope as "weekly" | "season" | "all-time"}`], [scope]);
+  const topics = useMemo<LobbyTopic[]>(() => (scope === LAGOS ? [] : [`leaderboard:${scope as "weekly" | "season" | "all-time"}`]), [scope]);
   useLobbyEvents((type, payload) => {
     if (type !== "LeaderboardUpdated") return;
     const b = payload as LeaderboardView;
@@ -77,13 +95,19 @@ export default function LeaderboardPage() {
   return (
     <Shell hud>
       <TopBar eyebrow="Our people play further" title="Leaderboard" />
-      <div className="wood-tile grid grid-cols-3 gap-1 p-1" role="tablist">
-        {SCOPES.map(([k, l]) => (
+      <div className={`wood-tile grid ${tabs.length === 4 ? "grid-cols-4" : "grid-cols-3"} gap-1 p-1`} role="tablist">
+        {tabs.map(([k, l]) => (
           <button key={k} role="tab" aria-selected={scope === k} onClick={() => setScope(k)} className={`heading rounded-xl py-2 text-sm transition ${scope === k ? "bg-gradient-to-b from-cream to-[#e6d6ad] text-wood-dark shadow-[0_3px_0_#8a5529]" : "text-cream/80"}`}>
             {l}
           </button>
         ))}
       </div>
+      {scope === LAGOS && <LagosCrownBanner crown={crown} />}
+      {scope === LAGOS ? (
+        <p className="mt-2 text-center text-xs text-muted">
+          Lagos Life players only · Round Points from matches against real players · {board?.period ?? "…"}
+        </p>
+      ) : (
       <p className="mt-2 flex flex-wrap items-center justify-center gap-x-2 text-center text-xs text-muted">
         <span key={pulse} className={`chip !py-0.5 !text-green-glow ${pulse ? "anim-pop" : ""}`}>
           <span className="h-2 w-2 animate-pulse rounded-full bg-green-glow shadow-[0_0_6px_#2ed38f]" aria-hidden /> Live
@@ -92,6 +116,7 @@ export default function LeaderboardPage() {
           Ranked by <b className="text-soft">Round Points</b> earned in play · {board?.period ?? "…"}. Bots rank too. Game Coins never count.
         </span>
       </p>
+      )}
 
       {top.length > 0 && (
         <section className="mt-6 flex items-end justify-center gap-2" aria-label="Top three">
@@ -157,7 +182,7 @@ export default function LeaderboardPage() {
         <div className="panel mt-6 p-6 text-center">
           <div className="text-5xl">🏆</div>
           <p className="heading mt-2 text-lg">The board is empty</p>
-          <p className="text-sm text-muted">Win a round to claim the crown this period.</p>
+          <p className="text-sm text-muted">{scope === LAGOS ? "Win a round against a real player to start the race for the crown." : "Win a round to claim the crown this period."}</p>
         </div>
       )}
       <p className="marker mt-6 text-center text-sm text-cream/60">Good game, bigger stories</p>

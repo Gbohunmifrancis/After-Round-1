@@ -9,8 +9,9 @@ import { sound } from "./sound";
  * Lagos Life (the first Vatar world) shows this site in a locked-down frame in its Games app (https://lagoslife.app/developers/docs).
  * The game is opened at /lagos, which turns on "Lagos Life mode" for the rest of the visit (sessionStorage, so it survives reloads in
  * the frame but never leaks into a normal visit). In that mode:
- * - Vatar's SDK gives the player's identity; every frame load signs in with it (POST /auth/vatar), so the account always matches the
- *   Lagos Life player (two people sharing a phone never see each other's account). No sign-in, sign-out or account screens of ours.
+ * - Vatar's SDK gives the player's identity on every frame load: the stored session is kept when it belongs to that same Lagos Life
+ *   player, otherwise it signs in (POST /auth/vatar), so two people sharing a phone never see each other's account. No sign-in,
+ *   sign-out or account screens of ours.
  * - Coin packs are Lagos Life's own list, paid through Vatar's pay sheet; the server checks and credits each purchase (claims are safe
  *   to repeat), including ones paid while the game was closed (Vatar.purchases() on start, Vatar.onPurchase while open).
  * - Total Round Points go to the Lagos Life leaderboard (Vatar.submitScore: one per 20 s, the latest value wins).
@@ -145,7 +146,10 @@ export function startVatar(): Promise<void> {
     const sdk = await loadSdk();
     const init = await sdk.init();
     markVatar(init.mode);
-    await vatarSignIn(init.session);
+    // Same Lagos Life player as the stored session: keep it (the token refresh keeps it alive) instead of a sign-in on every frame load.
+    // A different player on this phone, or no session, signs in afresh.
+    const stored = useSession.getState();
+    if (!(stored.refreshToken && stored.account?.lagosLifeId === `${init.mode}:${init.player.id}`)) await vatarSignIn(init.session);
     useVatar.setState({ status: "ready", mode: init.mode, error: null });
     if (!wired) {
       wired = true;

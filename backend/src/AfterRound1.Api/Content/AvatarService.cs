@@ -67,7 +67,7 @@ public sealed class AvatarService
             .Where(c => c.Category == CatalogCategory.Character && ArtOf(c) is not null)
             .Select(c => (c, owned: _shop.Owns(p.Id, c)))
             // Story characters (gods) show only once won; disabled ones only while still owned.
-            .Where(x => x.owned || (x.c.Enabled && !x.c.StoryOnly))
+            .Where(x => x.owned || (x.c.Enabled && !x.c.StoryOnly && AfterRound1.Api.Economy.LagosLifeEconomy.VisibleTo(x.c, p)))
             .OrderByDescending(x => x.owned).ThenBy(x => x.c.SortOrder).ThenBy(x => x.c.PriceGameCoins).ThenBy(x => x.c.Name)
             .Select(x => new CharacterAvatarView(x.c.Id, x.c.Name, ArtOf(x.c)!, x.c.Tier.ToString(), x.c.PriceGameCoins, x.c.Unlock, x.owned))
             .ToList();

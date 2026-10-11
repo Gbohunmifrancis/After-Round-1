@@ -69,7 +69,7 @@ public sealed class Player
     /// </summary>
     public string? VatarId { get; set; }
 
-    /// <summary>Came in from Lagos Life: duels with them are practice only (no coin stakes there).</summary>
+    /// <summary>Came in from Lagos Life: their own economy and weekly board (Economy/LagosLife.cs).</summary>
     public bool IsVatar => VatarId is not null && !IsBot;
 
     /// <summary>Sign-in email as typed. Null for bots and guests.</summary>

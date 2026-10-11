@@ -454,7 +454,7 @@ public sealed class VatarBilling
         }
 
         var key = VatarMode.Key(mode, vatarPlayerId);
-        var player = _store.Players.Values.FirstOrDefault(x => x.VatarId == key && !x.IsBot);
+        var player = _store.PlayerByVatarId(key);
         if (player is null)
         {
             // Can't happen in practice (buying needs the game open and signed in); the page's recovery claims it next time.

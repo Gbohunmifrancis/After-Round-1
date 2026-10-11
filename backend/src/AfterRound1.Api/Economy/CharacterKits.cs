@@ -67,6 +67,12 @@ public static class CharacterKits
             ["Shift, shift!", "No change, no ride.", "Next bus stop: your loss."],
             "Last stop. Everybody come down.",
             [Coins(25), Chest(25)]),
+        // The Lagos Life exclusive (Economy/LagosLife.cs): the weekly #1's crown.
+        [AfterRound1.Api.Economy.LagosLifeEconomy.CrownItemId] = new("The Crown of Lagos", "royal",
+            "Eko o ni baje! The crown has entered.",
+            ["Kneel.", "Eko for show.", "The crown no dey shake."],
+            "Lagos has spoken. The crown stays.",
+            [Coins(30), Chest(30)]),
         ["char-mai-gadi"] = new("Guardian of the Gate", "emerald",
             "Mai Gadi Sule is on duty. Nobody passes without counting.",
             ["Halt!", "Gate closed.", "Seven nights, no sleep. I saw that."],

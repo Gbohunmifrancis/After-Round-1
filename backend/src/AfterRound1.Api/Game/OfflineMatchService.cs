@@ -224,6 +224,11 @@ public sealed partial class OfflineMatchService
     /// <summary>Same as an online computer match: reward_cpu_* ledger codes, inside the daily computer caps.</summary>
     private void Pay(string playerId, List<RewardLine> lines, string label, Currency currency, long amount, string reason, string idempotencyKey, string matchId)
     {
+        if (currency == Currency.GameCoins)
+        {
+            amount = _economy.FaucetCoins(playerId, LagosFaucet.ComputerMatch, amount);
+        }
+
         var cap = currency == Currency.GameCoins ? _rewards.ComputerDailyGameCoins : _rewards.ComputerDailyRoundPoints;
         if (cap > 0)
         {

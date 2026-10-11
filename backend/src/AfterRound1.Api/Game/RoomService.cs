@@ -50,11 +50,6 @@ public sealed class RoomService
             ruleset = ruleset with { SlapDuel = slapMode };
         }
 
-        // Rooms made inside Lagos Life are friendly: no coin stakes there (each duel with a Lagos Life player is practice anyway).
-        if (host.IsVatar && ruleset.SlapDuel == SlapDuelMode.Stakes)
-        {
-            ruleset = ruleset with { SlapDuel = SlapDuelMode.Practice };
-        }
 
         if (req.Powers == false || ranked)
         {

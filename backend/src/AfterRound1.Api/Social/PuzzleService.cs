@@ -228,7 +228,8 @@ public sealed class PuzzleService
 
     private void Pay(Player p, long coins, string key, string reason)
     {
-        if (_economy.FindByIdempotencyKey(key) is null)
+        coins = _economy.FaucetCoins(p.Id, LagosFaucet.Puzzle, coins);
+        if (coins > 0 && _economy.FindByIdempotencyKey(key) is null)
         {
             _economy.Post(p.Id, Currency.GameCoins, coins, reason, "puzzle", key, key, "puzzle");
         }

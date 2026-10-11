@@ -14,7 +14,7 @@ public sealed partial class AccountService
     /// <summary>
     /// Opening the game inside Lagos Life signs the player in with no screen of ours (Vatar forbids our own sign-in forms in its frame):
     /// the first time makes a full account (not a guest, so it stays and ranks) tied to their Vatar player, named after their Lagos Life
-    /// name, with a free username and the normal starter coins; afterwards the same account. No email or password: Lagos Life is the
+    /// name, with a free username and Lagos Life's starter coins; afterwards the same account. No email or password: Lagos Life is the
     /// only way in. Vatar handles sign-up for its players, so the per-device and per-network sign-up limits don't apply here.
     /// </summary>
     public Player VatarSignIn(VatarPlayer vatar, ClientInfo? client = null)
@@ -22,7 +22,7 @@ public sealed partial class AccountService
         client ??= ClientInfo.None;
         var key = VatarMode.Key(vatar.Mode, vatar.PlayerId);
         var now = _clock.UtcNow;
-        if (_store.Players.Values.FirstOrDefault(p => p.VatarId == key && !p.IsBot) is { } linked)
+        if (_store.PlayerByVatarId(key) is { } linked)
         {
             if (linked.IsSuspendedAt(now))
             {
@@ -71,9 +71,11 @@ public sealed partial class AccountService
             {
                 _usernames.AssignNew(player, username.Length > 0 ? username : $"lagos{Random.Shared.Next(10_000, 99_999)}");
                 _players.Insert(player);
-                if (_game.StarterGameCoins > 0)
+                // Lagos Life's own (smaller) starter purse: coins come mostly from packs there (Economy/LagosLife.cs).
+                var starter = _economy.Lagos?.Options.StarterGameCoins ?? _game.StarterGameCoins;
+                if (starter > 0)
                 {
-                    _economy.Post(player.Id, Currency.GameCoins, _game.StarterGameCoins, "starter_grant", "player", player.Id, $"starter:{player.Id}");
+                    _economy.Post(player.Id, Currency.GameCoins, starter, "starter_grant", "player", player.Id, $"starter:{player.Id}");
                 }
 
                 _guard.Record(player.Id, client, AccountGuard.Signup);
@@ -82,7 +84,7 @@ public sealed partial class AccountService
         catch (Exception ex) when (Db.IsUniqueViolation(ex, "ix_players_vatar_id"))
         {
             // Two first opens at once (two tabs): the other one made the account.
-            return _store.Players.Values.FirstOrDefault(p => p.VatarId == key && !p.IsBot) ?? throw new ApiException("VATAR_RETRY", "Open the game again.", 409);
+            return _store.PlayerByVatarId(key) ?? throw new ApiException("VATAR_RETRY", "Open the game again.", 409);
         }
         catch (Exception ex) when (Db.IsUniqueViolation(ex, "ix_players_username") || Db.IsUniqueViolation(ex, "ix_players_username_skeleton"))
         {

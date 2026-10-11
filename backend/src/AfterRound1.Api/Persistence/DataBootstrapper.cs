@@ -86,7 +86,7 @@ public sealed class DataBootstrapper
 
         // Registers the player board's ledger source, then rebuilds any leaderboard set Redis is missing.
         _services.GetRequiredService<LeaderboardService>();
-        _services.GetRequiredService<LeaderboardStore>().EnsureAllBuilt(new[] { LeaderboardStore.Players });
+        _services.GetRequiredService<LeaderboardStore>().EnsureAllBuilt(new[] { LeaderboardStore.Players, AfterRound1.Api.Economy.LagosLifeEconomy.Board });
         _log.LogInformation("Loaded {Players} players ({Bots} bots), {Catalog} catalog items, {Orders} orders from PostgreSQL",
             store.Players.Count, store.Players.Values.Count(p => p.IsBot), store.Catalog.Count, store.Orders.Count);
     }

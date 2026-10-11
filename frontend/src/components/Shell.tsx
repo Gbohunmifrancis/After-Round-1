@@ -249,6 +249,16 @@ export function PageControls({ back = true }: { back?: boolean }) {
   );
 }
 
+/** Balance refresh on page changes, at most every 20 s: purchases, matches and rewards refresh it themselves when it changes. */
+let lastBalanceRefresh = 0;
+function refreshBalanceSoon() {
+  if (Date.now() - lastBalanceRefresh < 20_000) return;
+  lastBalanceRefresh = Date.now();
+  refreshBalance().catch(() => {
+    lastBalanceRefresh = 0;
+  });
+}
+
 export function Shell({ children, nav = true, hud = false, className = "", publicPage = false, deferCelebrations = false, backdrop = null }: ShellProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -291,11 +301,11 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
     if (inVatar()) {
       if (vatarStatus !== "ready") return;
       if (!token) void reauthVatar();
-      else refreshBalance().catch(() => undefined);
+      else refreshBalanceSoon();
       return;
     }
     if (!token) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-    else refreshBalance().catch(() => undefined);
+    else refreshBalanceSoon();
   }, [hydrated, token, isPublic, pathname, router, vatarStatus]);
 
   const blocked = !isPublic && (!hydrated || !token || (vatar && vatarStatus !== "ready"));

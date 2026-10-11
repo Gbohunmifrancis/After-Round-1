@@ -10,6 +10,7 @@ import { DailyHunt } from "@/components/DailyHunt";
 import { Spotlight } from "@/components/Spotlight";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { useInVatar } from "@/lib/vatar";
+import { LagosCrownCard } from "@/components/LagosCrown";
 import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { Modal } from "@/components/Modal";
@@ -237,6 +238,7 @@ export default function HomePage() {
       </div>
 
       {!vatar && <InstallPrompt />}
+      {vatar && <LagosCrownCard />}
 
       <DailyChest />
 

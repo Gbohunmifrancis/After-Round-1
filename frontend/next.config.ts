@@ -20,6 +20,12 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // Self-contained server (.next/standalone/server.js) for the Docker image (frontend/Dockerfile).
   output: "standalone",
+  // Admin uploads (art, music) through Vercel's CDN: cached at the edge (the API marks them immutable) instead of every visitor
+  // downloading them from the single API process (lib/assets.ts mediaUrl).
+  async rewrites() {
+    const api = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
+    return api ? [{ source: "/uploads/:path*", destination: `${api}/uploads/:path*` }] : [];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

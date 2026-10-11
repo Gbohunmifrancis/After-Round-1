@@ -30,10 +30,22 @@ public sealed class LeaderboardService
         _clock = clock;
         // The player board's source of truth is the ledger itself: Round Point credits in the period.
         _boards.RegisterSource(LeaderboardStore.Players, FromLedger);
+        // Lagos Life's weekly board: Lagos Life players' Round Points from matches against people (Economy/LagosLife.cs).
+        _boards.RegisterSource(LagosLifeEconomy.Board, LagosLifeEconomy.FromLedger);
     }
 
-    public LeaderboardView Get(string scope, string? forPlayerId, int take = 50, int skip = 0)
+    /// <param name="board"><see cref="LeaderboardStore.Players"/> (everyone) or <see cref="LagosLifeEconomy.Board"/> (Lagos Life players).</param>
+    public LeaderboardView Get(string scope, string? forPlayerId, int take = 50, int skip = 0, string board = LeaderboardStore.Players)
     {
+        if (board == LagosLifeEconomy.Board)
+        {
+            var lagos = _boards.Read(board, scope, take, forPlayerId is not null && _store.Players.TryGetValue(forPlayerId, out var viewer) && viewer.IsVatar ? forPlayerId : null, skip);
+            var at = _clock.UtcNow;
+            var top = lagos.Top.Select(Row).OfType<LeaderboardRow>().Where(r => !(_store.Players.TryGetValue(r.PlayerId, out var p) && p.IsSuspendedAt(at))).ToList();
+            return new LeaderboardView(lagos.Period.Scope, lagos.Period.Scope == LeaderboardPeriods.AllTime ? "all-time" : lagos.Period.Label, top,
+                lagos.Member is null ? null : Row(lagos.Member), lagos.Top.Count == Math.Clamp(take, 1, 500));
+        }
+
         var guest = forPlayerId is not null && _store.Players.TryGetValue(forPlayerId, out var asker) && asker.IsGuest ? asker : null;
         var page = _boards.Read(LeaderboardStore.Players, scope, take, guest is null ? forPlayerId : null, skip);
         // Guests never get onto a board; the filter only matters for a guest that signed up and was deleted mid-flight.

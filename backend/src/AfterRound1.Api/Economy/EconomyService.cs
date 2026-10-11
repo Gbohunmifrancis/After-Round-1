@@ -23,15 +23,23 @@ public sealed class EconomyService
     private readonly ISystemClock _clock;
     private readonly RewardOptions _rewards;
     private readonly LeaderboardStore _boards;
+    private readonly LagosLifeEconomy? _lagos;
 
-    public EconomyService(InMemoryStore store, Db db, ISystemClock clock, IOptions<RewardOptions> rewards, LeaderboardStore boards)
+    public EconomyService(InMemoryStore store, Db db, ISystemClock clock, IOptions<RewardOptions> rewards, LeaderboardStore boards, LagosLifeEconomy? lagos = null)
     {
         _store = store;
         _db = db;
         _clock = clock;
         _rewards = rewards.Value;
         _boards = boards;
+        _lagos = lagos;
     }
+
+    /// <summary>The Lagos Life economy (Economy/LagosLife.cs), when configured.</summary>
+    public LagosLifeEconomy? Lagos => _lagos;
+
+    /// <summary>What a free-coin faucet pays this player: the full amount, or the Lagos Life share for Lagos Life players.</summary>
+    public long FaucetCoins(string playerId, LagosFaucet faucet, long amount) => _lagos?.Coins(playerId, faucet, amount) ?? amount;
 
     public Balance GetBalance(string playerId)
     {
@@ -199,11 +207,17 @@ public sealed class EconomyService
         var entry = new LedgerEntry(Ids.New("led"), balance.PlayerId, currency, Math.Abs(amount), amount > 0 ? LedgerDirection.Credit : LedgerDirection.Debit,
             reasonCode, referenceType, referenceId, idempotencyKey, before, after, balance.GameCoinsHeld, actor, _rewards.EconomyVersion, now);
         Write(ctx, balance, entry);
-        if (currency == Currency.RoundPoints && amount > 0 && !(_store.Players.TryGetValue(balance.PlayerId, out var p) && p.IsGuest))
+        var owner = _store.Players.GetValueOrDefault(balance.PlayerId);
+        if (currency == Currency.RoundPoints && amount > 0 && owner is not { IsGuest: true })
         {
             // Round Points drive the leaderboards: same transaction, Redis after commit. Guests stay off the public boards until they
             // sign up (AccountService then credits what they earned).
             _boards.AddScore(LeaderboardStore.Players, balance.PlayerId, amount, now);
+            // Lagos Life's own weekly board: match rewards against people only.
+            if (owner is { IsVatar: true } && LagosLifeEconomy.CountsOnBoard(reasonCode))
+            {
+                _boards.AddScore(LagosLifeEconomy.Board, balance.PlayerId, amount, now);
+            }
         }
 
         return entry;

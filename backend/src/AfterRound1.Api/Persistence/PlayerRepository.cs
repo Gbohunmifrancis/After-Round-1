@@ -164,6 +164,16 @@ public sealed class PlayerRepository
         {
             _store.PlayerIdByEmail.TryRemove(new KeyValuePair<string, string>(e, p.Id));
         }
+
+        if (p.VatarId is { } v)
+        {
+            _store.PlayerIdByVatarId.TryRemove(new KeyValuePair<string, string>(v, p.Id));
+        }
+
+        if (p.GoogleSub is { } g)
+        {
+            _store.PlayerIdByGoogleSub.TryRemove(new KeyValuePair<string, string>(g, p.Id));
+        }
     }
 }
 

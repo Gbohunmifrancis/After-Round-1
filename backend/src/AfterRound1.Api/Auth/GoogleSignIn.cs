@@ -104,7 +104,7 @@ public sealed partial class AccountService
         }
 
         var email = NormalizeEmail(google.Email);
-        var linked = _store.Players.Values.FirstOrDefault(p => p.GoogleSub == google.Sub && !p.IsBot);
+        var linked = _store.PlayerByGoogleSub(google.Sub);
         if (linked is null && _store.PlayerIdByEmail.TryGetValue(email, out var id) && _store.Players.TryGetValue(id, out var byEmail) && !byEmail.IsBot)
         {
             linked = byEmail;

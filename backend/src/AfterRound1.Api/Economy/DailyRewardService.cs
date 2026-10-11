@@ -71,9 +71,15 @@ public sealed class DailyRewardService
                 x.LastDailyClaim = today;
                 return Track[(x.DailyStreak - 1) % Track.Length];
             });
-            _economy.Post(p.Id, Currency.GameCoins, granted, "daily_reward", "daily", today.ToString("yyyy-MM-dd"), $"daily:{p.Id}:{today:yyyy-MM-dd}");
+            // Lagos Life players get their share of the chest (Economy/LagosLife.cs).
+            granted = Math.Max(0, _economy.FaucetCoins(p.Id, LagosFaucet.DailyReward, granted));
+            if (granted > 0)
+            {
+                _economy.Post(p.Id, Currency.GameCoins, granted, "daily_reward", "daily", today.ToString("yyyy-MM-dd"), $"daily:{p.Id}:{today:yyyy-MM-dd}");
+            }
+
             // The equipped character's Fat Chest: a separate ledger line, so the bonus is visible and idempotent.
-            if (CharacterKits.Perk(_store.Catalog, p.EquippedCharacter, PerkKind.ChestBoost) is > 0 and var boost)
+            if (granted > 0 && CharacterKits.Perk(_store.Catalog, p.EquippedCharacter, PerkKind.ChestBoost) is > 0 and var boost)
             {
                 var bonus = Math.Max(1, granted * boost / 100);
                 _economy.Post(p.Id, Currency.GameCoins, bonus, "daily_reward_perk", "daily", today.ToString("yyyy-MM-dd"), $"daily:{p.Id}:{today:yyyy-MM-dd}:perk");
