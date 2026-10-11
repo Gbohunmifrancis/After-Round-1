@@ -1,6 +1,8 @@
 "use client";
 
 import { LagosCrownBanner, LagosCrownCard } from "@/components/LagosCrown";
+import { LL, LagosLifeMark, LagosLifeTag } from "@/components/LagosLifeBrand";
+import { Logo } from "@/components/Logo";
 import type { LagosCrownView } from "@/lib/game-api";
 
 const row = (rank: number, name: string, rp: number, id = `plr_${rank}`) => ({
@@ -50,7 +52,24 @@ const sample: LagosCrownView = {
 export function DevCrown() {
   return (
     <main className="adire mx-auto min-h-dvh w-full max-w-md px-4 py-4">
-      <p className="eyebrow">Home screen card</p>
+      <p className="eyebrow">Opening screen</p>
+      <div className="mt-2 flex flex-col items-center gap-3 rounded-3xl bg-ink-deep/60 py-4">
+        <Logo />
+        <div className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.2em]" style={{ color: LL.mint }}>
+          <span className="text-cream/50">on</span> <LagosLifeMark size={22} /> Lagos Life
+        </div>
+      </div>
+      <p className="eyebrow mt-6">Shop · profile · leaderboard tab</p>
+      <div className="mt-2 space-y-2 rounded-3xl bg-ink-deep/60 p-3 text-xs font-bold text-muted">
+        <LagosLifeTag label="Paid securely through Lagos Life." size={14} />
+        <div>
+          <LagosLifeTag label="Signed in with Lagos Life" size={16} />
+        </div>
+        <span className="heading inline-flex rounded-xl bg-gradient-to-b from-cream to-[#e6d6ad] px-3 py-1.5 text-sm text-wood-dark">
+          <LagosLifeTag label="Lagos" size={14} />
+        </span>
+      </div>
+      <p className="eyebrow mt-6">Home screen card</p>
       <LagosCrownCard preview={sample} />
       <p className="eyebrow mt-6">Leaderboard · Lagos Life tab</p>
       <LagosCrownBanner crown={sample} />

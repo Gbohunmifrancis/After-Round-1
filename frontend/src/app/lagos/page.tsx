@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { LL, LagosLifeMark } from "@/components/LagosLifeBrand";
 import { Logo } from "@/components/Logo";
 import { enterVatar, startVatar, useVatar } from "@/lib/vatar";
 
@@ -28,6 +29,9 @@ export default function LagosEntry() {
   return (
     <main className="adire flex min-h-dvh flex-col items-center justify-center gap-6 px-6 text-center">
       <Logo />
+      <div className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.2em]" style={{ color: LL.mint }}>
+        <span className="text-cream/50">on</span> <LagosLifeMark size={22} /> Lagos Life
+      </div>
       {status === "error" ? (
         <>
           <p className="max-w-xs text-sm font-bold text-cream/90" role="alert">

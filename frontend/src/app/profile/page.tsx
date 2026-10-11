@@ -20,6 +20,7 @@ import { PictureChooser } from "@/components/AvatarPicker";
 import { sfx } from "@/lib/sound";
 import { useIsGuest, useSession } from "@/lib/session";
 import { useInVatar } from "@/lib/vatar";
+import { LagosLifeTag } from "@/components/LagosLifeBrand";
 import type { DailyRewardStatus, LedgerEntry, MatchHistoryItem } from "@/lib/types";
 
 export default function ProfilePage() {
@@ -224,7 +225,9 @@ export default function ProfilePage() {
       )}
 
       {vatar ? (
-        <p className="mt-5 text-center text-xs font-bold text-muted">Signed in with Lagos Life.</p>
+        <p className="mt-5 flex justify-center text-xs font-bold text-muted">
+          <LagosLifeTag label="Signed in with Lagos Life" size={16} />
+        </p>
       ) : (
       <button
         className="btn3d coral mt-5 w-full"

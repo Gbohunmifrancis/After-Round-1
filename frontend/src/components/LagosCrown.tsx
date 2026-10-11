@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
+import { LL, LagosLifeBand, LagosLifeMark } from "@/components/LagosLifeBrand";
 import { contentUrl, gameApi, type LagosCrownView } from "@/lib/game-api";
 
 /** "2d 4h", "5h 12m", "9m": time left in the week. */
@@ -45,16 +46,19 @@ function PrizeArt({ crown, size }: { crown: LagosCrownView; size: number }) {
   const art = contentUrl(crown.prize?.art);
   return (
     <span
-      className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-b from-[#3a2a08] to-[#120c02] shadow-[0_0_0_2px_#f6c744,0_0_22px_rgba(246,199,68,.45)]"
-      style={{ width: size, height: size }}
+      className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-2xl"
+      style={{ width: size, height: size, background: `radial-gradient(circle at 50% 35%, ${LL.inkSoft}, ${LL.ink})`, boxShadow: `0 0 0 2px ${LL.gold}, 0 0 22px rgba(245,196,67,.4)` }}
     >
-      {art ? <img src={art} alt="" className="h-full w-full object-cover" /> : <span style={{ fontSize: size * 0.5 }} aria-hidden>👑</span>}
-      <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent py-0.5 text-center text-[9px] font-black uppercase tracking-wider text-yellow">
+      {art ? <img src={art} alt="" className="h-full w-full object-cover" /> : <LagosLifeMark size={size * 0.62} className="-mt-2" />}
+      <span className="absolute inset-x-0 bottom-0 py-0.5 text-center text-[9px] font-black uppercase tracking-wider" style={{ background: "linear-gradient(to top, rgba(0,0,0,.85), transparent)", color: LL.gold }}>
         Mythic
       </span>
     </span>
   );
 }
+
+/** A Lagos Life panel: its near-black, a gold edge and the green-white-green band on top. */
+const panelStyle = { background: `linear-gradient(180deg, ${LL.inkSoft}, ${LL.ink})`, boxShadow: `0 0 0 2px ${LL.gold}, 0 8px 0 rgba(0,0,0,.35)` };
 
 /** Home screen: this week's crown race in one card (Lagos Life players only). */
 export function LagosCrownCard({ preview }: { preview?: LagosCrownView } = {}) {
@@ -64,19 +68,24 @@ export function LagosCrownCard({ preview }: { preview?: LagosCrownView } = {}) {
   if (!crown?.prize) return null;
   const me = crown.me;
   return (
-    <Link href="/leaderboard?tab=lagos" className="panel mt-4 flex items-center gap-3 p-3 !shadow-[0_0_0_2px_#f6c744,0_8px_0_rgba(0,0,0,.35)]" data-sfx="open">
+    <Link href="/leaderboard?tab=lagos" className="mt-4 block overflow-hidden rounded-3xl" style={panelStyle} data-sfx="open">
+      <LagosLifeBand />
+      <div className="flex items-center gap-3 p-3">
       <PrizeArt crown={crown} size={64} />
       <div className="min-w-0 flex-1">
-        <div className="eyebrow !text-yellow">Crown of Lagos · ends in {left(crown.endsAt, now)}</div>
+        <div className="eyebrow flex items-center gap-1 whitespace-nowrap" style={{ color: LL.mint }}>
+          <LagosLifeMark size={13} /> <span className="truncate">Crown of Lagos · {left(crown.endsAt, now)}</span>
+        </div>
         <div className="heading truncate text-lg leading-tight">{crown.prize.owned ? `Defend your crown` : `Win ${crown.prize.name} free`}</div>
         <div className="truncate text-[11px] font-bold text-muted">
           {me ? `You're #${me.rank} with ${me.roundPoints.toLocaleString()} RP` : "Beat real players to get on the board"}
           {crown.top[0] && crown.top[0].playerId !== me?.playerId ? ` · #1 has ${crown.top[0].roundPoints.toLocaleString()}` : ""}
         </div>
       </div>
-      <span className="heading text-2xl text-yellow" aria-hidden>
+      <span className="heading text-2xl" style={{ color: LL.gold }} aria-hidden>
         ›
       </span>
+      </div>
     </Link>
   );
 }
@@ -87,18 +96,23 @@ export function LagosCrownBanner({ crown }: { crown: LagosCrownView | null }) {
   if (!crown?.prize) return null;
   const { prize, me } = crown;
   return (
-    <section className="panel mt-4 overflow-hidden p-4 !shadow-[0_0_0_2px_#f6c744,0_8px_0_rgba(0,0,0,.35)]" aria-label="The Crown of Lagos">
+    <section className="mt-4 overflow-hidden rounded-3xl" style={panelStyle} aria-label="The Crown of Lagos">
+      <LagosLifeBand />
+      <div className="p-4">
+      <div className="mb-3 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.18em]" style={{ color: LL.mint }}>
+        <LagosLifeMark size={18} /> Lagos Life · Crown of Lagos
+      </div>
       <div className="flex items-center gap-3">
         <PrizeArt crown={crown} size={84} />
         <div className="min-w-0 flex-1">
-          <div className="eyebrow !text-yellow">This week&apos;s prize</div>
+          <div className="eyebrow" style={{ color: LL.gold }}>This week&apos;s prize</div>
           <div className="title-3d gold truncate text-2xl leading-none">{prize.name}</div>
           <div className="mt-1 text-[11px] font-bold text-cream/80">
             Lagos Life exclusive · <i className="coin" style={{ ["--s" as string]: "0.85rem" }} aria-hidden /> {prize.priceGameCoins.toLocaleString()} in the shop
           </div>
           <div className="mt-1 flex flex-wrap gap-1">
             {prize.powers.map((p) => (
-              <span key={p.kind} className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-black text-cream/85">
+              <span key={p.kind} className="rounded-full px-1.5 py-0.5 text-[10px] font-black" style={{ background: "rgba(47,194,138,.16)", color: LL.mint }}>
                 {p.name}
                 {p.usesPerMatch > 1 ? ` ×${p.usesPerMatch}` : ""}
               </span>
@@ -108,12 +122,12 @@ export function LagosCrownBanner({ crown }: { crown: LagosCrownView | null }) {
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2 text-center">
-        <div className="rounded-2xl bg-ink-deep/70 p-2">
-          <div className="heading text-xl text-yellow">{left(crown.endsAt, now)}</div>
+        <div className="rounded-2xl p-2" style={{ background: "rgba(0,0,0,.35)" }}>
+          <div className="heading text-xl" style={{ color: LL.gold }}>{left(crown.endsAt, now)}</div>
           <div className="text-[10px] font-bold uppercase tracking-wider text-muted">left this week</div>
         </div>
-        <div className="rounded-2xl bg-ink-deep/70 p-2">
-          <div className="heading text-xl text-green-glow">{me ? `#${me.rank}` : "—"}</div>
+        <div className="rounded-2xl p-2" style={{ background: "rgba(0,0,0,.35)" }}>
+          <div className="heading text-xl" style={{ color: LL.mint }}>{me ? `#${me.rank}` : "—"}</div>
           <div className="text-[10px] font-bold uppercase tracking-wider text-muted">{me ? `${me.roundPoints.toLocaleString()} RP` : "not on the board yet"}</div>
         </div>
       </div>
@@ -130,7 +144,7 @@ export function LagosCrownBanner({ crown }: { crown: LagosCrownView | null }) {
           <ul className="mt-1 space-y-1">
             {crown.winners.slice(0, 3).map((w) => (
               <li key={w.week} className="flex items-center gap-2 text-xs">
-                <span aria-hidden>👑</span>
+                <LagosLifeMark size={16} />
                 <Avatar id={w.avatarId} name={w.displayName} size={22} />
                 <span className="min-w-0 flex-1 truncate font-black">{w.displayName}</span>
                 <span className="text-muted">
@@ -141,6 +155,7 @@ export function LagosCrownBanner({ crown }: { crown: LagosCrownView | null }) {
           </ul>
         </div>
       )}
+      </div>
     </section>
   );
 }

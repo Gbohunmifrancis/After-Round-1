@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { LagosCrownBanner, useLagosCrown } from "@/components/LagosCrown";
+import { LagosLifeTag } from "@/components/LagosLifeBrand";
 import { Avatar } from "@/components/Avatar";
 import { Icon } from "@/components/Icon";
 import { Shell, TopBar } from "@/components/Shell";
@@ -98,7 +99,7 @@ function Leaderboard() {
       <div className={`wood-tile grid ${tabs.length === 4 ? "grid-cols-4" : "grid-cols-3"} gap-1 p-1`} role="tablist">
         {tabs.map(([k, l]) => (
           <button key={k} role="tab" aria-selected={scope === k} onClick={() => setScope(k)} className={`heading rounded-xl py-2 text-sm transition ${scope === k ? "bg-gradient-to-b from-cream to-[#e6d6ad] text-wood-dark shadow-[0_3px_0_#8a5529]" : "text-cream/80"}`}>
-            {l}
+            {k === LAGOS ? <LagosLifeTag label="Lagos" size={14} className="justify-center" /> : l}
           </button>
         ))}
       </div>
