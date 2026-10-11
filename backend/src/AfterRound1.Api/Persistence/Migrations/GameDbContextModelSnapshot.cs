@@ -835,6 +835,11 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("username_skeleton");
 
+                    b.Property<string>("VatarId")
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)")
+                        .HasColumnName("vatar_id");
+
                     b.Property<int>("WinStreak")
                         .HasColumnType("integer")
                         .HasColumnName("win_streak");
@@ -866,6 +871,10 @@ namespace AfterRound1.Api.Persistence.Migrations
                     b.HasIndex("UsernameSkeleton")
                         .IsUnique()
                         .HasDatabaseName("ix_players_username_skeleton");
+
+                    b.HasIndex("VatarId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_players_vatar_id");
 
                     b.HasIndex("Role", "LastSeenAt")
                         .HasDatabaseName("ix_players_role_last_seen_at");
@@ -2511,6 +2520,72 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasDatabaseName("ix_story_players_clan_id");
 
                     b.ToTable("story_players", (string)null);
+                });
+
+            modelBuilder.Entity("AfterRound1.Api.Persistence.VatarPurchase", b =>
+                {
+                    b.Property<string>("PurchaseId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("purchase_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<long>("Coins")
+                        .HasColumnType("bigint")
+                        .HasColumnName("coins");
+
+                    b.Property<DateTimeOffset>("CreditedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("credited_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("delivered_at");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("mode");
+
+                    b.Property<string>("PlayerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<string>("ProductId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("product_id");
+
+                    b.Property<string>("VatarPlayerId")
+                        .IsRequired()
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)")
+                        .HasColumnName("vatar_player_id");
+
+                    b.HasKey("PurchaseId")
+                        .HasName("pk_vatar_purchases");
+
+                    b.HasIndex("CreditedAt")
+                        .HasDatabaseName("ix_vatar_purchases_credited_at");
+
+                    b.HasIndex("PlayerId")
+                        .HasDatabaseName("ix_vatar_purchases_player_id");
+
+                    b.ToTable("vatar_purchases", (string)null);
                 });
 
             modelBuilder.Entity("AfterRound1.Api.Social.PushDeviceRow", b =>

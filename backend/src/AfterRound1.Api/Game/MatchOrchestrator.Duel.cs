@@ -166,6 +166,8 @@ public sealed partial class MatchOrchestrator
         }
 
         var slapper = s.FindPlayer(champion)!;
+        // Lagos Life players never stake coins (Vatar's rules: no gambling): any duel with one of them is practice.
+        bool FromLagosLife(string id) => _store.Players.TryGetValue(id, out var p) && p.IsVatar;
         foreach (var (loser, i) in losers.Select((l, i) => (l, i)))
         {
             var defender = s.FindPlayer(loser)!;
@@ -175,7 +177,7 @@ public sealed partial class MatchOrchestrator
                 Index = i,
                 SlapperId = champion,
                 DefenderId = loser,
-                Stakes = mode == SlapDuelMode.Stakes,
+                Stakes = mode == SlapDuelMode.Stakes && !FromLagosLife(champion) && !FromLagosLife(loser),
             });
         }
 

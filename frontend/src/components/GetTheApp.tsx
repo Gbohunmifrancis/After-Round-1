@@ -1,6 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
+import { useInVatar } from "@/lib/vatar";
 import { useInApp } from "@/lib/app-bridge";
 
 /**
@@ -19,7 +20,8 @@ const BADGE =
 
 export function GetTheApp({ className = "", compact = false }: { className?: string; compact?: boolean }) {
   const app = useInApp();
-  if (app) return null;
+  const vatar = useInVatar();
+  if (app || vatar) return null;
 
   // Two rows so nothing is squeezed on narrow phones: icon, title, rating and blurb on top; the live strip with Google's badge below.
   return (

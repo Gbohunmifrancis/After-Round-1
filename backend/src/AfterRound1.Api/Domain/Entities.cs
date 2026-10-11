@@ -63,6 +63,15 @@ public sealed class Player
     /// <summary>Google account id ("sub") once the player signs in with Google (Auth/GoogleSignIn). Unique; null otherwise.</summary>
     public string? GoogleSub { get; set; }
 
+    /// <summary>
+    /// Lagos Life (Vatar) player, "live:p_…" or "test:t_…", for accounts made by opening the game inside Lagos Life (Auth/VatarSignIn).
+    /// They have no email or password and sign in only through Lagos Life. Unique; null otherwise.
+    /// </summary>
+    public string? VatarId { get; set; }
+
+    /// <summary>Came in from Lagos Life: duels with them are practice only (no coin stakes there).</summary>
+    public bool IsVatar => VatarId is not null && !IsBot;
+
     /// <summary>Sign-in email as typed. Null for bots and guests.</summary>
     public string? Email { get; set; }
 

@@ -13,13 +13,14 @@ import { Modal } from "@/components/Modal";
 import { Shell } from "@/components/Shell";
 import { useInApp } from "@/lib/app-bridge";
 import { Tilt } from "@/components/Tilt";
-import { api, refreshBalance } from "@/lib/api";
+import { api, refreshBalance, type VatarProduct } from "@/lib/api";
 import { characters, itemArt } from "@/lib/assets";
 import { useCharacter } from "@/lib/catalog";
 import { contentUrl } from "@/lib/game-api";
 import { sfx } from "@/lib/sound";
 import { useIsGuest, useSession } from "@/lib/session";
 import type { ShopItemView } from "@/lib/types";
+import { buyVatarPack, useInVatar } from "@/lib/vatar";
 
 const tabs: { key: ShopItemView["category"]; label: string; icon: IconName | "coin"; title: string; tagline: string }[] = [
   { key: "CoinPack", label: "Coins", icon: "coin", title: "Game Coins", tagline: "Top up through secure hosted checkout." },
@@ -48,6 +49,8 @@ function Shop() {
   // In the Android app coin packs aren't sold (Play Store rules for digital goods): no Coins tab there.
   const app = useInApp();
   const shownTabs = app ? tabs.filter((t) => t.key !== "CoinPack") : tabs;
+  // Inside Lagos Life coin packs are Lagos Life's own list, paid through its pay sheet (lib/vatar.ts).
+  const vatar = useInVatar();
   const initialTab = (tabs.find((t) => t.key === params.get("tab"))?.key ?? "Outfit") as ShopItemView["category"];
   const [pickedTab, setTab] = useState<ShopItemView["category"]>(initialTab);
   const tab = app && pickedTab === "CoinPack" ? "Outfit" : pickedTab;
@@ -65,10 +68,12 @@ function Shop() {
     return () => clearTimeout(t);
   }, [msg]);
 
-  const load = () => api.catalog().then(setItems).catch(() => undefined);
+  const load = () =>
+    (vatar ? Promise.all([api.catalog(), api.vatarProducts()]).then(([catalog, packs]) => lagosPacks(catalog, packs)) : api.catalog()).then(setItems).catch(() => undefined);
   useEffect(() => {
     if (player) load();
-  }, [player]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player, vatar]);
 
   async function buy(item: ShopItemView) {
     const reason = item.category === "CoinPack" ? "buy coins" : `buy ${item.name}`;
@@ -83,6 +88,14 @@ function Shop() {
     setBusy(item.id);
     setMsg(null);
     try {
+      if (item.category === "CoinPack" && vatar) {
+        const got = await buyVatarPack(item.id);
+        if (got === null) return;
+        sfx("purchase");
+        setBurst((b) => (b ?? 0) + 1);
+        setMsg({ ok: true, text: `${got.toLocaleString()} Game Coins added. Enjoy!` });
+        return;
+      }
       if (item.category === "CoinPack") {
         const order = await api.createOrder(item.id);
         sfx("whoosh");
@@ -128,7 +141,8 @@ function Shop() {
     }
   }
 
-  const current = tabs.find((t) => t.key === tab)!;
+  const shownTab = tabs.find((t) => t.key === tab)!;
+  const current = vatar && tab === "CoinPack" ? { ...shownTab, tagline: "Paid securely through Lagos Life." } : shownTab;
   const list = items.filter((i) => i.category === tab);
   // Coins per naira for each pack: the best one gets a badge.
   const rate = (i: ShopItemView) => (i.priceMoney ? i.grantsGameCoins / Number(i.priceMoney) : 0);
@@ -400,4 +414,25 @@ function Shop() {
       )}
     </Shell>
   );
+}
+
+/** The shop's items with the coin packs swapped for Lagos Life's (same look; descriptions borrowed from the web pack with the same coins). */
+function lagosPacks(catalog: ShopItemView[], packs: VatarProduct[]): ShopItemView[] {
+  const web = catalog.filter((i) => i.category === "CoinPack");
+  return [
+    ...catalog.filter((i) => i.category !== "CoinPack"),
+    ...packs.map((p) => ({
+      id: p.productId,
+      category: "CoinPack" as const,
+      name: p.name,
+      description: web.find((w) => w.grantsGameCoins === p.coins)?.description ?? "",
+      priceGameCoins: 0,
+      priceMoney: String(p.priceNaira),
+      moneyCurrency: "NGN",
+      grantsGameCoins: p.coins,
+      theme: "shop",
+      owned: false,
+      equipped: false,
+    })),
+  ];
 }

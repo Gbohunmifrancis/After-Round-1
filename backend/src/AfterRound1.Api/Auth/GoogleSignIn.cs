@@ -188,9 +188,12 @@ public sealed partial class AccountService
     }
 
     /// <summary>A free username from the Google name or email ("ada.obi@…" → "adaobi", then "adaobi7", …).</summary>
-    private string SuggestUsername(GoogleIdentity google)
+    private string SuggestUsername(GoogleIdentity google) => SuggestUsername(google.Name ?? google.Email.Split('@')[0]);
+
+    /// <summary>A free username from a name ("Ada Obi" → "adaobi", then "adaobi7", …); empty when none was found.</summary>
+    private string SuggestUsername(string name)
     {
-        var raw = new string((google.Name ?? google.Email.Split('@')[0]).ToLowerInvariant().Where(char.IsAsciiLetterOrDigit).ToArray());
+        var raw = new string(name.ToLowerInvariant().Where(char.IsAsciiLetterOrDigit).ToArray());
         var stem = raw.Length >= 3 ? raw[..Math.Min(raw.Length, 16)] : "player";
         if (_usernames.Check(stem).Available)
         {

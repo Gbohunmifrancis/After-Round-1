@@ -122,6 +122,8 @@ class SoundEngine {
   private buffers = new Map<string, AudioBuffer | null>();
   private loop: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   private chantBpm = 96;
+  /** Paused by the host (Lagos Life backgrounds the game or opens its pay sheet): silent until released. */
+  private held = false;
 
   /** Must be called from a user gesture at least once (autoplay policy). Safe to call repeatedly. */
   unlock() {
@@ -137,14 +139,14 @@ class SoundEngine {
       // Minimised, locked or switched away: everything goes quiet (and stops using the CPU) until the app is back.
       const sync = () => {
         if (!this.ctx) return;
-        if (document.visibilityState === "hidden") void this.ctx.suspend();
+        if (document.visibilityState === "hidden" || this.held) void this.ctx.suspend();
         else if (this.unlocked) void this.ctx.resume();
       };
       document.addEventListener("visibilitychange", sync);
       window.addEventListener("pagehide", () => void this.ctx?.suspend());
       window.addEventListener("pageshow", sync);
     }
-    if (this.ctx.state === "suspended" && document.visibilityState !== "hidden") void this.ctx.resume();
+    if (this.ctx.state === "suspended" && document.visibilityState !== "hidden" && !this.held) void this.ctx.resume();
     if (!this.unlocked) {
       this.unlocked = true;
       if (this.wantTrack) this.startMusic(this.wantTrack);
@@ -153,6 +155,14 @@ class SoundEngine {
         this.decodeOverrides();
       });
     }
+  }
+
+  /** Host pause (Vatar onPause / onResume): everything goes quiet while held. */
+  hold(paused: boolean) {
+    this.held = paused;
+    if (!this.ctx) return;
+    if (paused) void this.ctx.suspend();
+    else if (this.unlocked && document.visibilityState !== "hidden") void this.ctx.resume();
   }
 
   /** Decodes the effect overrides now; music (a few MB each) only when its track plays (loadMusic). */

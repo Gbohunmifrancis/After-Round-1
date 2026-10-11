@@ -22,7 +22,7 @@ export function MailIcon({ size = 20, className = "" }: { size?: number; classNa
 
 /** True for a signed-in account whose email still needs its code (guests and old sessions without the flag are left alone). */
 export function useNeedsVerification() {
-  return useSession((s) => !!s.refreshToken && !isGuestSession(s) && s.account?.emailVerified === false);
+  return useSession((s) => !!s.refreshToken && !isGuestSession(s) && !s.account?.lagosLife && s.account?.emailVerified === false);
 }
 
 /**

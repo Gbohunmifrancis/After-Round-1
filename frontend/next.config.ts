@@ -1,9 +1,16 @@
 import type { NextConfig } from "next";
 
+/**
+ * Lagos Life (and the other Vatar worlds) show the game in a frame in their Games app (lib/vatar.ts): only those sites may frame it.
+ * X-Frame-Options can't list sites, so framing is controlled by CSP frame-ancestors alone (every current browser honours it).
+ */
+const VATAR_WORLDS = ["https://lagoslife.app", "https://www.lagoslife.app", "https://naijalife.app", "https://www.naijalife.app", "https://lagoslife.eliysites.com"];
+
+const csp = (frameAncestors: string) => `frame-ancestors ${frameAncestors}; base-uri 'self'; object-src 'none'; form-action 'self'`;
+
 const securityHeaders = [
-  // Never shown inside another site's frame (clickjacking on Buy / Challenge buttons).
-  { key: "X-Frame-Options", value: "DENY" },
-  { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'" },
+  // Never framed by any other site (clickjacking on Buy / Challenge buttons).
+  { key: "Content-Security-Policy", value: csp(`'self' ${VATAR_WORLDS.join(" ")}`) },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(self)" },
@@ -14,7 +21,17 @@ const nextConfig: NextConfig = {
   // Self-contained server (.next/standalone/server.js) for the Docker image (frontend/Dockerfile).
   output: "standalone",
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Admin is never framed, not even by Lagos Life (later entries win for the same header).
+      {
+        source: "/admin/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: csp("'none'") },
+        ],
+      },
+    ];
   },
 };
 

@@ -19,6 +19,7 @@ import { avatarSrc, skinOf } from "@/lib/assets";
 import { PictureChooser } from "@/components/AvatarPicker";
 import { sfx } from "@/lib/sound";
 import { useIsGuest, useSession } from "@/lib/session";
+import { useInVatar } from "@/lib/vatar";
 import type { DailyRewardStatus, LedgerEntry, MatchHistoryItem } from "@/lib/types";
 
 export default function ProfilePage() {
@@ -33,6 +34,8 @@ export default function ProfilePage() {
   const [settings, setSettings] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const guest = useIsGuest();
+  // Inside Lagos Life the account is the Lagos Life player's: no email, password, secret question or sign-out here.
+  const vatar = useInVatar();
   const playerId = player?.id;
   const name = draft && draft.forId === playerId ? draft.value : (player?.displayName ?? "");
 
@@ -213,9 +216,16 @@ export default function ProfilePage() {
         </ul>
       </section>
 
-      <EmailPrefs />
-      <SecretQuestionCard />
+      {!vatar && (
+        <>
+          <EmailPrefs />
+          <SecretQuestionCard />
+        </>
+      )}
 
+      {vatar ? (
+        <p className="mt-5 text-center text-xs font-bold text-muted">Signed in with Lagos Life.</p>
+      ) : (
       <button
         className="btn3d coral mt-5 w-full"
         data-sfx="close"
@@ -228,6 +238,7 @@ export default function ProfilePage() {
       >
         <Icon name="logout" size={20} /> {guest ? "Leave guest session" : "Log out"}
       </button>
+      )}
       <Modal open={confirmLeave} onClose={() => setConfirmLeave(false)} title={<h2 className="title-3d coral text-3xl">Leave as guest?</h2>}>
         <p className="text-sm font-bold text-cream/90">{GUEST_DISCLAIMER}</p>
         <p className="mt-2 text-sm font-bold text-coral">Leaving now loses your {balance?.gameCoinsAvailable?.toLocaleString() ?? 0} coins and your progress for good.</p>

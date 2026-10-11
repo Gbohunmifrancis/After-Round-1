@@ -119,6 +119,21 @@ export async function googleSignIn(body: { credential: string; username?: string
   return r;
 }
 
+/** Inside Lagos Life: the Vatar SDK's session token signs in (or first creates) the player's account. Stores the session. */
+export async function vatarSignIn(session: string): Promise<AuthResult> {
+  const r = await request<AuthResult>("/auth/vatar", { method: "POST", body: JSON.stringify({ session }), headers: await deviceHeaders() }, false);
+  useSession.getState().setSession(r);
+  return r;
+}
+
+/** A coin pack sold inside Lagos Life (its own list and naira price; paid through Vatar's pay sheet). */
+export interface VatarProduct {
+  productId: string;
+  name: string;
+  coins: number;
+  priceNaira: number;
+}
+
 /** After unusual activity: email + password again, plus the answer to the secret question. Starts a session when right. */
 export async function identityCheck(email: string, password: string, answer: string): Promise<AuthResult> {
   const r = await request<AuthResult>("/auth/identity-check", { method: "POST", body: JSON.stringify({ email, password, answer }), headers: await deviceHeaders() }, false);
@@ -194,6 +209,10 @@ export const api = {
   equip: (itemId: string) => request<ShopItemView>("/shop/equip", { method: "POST", body: JSON.stringify({ itemId }) }),
   leaderboard: (scope: string, skip = 0) => request<LeaderboardView>(`/leaderboards?scope=${scope}&skip=${skip}`),
 
+  vatarProducts: () => request<VatarProduct[]>("/vatar/products"),
+  /** Credits a Lagos Life purchase once Vatar confirms it (safe to repeat: credited once). */
+  vatarClaim: (purchaseId: string) =>
+    request<{ status: "credited" | "already_credited"; coins: number; balance: Balance }>(`/vatar/purchases/${encodeURIComponent(purchaseId)}/claim`, { method: "POST" }),
   createOrder: (productId: string) => request<OrderView>("/orders", { method: "POST", body: JSON.stringify({ productId, idempotencyKey: `${productId}:${Date.now()}` }) }),
   /** With refresh, the server re-reads the Bachs checkout session (throttled) but still only fulfils on the verified webhook. */
   order: (id: string, refresh = false) => request<PaymentOrderView>(`/orders/${encodeURIComponent(id)}${refresh ? "?refresh=true" : ""}`),

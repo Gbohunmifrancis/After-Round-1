@@ -55,8 +55,8 @@ export interface AnalyticsReport {
   storyFunnel: { number: number; levelId: string; opponent: string; reached: number; cleared: number; clearedInRange: number }[];
   economy: { day: string; earned: number; spent: number; bought: number; gifted: number; takenBack: number; duelWon: number; duelLost: number; reversed: number; other: number }[];
   economyByReason: { day: string; reason: string; direction: string; category: string; coins: number; entries: number }[];
-  /** source: "web" (checkout orders) or "google_play" (Android in-app purchases, at Google's listed price before its fee). */
-  revenue: { day: string; currency: string; orders: number; amount: number; refunds: number; refunded: number; source?: "web" | "google_play" }[];
+  /** source: "web" (checkout orders), "google_play" (Android in-app purchases, at Google's listed price before its fee) or "lagos_life" (Vatar pay sheet, before Vatar's share). */
+  revenue: { day: string; currency: string; orders: number; amount: number; refunds: number; refunded: number; source?: "web" | "google_play" | "lagos_life" }[];
   duels: { day: string; duels: number; coinsWon: number; coinsLost: number }[];
   topPlayers: { playerId: string; displayName: string; username?: string | null; role: string; matches: number; wins: number; roundPoints: number; coins: number; activeDays: number }[];
   /** Web vs mobile (the Android and iOS apps): who used each app, who played matches on it, and the matches played there. */

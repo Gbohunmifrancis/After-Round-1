@@ -9,6 +9,7 @@ import { GetTheApp } from "@/components/GetTheApp";
 import { DailyHunt } from "@/components/DailyHunt";
 import { Spotlight } from "@/components/Spotlight";
 import { InstallPrompt } from "@/components/InstallPrompt";
+import { useInVatar } from "@/lib/vatar";
 import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { Modal } from "@/components/Modal";
@@ -33,6 +34,7 @@ export default function HomePage() {
   const reduced = usePrefs((s) => s.reducedMotion);
   const lite = useLite();
   const idle = useAfterIdle();
+  const vatar = useInVatar();
   const [joinOpen, setJoinOpen] = useState(false);
   const [code, setCode] = useState("");
   const [joining, setJoining] = useState(false);
@@ -234,7 +236,7 @@ export default function HomePage() {
         </button>
       </div>
 
-      <InstallPrompt />
+      {!vatar && <InstallPrompt />}
 
       <DailyChest />
 

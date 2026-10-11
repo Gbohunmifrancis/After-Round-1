@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { useConsent } from "@/lib/consent";
 import { inApp } from "@/lib/app-bridge";
+import { inVatar } from "@/lib/vatar";
 
 export const ADSENSE_CLIENT = "ca-pub-4167159170101513";
 
@@ -37,9 +38,10 @@ export function AdsGate() {
     const q = queue();
     // Personalised only with an explicit yes in the cookie choices.
     q.requestNonPersonalizedAds = consent?.ads ? 0 : 1;
-    // Never inside the Android app: AdSense isn't allowed in app WebViews.
-    q.pauseAdRequests = allowed && !inApp() ? 0 : 1;
-    if (!allowed || inApp() || document.getElementById("adsbygoogle-js")) return;
+    // Never inside the Android app (AdSense isn't allowed in app WebViews) or Lagos Life's frame (no ads in Vatar games).
+    const hosted = inApp() || inVatar();
+    q.pauseAdRequests = allowed && !hosted ? 0 : 1;
+    if (!allowed || hosted || document.getElementById("adsbygoogle-js")) return;
     const s = document.createElement("script");
     s.id = "adsbygoogle-js";
     s.async = true;

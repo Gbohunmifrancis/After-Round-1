@@ -166,6 +166,20 @@ builder.Services.AddOptions<AfterRound1.Api.Payments.GooglePlayOptions>().Config
 builder.Services.AddHttpClient("google-play", c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSingleton<AfterRound1.Api.Payments.IGooglePlayVerifier, AfterRound1.Api.Payments.GooglePlayVerifier>();
 builder.Services.AddSingleton<AfterRound1.Api.Payments.GooglePlayBilling>();
+// Lagos Life (Vatar Games SDK): sign-in and coin packs inside its Games app (Payments/Vatar.cs); off until a Vatar secret is set.
+builder.Services.AddOptions<AfterRound1.Api.Payments.VatarOptions>().Configure<IConfiguration>((o, cfg) =>
+{
+    cfg.GetSection(AfterRound1.Api.Payments.VatarOptions.Section).Bind(o);
+    o.TestSecret = cfg["VATAR_TEST_SECRET"] is { Length: > 0 } ts ? ts : o.TestSecret;
+    o.LiveSecret = cfg["VATAR_LIVE_SECRET"] is { Length: > 0 } ls ? ls : o.LiveSecret;
+    o.TestWebhookSecret = cfg["VATAR_TEST_WEBHOOK_SECRET"] is { Length: > 0 } tw ? tw : o.TestWebhookSecret;
+    o.LiveWebhookSecret = cfg["VATAR_LIVE_WEBHOOK_SECRET"] is { Length: > 0 } lw ? lw : o.LiveWebhookSecret;
+});
+builder.Services.AddHttpClient("vatar", c => c.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddSingleton<AfterRound1.Api.Payments.IVatarClient, AfterRound1.Api.Payments.VatarClient>();
+builder.Services.AddSingleton<AfterRound1.Api.Payments.VatarWebhookVerifier>();
+builder.Services.AddSingleton<AfterRound1.Api.Payments.VatarBilling>();
+AfterRound1.Api.Payments.VatarBilling.ValidateProducts(AfterRound1.Api.Payments.VatarBilling.Products);
 builder.Services.AddSingleton<AfterRound1.Api.Game.OfflineMatchService>();
 // Push notifications to the mobile app through Expo's push service (Social/PushService.cs).
 builder.Services.AddOptions<AfterRound1.Api.Social.PushOptions>().Configure<IConfiguration>((o, cfg) =>

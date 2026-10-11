@@ -89,6 +89,21 @@ public sealed class GooglePlayPurchase
     public DateTimeOffset CreditedAt { get; init; }
 }
 
+/// <summary>A coin pack bought through Lagos Life's pay sheet (Payments/Vatar.cs), once per Vatar purchase; live ones feed the Revenue chart.</summary>
+public sealed class VatarPurchase
+{
+    public required string PurchaseId { get; init; }
+    public required string PlayerId { get; init; }
+    public required string VatarPlayerId { get; init; }
+    public required string ProductId { get; init; }
+    public long Coins { get; init; }
+    public decimal Amount { get; init; }
+    public string Currency { get; init; } = "NGN";
+    public required string Mode { get; init; }
+    public DateTimeOffset CreditedAt { get; init; }
+    public DateTimeOffset? DeliveredAt { get; set; }
+}
+
 /// <summary>Concurrent players, sampled once a minute: people (not bots or admins) with a lobby connection, and how many of them were in a match.</summary>
 public sealed class OnlineSample
 {

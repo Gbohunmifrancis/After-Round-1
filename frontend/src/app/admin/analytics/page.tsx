@@ -93,16 +93,19 @@ function Report({ r, dim }: { r: AnalyticsReport; dim: boolean }) {
   const k = r.kpis;
   const days = r.active.map((a) => a.day);
   const revenueByDay = useMemo(() => {
-    const m = new Map<string, { amount: number; web: number; play: number; orders: number; playOrders: number; refunded: number; refunds: number }>();
+    const m = new Map<string, { amount: number; web: number; play: number; lagos: number; orders: number; playOrders: number; lagosOrders: number; refunded: number; refunds: number }>();
     for (const x of r.revenue.filter((x) => x.currency === "NGN" || r.revenue.every((y) => y.currency === x.currency))) {
-      const cur = m.get(x.day) ?? { amount: 0, web: 0, play: 0, orders: 0, playOrders: 0, refunded: 0, refunds: 0 };
+      const cur = m.get(x.day) ?? { amount: 0, web: 0, play: 0, lagos: 0, orders: 0, playOrders: 0, lagosOrders: 0, refunded: 0, refunds: 0 };
       const play = x.source === "google_play";
+      const lagos = x.source === "lagos_life";
       m.set(x.day, {
         amount: cur.amount + x.amount,
-        web: cur.web + (play ? 0 : x.amount),
+        web: cur.web + (play || lagos ? 0 : x.amount),
         play: cur.play + (play ? x.amount : 0),
+        lagos: cur.lagos + (lagos ? x.amount : 0),
         orders: cur.orders + x.orders,
         playOrders: cur.playOrders + (play ? x.orders : 0),
+        lagosOrders: cur.lagosOrders + (lagos ? x.orders : 0),
         refunded: cur.refunded + x.refunded,
         refunds: cur.refunds + x.refunds,
       });
@@ -111,6 +114,7 @@ function Report({ r, dim }: { r: AnalyticsReport; dim: boolean }) {
   }, [r.revenue]);
   const revenueTotal = [...revenueByDay.values()].reduce((a, x) => a + x.amount, 0);
   const playTotal = [...revenueByDay.values()].reduce((a, x) => a + x.play, 0);
+  const lagosTotal = [...revenueByDay.values()].reduce((a, x) => a + x.lagos, 0);
   const refundedTotal = r.revenue.reduce((a, x) => a + x.refunded, 0);
   const modes = MODES.filter((m) => r.matches.some((x) => x.mode === m.key));
   const sessionsByDay = new Map(r.sessions.map((s) => [s.day, s]));
@@ -144,7 +148,7 @@ function Report({ r, dim }: { r: AnalyticsReport; dim: boolean }) {
         <Kpi label="Avg session" value={mins(k.avgSessionSeconds)} sub={`${compact(k.sessions)} sessions`} def="From first lobby connection to last disconnect, any tab or device; a reconnect within 5 minutes continues the same session. Sessions that started in the range." />
         <Kpi label="Coins earned" value={compact(k.coinsEarned)} sub={`${compact(k.coinsSpent)} spent`} def="Game Coins credited for play and rewards (match rewards, daily chest, story clears, starter coins) vs debited for the shop, premium names and auction wins. From the ledger." tone="#ffd34d" />
         <Kpi label="Coins bought" value={compact(k.coinsBought)} sub={`${compact(k.coinsGifted)} gifted · ${compact(k.coinsTakenBack)} taken back`} def="Coins credited by fulfilled coin-pack orders; admin grants and deductions are shown separately. From the ledger." tone="#ffd34d" />
-        <Kpi label="Revenue" value={`₦${compact(revenueTotal)}`} sub={`₦${compact(playTotal)} via Google Play · ₦${compact(refundedTotal)} refunded`} def="Coin packs bought in the range: web checkout orders (amount charged, on the day fulfilled) and Android in-app purchases through Google Play (Google's listed price, before its fee, on the day credited). Web refunds are on the day refunded." tone="#4cf0a8" />
+        <Kpi label="Revenue" value={`₦${compact(revenueTotal)}`} sub={`₦${compact(playTotal)} via Google Play${lagosTotal ? ` · ₦${compact(lagosTotal)} via Lagos Life` : ""} · ₦${compact(refundedTotal)} refunded`} def="Coin packs bought in the range: web checkout orders (amount charged, on the day fulfilled), Android in-app purchases through Google Play (Google's listed price, before its fee, on the day credited) and Lagos Life pay-sheet sales (amount paid, before Vatar's 30% share, on the day credited). Web refunds are on the day refunded." tone="#4cf0a8" />
         <Kpi label="Devices" value={k.distinctDevices == null ? "—" : fmtInt(k.distinctDevices)} sub="signed in or up in range" def="Distinct devices seen at sign-up, guest start or sign-in in the range (account security records). Shown when that data exists." />
       </section>
 
@@ -212,16 +216,20 @@ function Report({ r, dim }: { r: AnalyticsReport; dim: boolean }) {
 
         <ChartCard
           title="Revenue"
-          def="Coin packs bought each day (NGN): web checkout orders (amount charged) and Google Play in-app purchases (Google's listed price, before its 15% fee). Refunds of web orders are in the tooltip and table, on the day they were paid back."
+          def="Coin packs bought each day (NGN): web checkout orders (amount charged), Google Play in-app purchases (Google's listed price, before its 15% fee) and Lagos Life pay-sheet sales (amount paid, before Vatar's 30% share). Refunds of web orders are in the tooltip and table, on the day they were paid back."
           csv={{ name: `revenue-${r.from}-${r.to}`, rows: r.revenue.map((x) => ({ day: x.day, source: x.source ?? "web", currency: x.currency, orders: x.orders, amount: x.amount, refunds: x.refunds, refunded: x.refunded })) }}
         >
           <ColumnChart
             days={days}
-            series={series([days.map((d) => revenueByDay.get(d)?.web ?? 0), days.map((d) => revenueByDay.get(d)?.play ?? 0)], ["Web", "Google Play"])}
+            series={series(
+              [days.map((d) => revenueByDay.get(d)?.web ?? 0), days.map((d) => revenueByDay.get(d)?.play ?? 0), days.map((d) => revenueByDay.get(d)?.lagos ?? 0)],
+              ["Web", "Google Play", "Lagos Life"],
+            )}
             format={(n) => `₦${compact(n)}`}
             extra={(i) => [
               { label: "orders", value: fmtInt(revenueByDay.get(days[i])?.orders ?? 0) },
               { label: "of them on Google Play", value: fmtInt(revenueByDay.get(days[i])?.playOrders ?? 0) },
+              { label: "of them in Lagos Life", value: fmtInt(revenueByDay.get(days[i])?.lagosOrders ?? 0) },
               { label: "refunded", value: `₦${compact(revenueByDay.get(days[i])?.refunded ?? 0)}` },
             ]}
           />

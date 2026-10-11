@@ -1,5 +1,6 @@
 "use client";
 
+import { useInVatar } from "@/lib/vatar";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useConsent } from "@/lib/consent";
@@ -107,7 +108,9 @@ export function CookieConsent() {
   // Let the loading screen finish before asking.
   const [waited, setWaited] = useState(false);
   // Hidden while the settings dialog is open (it sits above everything but this banner).
-  const show = waited && loaded && !consent && !settingsOpen;
+  // Not inside Lagos Life: no ads or optional cookies there.
+  const vatar = useInVatar();
+  const show = waited && loaded && !consent && !settingsOpen && !vatar;
 
   useEffect(() => {
     load();

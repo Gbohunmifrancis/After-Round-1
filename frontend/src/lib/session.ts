@@ -20,6 +20,8 @@ export interface AccountInfo {
   /** A secret question is set: it is asked to confirm it's you after unusual activity on the account. */
   hasSecretQuestion?: boolean;
   secretQuestion?: string | null;
+  /** Signed in through Lagos Life (no email or password here). */
+  lagosLife?: boolean;
 }
 
 /** POST /auth/guest | /auth/register | /auth/login | /auth/refresh. */

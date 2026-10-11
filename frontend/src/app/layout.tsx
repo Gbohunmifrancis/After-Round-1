@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { BootSplash } from "@/components/Splash";
 import { AppBridge } from "@/components/AppBridge";
+import { VatarBridge } from "@/components/VatarBridge";
 import { AdsGate } from "@/components/AdsGate";
 import { CookieConsent } from "@/components/CookieConsent";
 import { ServiceWorkerRegistration } from "@/components/InstallPrompt";
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <CookieConsent />
         <AdsGate />
         <AppBridge />
+        <VatarBridge />
         <ServiceWorkerRegistration />
       </body>
     </html>

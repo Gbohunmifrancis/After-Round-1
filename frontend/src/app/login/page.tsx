@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { inVatar } from "@/lib/vatar";
 import { useCountdown } from "@/components/AccountBits";
 import { GUEST_CARRY_OVER, GUEST_DISCLAIMER } from "@/components/Guest";
 import { Icon } from "@/components/Icon";
@@ -51,6 +52,10 @@ function Login() {
   const rawNext = params.get("next");
   const next = rawNext && /^\/(?![\/\\])/.test(rawNext) && !rawNext.startsWith("/login") ? rawNext : "/";
   const session = useSession();
+  // No sign-in screens inside Lagos Life (Vatar's rule): its own sign-in takes over.
+  useEffect(() => {
+    if (inVatar()) router.replace("/");
+  }, [router]);
   const lite = useLite();
   const idle = useAfterIdle();
   const reduced = usePrefs((s) => s.reducedMotion) || lite;

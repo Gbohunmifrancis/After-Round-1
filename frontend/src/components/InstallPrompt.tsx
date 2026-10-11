@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
+import { inVatar } from "@/lib/vatar";
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 
@@ -53,7 +54,7 @@ function dismissedRecently(): boolean {
 /** Registers the service worker (installability now, push notifications later). Mounted once in the root layout. */
 export function ServiceWorkerRegistration() {
   useEffect(() => {
-    if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
+    if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production" || inVatar()) return;
     navigator.serviceWorker.register("/sw.js").catch(() => undefined);
   }, []);
   return null;

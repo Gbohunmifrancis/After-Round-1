@@ -277,6 +277,13 @@ public sealed class AnalyticsReportService
             WHERE g.credited_at >= @from_utc AND g.credited_at < @to_utc AND {Human}
             GROUP BY 1, 2 ORDER BY 1, 2
             """, r => new RevenueDay(r.Date(0), r.Str(1), r.Long(2), r.Dec(3), 0, 0, "google_play")));
+        // Lagos Life (Vatar) pay-sheet sales, gross as paid (Vatar keeps 30%); sandbox purchases are left out.
+        revenue.AddRange(q.Rows($"""
+            SELECT (v.credited_at AT TIME ZONE @tz)::date, v.currency, count(*), COALESCE(sum(v.amount), 0)
+            FROM vatar_purchases v LEFT JOIN players p ON p.id = v.player_id
+            WHERE v.mode = 'live' AND v.credited_at >= @from_utc AND v.credited_at < @to_utc AND {Human}
+            GROUP BY 1, 2 ORDER BY 1, 2
+            """, r => new RevenueDay(r.Date(0), r.Str(1), r.Long(2), r.Dec(3), 0, 0, "lagos_life")));
 
         // ---- Slap duels: duels played (from the match records) and the coins people won and lost in them (ledger transfers).
         var duelCounts = q.Rows($"""

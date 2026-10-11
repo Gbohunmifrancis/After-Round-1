@@ -122,12 +122,15 @@ public sealed class GameDbContext : DbContext
             b.Property(p => p.SecretQuestion).HasMaxLength(160);
             b.Property(p => p.SecretAnswerHash).HasMaxLength(200);
             b.Property(p => p.GoogleSub).HasMaxLength(64);
+            b.Property(p => p.VatarId).HasMaxLength(96);
+            b.Ignore(p => p.IsVatar);
             // The guest sweeper looks for inactive guests.
             b.HasIndex(p => new { p.Role, p.LastSeenAt });
             b.HasIndex(p => p.Username).IsUnique();
             b.HasIndex(p => p.UsernameSkeleton).IsUnique();
             b.HasIndex(p => p.EmailNormalized).IsUnique();
             b.HasIndex(p => p.GoogleSub).IsUnique();
+            b.HasIndex(p => p.VatarId).IsUnique();
             b.HasIndex(p => p.CharacterId).IsUnique().HasFilter("is_bot");
         });
 
@@ -444,6 +447,21 @@ public sealed class GameDbContext : DbContext
             b.Property(x => x.Currency).HasMaxLength(3);
             b.Property(x => x.Amount).HasPrecision(14, 2);
             b.HasIndex(x => x.CreditedAt);
+        });
+
+        m.Entity<VatarPurchase>(b =>
+        {
+            b.ToTable("vatar_purchases");
+            b.HasKey(x => x.PurchaseId);
+            b.Property(x => x.PurchaseId).HasMaxLength(128);
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.VatarPlayerId).HasMaxLength(96);
+            b.Property(x => x.ProductId).HasMaxLength(64);
+            b.Property(x => x.Currency).HasMaxLength(3);
+            b.Property(x => x.Mode).HasMaxLength(8);
+            b.Property(x => x.Amount).HasPrecision(14, 2);
+            b.HasIndex(x => x.CreditedAt);
+            b.HasIndex(x => x.PlayerId);
         });
 
         m.Entity<MatchPlatform>(b =>

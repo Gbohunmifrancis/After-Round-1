@@ -15,6 +15,7 @@ import { startSessionKeeper } from "@/lib/http";
 import { sound, sfx, type SfxName } from "@/lib/sound";
 import { useAutoLite, useLite } from "@/lib/lite";
 import { usePrefs, useSession } from "@/lib/session";
+import { inVatar, reauthVatar, useVatar } from "@/lib/vatar";
 import { useConsent } from "@/lib/consent";
 import { SplashScene } from "./Splash";
 import { ChinChin } from "./CookieConsent";
@@ -277,15 +278,27 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
   // Keep the access token fresh while the app is open (and follow sign-in / sign-out in other tabs).
   useEffect(() => (hydrated ? startSessionKeeper() : undefined), [hydrated]);
 
+  // Inside Lagos Life (lib/vatar.ts) the player signs in through Lagos Life on every load: pages wait for it, and a lost session signs
+  // in again the same way (there is no login page there).
+  const vatarStatus = useVatar((s) => s.status);
+  const vatarError = useVatar((s) => s.error);
+  const vatar = hydrated && inVatar();
+
   // Auth guard: anything but public pages needs a session, an account or a guest (signed-out visitors land on /login, where they can
   // sign up, sign in or play as a guest).
   useEffect(() => {
     if (!hydrated || isPublic) return;
+    if (inVatar()) {
+      if (vatarStatus !== "ready") return;
+      if (!token) void reauthVatar();
+      else refreshBalance().catch(() => undefined);
+      return;
+    }
     if (!token) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     else refreshBalance().catch(() => undefined);
-  }, [hydrated, token, isPublic, pathname, router]);
+  }, [hydrated, token, isPublic, pathname, router, vatarStatus]);
 
-  const blocked = !isPublic && (!hydrated || !token);
+  const blocked = !isPublic && (!hydrated || !token || (vatar && vatarStatus !== "ready"));
 
   return (
     <div className="adire min-h-dvh w-full overflow-x-clip">
@@ -297,9 +310,18 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
       )}
       <div className={`relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pt-2 ${nav ? "pb-28" : "pb-6"} ${className}`}>
         {blocked ? (
-          <div className="flex flex-1 items-center justify-center" role="status" aria-label="Loading">
-            <SplashScene compact />
-          </div>
+          vatar && vatarStatus === "error" ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center" role="alert">
+              <p className="max-w-xs text-sm font-bold text-cream/90">{vatarError}</p>
+              <button className="btn3d" onClick={() => window.location.reload()} data-sfx="open">
+                Try again
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-1 items-center justify-center" role="status" aria-label="Loading">
+              <SplashScene compact />
+            </div>
+          )
         ) : (
           <>
             {hud && <Hud onMenu={() => setMenu(true)} back={pathname !== "/"} />}

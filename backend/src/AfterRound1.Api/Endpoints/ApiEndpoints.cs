@@ -48,6 +48,8 @@ public static class ApiEndpoints
         featureUpdates = p.EmailFeatureUpdates,
         hasSecretQuestion = p.SecretAnswerHash is not null,
         secretQuestion = p.SecretQuestion,
+        // Signed in through Lagos Life (no email or password; the page hides account screens).
+        lagosLife = p.IsVatar,
     };
 
     internal static object Session(Player p, TokenPair t, PlayerService players, EconomyService economy) => new
@@ -144,6 +146,21 @@ public static class ApiEndpoints
                 tokens.RevokeAllFor(player.Id, "signed_up");
             }
 
+            return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
+        }).AllowAnonymous().RequireRateLimiting("auth");
+
+        // Inside Lagos Life's Games app: the session token from the Vatar SDK, checked with Vatar, signs in (or first creates) the player's
+        // account. See Auth/VatarSignIn.cs and Payments/Vatar.cs.
+        api.MapPost("/auth/vatar", async (VatarSignInRequest req, HttpContext http, AfterRound1.Api.Payments.IVatarClient vatar, AccountService accounts,
+            PlayerService players, TokenService tokens, EconomyService economy) =>
+        {
+            if (!vatar.Enabled)
+            {
+                throw new ApiException("VATAR_DISABLED", "Lagos Life isn't connected to After Round 1 yet.", 503);
+            }
+
+            var identity = await vatar.VerifySessionAsync(req.Session ?? "", http.RequestAborted);
+            var player = accounts.VatarSignIn(identity, ClientInfo.From(http));
             return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
         }).AllowAnonymous().RequireRateLimiting("auth");
 
@@ -383,6 +400,14 @@ public static class ApiEndpoints
         api.MapPost("/purchases/google", async (AfterRound1.Api.Payments.GooglePurchaseRequest req, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Payments.GooglePlayBilling billing, HttpContext http) =>
             Results.Ok(await billing.RedeemAsync(players.Require(user.PlayerId()), req, http.RequestAborted))).RequireAuthorization().RequireRateLimiting("create");
 
+        // The coin packs sold inside Lagos Life (their own list and prices; see VatarBilling.Products).
+        api.MapGet("/vatar/products", () => Results.Ok(AfterRound1.Api.Payments.VatarBilling.Products
+            .Select(p => new { productId = p.ProductId, name = p.Name, coins = p.Coins, priceNaira = p.PriceNaira }))).RequireAuthorization();
+
+        // A coin pack paid through Lagos Life's pay sheet (Vatar.purchase / onPurchase / purchases() recovery): checked with Vatar, credited once.
+        api.MapPost("/vatar/purchases/{purchaseId}/claim", async (string purchaseId, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Payments.VatarBilling billing, HttpContext http) =>
+            Results.Ok(await billing.ClaimAsync(players.Require(user.PlayerId()), purchaseId, http.RequestAborted))).RequireAuthorization().RequireRateLimiting("create");
+
         api.MapGet("/leaderboards", (string? scope, int? skip, int? take, ClaimsPrincipal user, LeaderboardService leaderboards) =>
             Results.Ok(leaderboards.Get(scope ?? "weekly", user.PlayerId(), Math.Clamp(take ?? 50, 1, 100), Math.Max(skip ?? 0, 0)))).RequireAuthorization();
 
@@ -449,6 +474,36 @@ public static class ApiEndpoints
 
             var outcome = payments.ProcessWebhook(System.Text.Encoding.UTF8.GetString(raw));
             return Results.Ok(outcome);
+        }).AllowAnonymous().DisableAntiforgery();
+
+        // Register this URL in the Vatar developer dashboard: https://<api-host>/api/v1/webhooks/vatar (purchase.paid credits coins even when
+        // the game closed right after paying; other events are acknowledged). Vatar retries anything but a 2xx within 5 seconds.
+        api.MapPost("/webhooks/vatar", async (HttpRequest request, AfterRound1.Api.Payments.VatarWebhookVerifier verifier, AfterRound1.Api.Payments.VatarBilling billing,
+            ILoggerFactory lf, CancellationToken ct) =>
+        {
+            const int maxBytes = 256 * 1024;
+            using var buffer = new MemoryStream();
+            await request.Body.CopyToAsync(buffer, ct);
+            if (buffer.Length > maxBytes)
+            {
+                return Results.Json(new { code = "WEBHOOK_TOO_LARGE" }, statusCode: 413);
+            }
+
+            var raw = buffer.ToArray();
+            if (verifier.Verify(request.Headers["X-Vatar-Signature"].ToString(), raw) is not { } mode)
+            {
+                lf.CreateLogger("Vatar").LogWarning("Rejected Vatar webhook {Delivery}: bad signature", request.Headers["X-Vatar-Delivery"].ToString());
+                return Results.Json(new { code = "WEBHOOK_SIGNATURE_INVALID" }, statusCode: 401);
+            }
+
+            try
+            {
+                return Results.Ok(new { outcome = await billing.ProcessWebhookAsync(mode, System.Text.Encoding.UTF8.GetString(raw), ct) });
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                return Results.Json(new { code = "WEBHOOK_BODY_INVALID" }, statusCode: 400);
+            }
         }).AllowAnonymous().DisableAntiforgery();
 
         // Development helper: signs and delivers a webhook for an order so the full fulfilment path runs without Bachs.

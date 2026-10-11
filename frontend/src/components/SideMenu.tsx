@@ -6,6 +6,7 @@ import { useEffect, type ReactNode } from "react";
 import { Avatar } from "./Avatar";
 import { Icon, type IconName } from "./Icon";
 import { useIsGuest, useSession } from "@/lib/session";
+import { useInVatar } from "@/lib/vatar";
 
 /** Line glyphs the shared icon set doesn't have (story globe, hand, phone). */
 function Glyph({ name, size = 19 }: { name: "globe" | "hand" | "phone"; size?: number }) {
@@ -64,6 +65,7 @@ export function SideMenu({ open, onClose, onSettings, onHowTo, onInstall }: { op
   const player = useSession((s) => s.player);
   const coins = useSession((s) => s.balance?.gameCoinsAvailable);
   const guest = useIsGuest();
+  const vatar = useInVatar();
 
   useEffect(() => {
     if (!open) return;
@@ -74,7 +76,8 @@ export function SideMenu({ open, onClose, onSettings, onHowTo, onInstall }: { op
 
   const foot: { label: string; icon: ReactNode; run: () => void }[] = [
     { label: "How to play", icon: <Glyph name="hand" />, run: onHowTo },
-    { label: "Get the app", icon: <Glyph name="phone" />, run: onInstall },
+    // Not inside Lagos Life: the game lives in its Games app there.
+    ...(vatar ? [] : [{ label: "Get the app", icon: <Glyph name="phone" />, run: onInstall }]),
     { label: "Settings", icon: <Icon name="settings" size={19} />, run: onSettings },
   ];
 
