@@ -48,15 +48,37 @@ function framed(): boolean {
   }
 }
 
-/** True in Lagos Life mode (opened through /lagos, inside a frame). */
+/** The sites that frame the game (same list as frame-ancestors in next.config.ts). */
+const VATAR_WORLDS = ["https://lagoslife.app", "https://www.lagoslife.app", "https://naijalife.app", "https://www.naijalife.app", "https://lagoslife.eliysites.com"];
+
+/**
+ * Framed by a Vatar world, whatever page the frame opened (the game address in the Vatar dashboard may be the site root rather than
+ * /lagos): the frame's ancestors where the browser lists them (Chrome, Safari), else the referrer of the first load (Firefox).
+ */
+function framedByVatar(): boolean {
+  try {
+    const ancestors = (window.location as Location & { ancestorOrigins?: DOMStringList }).ancestorOrigins;
+    if (ancestors && ancestors.length > 0) return Array.from(ancestors).some((o) => VATAR_WORLDS.includes(o));
+    return !!document.referrer && VATAR_WORLDS.includes(new URL(document.referrer).origin);
+  } catch {
+    return false;
+  }
+}
+
+/** True in Lagos Life mode: inside a Vatar world's frame (opened through /lagos, or any page of the site). */
 export function inVatar(): boolean {
   if (typeof window === "undefined" || !framed()) return false;
   if (memoryFlag) return true;
   try {
-    return sessionStorage.getItem(FLAG) !== null;
+    if (sessionStorage.getItem(FLAG) !== null) return true;
   } catch {
-    return false;
+    // Storage blocked: fall back to who framed us.
   }
+  if (framedByVatar()) {
+    memoryFlag = true;
+    return true;
+  }
+  return false;
 }
 
 function markVatar(mode: string) {
