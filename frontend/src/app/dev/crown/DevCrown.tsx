@@ -59,12 +59,8 @@ export function DevCrown() {
           <span className="text-cream/50">on</span> <LagosLifeMark size={22} /> Lagos Life
         </div>
       </div>
-      <p className="eyebrow mt-6">Shop · profile · leaderboard tab</p>
-      <div className="mt-2 space-y-2 rounded-3xl bg-ink-deep/60 p-3 text-xs font-bold text-muted">
-        <LagosLifeTag label="Paid securely through Lagos Life." size={14} />
-        <div>
-          <LagosLifeTag label="Signed in with Lagos Life" size={16} />
-        </div>
+      <p className="eyebrow mt-6">Leaderboard tab</p>
+      <div className="mt-2 rounded-3xl bg-ink-deep/60 p-3 text-xs font-bold text-muted">
         <span className="heading inline-flex rounded-xl bg-gradient-to-b from-cream to-[#e6d6ad] px-3 py-1.5 text-sm text-wood-dark">
           <LagosLifeTag label="Lagos" size={14} />
         </span>

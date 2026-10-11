@@ -21,7 +21,6 @@ import { sfx } from "@/lib/sound";
 import { useIsGuest, useSession } from "@/lib/session";
 import type { ShopItemView } from "@/lib/types";
 import { buyVatarPack, useInVatar } from "@/lib/vatar";
-import { LagosLifeTag } from "@/components/LagosLifeBrand";
 
 const tabs: { key: ShopItemView["category"]; label: string; icon: IconName | "coin"; title: string; tagline: string }[] = [
   { key: "CoinPack", label: "Coins", icon: "coin", title: "Game Coins", tagline: "Top up through secure hosted checkout." },
@@ -142,8 +141,7 @@ function Shop() {
     }
   }
 
-  const shownTab = tabs.find((t) => t.key === tab)!;
-  const current = vatar && tab === "CoinPack" ? { ...shownTab, tagline: "Paid securely through Lagos Life." } : shownTab;
+  const current = tabs.find((t) => t.key === tab)!;
   const list = items.filter((i) => i.category === tab);
   // Coins per naira for each pack: the best one gets a badge.
   const rate = (i: ShopItemView) => (i.priceMoney ? i.grantsGameCoins / Number(i.priceMoney) : 0);
@@ -235,13 +233,7 @@ function Shop() {
       </div>
       <section className="panel flat -mx-1 rounded-t-none p-4">
         <h2 className="title-3d text-2xl">{current.title}</h2>
-        {vatar && tab === "CoinPack" ? (
-          <p className="text-xs font-bold text-muted">
-            <LagosLifeTag label="Paid securely through Lagos Life." size={14} />
-          </p>
-        ) : (
-          <p className="text-xs font-bold text-muted">{current.tagline}</p>
-        )}
+        {!(vatar && tab === "CoinPack") && <p className="text-xs font-bold text-muted">{current.tagline}</p>}
         {guest && (
           <p className="mt-2 flex items-center gap-2 rounded-xl bg-yellow/15 px-3 py-2 text-xs font-bold text-yellow">
             <Icon name="lock" size={14} className="shrink-0" /> Guests can look around and equip what they own. Sign up to buy; your coins come with you.
