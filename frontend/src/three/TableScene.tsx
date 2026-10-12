@@ -191,13 +191,16 @@ export function TableScene(props: Props) {
           <div key={s.playerId} ref={(el) => world.current?.registerLabel(`seat:${s.playerId}`, el)} className="pointer-events-none absolute left-0 top-0 will-change-transform">
             <div className="flex items-center gap-1">
               <Avatar id={s.avatarId} name={s.name} size={small ? 24 : 30} bot={s.isBot} ring={won ? "#2ed38f" : s.color} />
-              <div className={`rounded-lg px-1.5 py-0.5 font-black leading-tight shadow ${small ? "text-[9px]" : "text-[10px]"} ${won ? "bg-green text-ink" : "bg-ink-deep/85"}`}>
-                <div className={`truncate ${small ? "max-w-[3.4rem]" : "max-w-[4.5rem]"}`}>{s.isMe ? "You" : s.name}</div>
-                <div className="flex items-center gap-1 text-[9px] text-muted">
-                  {s.target != null && <span className="text-yellow">🎯{s.target}</span>}
-                  {s.locked && phase !== "reveal" && phase !== "done" && <span className="text-green-glow">✓</span>}
+              {/* Five or more at the table: the face alone (the scores row says who called what), so the tags never bury the hands. */}
+              {!small && (
+                <div className={`rounded-lg px-1.5 py-0.5 text-[10px] font-black leading-tight shadow ${won ? "bg-green text-ink" : "bg-ink-deep/85"}`}>
+                  <div className="max-w-[4.5rem] truncate">{s.isMe ? "You" : s.name}</div>
+                  <div className="flex items-center gap-1 text-[9px] text-muted">
+                    {s.target != null && <span className="text-yellow">🎯{s.target}</span>}
+                    {s.locked && phase !== "reveal" && phase !== "done" && <span className="text-green-glow">✓</span>}
+                  </div>
                 </div>
-              </div>
+              )}
               {showFingers && fingers !== undefined && (
                 <span className="anim-pop flex h-6 w-6 items-center justify-center rounded-full bg-yellow text-xs font-black text-ink shadow-[0_2px_0_#7a5208]">{fingers}</span>
               )}

@@ -389,9 +389,37 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const padRowPx = match.snapshot ? padRowHeight(match.snapshot.targets.length, vatar) : 48;
   // The turn prompt (or the waiting line) under the banner takes room too.
   const promptRoom = myTurn || match.overtime ? 96 : (match.waitingFor?.length ?? 0) > 0 ? 48 : 0;
-  const tableReserveRaw = (watching ? 250 : phase === "FingerSelection" ? 380 : phase === "TargetSelection" ? 320 + padRows * padRowPx : 250) + promptRoom;
+  // A crowded table's big board (5+ players, 25+ numbers): the pad comes up as a sheet over the bottom of the table while you pick,
+  // so the table keeps the size it needs for the hands instead of shrinking to make room for every number.
+  const padSheet = crowded && (match.snapshot?.targets.length ?? 0) > 24;
+  const tableReserveRaw = (watching ? 250 : phase === "FingerSelection" ? 380 : phase === "TargetSelection" ? (padSheet ? 380 : 320 + padRows * padRowPx) : 250) + promptRoom;
   // On small phones (< 680px tall) this could squish the table below 200px – cap it so there's always room.
   const tableReserve = Math.min(tableReserveRaw, 460);
+  const targetPanel = match.snapshot ? (
+      <div className="mt-1">
+        {oracle.optional && !vatar && (
+          <div className="flex justify-end">
+            <OracleToggle on={oracle.on} onToggle={oracle.toggle} />
+          </div>
+        )}
+        {oracle.hints && (
+          <OracleWhisper whisper={oracle.whisper} hints={oracle.hints} whispersLeft={oracle.whispersLeft} phase="TargetSelection" roundIndex={match.roundIndex} myTarget={selectedTarget} names={names} />
+        )}
+        {!(padSheet && targetLocked) && <NumberPad compact={vatar} snapshot={match.snapshot} selected={selectedTarget} locked={!!targetLocked} players={match.players} me={myId} onPick={pickTarget} inAuction={inAuction} />}
+        <div className="mt-1.5 flex items-center justify-center gap-2">
+          {targetLocked && (
+            <span className="chip !text-green-glow">
+              <Icon name="lock" size={14} /> Locked {selectedTarget ?? ""} · {match.targetLocked.length}/{activeCount}
+            </span>
+          )}
+          {match.auctionEnabled && !targetLocked && !vatar && (
+            <button className="chip !text-yellow" data-sfx="open" onClick={() => (guest ? promptSignUp("bid in the auction") : patch({ auctionOpen: true, auctionTarget: selectedTarget ?? null }))}>
+              <i className="coin" style={{ ["--s" as string]: "0.9rem" }} /> {copy.reserve}
+            </button>
+          )}
+        </div>
+      </div>
+  ) : null;
 
   // Each player's number this round: the pad's owner marks while picking, then the locked numbers.
   const targetOf = (id: string): number | null => {
@@ -498,7 +526,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         <div className="flex shrink-0 flex-col items-center">
           {!finished && phase !== "Lobby" ? <Countdown deadline={match.phaseDeadline} serverOffset={ctl.serverOffset} total={phaseTotal(match)} size={vatar ? 46 : 64} label={phase === "Reveal" ? "next" : match.overtime ? "left!" : "secs"} /> : <span className="heading text-xl text-muted">VS</span>}
         </div>
-        <div className={`flex min-w-0 flex-1 justify-end px-1 pb-2 pt-2.5 ${crowded ? "flex-wrap gap-x-2 gap-y-3" : "gap-1.5 overflow-x-auto scrollbar-none"}`}>
+        <div className={`flex min-w-0 flex-1 justify-end px-1 pb-2 pt-2.5 ${crowded ? "flex-wrap gap-x-1.5 gap-y-3" : "gap-1.5 overflow-x-auto scrollbar-none"}`}>
           {opponents.map((o) => (
             <ScoreCard key={o.playerId} player={o} label={o.displayName} scoreTarget={match.scoreTarget} compact={vatar || opponents.length > 1} mini={crowded} elimination={elimination} powers={match.powersEnabled} target={targetOf(o.playerId)} />
           ))}
@@ -611,31 +639,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             </div>
           )}
 
-          {phase === "TargetSelection" && match.snapshot && !watching && (
-            <div className="mt-1">
-              {oracle.optional && !vatar && (
-                <div className="flex justify-end">
-                  <OracleToggle on={oracle.on} onToggle={oracle.toggle} />
-                </div>
-              )}
-              {oracle.hints && (
-                <OracleWhisper whisper={oracle.whisper} hints={oracle.hints} whispersLeft={oracle.whispersLeft} phase="TargetSelection" roundIndex={match.roundIndex} myTarget={selectedTarget} names={names} />
-              )}
-              <NumberPad compact={vatar} snapshot={match.snapshot} selected={selectedTarget} locked={!!targetLocked} players={match.players} me={myId} onPick={pickTarget} inAuction={inAuction} />
-              <div className="mt-1.5 flex items-center justify-center gap-2">
-                {targetLocked && (
-                  <span className="chip !text-green-glow">
-                    <Icon name="lock" size={14} /> Locked {selectedTarget ?? ""} · {match.targetLocked.length}/{activeCount}
-                  </span>
-                )}
-                {match.auctionEnabled && !targetLocked && !vatar && (
-                  <button className="chip !text-yellow" data-sfx="open" onClick={() => (guest ? promptSignUp("bid in the auction") : patch({ auctionOpen: true, auctionTarget: selectedTarget ?? null }))}>
-                    <i className="coin" style={{ ["--s" as string]: "0.9rem" }} /> {copy.reserve}
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
+          {phase === "TargetSelection" && match.snapshot && !watching && !padSheet && targetPanel}
 
           {phase === "FingerSelection" && match.snapshot && myPlayer && !watching && (
             <div className="mt-1">
@@ -735,6 +739,11 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         </div>
       )}
 
+      {phase === "TargetSelection" && !watching && padSheet && !finished && (
+        <div className="anim-sheet-up fixed inset-x-0 bottom-0 z-40 mx-auto max-w-[480px] rounded-t-3xl bg-gradient-to-b from-[#1d2350f2] to-[#0b0f2af7] px-3 pb-[calc(env(safe-area-inset-bottom)+10px)] pt-2 shadow-[0_-10px_30px_rgba(0,0,0,.55),0_-2px_0_#f6c744]">
+          {targetPanel}
+        </div>
+      )}
       {toast && (
         <div role="status" className="anim-pop fixed inset-x-0 bottom-6 z-[80] mx-auto w-fit max-w-[90%] rounded-xl bg-coral px-4 py-2 text-sm font-black text-ink shadow-lg">
           {toast}
@@ -800,7 +809,7 @@ function ScoreCard({
   if (mini)
     return (
       <div className={`relative shrink-0 ${out ? "opacity-80" : ""}`} title={`${player.displayName}: ${elimination ? (out ? "escaped" : "still in") : player.score}`}>
-        <Avatar id={player.avatarId} name={player.displayName} size={32} bot={player.isBot} ring={out ? "#2ed38f" : player.connected ? "#f6c744" : "#f05d4e"} />
+        <Avatar id={player.avatarId} name={player.displayName} size={28} bot={player.isBot} ring={out ? "#2ed38f" : player.connected ? "#f6c744" : "#f05d4e"} />
         <span className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-ink-deep px-1 text-center font-[family-name:var(--font-heading)] text-[12px] leading-[18px] text-yellow shadow-[0_0_0_1.5px_#f6c744]">
           {elimination ? (out ? "✓" : "•") : player.score}
         </span>
