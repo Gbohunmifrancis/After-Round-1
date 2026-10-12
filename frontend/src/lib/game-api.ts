@@ -150,6 +150,9 @@ export const gameApi = {
   lagosMissions: () => call<LagosMissionsView>("/lagos/missions"),
   /** The weekly league (everyone with an account): your league, your group of 30 and last week's result. Coins go to Lagos Life players. */
   leagues: () => call<LagosLeagueView>("/leagues"),
+  /** The menu's Feedback: an idea, a bug or anything else, straight to the developer. */
+  sendFeedback: (body: { kind: "idea" | "bug" | "other"; message: string; page?: string; platform?: "web" | "app" | "lagos" }) =>
+    call<{ id: string }>("/feedback", { method: "POST", body: JSON.stringify(body) }),
 };
 
 /** GET /lagos/missions. */

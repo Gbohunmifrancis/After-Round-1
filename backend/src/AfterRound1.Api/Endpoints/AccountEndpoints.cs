@@ -171,6 +171,15 @@ public static class AccountEndpoints
         var admin = api.MapGroup("/admin").AddEndpointFilter(GameContentEndpoints.AdminFilter);
         static string Actor(HttpContext http) => http.Items["admin"] as string ?? "admin";
 
+        // ---- Admin: players' feedback (Social/FeedbackService.cs) --------------------------------------------------------------
+        admin.MapGet("/feedback", (bool? unread, int? take, AfterRound1.Api.Social.FeedbackService feedback) =>
+            Results.Ok(new { unread = feedback.Unread(), items = feedback.List(unread ?? false, take ?? 200) }));
+        admin.MapPost("/feedback/{id}/read", (string id, bool? read, AfterRound1.Api.Social.FeedbackService feedback) =>
+        {
+            feedback.MarkRead(id, read ?? true);
+            return Results.Ok(new { ok = true });
+        });
+
         admin.MapGet("/emails/status", (EmailService email, Db db, ISystemClock clock, Microsoft.Extensions.Options.IOptions<EmailOptions> options) =>
         {
             var since = clock.UtcNow.AddDays(-1);

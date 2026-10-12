@@ -1,30 +1,33 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { router, type Href } from "expo-router";
+import { router, usePathname, type Href } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { Animated, BackHandler, Easing, Linking, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Animated, BackHandler, Easing, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle as SvgCircle, Path } from "react-native-svg";
 import { create } from "zustand";
 import { tap } from "@/lib/feedback";
 import { notificationsAllowed } from "@/lib/push";
+import { gameApi } from "@/shared/game-api";
 import { logout } from "@/shared/http";
 import { isGuestSession, usePrefs, useSession, type GameSpeed } from "@/shared/session";
 import { Avatar, Body, Btn, Coin, Eyebrow, Heading, KenteStrip } from "./kit";
 import { Icon, type IconName } from "./Icon";
-import { Sheet, confirm } from "./overlays";
+import { Sheet, confirm, toast } from "./overlays";
 import { C, F } from "./theme";
 
-const useMenu = create<{ open: boolean; settings: boolean }>(() => ({ open: false, settings: false }));
+const useMenu = create<{ open: boolean; settings: boolean; feedback: boolean; credits: boolean }>(() => ({ open: false, settings: false, feedback: false, credits: false }));
 export const openMenu = () => useMenu.setState({ open: true });
 export const openSettings = () => useMenu.setState({ open: false, settings: true });
 
 type Tile = { label: string; href: Href; icon: ReactNode; tone: string };
 
-/** Line glyphs the shared icon set doesn't have (the story globe, the hand). */
-function Glyph({ name, size = 19, color }: { name: "globe" | "hand"; size?: number; color: string }) {
+/** Line glyphs the shared icon set doesn't have (the story globe, the hand, a speech bubble). */
+function Glyph({ name, size = 19, color }: { name: "globe" | "hand" | "chat"; size?: number; color: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-      {name === "globe" ? (
+      {name === "chat" ? (
+        <Path d="M4 5.5A2.5 2.5 0 016.5 3h11A2.5 2.5 0 0120 5.5v8a2.5 2.5 0 01-2.5 2.5H10l-4.5 4v-4h0A2.5 2.5 0 014 13.5z" />
+      ) : name === "globe" ? (
         <>
           <SvgCircle cx="12" cy="12" r="9" />
           <Path d="M3 12h18M12 3c2.6 2.6 3.8 5.7 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.7-3.8-9S9.4 5.6 12 3z" />
@@ -90,6 +93,14 @@ export function SideMenu() {
   const foot: { label: string; icon: ReactNode; run: () => void; tone?: string }[] = [
     { label: "How to play", icon: <Glyph name="hand" color={C.cream} />, run: () => go("/rules") },
     {
+      label: "Feedback",
+      icon: <Glyph name="chat" color={C.cream} />,
+      run: () => {
+        tap();
+        useMenu.setState({ open: false, feedback: true });
+      },
+    },
+    {
       label: "Settings",
       icon: <Icon name="settings" size={19} color={C.cream} />,
       run: () => {
@@ -100,83 +111,163 @@ export function SideMenu() {
     ...(signedIn ? [{ label: "Log out", icon: <Icon name="logout" size={19} color={C.coral} />, run: () => void logOut(), tone: C.coral }] : []),
   ];
   return (
-    <Modal visible={open} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={close}>
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)" }} />
-      </Pressable>
-      <Animated.View style={[s.drawer, { paddingBottom: insets.bottom + 12, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-330, 0] }) }] }]}>
-        <LinearGradient colors={["#141a3d", C.inkDeep]} style={StyleSheet.absoluteFill} />
-        <KenteStrip height={6} />
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: insets.top + 14, paddingBottom: 16, flexGrow: 1 }}>
-          <View style={s.me}>
-            <View style={s.meRing}>
-              <Avatar id={player?.avatarId} size={50} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={s.meName} numberOfLines={1}>
-                {player?.displayName ?? "…"}
-              </Text>
-              <Text style={s.meSub} numberOfLines={1}>
-                {guest ? "Playing as guest" : player?.username ? `@${player.username}` : ""}
-                {player?.level ? ` · Level ${player.level}` : ""}
-              </Text>
-            </View>
-            <Pressable onPress={close} accessibilityLabel="Close menu" style={s.close} hitSlop={8}>
-              <Icon name="x" size={14} color={C.cream} />
-            </Pressable>
-          </View>
-
-          <View style={s.wallet}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Coin size={24} />
-              <Text style={s.walletCoins} accessibilityLabel={`${coins} Game Coins`}>
-                {coins.toLocaleString()}
-              </Text>
-            </View>
-            <Pressable onPress={() => go("/shop?tab=CoinPack")} style={({ pressed }) => [s.buy, pressed && { transform: [{ translateY: 1 }] }]} accessibilityRole="button">
-              <Text style={s.buyText}>+ Buy coins</Text>
-            </Pressable>
-          </View>
-          {guest && (
-            <Pressable onPress={() => go("/login?mode=create")} style={s.signup} accessibilityRole="button">
-              <Text style={s.signupText}>✨ Sign up · keep your coins</Text>
-            </Pressable>
-          )}
-
-          <Btn label="Play now" icon={<Svg width={18} height={18} viewBox="0 0 24 24"><Path d="M7 4.5v15l13-7.5z" fill="#06281c" /></Svg>} tone="green" size="md" onPress={() => go("/play")} style={{ marginTop: 16 }} />
-
-          <View style={s.tiles}>
-            {TILES.map((t) => (
-              <Pressable key={t.label} onPress={() => go(t.href)} style={({ pressed }) => [s.tile, pressed && { backgroundColor: "rgba(255,255,255,0.1)" }]} accessibilityRole="button">
-                <View style={[s.tileIcon, { backgroundColor: t.tone }]}>{t.icon}</View>
-                <Text style={s.tileLabel}>{t.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <Eyebrow style={{ marginTop: 18, marginBottom: 4 }}>More</Eyebrow>
-          {ROWS.map((r) => (
-            <Pressable key={r.label} onPress={() => go(r.href)} style={({ pressed }) => [s.row, pressed && { backgroundColor: "rgba(255,255,255,0.08)" }]} accessibilityRole="button">
-              <View style={s.rowIcon}>
-                <Icon name={r.icon} size={17} color={C.cream} />
+    <>
+      <Modal visible={open} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={close}>
+          <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)" }} />
+        </Pressable>
+        <Animated.View style={[s.drawer, { paddingBottom: insets.bottom + 12, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-330, 0] }) }] }]}>
+          <LinearGradient colors={["#141a3d", C.inkDeep]} style={StyleSheet.absoluteFill} />
+          <KenteStrip height={6} />
+          <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: insets.top + 14, paddingBottom: 16, flexGrow: 1 }}>
+            <View style={s.me}>
+              <View style={s.meRing}>
+                <Avatar id={player?.avatarId} size={50} />
               </View>
-              <Text style={s.rowLabel}>{r.label}</Text>
-              <Text style={s.chev}>›</Text>
-            </Pressable>
-          ))}
+              <View style={{ flex: 1 }}>
+                <Text style={s.meName} numberOfLines={1}>
+                  {player?.displayName ?? "…"}
+                </Text>
+                <Text style={s.meSub} numberOfLines={1}>
+                  {guest ? "Playing as guest" : player?.username ? `@${player.username}` : ""}
+                  {player?.level ? ` · Level ${player.level}` : ""}
+                </Text>
+              </View>
+              <Pressable onPress={close} accessibilityLabel="Close menu" style={s.close} hitSlop={8}>
+                <Icon name="x" size={14} color={C.cream} />
+              </Pressable>
+            </View>
 
-          <View style={s.foot}>
-            {foot.map((f) => (
-              <Pressable key={f.label} onPress={f.run} style={({ pressed }) => [s.footBtn, pressed && { opacity: 0.7 }]} accessibilityRole="button">
-                <View style={s.footIcon}>{f.icon}</View>
-                <Text style={[s.footLabel, f.tone ? { color: f.tone } : null]}>{f.label}</Text>
+            <View style={s.wallet}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Coin size={24} />
+                <Text style={s.walletCoins} accessibilityLabel={`${coins} Game Coins`}>
+                  {coins.toLocaleString()}
+                </Text>
+              </View>
+              <Pressable onPress={() => go("/shop?tab=CoinPack")} style={({ pressed }) => [s.buy, pressed && { transform: [{ translateY: 1 }] }]} accessibilityRole="button">
+                <Text style={s.buyText}>+ Buy coins</Text>
+              </Pressable>
+            </View>
+            {guest && (
+              <Pressable onPress={() => go("/login?mode=create")} style={s.signup} accessibilityRole="button">
+                <Text style={s.signupText}>✨ Sign up · keep your coins</Text>
+              </Pressable>
+            )}
+
+            <Btn label="Play now" icon={<Svg width={18} height={18} viewBox="0 0 24 24"><Path d="M7 4.5v15l13-7.5z" fill="#06281c" /></Svg>} tone="green" size="md" onPress={() => go("/play")} style={{ marginTop: 16 }} />
+
+            <View style={s.tiles}>
+              {TILES.map((t) => (
+                <Pressable key={t.label} onPress={() => go(t.href)} style={({ pressed }) => [s.tile, pressed && { backgroundColor: "rgba(255,255,255,0.1)" }]} accessibilityRole="button">
+                  <View style={[s.tileIcon, { backgroundColor: t.tone }]}>{t.icon}</View>
+                  <Text style={s.tileLabel}>{t.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <Eyebrow style={{ marginTop: 18, marginBottom: 4 }}>More</Eyebrow>
+            {ROWS.map((r) => (
+              <Pressable key={r.label} onPress={() => go(r.href)} style={({ pressed }) => [s.row, pressed && { backgroundColor: "rgba(255,255,255,0.08)" }]} accessibilityRole="button">
+                <View style={s.rowIcon}>
+                  <Icon name={r.icon} size={17} color={C.cream} />
+                </View>
+                <Text style={s.rowLabel}>{r.label}</Text>
+                <Text style={s.chev}>›</Text>
               </Pressable>
             ))}
-          </View>
-        </ScrollView>
-      </Animated.View>
-      <SettingsSheet />
-    </Modal>
+
+            <View style={s.foot}>
+              {foot.map((f) => (
+                <Pressable key={f.label} onPress={f.run} style={({ pressed }) => [s.footBtn, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+                  <View style={s.footIcon}>{f.icon}</View>
+                  <Text style={[s.footLabel, f.tone ? { color: f.tone } : null]}>{f.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Pressable onPress={() => useMenu.setState({ open: false, credits: true })} accessibilityRole="button" style={{ alignSelf: "center", marginTop: 10, padding: 4 }}>
+              <Text style={s.madeBy}>
+                Made by <Text style={{ color: C.cream }}>Francis Gbohunmi</Text> · Credits
+              </Text>
+            </Pressable>
+          </ScrollView>
+        </Animated.View>
+        <SettingsSheet />
+      </Modal>
+      <FeedbackSheet />
+      <CreditsSheet />
+    </>
+  );
+}
+
+const KINDS = [
+  { id: "idea", label: "💡 Idea" },
+  { id: "bug", label: "🐞 Bug" },
+  { id: "other", label: "💬 Other" },
+] as const;
+
+/** The menu's Feedback: an idea, a bug or anything else, sent straight to the developer (read in the admin dashboard). */
+function FeedbackSheet() {
+  const open = useMenu((m) => m.feedback);
+  const pathname = usePathname();
+  const [kind, setKind] = useState<(typeof KINDS)[number]["id"]>("idea");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const close = () => useMenu.setState({ feedback: false });
+  const send = async () => {
+    setBusy(true);
+    try {
+      await gameApi.sendFeedback({ kind, message: message.trim(), page: pathname, platform: "app" });
+      setMessage("");
+      close();
+      toast("Thank you! The developer reads every message.", "good");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't send it. Try again.", "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet open={open} onClose={close} title="Feedback">
+      <Body muted>Tell us what to add, what broke or what you love. It goes straight to the developer.</Body>
+      <View style={{ flexDirection: "row", gap: 8 }} accessibilityRole="radiogroup">
+        {KINDS.map((k) => (
+          <Pressable key={k.id} onPress={() => setKind(k.id)} style={[s.speed, kind === k.id && s.speedOn]} accessibilityRole="radio" accessibilityState={{ selected: kind === k.id }}>
+            <Text style={[s.speedText, kind === k.id && { color: C.ink }]}>{k.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <TextInput
+        value={message}
+        onChangeText={(t) => setMessage(t.slice(0, 1000))}
+        placeholder={kind === "bug" ? "What happened, and what were you doing?" : kind === "idea" ? "What should we add or change?" : "Say anything"}
+        placeholderTextColor={C.muted}
+        multiline
+        maxLength={1000}
+        style={s.feedbackInput}
+        accessibilityLabel="Your message"
+      />
+      <Text style={[s.madeBy, { textAlign: "right" }]}>{message.length}/1000</Text>
+      <Btn label={busy ? "Sending…" : "Send"} tone="yellow" onPress={() => void send()} disabled={busy || message.trim().length < 3} />
+    </Sheet>
+  );
+}
+
+/** Credits: who made the game, in his own words, and where to read more. */
+function CreditsSheet() {
+  const open = useMenu((m) => m.credits);
+  return (
+    <Sheet open={open} onClose={() => useMenu.setState({ credits: false })} title="Credits">
+      <View style={{ alignItems: "center", gap: 6 }}>
+        <Image source={require("../../assets/images/icon.png")} style={{ width: 64, height: 64, borderRadius: 16 }} />
+        <Eyebrow>After Round 1 · designed and built by</Eyebrow>
+        <Heading style={{ fontSize: 26, color: C.yellow }}>Francis Gbohunmi</Heading>
+        <Text style={s.creditsRole}>Software engineer · Lagos, Nigeria</Text>
+        <Body muted style={{ textAlign: "center" }}>&ldquo;I build the APIs, data models, and systems behind products people use every day.&rdquo;</Body>
+      </View>
+      <Btn label="Read about me at gbohunmi.dev ↗" onPress={() => void Linking.openURL("https://www.gbohunmi.dev/")} />
+      <Text style={[s.madeBy, { textAlign: "center" }]}>Thank you for playing. Gbede ooh! ✋</Text>
+    </Sheet>
   );
 }
 
@@ -241,6 +332,9 @@ export function SettingsSheet() {
 }
 
 const s = StyleSheet.create({
+  madeBy: { fontFamily: F.bodyBlack, fontSize: 11, color: C.muted },
+  creditsRole: { fontFamily: F.bodyBlack, fontSize: 13, color: "rgba(244,235,208,0.85)" },
+  feedbackInput: { minHeight: 120, borderRadius: 14, padding: 12, textAlignVertical: "top", backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1.5, borderColor: "rgba(255,255,255,0.15)", color: C.cream, fontFamily: F.body, fontSize: 14 },
   drawer: { position: "absolute", top: 0, bottom: 0, left: 0, width: 316, overflow: "hidden", borderTopRightRadius: 24, borderBottomRightRadius: 24 },
   me: { flexDirection: "row", alignItems: "center", gap: 12 },
   meRing: { borderRadius: 30, borderWidth: 3, borderColor: C.yellow },

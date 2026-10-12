@@ -144,6 +144,9 @@ export const gameApi = {
   leaderboard: (scope: string, skip = 0) => call<LeaderboardView>(`/leaderboards?scope=${encodeURIComponent(scope)}&skip=${skip}`),
   /** The weekly league (everyone with an account): your league, your group of 30 and last week's result. Coins go to Lagos Life players. */
   leagues: () => call<LeagueView>("/leagues"),
+  /** The menu's Feedback: an idea, a bug or anything else, straight to the developer. */
+  sendFeedback: (body: { kind: "idea" | "bug" | "other"; message: string; page?: string; platform?: "web" | "app" | "lagos" }) =>
+    call<{ id: string }>("/feedback", { method: "POST", body: JSON.stringify(body) }),
 };
 
 /** One row of a league group (rank 1 first). zone: "up" (moves up on Sunday), "down" (drops), or none. */

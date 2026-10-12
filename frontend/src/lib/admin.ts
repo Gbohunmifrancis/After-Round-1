@@ -354,6 +354,21 @@ export interface PushAudienceInfo {
   maxSelected?: number;
 }
 
+/** One player's note from the menu's Feedback. platform: "web", "app" or "lagos" (Lagos Life). */
+export interface FeedbackItem {
+  id: string;
+  playerId: string;
+  displayName: string;
+  username: string | null;
+  avatarId: string;
+  kind: "idea" | "bug" | "other";
+  message: string;
+  page: string | null;
+  platform: string;
+  createdAt: string;
+  readAt: string | null;
+}
+
 export const admin = {
   whoami: () => request<WhoAmI>("/whoami"),
 
@@ -389,6 +404,10 @@ export const admin = {
   setFeatureFlags: (body: { auctionEnabled?: boolean; botsEnabled?: boolean; oneVsOneEnabled?: boolean; paymentsEnabled?: boolean; reason: string }) =>
     request<FeatureFlagsView>("/feature-flags", json("PUT", body)),
   audit: (take = 200) => request<AuditEntry[]>(`/audit${qs({ take })}`),
+
+  /** Players' feedback from the menu, newest first (unread only when asked). */
+  feedback: (unread = false, take = 200) => request<{ unread: number; items: FeedbackItem[] }>(`/feedback${qs({ unread, take })}`),
+  markFeedback: (id: string, read: boolean) => request<{ ok: boolean }>(`/feedback/${encodeURIComponent(id)}/read${qs({ read })}`, json("POST", {})),
 
   analytics: () => request<AnalyticsOverview>("/analytics/overview"),
   orders: (status?: string, flagged?: boolean, take = 100) => request<AdminOrderView[]>(`/orders${qs({ status, flagged, take })}`),

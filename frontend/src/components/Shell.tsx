@@ -20,7 +20,6 @@ import { useConsent } from "@/lib/consent";
 import { SplashScene } from "./Splash";
 import { ChinChin } from "./CookieConsent";
 import { HowToPlay, openHowToPlay } from "./HowToPlay";
-import { InstallPrompt } from "./InstallPrompt";
 import { SideMenu, openSideMenu } from "./SideMenu";
 import { HiddenCowrie } from "./DailyHunt";
 import { InviteTakeover } from "./InviteTakeover";
@@ -269,7 +268,6 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
   const lite = useLite();
   const [settings, setSettings] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [install, setInstall] = useState(false);
   const isPublic = publicPage || PUBLIC_ROUTES.some((r) => pathname.startsWith(r));
 
   useSoundWiring(pathname);
@@ -370,15 +368,12 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
       <SettingsSheet open={settings} onClose={() => setSettings(false)} />
       {!blocked && !isPublic && (
         <>
-          <SideMenu open={menu} onClose={() => setMenu(false)} onSettings={() => setSettings(true)} onHowTo={openHowToPlay} onInstall={() => setInstall(true)} />
+          <SideMenu open={menu} onClose={() => setMenu(false)} onSettings={() => setSettings(true)} onHowTo={openHowToPlay} />
           <HowToPlay />
           <SocialToasts />
           <LiveAlerts />
           <InviteTakeover />
           <HiddenCowrie />
-          <Modal open={install} onClose={() => setInstall(false)} title={<h2 className="title-3d text-3xl">Install the app</h2>}>
-            <InstallPrompt force onDone={() => setInstall(false)} />
-          </Modal>
         </>
       )}
       {!blocked && <LevelUpWatcher defer={deferCelebrations} />}

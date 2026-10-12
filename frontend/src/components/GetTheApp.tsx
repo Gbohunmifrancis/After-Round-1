@@ -10,7 +10,7 @@ import { useInApp } from "@/lib/app-bridge";
  * NEXT_PUBLIC_PLAY_RATING_COUNT) are set from the real Play Console numbers, never a made-up score.
  * Hidden inside the app itself.
  */
-const PLAY_URL =
+export const PLAY_URL =
   process.env.NEXT_PUBLIC_PLAY_STORE_URL?.trim() ||
   "https://play.google.com/store/apps/details?id=com.afterround1.com";
 const RATING = Number(process.env.NEXT_PUBLIC_PLAY_RATING) || null;

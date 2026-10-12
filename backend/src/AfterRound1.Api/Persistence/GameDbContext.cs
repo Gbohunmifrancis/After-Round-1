@@ -66,6 +66,9 @@ public sealed class GameDbContext : DbContext
     public DbSet<LeagueGroupRow> LeagueGroups => Set<LeagueGroupRow>();
     public DbSet<LeagueMemberRow> LeagueMembers => Set<LeagueMemberRow>();
 
+    /// <summary>Players' notes to the developer (Social/FeedbackService).</summary>
+    public DbSet<AfterRound1.Api.Social.FeedbackRow> Feedback => Set<AfterRound1.Api.Social.FeedbackRow>();
+
     /// <summary>Offline matches against the computer synced from the mobile app (Game/OfflineMatchService).</summary>
     public DbSet<AfterRound1.Api.Game.OfflineMatchRow> OfflineMatches => Set<AfterRound1.Api.Game.OfflineMatchRow>();
 

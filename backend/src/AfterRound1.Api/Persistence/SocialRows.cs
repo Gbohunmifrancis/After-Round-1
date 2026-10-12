@@ -98,6 +98,21 @@ public static class SocialModel
             b.Property(x => x.Difficulty).HasMaxLength(16);
         });
 
+        m.Entity<AfterRound1.Api.Social.FeedbackRow>(b =>
+        {
+            b.ToTable("feedback");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).HasMaxLength(64);
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.Kind).HasMaxLength(16);
+            b.Property(x => x.Message).HasMaxLength(1000);
+            b.Property(x => x.Page).HasMaxLength(120);
+            b.Property(x => x.Platform).HasMaxLength(16);
+            b.Property(x => x.UserAgent).HasMaxLength(256);
+            b.HasIndex(x => x.CreatedAt);
+            b.HasIndex(x => new { x.PlayerId, x.CreatedAt });
+        });
+
         m.Entity<AfterRound1.Api.Social.PushDeviceRow>(b =>
         {
             b.ToTable("push_devices");

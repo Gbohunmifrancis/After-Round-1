@@ -186,6 +186,8 @@ builder.Services.AddSingleton<AfterRound1.Api.Economy.LagosLifeEconomy>();
 builder.Services.Configure<AfterRound1.Api.Economy.MissionOptions>(builder.Configuration.GetSection(AfterRound1.Api.Economy.MissionOptions.Section));
 builder.Services.Configure<AfterRound1.Api.Economy.LeagueOptions>(builder.Configuration.GetSection(AfterRound1.Api.Economy.LeagueOptions.Section));
 builder.Services.AddSingleton<AfterRound1.Api.Economy.LeagueService>();
+// The menu's Feedback, read in the admin dashboard (Social/FeedbackService.cs).
+builder.Services.AddSingleton<AfterRound1.Api.Social.FeedbackService>();
 builder.Services.AddSingleton<AfterRound1.Api.Economy.MissionService>();
 builder.Services.AddSingleton<AfterRound1.Api.Economy.LeagueSettlementService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AfterRound1.Api.Economy.LeagueSettlementService>());

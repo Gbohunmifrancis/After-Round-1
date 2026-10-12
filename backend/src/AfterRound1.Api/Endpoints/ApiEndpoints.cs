@@ -459,6 +459,10 @@ public static class ApiEndpoints
         api.MapGet("/lagos/league", (ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Economy.LeagueService leagues) =>
             Results.Ok(leagues.View(players.Require(user.PlayerId()).Id))).RequireAuthorization();
 
+        // The menu's Feedback: an idea, a bug or anything else, straight to the developer (read in the admin dashboard).
+        api.MapPost("/feedback", (AfterRound1.Api.Social.FeedbackRequest req, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Social.FeedbackService feedback, HttpContext http) =>
+            Results.Ok(feedback.Send(players.Require(user.PlayerId()), req, http.Request.Headers.UserAgent.ToString()))).RequireAuthorization().RequireRateLimiting("create");
+
         // ---- Payments -------------------------------------------------------
         api.MapPost("/orders", async (OrderRequest req, ClaimsPrincipal user, PlayerService players, PaymentService payments, AccountSecurity security, CancellationToken ct) =>
         {

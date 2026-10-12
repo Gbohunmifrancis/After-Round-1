@@ -218,4 +218,36 @@ public class SocialTests : IClassFixture<SocialFactory>
         Assert.DoesNotContain(awayId, seated);
         Assert.Equal(2, seated.Count);
     }
+
+    [Fact]
+    public async Task Feedback_reaches_the_admin_inbox_and_can_be_marked_read()
+    {
+        var (c, id) = await _factory.PlayerAsync("Feedback Fola");
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/api/v1/feedback", new { kind = "idea", message = " " })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/api/v1/feedback", new { kind = "idea", message = new string('x', 1001) })).StatusCode);
+        var sent = await c.PostAsJsonAsync("/api/v1/feedback", new { kind = "bug", message = "The table froze after round 3.", page = "/match/abc", platform = "app" });
+        sent.EnsureSuccessStatusCode();
+        var view = await sent.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("bug", view.GetProperty("kind").GetString());
+        Assert.Equal("app", view.GetProperty("platform").GetString());
+
+        // Players can't read the inbox; the admin can, and marks it read.
+        Assert.NotEqual(HttpStatusCode.OK, (await c.GetAsync("/api/v1/admin/feedback")).StatusCode);
+        var admin = await _factory.AdminAsync();
+        var inbox = await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/feedback?unread=true");
+        var item = inbox.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("playerId").GetString() == id);
+        Assert.Equal("The table froze after round 3.", item.GetProperty("message").GetString());
+        Assert.Equal("Feedback Fola", item.GetProperty("displayName").GetString());
+        (await admin.PostAsync($"/api/v1/admin/feedback/{item.GetProperty("id").GetString()}/read", null)).EnsureSuccessStatusCode();
+        inbox = await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/feedback?unread=true");
+        Assert.DoesNotContain(inbox.GetProperty("items").EnumerateArray(), i => i.GetProperty("playerId").GetString() == id);
+
+        // At most ten a day per player.
+        for (var i = 0; i < 9; i++)
+        {
+            (await c.PostAsJsonAsync("/api/v1/feedback", new { kind = "idea", message = $"Idea number {i}" })).EnsureSuccessStatusCode();
+        }
+
+        Assert.Equal((HttpStatusCode)429, (await c.PostAsJsonAsync("/api/v1/feedback", new { kind = "idea", message = "One too many" })).StatusCode);
+    }
 }
