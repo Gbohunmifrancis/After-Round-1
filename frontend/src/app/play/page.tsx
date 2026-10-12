@@ -68,6 +68,15 @@ export default function PlayPage() {
 
   useEffect(() => () => void api.leaveQueue().catch(() => undefined), []);
 
+  // Lagos Life's missions and league cards link here with ?people=1: start looking for a real player straight away.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!vatar || !player || autoStarted.current || new URLSearchParams(window.location.search).get("people") !== "1") return;
+    autoStarted.current = true;
+    queueMicrotask(() => void start());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vatar, player]);
+
   async function start() {
     setError(null);
     announced.current = false;
@@ -317,6 +326,7 @@ function QuickComputer(props: {
       ) : (
         <button className="mt-2.5 w-full text-center text-sm font-black text-cream/80 underline decoration-cream/30 underline-offset-4" onClick={props.onFindPlayer} disabled={!props.canSearch}>
           Or play a real person
+          <span className="mt-0.5 block text-[10px] font-bold text-cream/60 no-underline">Counts for your daily missions and league</span>
         </button>
       )}
     </section>

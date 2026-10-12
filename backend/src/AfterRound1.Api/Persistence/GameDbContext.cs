@@ -61,6 +61,11 @@ public sealed class GameDbContext : DbContext
     public DbSet<Friendship> Friendships => Set<Friendship>();
     public DbSet<PuzzleDayRow> PuzzleDays => Set<PuzzleDayRow>();
 
+    // Lagos Life daily missions and weekly leagues (Persistence/LagosRows.cs).
+    public DbSet<MissionDayRow> MissionDays => Set<MissionDayRow>();
+    public DbSet<LeagueGroupRow> LeagueGroups => Set<LeagueGroupRow>();
+    public DbSet<LeagueMemberRow> LeagueMembers => Set<LeagueMemberRow>();
+
     /// <summary>Offline matches against the computer synced from the mobile app (Game/OfflineMatchService).</summary>
     public DbSet<AfterRound1.Api.Game.OfflineMatchRow> OfflineMatches => Set<AfterRound1.Api.Game.OfflineMatchRow>();
 
@@ -388,6 +393,7 @@ public sealed class GameDbContext : DbContext
 
         AccountModel.Configure(m);
         SocialModel.Configure(m);
+        LagosModel.Configure(m);
     }
 
     /// <summary>jsonb conversion (and comparer) for a mutable value type, for mappings outside this file.</summary>

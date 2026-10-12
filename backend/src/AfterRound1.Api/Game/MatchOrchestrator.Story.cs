@@ -76,6 +76,41 @@ public sealed partial class MatchOrchestrator
         }
     }
 
+    /// <summary>
+    /// Set at startup: daily missions for a finished match (Economy/Missions.cs). Given whether its slap duels were for coins, returns what
+    /// each player finished just now.
+    /// </summary>
+    public Func<MatchState, bool, IReadOnlyDictionary<string, IReadOnlyList<AfterRound1.Api.Economy.MissionDone>>>? MissionsFinished { get; set; }
+
+    /// <summary>Records the match's daily-mission progress and puts any mission finished just now on the result.</summary>
+    private void FinishMissions(MatchState s)
+    {
+        if (MissionsFinished is not { } record)
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var (playerId, done) in record(s, SlapModeFor(s) == SlapDuelMode.Stakes))
+            {
+                s.Rewards.TryAdd(playerId, new List<RewardLine>());
+                foreach (var m in done)
+                {
+                    s.Rewards[playerId].Add(new RewardLine($"Mission: {m.Title}", "RoundPoints", m.RoundPoints));
+                    if (m.AllDone && m.BonusCoins > 0)
+                    {
+                        s.Rewards[playerId].Add(new RewardLine("All 3 daily missions", "GameCoins", m.BonusCoins));
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Recording the missions of {MatchId} failed", s.MatchId);
+        }
+    }
+
     private void FinishStory(MatchState s)
     {
         if (s.Story is not { Finished: false } story || StoryFinished is not { } finish)

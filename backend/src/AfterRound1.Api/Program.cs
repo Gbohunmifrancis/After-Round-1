@@ -182,6 +182,13 @@ builder.Services.AddSingleton<AfterRound1.Api.Payments.VatarBilling>();
 // Lagos Life players' economy (smaller free-coin faucets) and the weekly crown (Economy/LagosLife.cs).
 builder.Services.Configure<AfterRound1.Api.Economy.LagosLifeOptions>(builder.Configuration.GetSection(AfterRound1.Api.Economy.LagosLifeOptions.Section));
 builder.Services.AddSingleton<AfterRound1.Api.Economy.LagosLifeEconomy>();
+// Lagos Life daily missions and weekly leagues (Economy/Missions.cs, Economy/Leagues.cs).
+builder.Services.Configure<AfterRound1.Api.Economy.MissionOptions>(builder.Configuration.GetSection(AfterRound1.Api.Economy.MissionOptions.Section));
+builder.Services.Configure<AfterRound1.Api.Economy.LeagueOptions>(builder.Configuration.GetSection(AfterRound1.Api.Economy.LeagueOptions.Section));
+builder.Services.AddSingleton<AfterRound1.Api.Economy.LeagueService>();
+builder.Services.AddSingleton<AfterRound1.Api.Economy.MissionService>();
+builder.Services.AddSingleton<AfterRound1.Api.Economy.LeagueSettlementService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<AfterRound1.Api.Economy.LeagueSettlementService>());
 builder.Services.AddSingleton<AfterRound1.Api.Economy.LagosCrownService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AfterRound1.Api.Economy.LagosCrownService>());
 AfterRound1.Api.Payments.VatarBilling.ValidateProducts(AfterRound1.Api.Payments.VatarBilling.Products);
@@ -393,6 +400,8 @@ AfterRound1.Api.Analytics.AdminOpsSetup.StartAdminOps(app.Services);
     // Story Mode: a finished story match records the level result (progress, rewards, unlocks, clan board) before its result is built.
     var story = app.Services.GetRequiredService<AfterRound1.Api.Story.StoryService>();
     orchestrator.StoryFinished = story.OnMatchFinished;
+    // Lagos Life daily missions: progress from every finished match against people.
+    orchestrator.MissionsFinished = app.Services.GetRequiredService<AfterRound1.Api.Economy.MissionService>().OnMatchFinished;
     orchestrator.MatchEnded = ids =>
     {
         _ = leaderboard.MatchEndedAsync();

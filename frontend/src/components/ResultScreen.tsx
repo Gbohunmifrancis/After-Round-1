@@ -6,9 +6,12 @@ import { useEffect, useState } from "react";
 import { Avatar } from "./Avatar";
 import { Confetti } from "./Confetti";
 import { Icon } from "./Icon";
+import { LagosLeagueCard } from "./LagosLeague";
+import { LagosMissionsCard } from "./LagosMissions";
 import { copy } from "@/lib/copy";
 import { sfx, sound } from "@/lib/sound";
 import type { DuelView, MatchView } from "@/lib/types";
+import { useInVatar } from "@/lib/vatar";
 
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 
@@ -24,6 +27,9 @@ export function ResultScreen({ match, me, onRematch }: Props) {
   const won = result.winners.includes(me);
   const drawn = result.outcome === "Drawn";
   const rewards = result.rewards[me];
+  const vatar = useInVatar();
+  // Lagos Life daily missions finished by this match (the server adds them to the reward lines).
+  const missionsDone = rewards?.lines.filter((l) => l.label.startsWith("Mission: ")) ?? [];
   const self = match.players.find((p) => p.playerId === me);
   const others = match.players.filter((p) => p.playerId !== me);
   const [waiting, setWaiting] = useState(false);
@@ -125,6 +131,19 @@ export function ResultScreen({ match, me, onRematch }: Props) {
           <Stat label="Streak" value={`${rewards.winStreak}`} icon={<span aria-hidden>🔥</span>} />
         </section>
       )}
+      {missionsDone.length > 0 && (
+        <section className="mt-2 space-y-1.5" aria-label="Missions completed">
+          {missionsDone.map((l, i) => (
+            <div key={i} className="anim-bounce-in flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#109a5c] to-[#0b6e42] px-3 py-2" style={{ animationDelay: `${300 + i * 180}ms` }}>
+              <span className="anim-stamp flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#2fc28a] text-sm font-black text-[#151311]" aria-hidden>
+                ✓
+              </span>
+              <span className="min-w-0 flex-1 truncate text-[13px] font-black text-white">{l.label.slice("Mission: ".length)}</span>
+              <span className="rounded-full bg-black/25 px-2 py-0.5 text-[11px] font-black text-[#f5c443]">+{l.amount} RP</span>
+            </div>
+          ))}
+        </section>
+      )}
       {rewards && rewards.lines.length > 0 && (
         <details className="mt-2 rounded-2xl bg-ink-deep/50 px-3 py-2">
           <summary className="cursor-pointer text-xs font-black text-cream/80">See what you earned</summary>
@@ -175,6 +194,9 @@ export function ResultScreen({ match, me, onRematch }: Props) {
           </button>
         </div>
       </div>
+      {/* Lagos Life: how today's missions and this week's league stand after this match. */}
+      {vatar && <LagosMissionsCard />}
+      {vatar && <LagosLeagueCard />}
       {match.rematchRequestedBy.length > 0 && !rematchId && (
         <p className="mt-3 text-center text-xs text-muted">Rematch requested by {match.rematchRequestedBy.map((id) => (id === me ? "you" : match.players.find((p) => p.playerId === id)?.displayName)).join(", ")}.</p>
       )}

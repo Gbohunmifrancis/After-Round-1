@@ -24,6 +24,9 @@ async function call<T>(path: string, init?: RequestInit): Promise<T | null> {
   }
 }
 
+/** Good news gets confetti; take-backs and a league drop don't. */
+const good = (n: NoticeView) => n.kind !== "take_back" && n.kind !== "coins_removed" && n.kind !== "league_down";
+
 /**
  * "You received …" / "… was removed": gifts and take-backs from the team, coins granted or removed, role changes and the 7-day
  * streak unlock. Shown the moment it happens when the app is open (the server pushes a "Notice"), otherwise the next time the player
@@ -38,7 +41,7 @@ export function Notices() {
     call<NoticeView[]>("/me/notices").then((list) => {
       if (!list?.length) return;
       setNotices(list);
-      if (list.some((n) => n.kind !== "take_back" && n.kind !== "coins_removed")) {
+      if (list.some(good)) {
         setBurst(Date.now());
         sfx("chest");
       } else sfx("notify");
@@ -66,7 +69,6 @@ export function Notices() {
     void call("/me/notices/ack", { method: "POST", body: JSON.stringify({ ids }) });
   };
 
-  const good = (n: NoticeView) => n.kind !== "take_back" && n.kind !== "coins_removed";
   return (
     <>
       <Confetti fireKey={burst} count={80} />

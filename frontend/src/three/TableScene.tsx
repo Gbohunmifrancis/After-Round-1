@@ -153,11 +153,15 @@ export function TableScene(props: Props) {
     return seats.find((s) => s.playerId === t.heldBy) ?? null;
   };
   const showFingers = labelStage.stage === "drop" || labelStage.stage === "count" || labelStage.stage === "done";
+  // The whole table is framed in Lagos Life and at group tables (TableWorld): only a thin feather at the edges. Five or more players get
+  // smaller tags so they don't crowd the rim.
+  const whole = !!props.close || seats.length >= 3;
+  const small = seats.length >= 5;
 
   return (
     <div ref={container} className="relative mx-auto aspect-[1/0.92] w-full max-w-[760px] touch-manipulation select-none" style={{ ["--cx" as string]: "50%", ["--cy" as string]: "50%" }}>
       {/* Feathered edges: seats and legs reaching past the box fade into the room plate instead of being cut off. */}
-      <canvas ref={canvas} className="absolute inset-0 h-full w-full" style={props.close ? CLOSE_FADE : TABLE_FADE} aria-hidden />
+      <canvas ref={canvas} className="absolute inset-0 h-full w-full" style={whole ? CLOSE_FADE : TABLE_FADE} aria-hidden />
       {/* Screen-reader / keyboard access to the 3D tokens */}
       {phase === "targets" && interactive && (
         <ul className="sr-only" aria-label="Target numbers">
@@ -186,9 +190,9 @@ export function TableScene(props: Props) {
         return (
           <div key={s.playerId} ref={(el) => world.current?.registerLabel(`seat:${s.playerId}`, el)} className="pointer-events-none absolute left-0 top-0 will-change-transform">
             <div className="flex items-center gap-1">
-              <Avatar id={s.avatarId} name={s.name} size={30} bot={s.isBot} ring={won ? "#2ed38f" : s.color} />
-              <div className={`rounded-lg px-1.5 py-0.5 text-[10px] font-black leading-tight shadow ${won ? "bg-green text-ink" : "bg-ink-deep/85"}`}>
-                <div className="max-w-[4.5rem] truncate">{s.isMe ? "You" : s.name}</div>
+              <Avatar id={s.avatarId} name={s.name} size={small ? 24 : 30} bot={s.isBot} ring={won ? "#2ed38f" : s.color} />
+              <div className={`rounded-lg px-1.5 py-0.5 font-black leading-tight shadow ${small ? "text-[9px]" : "text-[10px]"} ${won ? "bg-green text-ink" : "bg-ink-deep/85"}`}>
+                <div className={`truncate ${small ? "max-w-[3.4rem]" : "max-w-[4.5rem]"}`}>{s.isMe ? "You" : s.name}</div>
                 <div className="flex items-center gap-1 text-[9px] text-muted">
                   {s.target != null && <span className="text-yellow">🎯{s.target}</span>}
                   {s.locked && phase !== "reveal" && phase !== "done" && <span className="text-green-glow">✓</span>}

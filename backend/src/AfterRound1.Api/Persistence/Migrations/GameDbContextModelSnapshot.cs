@@ -1752,6 +1752,110 @@ namespace AfterRound1.Api.Persistence.Migrations
                     b.ToTable("leaderboard_scores", (string)null);
                 });
 
+            modelBuilder.Entity("AfterRound1.Api.Persistence.LeagueGroupRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("Members")
+                        .HasColumnType("integer")
+                        .HasColumnName("members");
+
+                    b.Property<DateTimeOffset?>("SettledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("settled_at");
+
+                    b.Property<int>("Tier")
+                        .HasColumnType("integer")
+                        .HasColumnName("tier");
+
+                    b.Property<string>("Week")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("week");
+
+                    b.HasKey("Id")
+                        .HasName("pk_league_groups");
+
+                    b.HasIndex("SettledAt")
+                        .HasDatabaseName("ix_league_groups_settled_at");
+
+                    b.HasIndex("Week", "Tier")
+                        .HasDatabaseName("ix_league_groups_week_tier");
+
+                    b.ToTable("league_groups", (string)null);
+                });
+
+            modelBuilder.Entity("AfterRound1.Api.Persistence.LeagueMemberRow", b =>
+                {
+                    b.Property<string>("Week")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("week");
+
+                    b.Property<string>("PlayerId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<int?>("FinalRank")
+                        .HasColumnType("integer")
+                        .HasColumnName("final_rank");
+
+                    b.Property<string>("GroupId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("group_id");
+
+                    b.Property<DateTimeOffset>("JoinedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("joined_at");
+
+                    b.Property<DateTimeOffset>("LastPointAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_point_at");
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("outcome");
+
+                    b.Property<long>("Points")
+                        .HasColumnType("bigint")
+                        .HasColumnName("points");
+
+                    b.Property<long>("PrizeCoins")
+                        .HasColumnType("bigint")
+                        .HasColumnName("prize_coins");
+
+                    b.Property<DateTimeOffset?>("SettledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("settled_at");
+
+                    b.Property<int>("Tier")
+                        .HasColumnType("integer")
+                        .HasColumnName("tier");
+
+                    b.HasKey("Week", "PlayerId")
+                        .HasName("pk_league_members");
+
+                    b.HasIndex("GroupId")
+                        .HasDatabaseName("ix_league_members_group_id");
+
+                    b.HasIndex("PlayerId", "Week")
+                        .HasDatabaseName("ix_league_members_player_id_week");
+
+                    b.ToTable("league_members", (string)null);
+                });
+
             modelBuilder.Entity("AfterRound1.Api.Persistence.MatchParticipant", b =>
                 {
                     b.Property<string>("MatchId")
@@ -1950,6 +2054,49 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasDatabaseName("ix_match_records_ended_at");
 
                     b.ToTable("match_records", (string)null);
+                });
+
+            modelBuilder.Entity("AfterRound1.Api.Persistence.MissionDayRow", b =>
+                {
+                    b.Property<string>("PlayerId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<bool>("BonusPaid")
+                        .HasColumnType("boolean")
+                        .HasColumnName("bonus_paid");
+
+                    b.Property<string>("Picks")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("picks");
+
+                    b.Property<int>("Progress0")
+                        .HasColumnType("integer")
+                        .HasColumnName("progress0");
+
+                    b.Property<int>("Progress1")
+                        .HasColumnType("integer")
+                        .HasColumnName("progress1");
+
+                    b.Property<int>("Progress2")
+                        .HasColumnType("integer")
+                        .HasColumnName("progress2");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("PlayerId", "Day")
+                        .HasName("pk_mission_days");
+
+                    b.ToTable("mission_days", (string)null);
                 });
 
             modelBuilder.Entity("AfterRound1.Api.Persistence.OneTimeCode", b =>

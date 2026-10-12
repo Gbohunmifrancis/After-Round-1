@@ -48,10 +48,14 @@ public sealed class StoryService
     private DateTimeOffset _clanPushLast = DateTimeOffset.MinValue;
     private int? _clanSent;
 
+    private readonly AfterRound1.Api.Economy.MissionService? _missions;
+
     public StoryService(Db db, InMemoryStore store, ISystemClock clock, StoryContentService content, ContentService catalog, ShopService shop, EconomyService economy,
         LeaderboardStore boards, MatchOrchestrator orchestrator, FeatureFlags flags, IGameEventPublisher publisher, IOptions<StoryOptions> options,
-        IOptions<RewardOptions> rewards, IOptions<GameOptions> game, ILogger<StoryService> log, LiveTopics topics, IOptions<LeaderboardOptions> boardOptions)
+        IOptions<RewardOptions> rewards, IOptions<GameOptions> game, ILogger<StoryService> log, LiveTopics topics, IOptions<LeaderboardOptions> boardOptions,
+        AfterRound1.Api.Economy.MissionService? missions = null)
     {
+        _missions = missions;
         _topics = topics;
         _boardOptions = boardOptions.Value;
         _db = db;
@@ -356,6 +360,18 @@ public sealed class StoryService
         }
 
         var result = Record(new StoryRecordInput(human.PlayerId, story.LevelId, s.MatchId, outcome, history));
+        // Lagos Life daily missions: "Clear a story level" (any win).
+        if (outcome.Won && _missions is not null)
+        {
+            foreach (var m in _missions.Record(human.PlayerId, AfterRound1.Api.Economy.MissionKind.Story))
+            {
+                AddRewardLine(s, human.PlayerId, $"Mission: {m.Title}", Currency.RoundPoints, m.RoundPoints);
+                if (m.AllDone && m.BonusCoins > 0)
+                {
+                    AddRewardLine(s, human.PlayerId, "All 3 daily missions", Currency.GameCoins, m.BonusCoins);
+                }
+            }
+        }
         if (result.Rewards.GameCoins > 0)
         {
             AddRewardLine(s, human.PlayerId, "Story first clear", Currency.GameCoins, result.Rewards.GameCoins);

@@ -446,6 +446,19 @@ public static class ApiEndpoints
             });
         }).RequireAuthorization();
 
+        // Lagos Life daily missions (three a day, Lagos midnight) and weekly leagues (groups of 30, Bronze to Crown). Lagos Life players
+        // only: Economy/Missions.cs, Economy/Leagues.cs.
+        api.MapGet("/lagos/missions", (ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Economy.MissionService missions) =>
+        {
+            var me = players.Require(user.PlayerId());
+            return me.IsVatar ? Results.Ok(missions.View(me.Id)) : Results.NotFound();
+        }).RequireAuthorization();
+        api.MapGet("/lagos/league", (ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Economy.LeagueService leagues) =>
+        {
+            var me = players.Require(user.PlayerId());
+            return me.IsVatar ? Results.Ok(leagues.View(me.Id)) : Results.NotFound();
+        }).RequireAuthorization();
+
         // ---- Payments -------------------------------------------------------
         api.MapPost("/orders", async (OrderRequest req, ClaimsPrincipal user, PlayerService players, PaymentService payments, AccountSecurity security, CancellationToken ct) =>
         {

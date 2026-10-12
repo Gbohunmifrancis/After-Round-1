@@ -14,7 +14,7 @@ import { Avatar } from "@/components/Avatar";
 import { Countdown } from "@/components/Countdown";
 import { FingerPicker } from "@/components/FingerPicker";
 import { Icon } from "@/components/Icon";
-import { NumberPad, padColumns } from "@/components/NumberPad";
+import { NumberPad, padColumns, padRowHeight } from "@/components/NumberPad";
 import { PowerBadges, ThirdEyePanel, powerLook } from "@/components/Powers";
 import { ResultScreen } from "@/components/ResultScreen";
 import { RevealBoard } from "@/components/RevealBoard";
@@ -351,7 +351,9 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const opponents = match.players.filter((p) => p.playerId !== myId);
   const opponentPicks = opponents
     .filter((p) => p.active && !p.escaped && match.selectedTargets[p.playerId] != null)
-    .map((p) => ({ name: p.displayName, target: match.selectedTargets[p.playerId] }));
+    .map((p) => ({ name: p.displayName, avatarId: p.avatarId, isBot: p.isBot, target: match.selectedTargets[p.playerId] }));
+  // Group tables (4+ at the table): slim score chips and pick badges, so every player fits on one screen with the table.
+  const crowded = opponents.length >= 3;
   const activeCount = match.players.filter((p) => p.active).length;
   // The 3D table reports the reveal stages; the flat board (lite mode) shows the result at once.
   const stage: RevealStage | null = lite && reveal ? "done" : revealUi.key === reveal?.key ? revealUi.stage : null;
@@ -384,9 +386,10 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 
   // Room under the table: the finger row, or the number pad's rows (+ its hint and "Picked" line) while numbers are being picked.
   const padRows = match.snapshot ? Math.ceil(match.snapshot.targets.length / padColumns(match.snapshot.targets.length)) : 2;
+  const padRowPx = match.snapshot ? padRowHeight(match.snapshot.targets.length, vatar) : 48;
   // The turn prompt (or the waiting line) under the banner takes room too.
   const promptRoom = myTurn || match.overtime ? 96 : (match.waitingFor?.length ?? 0) > 0 ? 48 : 0;
-  const tableReserveRaw = (watching ? 250 : phase === "FingerSelection" ? 380 : phase === "TargetSelection" ? 320 + padRows * 48 : 250) + promptRoom;
+  const tableReserveRaw = (watching ? 250 : phase === "FingerSelection" ? 380 : phase === "TargetSelection" ? 320 + padRows * padRowPx : 250) + promptRoom;
   // On small phones (< 680px tall) this could squish the table below 200px – cap it so there's always room.
   const tableReserve = Math.min(tableReserveRaw, 460);
 
@@ -495,9 +498,9 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         <div className="flex shrink-0 flex-col items-center">
           {!finished && phase !== "Lobby" ? <Countdown deadline={match.phaseDeadline} serverOffset={ctl.serverOffset} total={phaseTotal(match)} size={vatar ? 46 : 64} label={phase === "Reveal" ? "next" : match.overtime ? "left!" : "secs"} /> : <span className="heading text-xl text-muted">VS</span>}
         </div>
-        <div className="flex min-w-0 flex-1 justify-end gap-1.5 overflow-x-auto px-1 pb-2 pt-2.5 scrollbar-none">
+        <div className={`flex min-w-0 flex-1 justify-end px-1 pb-2 pt-2.5 ${crowded ? "flex-wrap gap-x-2 gap-y-3" : "gap-1.5 overflow-x-auto scrollbar-none"}`}>
           {opponents.map((o) => (
-            <ScoreCard key={o.playerId} player={o} label={o.displayName} scoreTarget={match.scoreTarget} compact={vatar || opponents.length > 1} elimination={elimination} powers={match.powersEnabled} target={targetOf(o.playerId)} />
+            <ScoreCard key={o.playerId} player={o} label={o.displayName} scoreTarget={match.scoreTarget} compact={vatar || opponents.length > 1} mini={crowded} elimination={elimination} powers={match.powersEnabled} target={targetOf(o.playerId)} />
           ))}
         </div>
         {taunt && (
@@ -707,12 +710,28 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 
       {/* The numbers the others called, every drop: you know what you're up against. */}
       {phase === "FingerSelection" && !finished && opponentPicks.length > 0 && (
-        <div key={`picks-${match.roundIndex}`} role="status" className="anim-bounce-in pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] z-[75] mx-auto flex w-fit max-w-[94%] flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-b from-[#ffe27a] to-yellow-deep px-3 py-1.5 text-sm font-black text-ink shadow-[0_6px_0_#7a5208,0_10px_24px_rgba(0,0,0,.5)]">
-          {opponentPicks.map((o) => (
-            <span key={o.name}>
-              {o.name} picked <span className="digits text-base">{o.target}</span>
-            </span>
-          ))}
+        <div
+          key={`picks-${match.roundIndex}`}
+          role="status"
+          className={`anim-bounce-in pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] z-[75] mx-auto flex w-fit max-w-[94%] flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-b from-[#ffe27a] to-yellow-deep px-3 py-1.5 text-sm font-black text-ink shadow-[0_6px_0_#7a5208,0_10px_24px_rgba(0,0,0,.5)] ${crowded || vatar ? "anim-fade-late" : ""}`}
+        >
+          {crowded ? (
+            <>
+              <span className="text-xs uppercase tracking-wider">Picked</span>
+              {opponentPicks.map((o) => (
+                <span key={o.name} className="flex items-center gap-0.5 rounded-full bg-black/10 py-0.5 pl-0.5 pr-1.5" title={`${o.name} picked ${o.target}`}>
+                  <Avatar id={o.avatarId} name={o.name} size={20} bot={o.isBot} />
+                  <span className="digits text-base">{o.target}</span>
+                </span>
+              ))}
+            </>
+          ) : (
+            opponentPicks.map((o) => (
+              <span key={o.name}>
+                {o.name} picked <span className="digits text-base">{o.target}</span>
+              </span>
+            ))
+          )}
         </div>
       )}
 
@@ -760,12 +779,15 @@ function ScoreCard({
   elimination = false,
   powers = false,
   target = null,
+  mini = false,
 }: {
   player?: MatchPlayerView;
   label: string;
   me?: boolean;
   scoreTarget: number;
   compact?: boolean;
+  /** Group tables: just the face, the score and the number, so seven opponents fit beside your card. */
+  mini?: boolean;
   elimination?: boolean;
   powers?: boolean;
   /** This player's number this round (shown on the card so everyone always sees who called what). */
@@ -775,6 +797,20 @@ function ScoreCard({
   const dots = elimination ? 0 : Math.min(10, scoreTarget || 0);
   const out = player.escaped;
   const live = (player.powers ?? []).filter((p) => p.usesLeft > 0);
+  if (mini)
+    return (
+      <div className={`relative shrink-0 ${out ? "opacity-80" : ""}`} title={`${player.displayName}: ${elimination ? (out ? "escaped" : "still in") : player.score}`}>
+        <Avatar id={player.avatarId} name={player.displayName} size={32} bot={player.isBot} ring={out ? "#2ed38f" : player.connected ? "#f6c744" : "#f05d4e"} />
+        <span className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-ink-deep px-1 text-center font-[family-name:var(--font-heading)] text-[12px] leading-[18px] text-yellow shadow-[0_0_0_1.5px_#f6c744]">
+          {elimination ? (out ? "✓" : "•") : player.score}
+        </span>
+        {target != null && !out && (
+          <span className="anim-pop absolute -bottom-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-yellow px-1.5 font-[family-name:var(--font-heading)] text-[11px] leading-4 text-ink shadow-[0_2px_0_rgba(0,0,0,.45)]" aria-label={`${player.displayName}'s number ${target}`}>
+            {target}
+          </span>
+        )}
+      </div>
+    );
   return (
     <div
       className={`relative flex shrink-0 items-center gap-2 rounded-2xl p-1.5 pr-3 ${out ? "bg-gradient-to-br from-[#0f4d3a] to-ink-soft opacity-80 shadow-[0_0_0_2px_#2ed38f]" : me ? "bg-gradient-to-br from-green-deep to-ink-soft shadow-[0_0_0_2px_#2ed38f]" : "bg-gradient-to-br from-[#5a3d10] to-ink-soft shadow-[0_0_0_2px_#f6c744]"} ${compact ? "pr-2" : ""}`}

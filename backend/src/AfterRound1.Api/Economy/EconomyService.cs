@@ -24,9 +24,12 @@ public sealed class EconomyService
     private readonly RewardOptions _rewards;
     private readonly LeaderboardStore _boards;
     private readonly LagosLifeEconomy? _lagos;
+    private readonly LeagueService? _leagues;
 
-    public EconomyService(InMemoryStore store, Db db, ISystemClock clock, IOptions<RewardOptions> rewards, LeaderboardStore boards, LagosLifeEconomy? lagos = null)
+    public EconomyService(InMemoryStore store, Db db, ISystemClock clock, IOptions<RewardOptions> rewards, LeaderboardStore boards, LagosLifeEconomy? lagos = null,
+        LeagueService? leagues = null)
     {
+        _leagues = leagues;
         _store = store;
         _db = db;
         _clock = clock;
@@ -217,6 +220,12 @@ public sealed class EconomyService
             if (owner is { IsVatar: true } && LagosLifeEconomy.CountsOnBoard(reasonCode))
             {
                 _boards.AddScore(LagosLifeEconomy.Board, balance.PlayerId, amount, now);
+            }
+
+            // Lagos Life's weekly leagues: matches against people and daily missions (Economy/Leagues.cs).
+            if (owner is { IsVatar: true, IsBot: false } && (LagosLifeEconomy.CountsOnBoard(reasonCode) || reasonCode == MissionService.RewardReason))
+            {
+                _leagues?.AddPoints(balance.PlayerId, amount, now);
             }
         }
 

@@ -146,7 +146,58 @@ export const gameApi = {
     call<LeaderboardView>(`/leaderboards?scope=${encodeURIComponent(scope)}&skip=${skip}${board ? `&board=${board}` : ""}`),
   /** The Lagos Life weekly crown: prize, race, rules and past winners. */
   lagosCrown: () => call<LagosCrownView>("/lagos/crown"),
+  /** Lagos Life daily missions: three a day, refreshed at midnight Lagos time. */
+  lagosMissions: () => call<LagosMissionsView>("/lagos/missions"),
+  /** Lagos Life weekly league: your league, your group of 30 and last week's result. */
+  lagosLeague: () => call<LagosLeagueView>("/lagos/league"),
 };
+
+/** GET /lagos/missions. */
+export interface LagosMission {
+  id: string;
+  kind: string;
+  difficulty: "easy" | "medium" | "hard";
+  title: string;
+  target: number;
+  progress: number;
+  done: boolean;
+  roundPoints: number;
+}
+
+export interface LagosMissionsView {
+  day: string;
+  resetsAt: string;
+  missions: LagosMission[];
+  allDone: boolean;
+  allDoneCoins: number;
+  bonusPaid: boolean;
+}
+
+/** One row of a league group (rank 1 first). zone: "up" (moves up on Sunday), "down" (drops), or none. */
+export interface LagosLeagueRow {
+  rank: number;
+  playerId: string;
+  displayName: string;
+  avatarId: string;
+  points: number;
+  isMe: boolean;
+  zone: "up" | "down" | null;
+}
+
+/** GET /lagos/league. tier: 0 Bronze … 4 Crown. */
+export interface LagosLeagueView {
+  week: string;
+  endsAt: string;
+  tier: number;
+  league: string;
+  tiers: { tier: number; name: string; prizes: number[] }[];
+  groupSize: number;
+  promoteTop: number;
+  relegateBottom: number;
+  group: LagosLeagueRow[] | null;
+  me: LagosLeagueRow | null;
+  last: { week: string; tier: number; league: string; rank: number; size: number; outcome: "up" | "down" | "stay"; newTier: number; newLeague: string; prizeCoins: number } | null;
+}
 
 /** GET /lagos/crown. */
 export interface LagosCrownView {

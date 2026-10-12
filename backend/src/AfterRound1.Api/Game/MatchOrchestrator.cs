@@ -1256,6 +1256,7 @@ public sealed partial class MatchOrchestrator
         s.EndedAt = _clock.UtcNow;
         ApplyMatchEndRewardsAndStats(s);
         FinishStory(s);
+        FinishMissions(s);
         var result = BuildResult(s);
         _history.Record(s, result, s.Rounds.Where(r => r.Result is not null).Select(r => ToResultView(r.Result!)).ToList());
         Emit(s, events, EventTypes.MatchCompleted, result);
@@ -1358,6 +1359,7 @@ public sealed partial class MatchOrchestrator
             s.EndedAt = _clock.UtcNow;
             ApplyMatchEndRewardsAndStats(s);
             FinishStory(s);
+            FinishMissions(s);
             var result = BuildResult(s);
             _history.Record(s, result, s.Rounds.Where(r => r.Result is not null).Select(r => ToResultView(r.Result!)).ToList());
             Emit(s, events, EventTypes.MatchCompleted, result);

@@ -66,8 +66,11 @@ public sealed class PuzzleService
     private readonly ISystemClock _clock;
     private readonly byte[] _key;
 
-    public PuzzleService(Db db, InMemoryStore store, GameCalendar calendar, EconomyService economy, ShopService shop, NoticeService notices, ISystemClock clock, Microsoft.Extensions.Options.IOptions<AuthOptions> auth)
+    private readonly AfterRound1.Api.Economy.MissionService? _missions;
+
+    public PuzzleService(Db db, InMemoryStore store, GameCalendar calendar, EconomyService economy, ShopService shop, NoticeService notices, ISystemClock clock, Microsoft.Extensions.Options.IOptions<AuthOptions> auth, AfterRound1.Api.Economy.MissionService? missions = null)
     {
+        _missions = missions;
         _db = db;
         _store = store;
         _calendar = calendar;
@@ -132,7 +135,7 @@ public sealed class PuzzleService
             throw new ApiException("NO_COWRIE", "There's no cowrie there today.", 404);
         }
 
-        return Update(p, day, row =>
+        return Counted(p, Update(p, day, row =>
         {
             if ((row.Found & (1 << index)) != 0)
             {
@@ -143,7 +146,7 @@ public sealed class PuzzleService
             var left = CodeLength - System.Numerics.BitOperations.PopCount((uint)row.Found);
             Pay(p, CoinsPerCowrie, $"puzzle:{p.Id}:{day.Date:yyyyMMdd}:cowrie:{index}", "puzzle_cowrie");
             return (true, left > 0 ? $"Cowrie found! Its number is {day.Clues[index].Digit}. {left} more hiding today." : $"Cowrie found! Its number is {day.Clues[index].Digit}. You have every digit: crack the code.", CoinsPerCowrie, null);
-        });
+        }), AfterRound1.Api.Economy.MissionKind.HuntCowrie);
     }
 
     public PuzzleClaim SolveRiddle(Player p, string? answer)
@@ -181,7 +184,7 @@ public sealed class PuzzleService
         var day = Plan(_calendar.Today);
         var digits = new string((code ?? "").Where(char.IsAsciiDigit).ToArray());
         var answer = string.Concat(day.Clues.Select(c => c.Digit));
-        return Update(p, day, row =>
+        return Counted(p, Update(p, day, row =>
         {
             if (row.CodeSolved)
             {
@@ -211,7 +214,7 @@ public sealed class PuzzleService
 
             Pay(p, CodeCoins, $"puzzle:{p.Id}:{day.Date:yyyyMMdd}:code", "puzzle_code");
             return (true, $"Code cracked! +{CodeCoins} Game Coins.", CodeCoins, null);
-        });
+        }), AfterRound1.Api.Economy.MissionKind.HuntCode);
     }
 
     /// <summary>A mid-tier item the player doesn't own: Common or Rare, sold for coins, never a Legendary or Mythic or a powered character.</summary>
@@ -233,6 +236,17 @@ public sealed class PuzzleService
         {
             _economy.Post(p.Id, Currency.GameCoins, coins, reason, "puzzle", key, key, "puzzle");
         }
+    }
+
+    /// <summary>A cowrie found or the code cracked counts for the Lagos Life daily missions.</summary>
+    private PuzzleClaim Counted(Player p, PuzzleClaim claim, AfterRound1.Api.Economy.MissionKind kind)
+    {
+        if (claim.Ok)
+        {
+            _missions?.Record(p.Id, kind);
+        }
+
+        return claim;
     }
 
     private PuzzleClaim Update(Player p, Day day, Func<PuzzleDayRow, (bool Ok, string Message, long Coins, CatalogItemView? Item)> change)

@@ -17,7 +17,15 @@ interface Props {
 
 /** Columns for the pad: a short board stays big and easy to hit, a big group board packs tighter. */
 export function padColumns(count: number) {
-  return count <= 12 ? 6 : count <= 24 ? 7 : 8;
+  return count <= 12 ? 6 : count <= 24 ? 7 : count <= 32 ? 8 : 10;
+}
+
+/** A big group board (5+ players: 0 to 25 and beyond) gets slimmer keys, so the table above keeps its room. */
+const dense = (count: number) => count > 24;
+
+/** One row of keys and its gap, in px (the match page leaves this much room under the table per row). */
+export function padRowHeight(count: number, compact = false) {
+  return dense(count) ? (compact ? 32 : 36) + 6 : (compact ? 40 : 44) + 6;
 }
 
 /**
@@ -28,6 +36,8 @@ export function NumberPad({ snapshot, selected, locked, players, me, onPick, inA
   const targets = [...snapshot.targets].sort((a, b) => a.target - b.target);
   const byId = (id?: string | null) => players.find((p) => p.playerId === id);
   const cols = padColumns(targets.length);
+  const slim = dense(targets.length);
+  const keyHeight = slim ? (compact ? "h-8" : "h-9") : compact ? "h-10" : "h-11";
   const taken = targets
     .filter((t) => (t.status === "Selected" || t.status === "Reserved") && t.heldBy && t.heldBy !== me)
     .map((t) => ({ target: t.target, player: byId(t.heldBy) }))
@@ -65,7 +75,7 @@ export function NumberPad({ snapshot, selected, locked, players, me, onPick, inA
               <button
                 type="button"
                 data-sfx="none"
-                className={`relative flex ${compact ? "h-10" : "h-11"} w-full items-center justify-center rounded-xl font-[family-name:var(--font-heading)] text-xl leading-none transition ${look} ${disabled ? "cursor-not-allowed" : "active:brightness-90"}`}
+                className={`relative flex ${keyHeight} w-full items-center justify-center ${slim ? "rounded-lg text-lg" : "rounded-xl text-xl"} font-[family-name:var(--font-heading)] leading-none transition ${look} ${disabled ? "cursor-not-allowed" : "active:brightness-90"}`}
                 disabled={disabled}
                 onClick={() => onPick(t.target)}
                 aria-pressed={mine}
@@ -75,7 +85,7 @@ export function NumberPad({ snapshot, selected, locked, players, me, onPick, inA
                 {t.target}
                 {owner && (
                   <span className="absolute -right-1 -top-1.5">
-                    <Avatar id={owner.avatarId} name={owner.displayName} size={18} bot={owner.isBot} />
+                    <Avatar id={owner.avatarId} name={owner.displayName} size={slim ? 15 : 18} bot={owner.isBot} />
                   </span>
                 )}
               </button>

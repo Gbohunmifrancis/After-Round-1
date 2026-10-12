@@ -12,6 +12,18 @@ export const LL = {
   mint: "#2fc28a",
 } as const;
 
+/** A Lagos Life panel: its near-black, a gold edge (the band goes on top: LagosLifeBand). */
+export const LL_PANEL = { background: `linear-gradient(180deg, ${LL.inkSoft}, ${LL.ink})`, boxShadow: `0 0 0 2px ${LL.gold}, 0 8px 0 rgba(0,0,0,.35)` } as const;
+
+/** "2d 4h", "5h 12m", "9m": time left until `endsAt`. */
+export function timeLeft(endsAt: string, now: number): string {
+  const ms = Math.max(0, new Date(endsAt).getTime() - now);
+  const m = Math.floor(ms / 60_000);
+  const d = Math.floor(m / 1440);
+  const h = Math.floor((m % 1440) / 60);
+  return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m % 60}m` : `${m % 60}m`;
+}
+
 /** The crown mark. */
 export function LagosLifeMark({ size = 24, className = "" }: { size?: number; className?: string }) {
   return (
