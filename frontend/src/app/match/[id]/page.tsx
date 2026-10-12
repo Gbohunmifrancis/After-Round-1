@@ -382,7 +382,18 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
           ? redrop
             ? { title: "Drop Again!", sub: "Nobody hit am. Same numbers, new hands. Gbede ooh!" }
             : { title: "Hands Ready", sub: "Everybody lays a hand. It stays hidden until all hands drop." }
-          : { title: "Gbede Ooh!", sub: "All hands down!" };
+          : reveal && (stage === "count" || stage === "done")
+            ? { title: `Total ${reveal.rawTotal}${reveal.transformedTotal !== reveal.rawTotal ? ` → ${reveal.transformedTotal}` : ""}`, sub: "All hands down!" }
+            : { title: "Gbede Ooh!", sub: "All hands down!" };
+  // The round's verdict, beside the title (nothing sits on the board over the hands).
+  const verdict =
+    phase === "Reveal" && reveal && stage === "done" ? (
+      <span
+        className={`anim-stamp ml-2 inline-block rounded-full border-2 px-2 py-0.5 align-middle font-[family-name:var(--font-display)] text-sm leading-tight ${iWon ? "border-green-glow bg-green/30 text-green-glow" : reveal.winners.length ? "border-coral bg-coral/20 text-coral" : "border-cream/50 bg-black/30 text-cream"}`}
+      >
+        {iWon ? "WIN" : reveal.winners.length ? "MISS" : "NOBODY"}
+      </span>
+    ) : null;
   const myTurn = !watching && ((phase === "TargetSelection" && !targetLocked) || (phase === "FingerSelection" && !fingerLocked));
 
   // Room under the table: the finger row, or the number pad's rows (+ its hint and "Picked" line) while numbers are being picked.
@@ -486,34 +497,6 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       phase === "FingerSelection" ? null : <div className="py-16 text-center text-sm text-muted">Waiting for the table…</div>
     );
 
-  const center =
-    phase === "TargetSelection" ? (
-      <div className="flex flex-col items-center rounded-full bg-ink-deep/70 px-3 py-1.5 text-center shadow-lg backdrop-blur-sm">
-        <span className="text-[9px] font-black uppercase tracking-[0.25em] text-muted">Your pick</span>
-        <span className="title-3d digits gold text-3xl leading-none">{selectedTarget ?? "?"}</span>
-      </div>
-    ) : phase === "FingerSelection" ? (
-      <div className="flex flex-col items-center rounded-full bg-ink-deep/70 px-3 py-1.5 text-center shadow-lg backdrop-blur-sm">
-        <span className="text-[9px] font-black uppercase tracking-[0.25em] text-muted">Target</span>
-        <span className="title-3d digits gold text-3xl leading-none">{mine?.target ?? match.selectedTargets[myId] ?? "?"}</span>
-      </div>
-    ) : phase === "Reveal" && reveal ? (
-      // At the board's near edge (the one stretch of rim no seat uses), on one line, so it never covers the hands in the middle.
-      <div className="flex items-center gap-2 whitespace-nowrap rounded-full bg-ink-deep/85 py-1 pl-3 pr-1.5 shadow-lg backdrop-blur-sm">
-        <span className="text-[10px] font-black tracking-[0.2em] text-cream/80">TOTAL</span>
-        <span key={stage === "done" ? "done" : "wait"} className="title-3d digits gold anim-pop text-3xl leading-none">
-          {stage === null || stage === "ready" || stage === "set" ? "–" : reveal.rawTotal}
-        </span>
-        {stage === "done" && reveal.transformedTotal !== reveal.rawTotal && <span className="text-[11px] font-black text-green-glow">= {reveal.transformedTotal}</span>}
-        {stage === "done" ? (
-          <span className={`anim-stamp rounded-full border-2 px-2.5 py-0.5 font-[family-name:var(--font-display)] text-base leading-tight ${iWon ? "border-green-glow bg-green/30 text-green-glow" : reveal.winners.length ? "border-coral bg-coral/20 text-coral" : "border-cream/50 bg-black/30 text-cream"}`}>
-            {iWon ? "WIN" : reveal.winners.length ? "MISS" : "NOBODY"}
-          </span>
-        ) : (
-          <span className="w-1.5" />
-        )}
-      </div>
-    ) : null;
 
   return (
     <Shell nav={false} className="!px-3 md:!max-w-xl" backdrop={backdrop} deferCelebrations={!finished || (!!match.result?.story && storySettled !== match.matchId)}>
@@ -619,10 +602,27 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         </main>
       ) : (
         <main className={`flex flex-1 flex-col ${vatar ? "mt-1" : "mt-3"}`}>
-          {vatar ? null : (
-          <div className="text-center">
+          {vatar ? (
+            // Lagos Life: one slim line above the table (the prompt, or the round's title and result), with the GBEDE OOH! shout on
+            // it: nothing sits on the board over the hands.
+            <div className="relative z-20 flex h-8 items-center justify-center text-center [&_button]:pointer-events-auto">
+              {myTurn || match.overtime ? (
+                <TurnPrompt compact match={match} me={myId} myTurn={myTurn} watching={watching} serverOffset={ctl.serverOffset} />
+              ) : (
+                // While the shout is on, it is the title (one "Gbede ooh", not two stacked).
+                <h1 key={banner.title} className={`anim-pop title-3d ${phase === "Reveal" ? "gold" : ""} whitespace-nowrap text-[1.15rem] leading-none ${chant.gbede ? "invisible" : ""}`}>
+                  {banner.title}
+                  {verdict}
+                </h1>
+              )}
+              <GbedeBurst show={chant.gbede} small />
+            </div>
+          ) : (
+          <div className="relative text-center">
+            <GbedeBurst show={chant.gbede} />
             <h1 key={banner.title} className={`plank anim-pop title-3d ${phase === "Reveal" ? "gold" : ""} text-[1.4rem] leading-none`}>
               {banner.title}
+              {verdict}
             </h1>
             <p className="mt-1 text-[11px] font-bold text-cream/80">{banner.sub}</p>
             <TurnPrompt match={match} me={myId} myTurn={myTurn} watching={watching} serverOffset={ctl.serverOffset} />
@@ -632,20 +632,6 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
           {elimination && (escaped || (match.escapeOrder?.length ?? 0) > 0) && <Standings match={match} me={myId} escaped={escaped} />}
 
           <div ref={tableBox} className="relative -mx-3 mt-1">
-            {vatar && (
-              // Lagos Life: one line over the top of the table (its faded edge), so it takes no room from the board.
-              <div className="pointer-events-none absolute inset-x-0 top-0 z-20 text-center [&_button]:pointer-events-auto">
-                {myTurn || match.overtime ? (
-                  <TurnPrompt compact match={match} me={myId} myTurn={myTurn} watching={watching} serverOffset={ctl.serverOffset} />
-                ) : (
-                  // While the shout is on, it is the title (one "Gbede ooh", not two stacked).
-                  <h1 key={banner.title} className={`anim-pop title-3d ${phase === "Reveal" ? "gold" : ""} mt-1 text-[1.15rem] leading-none ${chant.gbede ? "invisible" : ""}`}>
-                    {banner.title}
-                  </h1>
-                )}
-              </div>
-            )}
-            <GbedeBurst show={chant.gbede} small={vatar} />
             <div className="mx-auto" style={{ width: fitWidth ? `min(100%, ${fitWidth}px)` : `min(100%, max(200px, calc((100svh - ${tableReserve}px) / 0.92)))`, minWidth: "200px" }}>
             {/* Lite mode (or no WebGL): the flat 2D board, and the 3D engine is never downloaded. */}
             {lite ? (
@@ -668,8 +654,6 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
                 reducedMotion={reducedMotion}
                 onPick={pickTarget}
                 onStage={(s, info) => setRevealUi({ key: reveal?.key ?? null, stage: s, running: info.running })}
-                center={center}
-                centerSpot={phase === "Reveal" ? "near" : "middle"}
                 fallback={flat}
                 beatMs={chant.beatMs}
               />

@@ -8,7 +8,7 @@ import { thud } from "@/lib/feedback";
 import { ASSETS } from "@/shared/asset-index";
 import { armoryKey } from "@/shared/assets";
 import type { ActionOutcome, DuelView, GameEvent, MatchView } from "@/shared/types";
-import { Avatar, Btn, Coin, Img, Title } from "@/ui/kit";
+import { Btn, Coin, Img, Title } from "@/ui/kit";
 import { C, F } from "@/ui/theme";
 
 /**
@@ -321,22 +321,7 @@ export function SlapDuel({ match, me, subscribe, press, onDone, onCoins }: { mat
             <Img source={RATING_ART[decisive.rating]} style={{ width: "100%", height: "100%" }} contentFit="contain" />
           </Animated.View>
         )}
-        <View style={[s.tag, { top: 8 }]}>
-          <Avatar id={slapper?.avatarId} size={22} isBot={slapper?.isBot} ring={C.yellow} />
-          <Text style={s.tagText} numberOfLines={1}>
-            {nameOf(duel.slapperId)}
-            {duel.slapperPowers?.length ? ` · ${duel.slapperPowers.map((p) => POWER_NAMES[p] ?? p).join(", ")}` : ""}
-          </Text>
-        </View>
-        {!(beat === "coins" || beat === "settle") && (
-          <View style={[s.tag, { bottom: 8 }]}>
-            <Avatar id={defender?.avatarId} size={22} isBot={defender?.isBot} ring={C.coral} />
-            <Text style={s.tagText} numberOfLines={1}>
-              {nameOf(duel.defenderId)}
-              {carried ? " · carried away" : ""}
-            </Text>
-          </View>
-        )}
+        {/* No name tags over the scene: the header says who slaps whom, and nothing covers the hands. */}
         {landed && (beat === "coins" || beat === "settle" || phase === "result") && (duel.coins ?? 0) > 0 && duel.stakes && (
           <View style={s.coinTag}>
             <Coin size={20} />
@@ -458,12 +443,14 @@ const s = StyleSheet.create({
   swirl: { position: "absolute", left: "52%", top: "46%", zIndex: 4 },
   swirlRing: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderWidth: 5, borderStyle: "dashed", borderColor: C.yellow },
   swirlInner: { top: "22%", left: "22%", right: "22%", bottom: "22%", borderWidth: 4, borderColor: "rgba(246,199,68,0.7)" },
-  pah: { position: "absolute", left: "21%", top: "36%", width: "58%", aspectRatio: 1, zIndex: 5 },
-  whiff: { position: "absolute", left: "15%", top: "62%", width: "70%", height: 110, zIndex: 5 },
+  // PAH! and WHIFF! in the top-left corner beside the rating stamp, never over the hands in the middle.
+  pah: { position: "absolute", left: "4%", top: "4%", width: "36%", aspectRatio: 1, zIndex: 5 },
+  whiff: { position: "absolute", left: "3%", top: "8%", width: "46%", height: 80, zIndex: 5 },
   stamp: { position: "absolute", right: "4%", top: "7%", width: "42%", height: 64, zIndex: 6 },
   tag: { position: "absolute", left: 8, maxWidth: "94%", flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, backgroundColor: "rgba(10,14,34,0.78)", paddingVertical: 3, paddingLeft: 3, paddingRight: 10, zIndex: 6 },
   tagText: { fontFamily: F.bodyBlack, fontSize: 12, color: C.cream, flexShrink: 1 },
-  coinTag: { position: "absolute", bottom: 10, alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, backgroundColor: "rgba(10,14,34,0.88)", paddingVertical: 4, paddingHorizontal: 14, zIndex: 6 },
+  // Under the rating stamp on the right, off the hands and their cuffs.
+  coinTag: { position: "absolute", top: "25%", right: "4%", flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, backgroundColor: "rgba(10,14,34,0.88)", paddingVertical: 4, paddingHorizontal: 14, zIndex: 6 },
   coins: { fontFamily: F.title, fontSize: 20, color: C.yellow },
   toast: { position: "absolute", top: "40%", alignSelf: "center", borderRadius: 14, backgroundColor: "rgba(10,14,34,0.92)", paddingVertical: 8, paddingHorizontal: 14, zIndex: 7 },
   toastText: { fontFamily: F.bodyBlack, fontSize: 14, color: C.yellow },

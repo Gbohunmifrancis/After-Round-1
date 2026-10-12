@@ -170,7 +170,6 @@ function Board({ m, name, avatarId, skin, onPick }: { m: MatchState; name: strin
           sfx("lock");
           onPick(n);
         }}
-        center={r ? <Text style={s.totalText}>{r.total}</Text> : undefined}
         fallback={flat}
       />
     </Suspense>

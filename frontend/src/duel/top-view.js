@@ -360,7 +360,8 @@ export class TopView {
     if (!g || !this.cw) return;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, this.cw, this.ch);
-    if (!s || this.phase === "result" || this.phase === "waiting") return;
+    // The rings are for timing the press: once both are in (resolve) they go, so nothing is left over the hands for the slap.
+    if (!s || this.phase === "result" || this.phase === "resolve" || this.phase === "waiting") return;
     const cx = this.cw * GUARD_AT.x;
     const cy = this.ch * GUARD_AT.y;
     const ring = (r, color, width, dash) => {

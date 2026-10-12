@@ -317,7 +317,7 @@ const s = StyleSheet.create({
   loop: { borderRadius: 18, padding: 12, gap: 8, borderWidth: 1.5, borderColor: C.bot },
   chant: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8, marginTop: 4 },
   chantLine: { fontFamily: F.marker, fontSize: 14 },
-  gbede: { position: "absolute", left: 0, right: 0, top: "12%", alignItems: "center", zIndex: 20 },
+  gbede: { position: "absolute", left: 0, right: 0, top: 0, alignItems: "center", zIndex: 20 },
   badge: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   badgeText: { fontFamily: F.bodyBlack, fontSize: 11, color: C.soft },
   badgeCount: { fontFamily: F.bodyBlack, fontSize: 10, color: C.soft, backgroundColor: "rgba(0,0,0,0.35)", borderRadius: 999, paddingHorizontal: 4 },

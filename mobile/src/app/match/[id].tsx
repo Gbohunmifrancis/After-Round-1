@@ -281,7 +281,12 @@ export default function MatchScreen() {
             ? redrop
               ? { title: "Drop Again!", sub: "Nobody hit am. Same numbers, new hands. Gbede ooh!" }
               : { title: "Hands Ready", sub: "Everybody lays a hand. It stays hidden until all hands drop." }
-            : { title: "Gbede Ooh!", sub: "All hands down!" };
+            : reveal && (stage === "count" || stage === "done")
+              ? { title: `Total ${reveal.rawTotal}${reveal.transformedTotal !== reveal.rawTotal ? ` → ${reveal.transformedTotal}` : ""}`, sub: "All hands down!" }
+              : { title: "Gbede Ooh!", sub: "All hands down!" };
+  // The round's verdict, beside the title (nothing sits on the board over the hands).
+  const verdict = phase === "Reveal" && reveal && stage === "done" ? (iWon ? "WIN" : reveal.winners.length ? "MISS" : "NOBODY") : null;
+  const verdictColor = iWon ? C.greenGlow : reveal?.winners.length ? C.coral : C.cream;
   const myTurn = !watching && ((phase === "TargetSelection" && !targetLocked) || (phase === "FingerSelection" && !fingerLocked));
   const targetOf = (pid: string): number | null => {
     if (phase === "TargetSelection") {
@@ -300,26 +305,6 @@ export default function MatchScreen() {
   // so the table keeps the size it needs for the hands.
   const padSheet = crowded && (match.snapshot?.targets.length ?? 0) > 24;
 
-  const center =
-    phase === "TargetSelection" || phase === "FingerSelection" ? (
-      <View style={s.centerPill}>
-        <Text style={s.centerLabel}>{phase === "TargetSelection" ? "YOUR PICK" : "TARGET"}</Text>
-        <Title size={26} tone="gold">
-          {phase === "TargetSelection" ? (selectedTarget ?? "?") : (mine?.target ?? match.selectedTargets[myId] ?? "?")}
-        </Title>
-      </View>
-    ) : phase === "Reveal" && reveal ? (
-      // At the board's near edge (the one stretch of rim no seat uses), on one line, so it never covers the hands in the middle.
-      <View style={s.revealPill}>
-        <Text style={s.total}>TOTAL</Text>
-        <Title size={28} tone="gold">
-          {stage === null || stage === "ready" || stage === "set" ? "–" : reveal.rawTotal}
-        </Title>
-        {stage === "done" && (
-          <Text style={[s.verdict, { marginTop: 0, fontSize: 15, borderColor: iWon ? C.greenGlow : reveal.winners.length ? C.coral : C.cream, color: iWon ? C.greenGlow : reveal.winners.length ? C.coral : C.cream }]}>{iWon ? "WIN" : reveal.winners.length ? "MISS" : "NOBODY"}</Text>
-        )}
-      </View>
-    ) : null;
 
   const flat = phase === "Reveal" && match.lastResult ? <RevealBoard result={match.lastResult} players={match.players} me={myId} /> : <Text style={s.waitText}>Waiting for the table…</Text>;
 
@@ -418,18 +403,20 @@ export default function MatchScreen() {
           ) : (
             <View style={{ flex: 1 }}>
               <View style={{ alignItems: "center", marginTop: 6, gap: 2 }}>
-                <WoodTile style={{ paddingHorizontal: 18, paddingVertical: 4 }}>
+                <WoodTile style={{ paddingHorizontal: 18, paddingVertical: 4, flexDirection: "row", alignItems: "center", gap: 8 }}>
                   <Title size={20} tone={phase === "Reveal" ? "gold" : "cream"}>
                     {banner.title}
                   </Title>
+                  {verdict && <Text style={[s.verdict, { marginTop: 0, fontSize: 14, borderColor: verdictColor, color: verdictColor }]}>{verdict}</Text>}
                 </WoodTile>
+                {/* The GBEDE OOH! shout plays over the title, never over the board. */}
+                <GbedeBurst show={chant.gbede} />
                 <Text style={s.sub}>{banner.sub}</Text>
               </View>
               <View style={{ marginTop: 4 }}>
                 <TurnPrompt match={match} me={myId} myTurn={myTurn} watching={watching} serverOffset={ctl.serverOffset} />
               </View>
               <View style={{ flex: 1, justifyContent: "center" }}>
-                <GbedeBurst show={chant.gbede} />
                 <Suspense fallback={flat}>
                   <TableScene
                     phase={tablePhase}
@@ -444,8 +431,6 @@ export default function MatchScreen() {
                     reducedMotion={reducedMotion}
                     onPick={(t) => void pickTarget(t)}
                     onStage={(st) => setRevealUi({ key: reveal?.key ?? null, stage: st })}
-                    center={center}
-                    centerSpot={phase === "Reveal" ? "near" : "middle"}
                     fallback={flat}
                     beatMs={chant.beatMs}
                   />
