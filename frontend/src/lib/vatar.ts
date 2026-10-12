@@ -54,15 +54,18 @@ const VATAR_WORLDS = ["https://lagoslife.app", "https://www.lagoslife.app", "htt
 
 /**
  * Framed by a Vatar world, whatever page the frame opened (the game address in the Vatar dashboard may be the site root rather than
- * /lagos): the frame's ancestors where the browser lists them (Chrome, Safari), else the referrer of the first load (Firefox).
+ * /lagos): the frame's ancestors where the browser lists them (Chrome, Safari). Elsewhere (Firefox; Vatar sends no referrer), a parent
+ * on another site: our frame-ancestors header (next.config.ts) lets only the Vatar worlds and this site frame us, so a cross-origin
+ * parent can only be a Vatar world.
  */
 function framedByVatar(): boolean {
+  const ancestors = (window.location as Location & { ancestorOrigins?: DOMStringList }).ancestorOrigins;
+  if (ancestors && ancestors.length > 0) return Array.from(ancestors).some((o) => VATAR_WORLDS.includes(o));
   try {
-    const ancestors = (window.location as Location & { ancestorOrigins?: DOMStringList }).ancestorOrigins;
-    if (ancestors && ancestors.length > 0) return Array.from(ancestors).some((o) => VATAR_WORLDS.includes(o));
-    return !!document.referrer && VATAR_WORLDS.includes(new URL(document.referrer).origin);
+    // Reading a cross-origin parent's address throws; our own pages framing us (same origin) read fine.
+    return !window.parent.location.href;
   } catch {
-    return false;
+    return true;
   }
 }
 
