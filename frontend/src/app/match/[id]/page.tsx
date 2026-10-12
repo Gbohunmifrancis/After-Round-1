@@ -465,7 +465,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       )}
       {!(fingerSheet && fingerLocked) && <FingerPicker compact feasibility={match.snapshot.playerFingers[myId]} selected={selectedFinger} locked={!!fingerLocked} skin={myPlayer.handSkin} onPick={pickFinger} notes={oracle.hints ? whisperNotes(oracle.whisper) : undefined} />}
       {fingerLocked && <p className="mt-1.5 text-center text-xs font-black text-green-glow">Dropped · {match.fingerLocked.length}/{activeCount} hands in</p>}
-      <LoopOffer match={match} me={myId} myTarget={mine?.target ?? match.selectedTargets[myId]} />
+      <LoopOffer compact={vatar} match={match} me={myId} myTarget={mine?.target ?? match.selectedTargets[myId]} />
       {thirdEye && (
         <ThirdEyePanel
           usesLeft={thirdEye.usesLeft}

@@ -12,9 +12,11 @@ const BREAK_AT = 8;
 /**
  * Going round in circles: after a few drops in a row that nobody hits, both players get (1) a suggestion: the fingers that can still
  * make their number, given what the others are allowed to show, and (2) an offer to pick fresh numbers, which happens once everybody
- * at the table agrees (computer players always do). After a longer run the table re-picks by itself.
+ * at the table agrees (computer players always do). After a longer run the table re-picks by itself. `compact` (Lagos Life's short
+ * frame, where it sits in the finger sheet over the table): one slim line with the suggestion and the button, so it never covers
+ * the table.
  */
-export function LoopOffer({ match, me, myTarget }: { match: MatchView; me: string; myTarget: number | null | undefined }) {
+export function LoopOffer({ match, me, myTarget, compact = false }: { match: MatchView; me: string; myTarget: number | null | undefined; compact?: boolean }) {
   const [busy, setBusy] = useState(false);
   const misses = match.missStreak ?? 0;
   if (match.phase !== "FingerSelection" || misses < OFFER_AT) return null;
@@ -46,6 +48,24 @@ export function LoopOffer({ match, me, myTarget }: { match: MatchView; me: strin
       setBusy(false);
     }
   }
+
+  if (compact)
+    return (
+      <div role="status" className="anim-bounce-in mt-1.5 flex items-center gap-2 rounded-xl bg-[#2a0b5c]/90 py-1 pl-2.5 pr-1 shadow-[0_0_0_1px_#c79bff]">
+        <span className="min-w-0 flex-1 truncate text-[11px] font-black text-soft">
+          🔁 {misses} misses in a row
+          {good.length > 0 && (
+            <>
+              {" "}
+              · lay <span className="text-yellow">{good.join(" or ")}</span>
+            </>
+          )}
+        </span>
+        <button className="btn3d sm yellow !h-8 shrink-0 !px-3 !text-xs" disabled={busy || iVoted} onClick={accept}>
+          {iVoted ? "Waiting…" : otherVoted.length > 0 ? "Accept new numbers" : "New numbers?"}
+        </button>
+      </div>
+    );
 
   return (
     <div role="status" className="anim-bounce-in mx-auto mt-2 max-w-sm rounded-2xl bg-gradient-to-b from-[#2a0b5c] to-ink-deep p-3 shadow-[0_0_0_1.5px_#c79bff,0_8px_20px_rgba(0,0,0,.45)]">
