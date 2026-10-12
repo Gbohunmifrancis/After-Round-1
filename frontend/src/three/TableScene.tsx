@@ -53,6 +53,8 @@ interface Props {
   theme?: string | null;
   /** Admin table art set on the room (catalog assets "table" and "band"). */
   roomArt?: { table?: string; band?: string };
+  /** A small frame (Lagos Life): the whole board and the fists on its rim in view, with only a light fade at the sides. */
+  close?: boolean;
 }
 
 const FADE_MASK = "linear-gradient(to bottom, transparent 0, #000 10%, #000 86%, transparent 100%), linear-gradient(to right, transparent 0, #000 6%, #000 94%, transparent 100%)";
@@ -62,6 +64,9 @@ const TABLE_FADE = {
   maskComposite: "intersect",
   WebkitMaskComposite: "source-in",
 } as const;
+// Close view: the hands rest near the sides, so the fade there is a thin feather instead of 6 %.
+const CLOSE_MASK = "linear-gradient(to bottom, transparent 0, #000 6%, #000 92%, transparent 100%), linear-gradient(to right, transparent 0, #000 1.5%, #000 98.5%, transparent 100%)";
+const CLOSE_FADE = { ...TABLE_FADE, maskImage: CLOSE_MASK, WebkitMaskImage: CLOSE_MASK } as const;
 
 export function TableScene(props: Props) {
   const { phase, targets, range, me, selected, interactive, inAuction, seats, reveal, reducedMotion, center, fallback } = props;
@@ -131,8 +136,9 @@ export function TableScene(props: Props) {
       room: props.room ?? undefined,
       theme: props.theme ?? undefined,
       roomArt: props.roomArt,
+      close: props.close,
     });
-  }, [phase, tokenStates, selected, interactive, seats, reveal, reducedMotion, props.beatMs, props.room, props.theme, props.roomArt]);
+  }, [phase, tokenStates, selected, interactive, seats, reveal, reducedMotion, props.beatMs, props.room, props.theme, props.roomArt, props.close]);
 
   // Reset the per-reveal label stage when a new reveal starts.
   const revealKey = reveal?.key ?? null;
@@ -151,7 +157,7 @@ export function TableScene(props: Props) {
   return (
     <div ref={container} className="relative mx-auto aspect-[1/0.92] w-full max-w-[760px] touch-manipulation select-none" style={{ ["--cx" as string]: "50%", ["--cy" as string]: "50%" }}>
       {/* Feathered edges: seats and legs reaching past the box fade into the room plate instead of being cut off. */}
-      <canvas ref={canvas} className="absolute inset-0 h-full w-full" style={TABLE_FADE} aria-hidden />
+      <canvas ref={canvas} className="absolute inset-0 h-full w-full" style={props.close ? CLOSE_FADE : TABLE_FADE} aria-hidden />
       {/* Screen-reader / keyboard access to the 3D tokens */}
       {phase === "targets" && interactive && (
         <ul className="sr-only" aria-label="Target numbers">

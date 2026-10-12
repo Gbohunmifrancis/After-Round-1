@@ -11,6 +11,8 @@ interface Props {
   me: string;
   onPick: (target: number) => void;
   inAuction?: Set<number>;
+  /** Lagos Life's short frame: slimmer keys, and no hint or "Picked" lines (the prompt and the keys' faces say it). */
+  compact?: boolean;
 }
 
 /** Columns for the pad: a short board stays big and easy to hit, a big group board packs tighter. */
@@ -22,7 +24,7 @@ export function padColumns(count: number) {
  * The number pad: every number on the board as a big, obvious button (players didn't realise they could tap the numbers on the 3D
  * table). Numbers someone already took show their avatar and can't be picked; a line underneath says who picked what.
  */
-export function NumberPad({ snapshot, selected, locked, players, me, onPick, inAuction }: Props) {
+export function NumberPad({ snapshot, selected, locked, players, me, onPick, inAuction, compact = false }: Props) {
   const targets = [...snapshot.targets].sort((a, b) => a.target - b.target);
   const byId = (id?: string | null) => players.find((p) => p.playerId === id);
   const cols = padColumns(targets.length);
@@ -33,7 +35,7 @@ export function NumberPad({ snapshot, selected, locked, players, me, onPick, inA
 
   return (
     <div>
-      {!locked && (
+      {!locked && !compact && (
         <p className="mb-1.5 flex items-center justify-center gap-1.5 text-sm font-black text-yellow">
           <span className="anim-float inline-block" aria-hidden>
             👇
@@ -63,7 +65,7 @@ export function NumberPad({ snapshot, selected, locked, players, me, onPick, inA
               <button
                 type="button"
                 data-sfx="none"
-                className={`relative flex h-11 w-full items-center justify-center rounded-xl font-[family-name:var(--font-heading)] text-xl leading-none transition ${look} ${disabled ? "cursor-not-allowed" : "active:brightness-90"}`}
+                className={`relative flex ${compact ? "h-10" : "h-11"} w-full items-center justify-center rounded-xl font-[family-name:var(--font-heading)] text-xl leading-none transition ${look} ${disabled ? "cursor-not-allowed" : "active:brightness-90"}`}
                 disabled={disabled}
                 onClick={() => onPick(t.target)}
                 aria-pressed={mine}
@@ -81,7 +83,7 @@ export function NumberPad({ snapshot, selected, locked, players, me, onPick, inA
           );
         })}
       </ul>
-      {taken.length > 0 && (
+      {taken.length > 0 && !compact && (
         <p className="mt-1.5 text-center text-xs font-black text-cream/85">
           Picked:{" "}
           {taken.map((x, i) => (

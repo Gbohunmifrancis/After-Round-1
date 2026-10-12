@@ -403,13 +403,16 @@ export function TopBar({ title, back, right, eyebrow }: { title?: string; back?:
   );
 }
 
-export function SoundToggles() {
+/** Music and sound switches. `compact` (Lagos Life's narrow header): just the one sound switch. */
+export function SoundToggles({ compact = false }: { compact?: boolean } = {}) {
   const { muted, music, toggleMuted, toggleMusic } = usePrefs();
   return (
     <div className="flex gap-2">
-      <button className="icon-btn" onClick={toggleMusic} aria-pressed={music} aria-label={music ? "Turn music off" : "Turn music on"}>
-        <Icon name="music" size={18} className={music ? "text-yellow" : "opacity-40"} />
-      </button>
+      {!compact && (
+        <button className="icon-btn" onClick={toggleMusic} aria-pressed={music} aria-label={music ? "Turn music off" : "Turn music on"}>
+          <Icon name="music" size={18} className={music ? "text-yellow" : "opacity-40"} />
+        </button>
+      )}
       <button className="icon-btn" onClick={toggleMuted} aria-pressed={!muted} aria-label={muted ? "Unmute sounds" : "Mute sounds"}>
         <Icon name={muted ? "mute" : "sound"} size={18} />
       </button>

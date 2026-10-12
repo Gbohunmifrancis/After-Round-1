@@ -110,17 +110,19 @@ export function useOracle(match: MatchView | null, mine: PrivateSelectionView | 
 }
 
 /** The small "Oracle" switch for normal non-ranked matches. */
-export function OracleToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+/** The Oracle's Whisper switch. `compact` (Lagos Life's narrow header): the eye and "on"/"off" only, on one line. */
+export function OracleToggle({ on, onToggle, compact = false }: { on: boolean; onToggle: () => void; compact?: boolean }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label={`Oracle's Whisper ${on ? "on" : "off"}`}
       onClick={onToggle}
-      className={`chip !gap-1.5 !py-1 transition ${on ? "!border-sky/60 !bg-sky/20 !text-sky" : "!text-muted"}`}
+      className={`chip !gap-1.5 !py-1 whitespace-nowrap transition ${on ? "!border-sky/60 !bg-sky/20 !text-sky" : "!text-muted"}`}
       title="The Oracle's Whisper: their forbidden finger and your odds for each finger. Not available in ranked matches."
     >
-      <Icon name="eye" size={14} /> Oracle {on ? "on" : "off"}
+      <Icon name="eye" size={14} /> {compact ? (on ? "On" : "Off") : `Oracle ${on ? "on" : "off"}`}
     </button>
   );
 }

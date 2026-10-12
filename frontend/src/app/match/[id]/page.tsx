@@ -30,6 +30,7 @@ import { playerColors } from "@/lib/assets";
 import { copy } from "@/lib/copy";
 import { useRoomBackdrop, useRoomLook } from "@/lib/catalog";
 import { useFitWidth } from "@/lib/fit";
+import { useInVatar } from "@/lib/vatar";
 import { useMatch, type PlayerEscapedPayload, type PowerUsedPayload } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { useLite } from "@/lib/lite";
@@ -179,8 +180,17 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const guest = useIsGuest();
   const reducedMotion = usePrefs((s) => s.reducedMotion);
   const lite = useLite();
+  // Lagos Life's frame is short and narrow: one slim header and one line of instructions, so the table (and the hands on it) get the
+  // room; no connection chip, refresh button, auction or "computer" line.
+  const vatar = useInVatar();
   const ctl = useMatch(me ? id : null);
   const { match, mine } = ctl;
+  const leaveMatch = async () => {
+    if (confirm("Leave the match? You will forfeit it.")) {
+      await ctl.leave();
+      router.push("/");
+    }
+  };
   const [toast, setToast] = useState<string | null>(null);
   const [pending, setPending] = useState<{ key: string; target?: number | null; finger?: number | null; auctionOpen?: boolean; auctionTarget?: number | null }>({ key: "" });
   const [revealUi, setRevealUi] = useState<{ key: string | null; stage: RevealStage | null; running: number }>({ key: null, stage: null, running: 0 });
@@ -433,6 +443,14 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         {match.story ? (
           <StoryMatchHeader match={match} level={storyCtx?.level ?? null} />
         ) : (
+          vatar ? (
+            <div className="wood-tile flex min-w-0 items-baseline gap-1.5 whitespace-nowrap px-2.5 py-1">
+              <span className="heading text-base leading-tight">Round {match.roundIndex || "–"}</span>
+              <span className="text-[10px] font-black uppercase tracking-[0.1em] text-cream/70">
+                {match.mode === "OneVsOne" ? `to ${match.scoreTarget}` : elimination ? `${activeCount} left` : `of ${match.maxRounds}`}
+              </span>
+            </div>
+          ) : (
           <div className="wood-tile px-3 py-1.5">
             <div className="text-[9px] font-black uppercase tracking-[0.2em] text-cream/70">
               {match.mode === "OneVsOne" ? `First to ${match.scoreTarget}` : elimination ? `Elimination · ${activeCount} left` : `${match.maxRounds} rounds`}
@@ -443,26 +461,43 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
               <span className="text-cream/60"> · {boardMin}–{boardMax}</span>
             </div>
           </div>
+          )
         )}
-        <div className="flex items-center gap-2">
-          <span className={`chip ${ctl.status === "live" ? "!text-green-glow" : "!text-yellow"}`} title="Connection">
-            <span className={`h-2 w-2 rounded-full ${ctl.status === "live" ? "bg-green-glow" : "bg-yellow"}`} />
-            {ctl.status === "live" ? "Live" : "Syncing"}
-          </span>
-          <SoundToggles />
-          <RefreshButton />
+        <div className={`flex shrink-0 items-center ${vatar ? "gap-1.5" : "gap-2"}`}>
+          {(!vatar || ctl.status !== "live") && (
+            <span className={`chip ${ctl.status === "live" ? "!text-green-glow" : "!text-yellow"}`} title="Connection">
+              <span className={`h-2 w-2 rounded-full ${ctl.status === "live" ? "bg-green-glow" : "bg-yellow"}`} />
+              {ctl.status === "live" ? "Live" : "Syncing"}
+            </span>
+          )}
+          {vatar ? (
+            <>
+              {oracle.optional && !finished && <OracleToggle on={oracle.on} onToggle={oracle.toggle} compact />}
+              <SoundToggles compact />
+              {!watching && !finished && (
+                <button className="icon-btn" onClick={leaveMatch} aria-label="Leave match" title="Leave match">
+                  <Icon name="x" size={18} />
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <SoundToggles />
+              <RefreshButton />
+            </>
+          )}
         </div>
       </header>
 
       {/* Scoreboard */}
-      <section className="relative mt-3 flex items-center justify-between gap-2" aria-label="Scores">
-        <ScoreCard player={myPlayer} label="You" me scoreTarget={match.scoreTarget} elimination={elimination} target={targetOf(myId)} />
+      <section className={`relative flex items-center justify-between gap-2 ${vatar ? "mt-1.5" : "mt-3"}`} aria-label="Scores">
+        <ScoreCard player={myPlayer} label="You" me scoreTarget={match.scoreTarget} compact={vatar} elimination={elimination} target={targetOf(myId)} />
         <div className="flex shrink-0 flex-col items-center">
-          {!finished && phase !== "Lobby" ? <Countdown deadline={match.phaseDeadline} serverOffset={ctl.serverOffset} total={phaseTotal(match)} size={64} label={phase === "Reveal" ? "next" : match.overtime ? "left!" : "secs"} /> : <span className="heading text-xl text-muted">VS</span>}
+          {!finished && phase !== "Lobby" ? <Countdown deadline={match.phaseDeadline} serverOffset={ctl.serverOffset} total={phaseTotal(match)} size={vatar ? 46 : 64} label={phase === "Reveal" ? "next" : match.overtime ? "left!" : "secs"} /> : <span className="heading text-xl text-muted">VS</span>}
         </div>
         <div className="flex min-w-0 flex-1 justify-end gap-1.5 overflow-x-auto px-1 pb-2 pt-2.5 scrollbar-none">
           {opponents.map((o) => (
-            <ScoreCard key={o.playerId} player={o} label={o.displayName} scoreTarget={match.scoreTarget} compact={opponents.length > 1} elimination={elimination} powers={match.powersEnabled} target={targetOf(o.playerId)} />
+            <ScoreCard key={o.playerId} player={o} label={o.displayName} scoreTarget={match.scoreTarget} compact={vatar || opponents.length > 1} elimination={elimination} powers={match.powersEnabled} target={targetOf(o.playerId)} />
           ))}
         </div>
         {taunt && (
@@ -477,7 +512,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
           <PowerBadges powers={myPowers} />
         </div>
       )}
-      {match.vsComputer && !finished && (
+      {match.vsComputer && !finished && !vatar && (
         <p className="mt-2 flex items-center justify-center gap-1 text-[10px] font-black uppercase tracking-[0.2em] text-muted">
           <Icon name="robot" size={14} /> {match.story ? "Story" : "Computer"}{match.botDifficulty ? ` · ${match.botDifficulty}` : ""} · same rules as you
         </p>
@@ -504,7 +539,8 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
           {match.result.story ? <StoryResult match={match} me={myId} story={storyCtx?.story ?? null} script={storyCtx?.script ?? null} onSettled={() => setStorySettled(match.matchId)} /> : <ResultScreen match={match} me={myId} onRematch={ctl.rematch} />}
         </main>
       ) : (
-        <main className="mt-3 flex flex-1 flex-col">
+        <main className={`flex flex-1 flex-col ${vatar ? "mt-1" : "mt-3"}`}>
+          {vatar ? null : (
           <div className="text-center">
             <h1 key={banner.title} className={`plank anim-pop title-3d ${phase === "Reveal" ? "gold" : ""} text-[1.4rem] leading-none`}>
               {banner.title}
@@ -512,10 +548,23 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             <p className="mt-1 text-[11px] font-bold text-cream/80">{banner.sub}</p>
             <TurnPrompt match={match} me={myId} myTurn={myTurn} watching={watching} serverOffset={ctl.serverOffset} />
           </div>
+          )}
 
           {elimination && (escaped || (match.escapeOrder?.length ?? 0) > 0) && <Standings match={match} me={myId} escaped={escaped} />}
 
           <div ref={tableBox} className="relative -mx-3 mt-1">
+            {vatar && (
+              // Lagos Life: one line over the top of the table (its faded edge), so it takes no room from the board.
+              <div className="pointer-events-none absolute inset-x-0 top-0 z-20 text-center [&_button]:pointer-events-auto">
+                {myTurn || match.overtime ? (
+                  <TurnPrompt compact match={match} me={myId} myTurn={myTurn} watching={watching} serverOffset={ctl.serverOffset} />
+                ) : (
+                  <h1 key={banner.title} className={`anim-pop title-3d ${phase === "Reveal" ? "gold" : ""} mt-1 text-[1.15rem] leading-none`}>
+                    {banner.title}
+                  </h1>
+                )}
+              </div>
+            )}
             <GbedeBurst show={chant.gbede} />
             <div className="mx-auto" style={{ width: fitWidth ? `min(100%, ${fitWidth}px)` : `min(100%, max(200px, calc((100svh - ${tableReserve}px) / 0.92)))`, minWidth: "200px" }}>
             {/* Lite mode (or no WebGL): the flat 2D board, and the 3D engine is never downloaded. */}
@@ -523,6 +572,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
               flat
             ) : (
               <TableScene
+                close={vatar}
                 room={me?.equippedRoomTheme}
                 theme={roomLook.theme}
                 roomArt={roomLook.art}
@@ -546,7 +596,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             </div>
           </div>
           <div ref={belowBox}>
-          <ChantStrip line={chant.line} />
+          {!vatar && <ChantStrip line={chant.line} />}
 
           {phase === "Lobby" && (
             <div className="mt-2 flex flex-wrap justify-center gap-1.5">
@@ -560,7 +610,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 
           {phase === "TargetSelection" && match.snapshot && !watching && (
             <div className="mt-1">
-              {oracle.optional && (
+              {oracle.optional && !vatar && (
                 <div className="flex justify-end">
                   <OracleToggle on={oracle.on} onToggle={oracle.toggle} />
                 </div>
@@ -568,14 +618,14 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
               {oracle.hints && (
                 <OracleWhisper whisper={oracle.whisper} hints={oracle.hints} whispersLeft={oracle.whispersLeft} phase="TargetSelection" roundIndex={match.roundIndex} myTarget={selectedTarget} names={names} />
               )}
-              <NumberPad snapshot={match.snapshot} selected={selectedTarget} locked={!!targetLocked} players={match.players} me={myId} onPick={pickTarget} inAuction={inAuction} />
+              <NumberPad compact={vatar} snapshot={match.snapshot} selected={selectedTarget} locked={!!targetLocked} players={match.players} me={myId} onPick={pickTarget} inAuction={inAuction} />
               <div className="mt-1.5 flex items-center justify-center gap-2">
                 {targetLocked && (
                   <span className="chip !text-green-glow">
                     <Icon name="lock" size={14} /> Locked {selectedTarget ?? ""} · {match.targetLocked.length}/{activeCount}
                   </span>
                 )}
-                {match.auctionEnabled && !targetLocked && (
+                {match.auctionEnabled && !targetLocked && !vatar && (
                   <button className="chip !text-yellow" data-sfx="open" onClick={() => (guest ? promptSignUp("bid in the auction") : patch({ auctionOpen: true, auctionTarget: selectedTarget ?? null }))}>
                     <i className="coin" style={{ ["--s" as string]: "0.9rem" }} /> {copy.reserve}
                   </button>
@@ -586,7 +636,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 
           {phase === "FingerSelection" && match.snapshot && myPlayer && !watching && (
             <div className="mt-1">
-              {oracle.optional && (
+              {oracle.optional && !vatar && (
                 <div className="mb-1 flex justify-end">
                   <OracleToggle on={oracle.on} onToggle={oracle.toggle} />
                 </div>
@@ -647,16 +697,8 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
           )}
           </div>
 
-          {!watching && (
-            <button
-              className="mt-5 self-center text-xs font-bold text-muted underline"
-              onClick={async () => {
-                if (confirm("Leave the match? You will forfeit it.")) {
-                  await ctl.leave();
-                  router.push("/");
-                }
-              }}
-            >
+          {!watching && !vatar && (
+            <button className="mt-5 self-center text-xs font-bold text-muted underline" onClick={leaveMatch}>
               Leave match
             </button>
           )}

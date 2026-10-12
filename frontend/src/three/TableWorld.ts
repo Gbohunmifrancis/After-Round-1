@@ -41,6 +41,11 @@ export interface WorldState {
   theme?: string;
   /** Admin art set on the room in the catalog: "table" replaces the drawn top, "band" the edge band. */
   roomArt?: { table?: string; band?: string };
+  /**
+   * A small frame (Lagos Life): the whole board and its rim in view, and the waiting fists resting on the rim inside the picture instead
+   * of reaching in from beyond the edge, so they read clearly at a small size.
+   */
+  close?: boolean;
 }
 
 export interface WorldCallbacks {
@@ -406,7 +411,9 @@ export class TableWorld {
   // ---------------------------------------------------------------- state
 
   setState(s: WorldState) {
+    const reframe = !!s.close !== !!this.state?.close;
     this.state = s;
+    if (reframe) this.resize();
     if (this.ready) this.apply(s);
   }
 
@@ -563,8 +570,10 @@ export class TableWorld {
     const hf = Math.atan(Math.tan(vf) * this.camera.aspect);
     // Close-up: the board nearly fills the width; the hands reach in from beyond the frame (the reference shot).
     // Near top-down and close: the number ring fills the view; the board's rim and the cuffs on it run into the frame's feathered edge.
-    const dW = 3.8 / Math.tan(hf);
-    const dH = (3.9 * Math.sin(ELEV) + 0.2) / Math.tan(vf);
+    // In a small frame (close) the rim and the fists resting on it stay in the picture.
+    const half = this.state?.close ? 4.45 : 3.8;
+    const dW = half / Math.tan(hf);
+    const dH = ((half + 0.1) * Math.sin(ELEV) + 0.2) / Math.tan(vf);
     this.dist = Math.max(dW, dH, 9);
     this.camera.updateProjectionMatrix();
   }
@@ -638,8 +647,11 @@ export class TableWorld {
     const s = this.state!;
     const { T_SET, T_DROP, T_IMPACT, T_DONE } = this.timeline();
     const beat = Math.sin(t * Math.PI * 2 * (1000 / (s.beatMs ?? BEAT_MS)) / 2);
+    // Close view: the fists wait on the rim, in the picture; otherwise they hover just beyond the edge.
+    const rIdle = s.close ? TABLE_R + 0.3 : R_IDLE;
+    const rLift = s.close ? TABLE_R + 0.55 : R_LIFT;
     // waiting: a fist hovering over the edge, bouncing lightly to the beat
-    const idle = { r: R_IDLE, y: Y_IDLE + (s.reducedMotion ? 0 : beat * 0.12), pitch: 0.12, sx: 1, sy: 1, sz: 1, fingers: 0, dim: 0, glow: seat.spec.locked ? 0.55 : 0, glowColor: seat.spec.color, inner: 0 };
+    const idle = { r: rIdle, y: Y_IDLE + (s.reducedMotion ? 0 : beat * 0.12), pitch: 0.12, sx: 1, sy: 1, sz: 1, fingers: 0, dim: 0, glow: seat.spec.locked ? 0.55 : 0, glowColor: seat.spec.color, inner: 0 };
     const rv = s.reveal;
     if (!rv || this.revealKey !== rv.key) return idle;
     const el = now - this.revealStart;
@@ -648,18 +660,18 @@ export class TableWorld {
     if (el < T_SET) {
       // anticipation: lift and cock the wrist
       const k = easeOut(clamp01(el / T_SET));
-      pose.r = lerp(R_IDLE, R_LIFT, k);
+      pose.r = lerp(rIdle, rLift, k);
       pose.y = lerp(Y_IDLE, Y_LIFT, k);
       pose.pitch = lerp(0.12, 0.35, k);
     } else if (el < T_DROP) {
       const k = easeOut(clamp01((el - T_SET) / (T_DROP - T_SET)));
-      pose.r = R_LIFT;
+      pose.r = rLift;
       pose.y = lerp(Y_LIFT, Y_LIFT + 0.4, k);
       pose.pitch = 0.35 + Math.sin(el / 30) * 0.03;
     } else if (el < T_IMPACT) {
       // the drop: fast, stretched
       const k = easeIn(clamp01((el - T_DROP) / (T_IMPACT - T_DROP)));
-      pose.r = lerp(R_LIFT, R_IMPACT, k);
+      pose.r = lerp(rLift, R_IMPACT, k);
       pose.y = lerp(Y_LIFT + 0.4, Y_IMPACT, k);
       pose.pitch = lerp(0.35, 0, k);
       pose.sz = lerp(1, 1.06, k);

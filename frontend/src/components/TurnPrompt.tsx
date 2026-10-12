@@ -22,7 +22,11 @@ function useSecondsLeft(deadline: string | null | undefined, serverOffset: numbe
  * phones). Done: "Waiting for Tunde…" with their faces. Out of time: a red warning that you forfeit if you don't move. The lobby: who
  * hasn't opened the table yet. Nobody is ever played for, so the table never moves on without you.
  */
-export function TurnPrompt({ match, me, myTurn, watching, serverOffset }: { match: MatchView; me: string; myTurn: boolean; watching: boolean; serverOffset: number }) {
+/**
+ * `compact` (Lagos Life's short frame, where the prompt sits over the top edge of the table): every prompt is one slim pill, the
+ * late warning included, so none of them covers the board.
+ */
+export function TurnPrompt({ match, me, myTurn, watching, serverOffset, compact = false }: { match: MatchView; me: string; myTurn: boolean; watching: boolean; serverOffset: number; compact?: boolean }) {
   const phase = match.phase;
   const waiting = (match.waitingFor ?? []).filter((id) => id !== me);
   const iAmLate = !!match.overtime && (match.waitingFor ?? []).includes(me);
@@ -66,6 +70,15 @@ export function TurnPrompt({ match, me, myTurn, watching, serverOffset }: { matc
   if (phase !== "TargetSelection" && phase !== "FingerSelection") return null;
   if (watching) return null;
 
+  if (iAmLate && compact) {
+    return (
+      <div role="alert" className="anim-shake mx-auto mt-1 flex w-fit max-w-[94%] items-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-b from-coral to-[#a3291d] px-3.5 py-1 shadow-[0_0_0_2px_#ffe27a,0_6px_14px_rgba(0,0,0,.45)]">
+        <span className="title-3d text-[1.05rem] leading-none text-cream">{phase === "TargetSelection" ? "Pick now!" : "Lay your hand now!"}</span>
+        <span className="rounded-full bg-ink/40 px-2 py-0.5 text-xs font-black text-cream">{left ?? "…"}s</span>
+      </div>
+    );
+  }
+
   if (iAmLate) {
     return (
       <div role="alert" className="anim-shake mx-auto mt-2 max-w-sm rounded-2xl bg-gradient-to-b from-coral to-[#a3291d] px-4 py-2.5 text-center text-ink shadow-[0_0_0_3px_#ffe27a,0_10px_24px_rgba(0,0,0,.5)]">
@@ -80,10 +93,10 @@ export function TurnPrompt({ match, me, myTurn, watching, serverOffset }: { matc
       // One line, so the table keeps its size (the number pad and finger picker below say what to tap).
       <div role="status" className="mx-auto mt-1 flex max-w-sm justify-center text-center">
         <div
-          className="anim-pulse-big rounded-2xl bg-gradient-to-b from-[#ffe27a] to-yellow-deep px-5 py-1.5 shadow-[0_5px_0_#7a5208,0_10px_22px_rgba(0,0,0,.45)]"
+          className={`anim-pulse-big bg-gradient-to-b from-[#ffe27a] to-yellow-deep shadow-[0_5px_0_#7a5208,0_10px_22px_rgba(0,0,0,.45)] ${compact ? "rounded-full px-4 py-1" : "rounded-2xl px-5 py-1.5"}`}
           title={phase === "TargetSelection" ? "Tap the total you think all hands will make." : `Tap how many fingers you'll show for your ${match.selectedTargets[me] ?? ""}.`}
         >
-          <div className="title-3d text-[1.45rem] leading-none text-ink">{phase === "TargetSelection" ? "👇 PICK YOUR NUMBER" : "✋ LAY YOUR FINGERS"}</div>
+          <div className={`title-3d leading-none text-ink ${compact ? "text-[1.05rem]" : "text-[1.45rem]"}`}>{phase === "TargetSelection" ? "👇 PICK YOUR NUMBER" : "✋ LAY YOUR FINGERS"}</div>
         </div>
       </div>
     );
