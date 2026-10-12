@@ -57,6 +57,14 @@ export function LevelRing({ size = 52, progress, level, avatarId, name }: { size
   );
 }
 
+/** Big balances shortened so the header fits narrow phones: 9,999 stays, 75,920 → 75.9k, 250,000 → 250k. */
+function short(n: number): string {
+  if (n < 10_000) return String(n);
+  if (n < 100_000) return `${(Math.floor(n / 100) / 10).toFixed(1).replace(/\.0$/, "")}k`;
+  if (n < 1_000_000) return `${Math.floor(n / 1000)}k`;
+  return `${(Math.floor(n / 100_000) / 10).toFixed(1).replace(/\.0$/, "")}M`;
+}
+
 export function Hud({ onMenu, back = false }: { onMenu?: () => void; back?: boolean }) {
   const player = useSession((s) => s.player);
   const balance = useSession((s) => s.balance);
@@ -65,14 +73,14 @@ export function Hud({ onMenu, back = false }: { onMenu?: () => void; back?: bool
   const progress = player && player.xpForNextLevel > 0 ? player.xpIntoLevel / player.xpForNextLevel : 0;
 
   return (
-    <header className="sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-2 bg-gradient-to-b from-ink-deep/95 via-ink-deep/80 to-transparent px-4 pb-3 pt-2">
+    <header className="hud sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-2 bg-gradient-to-b from-ink-deep/95 via-ink-deep/80 to-transparent px-4 pb-3 pt-2">
       {back && <BackButton />}
       {onMenu && (
         <button className="icon-btn shrink-0" onClick={onMenu} aria-label="Open menu" data-sfx="open">
           <MenuGlyph />
         </button>
       )}
-      <Link href="/profile" className="flex min-w-0 flex-1 items-center gap-2" aria-label="Your profile">
+      <Link href="/profile" className="flex min-w-[50px] flex-1 items-center gap-2" aria-label="Your profile">
         <LevelRing size={50} progress={progress} level={player?.level ?? 1} avatarId={player?.avatarId ?? "avatar-1"} name={player?.displayName ?? "You"} />
         <span className="hidden min-w-0 min-[380px]:block">
           <span className="heading block truncate text-[1.05rem] leading-tight">{player?.displayName ?? "…"}</span>
@@ -86,14 +94,16 @@ export function Hud({ onMenu, back = false }: { onMenu?: () => void; back?: bool
       </Link>
       <span className="pill" title="Round Points rank you on the leaderboard. Never sold." aria-label={`${balance?.roundPoints ?? 0} Round Points`}>
         <i className="star" style={{ ["--s" as string]: "1.35rem" }} />
-        <span className="min-w-6 pr-1 text-[0.95rem]">{rp}</span>
+        <span className="min-w-6 pr-1 text-[0.95rem]">{short(rp)}</span>
       </span>
       <Link href="/shop?tab=CoinPack" className="pill" aria-label={`${balance?.gameCoinsAvailable ?? 0} Game Coins, buy more`}>
         <i className="coin" style={{ ["--s" as string]: "1.55rem" }} />
-        <span className="min-w-8">{coins}</span>
+        <span className="min-w-8">{short(coins)}</span>
         <span className="plus">+</span>
       </Link>
-      <RefreshButton className="shrink-0" />
+      <span className="hud-refresh shrink-0">
+        <RefreshButton className="shrink-0" />
+      </span>
     </header>
   );
 }

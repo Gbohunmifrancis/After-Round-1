@@ -498,3 +498,32 @@ public class VatarTests : IClassFixture<VatarFactory>
         Assert.Equal(1_000, page.GetProperty("minScore").GetInt64());
     }
 }
+
+/// <summary>The production default: the daily chest pays no coins, the streak still counts.</summary>
+public sealed class DailyChestOffFactory : AppFactory
+{
+    protected override IEnumerable<KeyValuePair<string, string?>> Settings() => new Dictionary<string, string?> { ["Rewards:DailyChestCoins"] = "false" };
+}
+
+public class DailyChestOffTests : IClassFixture<DailyChestOffFactory>
+{
+    private readonly DailyChestOffFactory _factory;
+
+    public DailyChestOffTests(DailyChestOffFactory factory) => _factory = factory;
+
+    [Fact]
+    public async Task The_daily_check_in_keeps_the_streak_but_pays_no_coins()
+    {
+        var (c, _) = await _factory.PlayerAsync("Check In");
+        var before = (await c.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("balance").GetProperty("gameCoinsAvailable").GetInt64();
+        var status = await c.GetFromJsonAsync<JsonElement>("/api/v1/rewards/daily");
+        Assert.All(status.GetProperty("track").EnumerateArray(), d => Assert.Equal(0, d.GetProperty("coins").GetInt64()));
+
+        var claim = await (await c.PostAsync("/api/v1/rewards/daily/claim", null)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(0, claim.GetProperty("coins").GetInt64());
+        Assert.Equal(1, claim.GetProperty("streak").GetInt32());
+        Assert.Equal(before, claim.GetProperty("balance").GetProperty("gameCoinsAvailable").GetInt64());
+        var ledger = await c.GetFromJsonAsync<JsonElement>("/api/v1/me/ledger");
+        Assert.DoesNotContain(ledger.EnumerateArray(), e => e.GetProperty("reasonCode").GetString()!.StartsWith("daily_reward"));
+    }
+}

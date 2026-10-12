@@ -90,6 +90,8 @@ export function DailyChest() {
 
   if (!status) return null;
   const today = status.track[status.todayIndex];
+  // No coins when the server has the chest's coins off: a streak check-in (day 7 still unlocks the streak character).
+  const coinless = status.track.every((d) => d.coins === 0);
   return (
     <>
       {status.canClaim && (
@@ -98,7 +100,7 @@ export function DailyChest() {
             <Text style={{ fontSize: 38 }}>🎁</Text>
             <View style={{ flex: 1 }}>
               <Heading style={{ color: C.yellow }}>Daily reward ready!</Heading>
-              <Body style={{ fontSize: 12, color: "rgba(244,235,208,0.8)" }}>Open your chest for {today.coins} Game Coins</Body>
+              <Body style={{ fontSize: 12, color: "rgba(244,235,208,0.8)" }}>{coinless ? "Check in to keep your streak going 🔥" : `Open your chest for ${today.coins} Game Coins`}</Body>
               {status.reward && !status.reward.unlocked && (
                 <Text style={s.streak}>
                   Day {Math.min(status.reward.progress, status.reward.goal)} of {status.reward.goal} to unlock {status.reward.name}
@@ -131,8 +133,8 @@ export function DailyChest() {
           {status.track.map((d) => (
             <View key={d.day} style={[s.day, d.day === 7 && { width: "48%" }, d.today && status.canClaim && s.dayToday]}>
               <Text style={s.dayLabel}>DAY {d.day}</Text>
-              <View style={{ opacity: d.claimed ? 0.45 : 1, height: 32, justifyContent: "center" }}>{d.day === 7 ? <Text style={{ fontSize: 24 }}>💰</Text> : <Coin size={28} />}</View>
-              <Text style={s.dayCoins}>{d.coins}</Text>
+              <View style={{ opacity: d.claimed ? 0.45 : 1, height: 32, justifyContent: "center" }}>{coinless ? <Text style={{ fontSize: 24 }}>{d.day === 7 ? "🎁" : "🔥"}</Text> : d.day === 7 ? <Text style={{ fontSize: 24 }}>💰</Text> : <Coin size={28} />}</View>
+              {!coinless && <Text style={s.dayCoins}>{d.coins}</Text>}
               {d.claimed && (
                 <View style={s.tick}>
                   <Text style={{ fontFamily: F.bodyBlack, fontSize: 10, color: "#fff" }}>✓</Text>
@@ -143,14 +145,16 @@ export function DailyChest() {
         </View>
         {claimed !== null && (
           <View style={{ alignItems: "center" }}>
-            <Title size={38} tone="gold">
-              +{claimed}
-            </Title>
-            <Heading>Game Coins collected! Streak: {status.streak} 🔥</Heading>
+            {claimed > 0 && (
+              <Title size={38} tone="gold">
+                +{claimed}
+              </Title>
+            )}
+            <Heading>{claimed > 0 ? "Game Coins collected!" : "Checked in!"} Streak: {status.streak} 🔥</Heading>
           </View>
         )}
         {error && <ErrorLine message={error} />}
-        <Btn label={status.canClaim ? `Collect ${today.coins} coins` : "Collected today"} tone="yellow" busy={busy} disabled={!status.canClaim} onPress={() => void claim()} />
+        <Btn label={status.canClaim ? (coinless ? "Check in" : `Collect ${today.coins} coins`) : coinless ? "Checked in today" : "Collected today"} tone="yellow" busy={busy} disabled={!status.canClaim} onPress={() => void claim()} />
       </Sheet>
     </>
   );

@@ -107,6 +107,8 @@ public class AppFactory : WebApplicationFactory<Program>
                 // Directory reads see presence changes at once (production reuses a 2 s snapshot; RealtimeScaleTests cover it).
                 ["Presence:DirectoryCacheMs"] = "0",
                 ["Bachs:UseFake"] = "true",
+                // The chest's coin mechanics stay covered (production has them off; DailyChestOffTests covers that).
+                ["Rewards:DailyChestCoins"] = "true",
                 ["Bachs:WebhookSecret"] = "test-secret",
                 ["Content:UploadsPath"] = Path.Combine(Path.GetTempPath(), "ar1-uploads-" + DatabaseName),
                 ["Logging:LogLevel:Default"] = "Warning",

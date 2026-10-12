@@ -177,6 +177,12 @@ public sealed class RewardOptions
     public int RoundHitGameCoins { get; set; } = 10;
     public int MatchWinGameCoins { get; set; } = 50;
 
+    /// <summary>
+    /// Whether the daily chest pays Game Coins (the 7-day track). Off: the check-in still keeps the streak and unlocks the streak character,
+    /// but pays no coins (too many free coins otherwise).
+    /// </summary>
+    public bool DailyChestCoins { get; set; }
+
     /// <summary>Daily caps on what matches against the computer pay (0 = no cap): bots can't be farmed by script for coins or rank.</summary>
     public int ComputerDailyGameCoins { get; set; } = 300;
     public int ComputerDailyRoundPoints { get; set; } = 1500;

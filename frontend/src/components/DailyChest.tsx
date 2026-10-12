@@ -53,6 +53,8 @@ export function DailyChest() {
 
   if (!status) return null;
   const today = status.track[status.todayIndex];
+  // The chest pays no coins when the server has them off: it is a streak check-in then (day 7 still unlocks the streak character).
+  const coinless = status.track.every((d) => d.coins === 0);
 
   return (
     <>
@@ -69,7 +71,7 @@ export function DailyChest() {
         </span>
         <span className="flex-1">
           <span className="heading block text-lg text-yellow">{status.canClaim ? "Daily reward ready!" : `Day ${status.streak} streak`}</span>
-          <span className="block text-xs font-bold text-cream/80">{status.canClaim ? `Open your chest for ${today.coins} Game Coins` : "Come back tomorrow to keep the fire burning 🔥"}</span>
+          <span className="block text-xs font-bold text-cream/80">{status.canClaim ? (coinless ? "Check in to keep your streak going 🔥" : `Open your chest for ${today.coins} Game Coins`) : "Come back tomorrow to keep the fire burning 🔥"}</span>
           {status.reward && !status.reward.unlocked && (
             <span className="mt-0.5 block text-[11px] font-black text-green-glow">
               Day {Math.min(status.reward.progress, status.reward.goal)} of {status.reward.goal} to unlock {status.reward.name}
@@ -108,16 +110,16 @@ export function DailyChest() {
               className={`wood-tile relative flex flex-col items-center py-2 ${d.day === 7 ? "col-span-2" : ""} ${d.today && status.canClaim ? "!shadow-[0_0_0_3px_#f6c744,0_0_22px_rgba(246,199,68,.7)]" : ""}`}
             >
               <span className="text-[10px] font-black uppercase tracking-widest text-cream/70">Day {d.day}</span>
-              <span className={`my-1 flex h-8 items-center ${d.claimed ? "opacity-50 grayscale" : ""}`}>{d.day === 7 ? <span className="text-2xl">💰</span> : <i className="coin" style={{ ["--s" as string]: "1.8rem" }} />}</span>
-              <span className="heading text-yellow">{d.coins}</span>
+              <span className={`my-1 flex h-8 items-center ${d.claimed ? "opacity-50 grayscale" : ""}`}>{coinless ? <span className="text-2xl">{d.day === 7 ? "🎁" : "🔥"}</span> : d.day === 7 ? <span className="text-2xl">💰</span> : <i className="coin" style={{ ["--s" as string]: "1.8rem" }} />}</span>
+              {!coinless && <span className="heading text-yellow">{d.coins}</span>}
               {d.claimed && <span className="absolute right-1 top-1 rounded-full bg-green px-1 text-[10px] font-black">✓</span>}
             </li>
           ))}
         </ol>
         {claimed !== null ? (
           <div className="anim-pop mt-4 text-center">
-            <p className="title-3d digits gold text-4xl">+{claimed}</p>
-            <p className="heading text-cream">Game Coins collected! Streak: {status.streak} 🔥</p>
+            {claimed > 0 && <p className="title-3d digits gold text-4xl">+{claimed}</p>}
+            <p className="heading text-cream">{claimed > 0 ? "Game Coins collected!" : "Checked in!"} Streak: {status.streak} 🔥</p>
           </div>
         ) : null}
         {unlocked && (
@@ -145,7 +147,7 @@ export function DailyChest() {
         )}
         {error && <p className="mt-3 text-sm font-bold text-coral">{error}</p>}
         <button className="btn3d yellow mt-4 w-full" disabled={!status.canClaim} data-sfx="none" onClick={claim}>
-          {status.canClaim ? `Collect ${today.coins} coins` : "Collected today"}
+          {status.canClaim ? (coinless ? "Check in" : `Collect ${today.coins} coins`) : coinless ? "Checked in today" : "Collected today"}
         </button>
       </Modal>
       <Confetti fireKey={burst} />
