@@ -64,11 +64,12 @@ export function Countdown({ deadline, serverOffset, total, label = "secs", size 
 }
 
 export function padColumns(count: number) {
-  return count <= 12 ? 6 : count <= 24 ? 7 : 8;
+  return count <= 12 ? 6 : count <= 24 ? 7 : count <= 32 ? 8 : 10;
 }
 
 /** Every number on the board as a big button; numbers someone took show their avatar; a line says who picked what. */
-export function NumberPad({ snapshot, selected, locked, players, me, onPick, inAuction }: { snapshot: RuleSnapshot; selected?: number | null; locked: boolean; players: MatchPlayerView[]; me: string; onPick: (t: number) => void; inAuction?: Set<number> }) {
+/** `dense`: a crowded table's big board in its sheet: slimmer keys, and the keys alone say who took what. */
+export function NumberPad({ snapshot, selected, locked, players, me, onPick, inAuction, dense = false }: { snapshot: RuleSnapshot; selected?: number | null; locked: boolean; players: MatchPlayerView[]; me: string; onPick: (t: number) => void; inAuction?: Set<number>; dense?: boolean }) {
   const targets = [...snapshot.targets].sort((a, b) => a.target - b.target);
   const byId = (id?: string | null) => players.find((p) => p.playerId === id);
   const cols = padColumns(targets.length);
@@ -76,7 +77,7 @@ export function NumberPad({ snapshot, selected, locked, players, me, onPick, inA
   return (
     <View style={{ gap: 6 }}>
       {!locked && <Text style={s.tapHint}>👇 Tap your number</Text>}
-      <View style={s.pad}>
+      <View style={[s.pad, dense && { gap: 5 }]}>
         {targets.map((t) => {
           const mine = selected === t.target || t.heldBy === me;
           const owner = (t.status === "Selected" || t.status === "Reserved") && t.heldBy !== me ? byId(t.heldBy) : null;
@@ -95,19 +96,19 @@ export function NumberPad({ snapshot, selected, locked, players, me, onPick, inA
               accessibilityLabel={`Number ${owner ? `${t.target}, taken by ${owner.displayName}` : blocked ? `${t.target}, not possible this round` : t.target}`}
               style={({ pressed }) => [{ width: `${100 / cols - 1.6}%` }, pressed && { opacity: 0.85 }]}
             >
-              <LinearGradient colors={colors} style={[s.num, mine && s.numMine, auction && { borderWidth: 2, borderColor: C.yellow }, !mine && !owner && !blocked && !auction && s.numWood]}>
-                <Text style={[s.numText, { color: ink }]}>{t.target}</Text>
+              <LinearGradient colors={colors} style={[s.num, dense && { height: 36, borderRadius: 10 }, mine && s.numMine, auction && { borderWidth: 2, borderColor: C.yellow }, !mine && !owner && !blocked && !auction && s.numWood]}>
+                <Text style={[s.numText, dense && { fontSize: 17 }, { color: ink }]}>{t.target}</Text>
               </LinearGradient>
               {owner && (
                 <View style={{ position: "absolute", right: -4, top: -6 }}>
-                  <Avatar id={owner.avatarId} size={18} isBot={owner.isBot} />
+                  <Avatar id={owner.avatarId} size={dense ? 15 : 18} isBot={owner.isBot} />
                 </View>
               )}
             </Pressable>
           );
         })}
       </View>
-      {taken.length > 0 && (
+      {taken.length > 0 && !dense && (
         <Text style={s.picked}>
           Picked:{" "}
           {taken.map((x, i) => (

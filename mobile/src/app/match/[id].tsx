@@ -191,6 +191,15 @@ export default function MatchScreen() {
     }));
   }, [match, myId, selectedTarget]);
 
+  // Crowded tables: the "picked" strip shows for a few seconds at the start of each drop, then gets out of the table's way.
+  const [picksHiddenFor, setPicksHiddenFor] = useState<string | null>(null);
+  const dropKey = match?.phase === "FingerSelection" ? `${match.matchId}:${match.roundIndex}:${match.lastResult?.resultHash ?? ""}` : null;
+  useEffect(() => {
+    if (!dropKey) return;
+    const t = setTimeout(() => setPicksHiddenFor(dropKey), 4200);
+    return () => clearTimeout(t);
+  }, [dropKey]);
+
   const reveal: TableReveal | null = useMemo(() => {
     const r = match?.lastResult;
     if (!r || (match?.phase !== "Reveal" && match?.phase !== "Completed" && match?.phase !== "Abandoned")) return null;
@@ -282,7 +291,14 @@ export default function MatchScreen() {
     if (phase === "Lobby" || finished) return null;
     return match.selectedTargets[pid] ?? null;
   };
-  const opponentPicks = opponents.filter((p) => p.active && !p.escaped && match.selectedTargets[p.playerId] != null).map((p) => ({ name: p.displayName, target: match.selectedTargets[p.playerId] }));
+  const opponentPicks = opponents
+    .filter((p) => p.active && !p.escaped && match.selectedTargets[p.playerId] != null)
+    .map((p) => ({ name: p.displayName, avatarId: p.avatarId, isBot: p.isBot, target: match.selectedTargets[p.playerId] }));
+  // Group tables (4+ at the table): slim score chips and pick badges, so every player fits on one screen with the table.
+  const crowded = opponents.length >= 3;
+  // A crowded table's big board (5+ players, 25+ numbers): the pad comes up as a sheet over the bottom of the table while you pick,
+  // so the table keeps the size it needs for the hands.
+  const padSheet = crowded && (match.snapshot?.targets.length ?? 0) > 24;
 
   const center =
     phase === "TargetSelection" || phase === "FingerSelection" ? (
@@ -305,6 +321,29 @@ export default function MatchScreen() {
     ) : null;
 
   const flat = phase === "Reveal" && match.lastResult ? <RevealBoard result={match.lastResult} players={match.players} me={myId} /> : <Text style={s.waitText}>Waiting for the table…</Text>;
+
+  const targetPanel = match.snapshot ? (
+        <View style={{ gap: 6 }}>
+          {!(padSheet && targetLocked) && <NumberPad dense={padSheet} snapshot={match.snapshot} selected={selectedTarget} locked={targetLocked} players={match.players} me={myId} onPick={(t) => void pickTarget(t)} inAuction={inAuction} />}
+          <View style={{ flexDirection: "row", justifyContent: "center", gap: 8 }}>
+            {targetLocked && (
+              <Chip>
+                <Icon name="lock" size={12} color={C.greenGlow} />
+                <Text style={{ fontFamily: F.bodyBlack, fontSize: 12, color: C.greenGlow }}>
+                  Locked {selectedTarget ?? ""} · {match.targetLocked.length}/{activeCount}
+                </Text>
+              </Chip>
+            )}
+            {match.auctionEnabled && !targetLocked && (
+              <Pressable onPress={() => (guest ? toast("Sign up to bid in the auction.", "info") : patch({ auctionOpen: true, auctionTarget: selectedTarget ?? null }))}>
+                <Chip>
+                  <Text style={{ fontFamily: F.bodyBlack, fontSize: 12, color: C.yellow }}>🪙 {copy.reserve}</Text>
+                </Chip>
+              </Pressable>
+            )}
+          </View>
+        </View>
+  ) : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: C.indigoBg }}>
@@ -334,11 +373,19 @@ export default function MatchScreen() {
         <View style={s.scores}>
           <ScoreCard player={myPlayer} label="You" me scoreTarget={match.scoreTarget} elimination={elimination} target={targetOf(myId)} />
           <View style={{ alignItems: "center" }}>{!finished && phase !== "Lobby" ? <Countdown deadline={match.phaseDeadline} serverOffset={ctl.serverOffset} total={phaseTotal(match)} label={phase === "Reveal" ? "next" : match.overtime ? "left!" : "secs"} /> : <Text style={s.vs}>VS</Text>}</View>
-          <View style={{ flex: 1, flexDirection: "row", justifyContent: "flex-end", gap: 6 }}>
-            {opponents.slice(0, 3).map((o) => (
-              <ScoreCard key={o.playerId} player={o} label={o.displayName} scoreTarget={match.scoreTarget} compact={opponents.length > 1} elimination={elimination} target={targetOf(o.playerId)} />
-            ))}
-          </View>
+          {crowded ? (
+            <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 6, rowGap: 12, paddingTop: 6, paddingBottom: 6 }}>
+              {opponents.map((o) => (
+                <MiniScore key={o.playerId} player={o} elimination={elimination} target={targetOf(o.playerId)} />
+              ))}
+            </View>
+          ) : (
+            <View style={{ flex: 1, flexDirection: "row", justifyContent: "flex-end", gap: 6 }}>
+              {opponents.slice(0, 3).map((o) => (
+                <ScoreCard key={o.playerId} player={o} label={o.displayName} scoreTarget={match.scoreTarget} compact={opponents.length > 1} elimination={elimination} target={targetOf(o.playerId)} />
+              ))}
+            </View>
+          )}
         </View>
         {myPowers.length > 0 && !finished && (
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 6 }}>
@@ -415,28 +462,7 @@ export default function MatchScreen() {
                 </View>
               )}
 
-              {phase === "TargetSelection" && match.snapshot && !watching && (
-                <View style={{ gap: 6 }}>
-                  <NumberPad snapshot={match.snapshot} selected={selectedTarget} locked={targetLocked} players={match.players} me={myId} onPick={(t) => void pickTarget(t)} inAuction={inAuction} />
-                  <View style={{ flexDirection: "row", justifyContent: "center", gap: 8 }}>
-                    {targetLocked && (
-                      <Chip>
-                        <Icon name="lock" size={12} color={C.greenGlow} />
-                        <Text style={{ fontFamily: F.bodyBlack, fontSize: 12, color: C.greenGlow }}>
-                          Locked {selectedTarget ?? ""} · {match.targetLocked.length}/{activeCount}
-                        </Text>
-                      </Chip>
-                    )}
-                    {match.auctionEnabled && !targetLocked && (
-                      <Pressable onPress={() => (guest ? toast("Sign up to bid in the auction.", "info") : patch({ auctionOpen: true, auctionTarget: selectedTarget ?? null }))}>
-                        <Chip>
-                          <Text style={{ fontFamily: F.bodyBlack, fontSize: 12, color: C.yellow }}>🪙 {copy.reserve}</Text>
-                        </Chip>
-                      </Pressable>
-                    )}
-                  </View>
-                </View>
-              )}
+              {phase === "TargetSelection" && match.snapshot && !watching && !padSheet && targetPanel}
 
               {phase === "FingerSelection" && match.snapshot && myPlayer && !watching && (
                 <View style={{ gap: 6 }}>
@@ -467,10 +493,27 @@ export default function MatchScreen() {
         </View>
       </View>
 
-      {phase === "FingerSelection" && !finished && opponentPicks.length > 0 && (
+      {phase === "TargetSelection" && !watching && padSheet && !finished && (
+        <LinearGradient colors={["rgba(29,35,80,0.96)", "rgba(11,15,42,0.98)"]} style={[s.sheet, { paddingBottom: insets.bottom + 10 }]}>
+          {targetPanel}
+        </LinearGradient>
+      )}
+      {phase === "FingerSelection" && !finished && opponentPicks.length > 0 && !(crowded && picksHiddenFor === dropKey) && (
         <View pointerEvents="none" style={[s.picks, { top: insets.top + 6 }]}>
           <LinearGradient colors={["#ffe27a", C.yellowDeep]} style={s.picksInner}>
-            <Text style={s.picksText}>{opponentPicks.map((o) => `${o.name} picked ${o.target}`).join(" · ")}</Text>
+            {crowded ? (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                <Text style={[s.picksText, { fontSize: 11, letterSpacing: 1 }]}>PICKED</Text>
+                {opponentPicks.map((o) => (
+                  <View key={o.name} style={s.pickChip}>
+                    <Avatar id={o.avatarId} size={20} isBot={o.isBot} />
+                    <Text style={[s.picksText, { fontFamily: F.heading, fontSize: 15 }]}>{o.target}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <Text style={s.picksText}>{opponentPicks.map((o) => `${o.name} picked ${o.target}`).join(" · ")}</Text>
+            )}
           </LinearGradient>
         </View>
       )}
@@ -502,6 +545,24 @@ export default function MatchScreen() {
             return o;
           }}
         />
+      )}
+    </View>
+  );
+}
+
+/** Group tables: just the face, the score and this round's number, so seven opponents fit beside your card. */
+function MiniScore({ player, elimination, target }: { player: MatchPlayerView; elimination: boolean; target: number | null }) {
+  const out = player.escaped;
+  return (
+    <View style={{ opacity: out ? 0.8 : 1 }} accessibilityLabel={`${player.displayName}: ${elimination ? (out ? "escaped" : "still in") : player.score}`}>
+      <Avatar id={player.avatarId} size={30} isBot={player.isBot} ring={out ? C.greenGlow : player.connected ? C.yellow : C.coral} />
+      <View style={s.miniScore}>
+        <Text style={s.miniScoreText}>{elimination ? (out ? "✓" : "•") : player.score}</Text>
+      </View>
+      {target != null && !out && (
+        <View style={[s.target, { backgroundColor: C.yellow, bottom: -9, paddingHorizontal: 5 }]}>
+          <Text style={[s.targetText, { fontSize: 10 }]}>{target}</Text>
+        </View>
       )}
     </View>
   );
@@ -578,4 +639,8 @@ const s = StyleSheet.create({
   cardLabel: { fontFamily: F.bodyBlack, fontSize: 9, letterSpacing: 1, color: "rgba(244,235,208,0.8)", maxWidth: 80 },
   target: { position: "absolute", bottom: -8, alignSelf: "center", borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
   targetText: { fontFamily: F.heading, fontSize: 11, color: C.ink },
+  miniScore: { position: "absolute", right: -6, top: -6, minWidth: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: C.inkSoft, borderWidth: 1.5, borderColor: C.yellow, alignItems: "center" },
+  miniScoreText: { fontFamily: F.heading, fontSize: 11, lineHeight: 15, color: C.yellow },
+  pickChip: { flexDirection: "row", alignItems: "center", gap: 3, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.1)", paddingLeft: 2, paddingRight: 6, paddingVertical: 2 },
+  sheet: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 25, paddingHorizontal: 12, paddingTop: 10, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 2, borderColor: C.yellow },
 });

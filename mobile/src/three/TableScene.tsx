@@ -136,6 +136,8 @@ export function TableScene(props: Props) {
   const revealKey = reveal?.key ?? null;
   const labelStage = stage.key === revealKey ? stage.stage : null;
   const showFingers = labelStage === "drop" || labelStage === "count" || labelStage === "done";
+  // Five or more at the table: smaller, face-only seat tags.
+  const small = seats.length >= 5;
   const takenBy = (n: number) => {
     const t = targets?.find((x) => x.target === n);
     if (!t || !t.heldBy || t.heldBy === me || (t.status !== "Selected" && t.status !== "Reserved")) return null;
@@ -192,17 +194,20 @@ export function TableScene(props: Props) {
           const fingers = reveal?.fingers[x.playerId];
           const won = labelStage === "done" && reveal?.winners.includes(x.playerId);
           return (
-            <View key={x.playerId} pointerEvents="none" style={[s.label, s.seat, { left: p.x - 50, top: p.y - 16 }]}>
-              <Avatar id={x.avatarId} size={30} isBot={x.isBot} ring={won ? C.greenGlow : x.color} />
-              <View style={[s.tag, won && { backgroundColor: C.green }]}>
-                <Text style={[s.tagName, won && { color: C.ink }]} numberOfLines={1}>
-                  {x.isMe ? "You" : x.name}
-                </Text>
-                <Text style={s.tagSub}>
-                  {x.target != null ? <Text style={{ color: C.yellow }}>🎯{x.target} </Text> : null}
-                  {x.locked && phase !== "reveal" && phase !== "done" ? <Text style={{ color: C.greenGlow }}>✓</Text> : null}
-                </Text>
-              </View>
+            <View key={x.playerId} pointerEvents="none" style={[s.label, s.seat, small ? { left: p.x - 12, top: p.y - 12 } : { left: p.x - 50, top: p.y - 16 }]}>
+              <Avatar id={x.avatarId} size={small ? 24 : 30} isBot={x.isBot} ring={won ? C.greenGlow : x.color} />
+              {/* Five or more at the table: the face alone (the scores row says who called what), so the tags never bury the hands. */}
+              {!small && (
+                <View style={[s.tag, won && { backgroundColor: C.green }]}>
+                  <Text style={[s.tagName, won && { color: C.ink }]} numberOfLines={1}>
+                    {x.isMe ? "You" : x.name}
+                  </Text>
+                  <Text style={s.tagSub}>
+                    {x.target != null ? <Text style={{ color: C.yellow }}>🎯{x.target} </Text> : null}
+                    {x.locked && phase !== "reveal" && phase !== "done" ? <Text style={{ color: C.greenGlow }}>✓</Text> : null}
+                  </Text>
+                </View>
+              )}
               {showFingers && fingers !== undefined && (
                 <View style={s.fingers}>
                   <Text style={s.fingersText}>{fingers}</Text>

@@ -142,7 +142,44 @@ export const gameApi = {
   /** Matches against the computer played offline in the Android app (the server replays and rewards them). */
   syncOfflineMatches: (matches: unknown[]) => call<{ results: { clientMatchId: string; status: string; won: boolean; rewards: { label: string; currency: string; amount: number }[] }[]; balance: import("./types").Balance; player: import("./types").PlayerView }>("/me/offline-matches", { method: "POST", body: JSON.stringify({ matches }) }),
   leaderboard: (scope: string, skip = 0) => call<LeaderboardView>(`/leaderboards?scope=${encodeURIComponent(scope)}&skip=${skip}`),
+  /** The weekly league (everyone with an account): your league, your group of 30 and last week's result. Coins go to Lagos Life players. */
+  leagues: () => call<LeagueView>("/leagues"),
 };
+
+/** One row of a league group (rank 1 first). zone: "up" (moves up on Sunday), "down" (drops), or none. */
+export interface LeagueRow {
+  rank: number;
+  playerId: string;
+  displayName: string;
+  avatarId: string;
+  points: number;
+  isMe: boolean;
+  zone: "up" | "down" | null;
+  /** Plays from Lagos Life: a top-3 finish pays coins. */
+  lagosLife: boolean;
+}
+
+/** GET /leagues. tier: 0 Bronze … 4 Crown. */
+export interface LeagueView {
+  week: string;
+  endsAt: string;
+  tier: number;
+  league: string;
+  tiers: { tier: number; name: string; prizes: number[] }[];
+  groupSize: number;
+  promoteTop: number;
+  relegateBottom: number;
+  group: LeagueRow[] | null;
+  me: LeagueRow | null;
+  /** missedPrizeCoins: what the finish would have paid from Lagos Life (players outside it win no coins). */
+  last: { week: string; tier: number; league: string; rank: number; size: number; outcome: "up" | "down" | "stay"; newTier: number; newLeague: string; prizeCoins: number; missedPrizeCoins: number } | null;
+  /** The viewer plays from Lagos Life, so a top-3 finish pays them coins (never true in the app). */
+  prizeEligible: boolean;
+  /** The viewer can join a group (an account, not a guest). */
+  canJoin: boolean;
+  /** Where players go to play the league for the prizes. */
+  lagosLifeUrl: string;
+}
 
 // ---------------------------------------------------------------- cached content
 

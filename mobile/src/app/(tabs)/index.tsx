@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { DailyChest, HeroFade, Spotlight } from "@/components/HomeBits";
+import { LeagueCard } from "@/components/League";
 import { askForPushOnce } from "@/lib/push";
 import { PlayerRow, mergePresence, useChallenge } from "@/components/Players";
 import { useCached } from "@/lib/cache";
@@ -144,6 +145,8 @@ export default function Home() {
         <Btn label="Create Room" sub="Host a game" tone="yellow" icon="users" style={{ flex: 1 }} align="left" onPress={() => router.push("/room/new")} />
         <Btn label="Join Code" sub="Enter a room code" tone="blue" icon="grid" style={{ flex: 1 }} align="left" onPress={() => setJoinOpen(true)} />
       </View>
+
+      <LeagueCard />
 
       <DailyChest />
 

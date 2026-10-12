@@ -103,6 +103,9 @@ const LOOK = new THREE.Vector3(0, 0, 0.1);
 // Wrist distance from the middle: fists hover over the table's edge, wind up, and slam palm-down onto the board.
 const R_IDLE = TABLE_R + 0.9;
 const R_LIFT = TABLE_R + 1.1;
+/** Group tables (3+ players, the whole table in view): the fists wait on the rim and wind up just past it. */
+const R_IDLE_NEAR = TABLE_R + 0.3;
+const R_LIFT_NEAR = TABLE_R + 0.55;
 /** On the board: the cuff on the rim, the hand flat on the wood. */
 const R_IMPACT = TABLE_R;
 const Y_IDLE = 1.2;
@@ -111,6 +114,17 @@ const Y_LIFT = 2.4;
 const Y_IMPACT = 0.28;
 /** Where the first seat (you) sits: left of the camera, a little towards it; the others go round the far side to the right. */
 const SEAT_EDGE = 1.25;
+/** Group tables close the gap in front of the camera as players join, so every hand gets its own stretch of the rim. */
+const seatEdge = (n: number) => (n >= 7 ? 0.6 : n >= 5 ? 0.8 : n >= 4 ? 1.0 : SEAT_EDGE);
+/** And each hand gets a little smaller, so eight hands slammed at once still lie side by side instead of on top of each other. */
+const handScale = (n: number) => (n >= 7 ? 0.72 : n >= 5 ? 0.8 : n >= 4 ? 0.9 : 1);
+/** Seat k of n: you first (bottom left), the others round the far side to the right. */
+const seatAngle = (k: number, n: number) => {
+  const edge = seatEdge(n);
+  return Math.PI + edge + (n <= 1 ? 0 : (k / (n - 1)) * (Math.PI * 2 - 2 * edge));
+};
+/** Cuff to the near edge of the pose canvas, as a share of the hand's length (the cuff's middle is at 0.9 of the canvas). */
+const CUFF_OUT = 0.1;
 // The reveal is timed in beats of the chant: hands lift on the pickup and slam on the beat ("GBE-de ooh").
 const BEAT_MS = 625;
 
@@ -139,6 +153,7 @@ interface SeatObj {
   skinKey: string | null;
   r: number;
   y: number;
+  pitch: number;
 }
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -402,7 +417,7 @@ export class TableWorld {
     glow.renderOrder = 4;
     this.scene.add(hand.shadow, hand.root, glow);
     void this.handShadows.then((list) => !this.disposed && hand.setShadows(list));
-    return { spec, angle: 0, hand, glow, shownFingers: -1, skinKey: null, r: R_IDLE, y: Y_IDLE };
+    return { spec, angle: 0, hand, glow, shownFingers: -1, skinKey: null, r: this.framesWhole() ? R_IDLE_NEAR : R_IDLE, y: Y_IDLE, pitch: 0.12 };
   }
 
   /** A skin's six palm-down poses (bundled with the app); a skin the app has no photos for plays with the classic hand. */
@@ -428,7 +443,9 @@ export class TableWorld {
   // ---------------------------------------------------------------- state
 
   setState(s: WorldState) {
+    const reframe = this.framesWhole(s) !== this.framesWhole();
     this.state = s;
+    if (reframe && this.ready) this.resize();
     if (this.ready) this.apply(s);
   }
 
@@ -470,9 +487,13 @@ export class TableWorld {
       this.dressHand(seat);
       (seat.glow.material as THREE.SpriteMaterial).color.set(spec.color);
       // You on the left, the others from the far side round to the right (1v1: face to face across the board, like the photo).
-      const span = Math.PI * 2 - 2 * SEAT_EDGE;
-      seat.angle = Math.PI + SEAT_EDGE + (n <= 1 ? 0 : (k / (n - 1)) * span);
+      seat.angle = seatAngle(k, n);
     });
+    // The whole table is framed again when players join or leave (the camera glides to it).
+    if (n !== this.framedSeats) {
+      this.framedSeats = n;
+      this.resize();
+    }
     // reveal
     if (s.reveal && s.reveal.key !== this.revealKey) {
       this.revealKey = s.reveal.key;
@@ -553,17 +574,100 @@ export class TableWorld {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.labelCamera.aspect = w / h;
-    const vf = THREE.MathUtils.degToRad(this.camera.fov / 2);
-    const hf = Math.atan(Math.tan(vf) * this.camera.aspect);
-    // Close-up: the board nearly fills the width; the hands reach in from beyond the frame (the reference shot).
-    // Near top-down and close: the number ring fills the view; the board's rim and the cuffs on it run to the frame's edge.
-    const dW = 3.8 / Math.tan(hf);
-    const dH = (3.9 * Math.sin(ELEV) + 0.2) / Math.tan(vf);
-    this.dist = Math.max(dW, dH, 9);
     this.camera.updateProjectionMatrix();
     this.labelCamera.updateProjectionMatrix();
+    if (this.framesWhole()) {
+      const { dist, lookZ } = this.fitWhole();
+      this.targetDist = dist;
+      this.targetLookZ = lookZ;
+    } else {
+      // 1v1 close-up: the board nearly fills the width; the hands reach in from beyond the frame (the reference shot), the board's rim
+      // and the cuffs on it running to the frame's edge.
+      const vf = THREE.MathUtils.degToRad(this.camera.fov / 2);
+      const hf = Math.atan(Math.tan(vf) * this.camera.aspect);
+      const dW = 3.8 / Math.tan(hf);
+      const dH = (3.9 * Math.sin(ELEV) + 0.2) / Math.tan(vf);
+      this.targetDist = Math.max(dW, dH, 9);
+      this.targetLookZ = LOOK.z;
+    }
+    // The first framing is immediate; later ones (a player joins, the view changes size) glide there in the loop.
+    if (!this.framed) {
+      this.framed = true;
+      this.dist = this.targetDist;
+      this.lookZ = this.targetLookZ;
+    }
   }
+
+  /** Whole-table framing for group tables (3+ players), so no hand or rim is ever cut off. */
+  private framesWhole(s: WorldState | null = this.state) {
+    return (s?.seats.length ?? 0) >= 3;
+  }
+
+  /**
+   * The closest camera that keeps all of the board's rim and every fist in the picture: the waiting fists inside the frame's edge, the
+   * hands at the top of their wind-up inside the frame. The look point slides along the table too, so the empty side in front of you
+   * isn't wasted. A small search, run only when the view or the number of players changes.
+   */
+  private fitWhole(): { dist: number; lookZ: number } {
+    const n = this.state?.seats.length ?? 0;
+    const k = handScale(n);
+    const pts: { p: THREE.Vector3; lx: number; ly: number }[] = [];
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2;
+      pts.push({ p: new THREE.Vector3(Math.sin(a) * (TABLE_R + 0.25), 0, -Math.cos(a) * (TABLE_R + 0.25)), lx: 0.96, ly: 0.92 });
+    }
+    for (let j = 0; j < n; j++) {
+      const a = seatAngle(j, n);
+      const out = new THREE.Vector3(Math.sin(a), 0, -Math.cos(a));
+      const side = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      const poses: [number, number, number, number][] = [
+        [R_IDLE_NEAR, Y_IDLE + 0.15, 0.94, 0.9],
+        [R_LIFT_NEAR, Y_LIFT + 0.4, 0.99, 0.98],
+      ];
+      for (const [r, y, lx, ly] of poses) {
+        for (const t of [-1, 0, 1]) {
+          const p = out.clone().multiplyScalar(r + HAND_LENGTH * CUFF_OUT * k).addScaledVector(side, t * 0.95 * k);
+          p.y = y;
+          pts.push({ p, lx, ly });
+        }
+      }
+    }
+    const cam = this.labelCamera;
+    const look = new THREE.Vector3();
+    const q = new THREE.Vector3();
+    const fits = (d: number, lz: number) => {
+      look.set(LOOK.x, LOOK.y, lz);
+      cam.position.set(look.x, look.y + d * Math.sin(ELEV), look.z + d * Math.cos(ELEV));
+      cam.lookAt(look);
+      cam.updateMatrixWorld();
+      return pts.every(({ p, lx, ly }) => {
+        q.copy(p).project(cam);
+        return q.z < 1 && Math.abs(q.x) <= lx && Math.abs(q.y) <= ly;
+      });
+    };
+    let best = { dist: 40, lookZ: LOOK.z };
+    for (let lz = -1.2; lz <= 1.21; lz += 0.15) {
+      let lo = 5;
+      let hi = best.dist;
+      if (!fits(hi, lz)) continue;
+      for (let i = 0; i < 20; i++) {
+        const mid = (lo + hi) / 2;
+        if (fits(mid, lz)) hi = mid;
+        else lo = mid;
+      }
+      if (hi < best.dist - 1e-3) best = { dist: hi, lookZ: lz };
+    }
+    // Room for the camera's gentle sway and the tilt parallax.
+    return { dist: best.dist + 0.35, lookZ: best.lookZ };
+  }
+
   private dist = 12;
+  private lookZ = LOOK.z;
+  private targetDist = 12;
+  private targetLookZ = LOOK.z;
+  private framed = false;
+  private framedSeats = -1;
+  private look = new THREE.Vector3();
 
   // ---------------------------------------------------------------- loop
 
@@ -580,14 +684,19 @@ export class TableWorld {
     const dt = Math.min(0.05, this.clock.getDelta());
     const t = now / 1000;
     const reduced = !!s?.reducedMotion;
+    // Reframing glides instead of jumping (a player joining a group table, the view resizing).
+    const glide = 1 - Math.exp(-dt * 3.5);
+    this.dist = lerp(this.dist, this.targetDist, glide);
+    this.lookZ = lerp(this.lookZ, this.targetLookZ, glide);
+    const look = this.look.set(LOOK.x, LOOK.y, this.lookZ);
 
     // camera: gentle sway + parallax + shake
     const sway = reduced ? 0 : Math.sin(t * 0.35) * 0.18;
     const px = reduced ? 0 : this.parallax.x * 0.35;
     const py = reduced ? 0 : this.parallax.y * 0.2;
-    this.camera.position.set(LOOK.x + sway + px, LOOK.y + this.dist * Math.sin(ELEV) + py, LOOK.z + this.dist * Math.cos(ELEV));
-    this.labelCamera.position.set(LOOK.x + px, LOOK.y + this.dist * Math.sin(ELEV) + py, LOOK.z + this.dist * Math.cos(ELEV));
-    this.labelCamera.lookAt(LOOK);
+    this.camera.position.set(look.x + sway + px, look.y + this.dist * Math.sin(ELEV) + py, look.z + this.dist * Math.cos(ELEV));
+    this.labelCamera.position.set(look.x + px, look.y + this.dist * Math.sin(ELEV) + py, look.z + this.dist * Math.cos(ELEV));
+    this.labelCamera.lookAt(look);
     this.labelCamera.updateMatrixWorld();
     if (this.shake > 0 && !reduced) {
       const a = this.shake * 0.18;
@@ -595,11 +704,11 @@ export class TableWorld {
       this.camera.position.y += (Math.random() - 0.5) * a;
       this.shake = Math.max(0, this.shake - dt * 3.2);
     }
-    this.camera.lookAt(LOOK);
+    this.camera.lookAt(look);
 
     if (s) {
       this.updateTokens(s, t, dt);
-      this.updateSeats(s, now, t);
+      this.updateSeats(s, now, t, dt);
     }
     this.updateFx(dt, t);
     this.renderer.render(this.scene, this.camera);
@@ -610,6 +719,8 @@ export class TableWorld {
   /** Something on the table is moving fast enough to need every frame. */
   private busy(now: number): boolean {
     if (this.shake > 0 || this.fxAlive || now < this.leanUntil) return true;
+    // A reframe gliding in, or hands settling back after a reveal.
+    if (Math.abs(this.dist - this.targetDist) > 0.02 || Math.abs(this.lookZ - this.targetLookZ) > 0.01) return true;
     if (this.revealKey !== null && now - this.revealStart < this.timeline().T_DONE + 1200) return true;
     return false;
   }
@@ -648,8 +759,12 @@ export class TableWorld {
     const s = this.state!;
     const { T_SET, T_DROP, T_IMPACT, T_DONE } = this.timeline();
     const beat = Math.sin(t * Math.PI * 2 * (1000 / (s.beatMs ?? BEAT_MS)) / 2);
+    // Group tables: the fists wait on the rim, in the picture; otherwise they hover just beyond the edge.
+    const near = this.framesWhole(s);
+    const rIdle = near ? R_IDLE_NEAR : R_IDLE;
+    const rLift = near ? R_LIFT_NEAR : R_LIFT;
     // waiting: a fist hovering over the edge, bouncing lightly to the beat
-    const idle = { r: R_IDLE, y: Y_IDLE + (s.reducedMotion ? 0 : beat * 0.12), pitch: 0.12, sx: 1, sy: 1, sz: 1, fingers: 0, dim: 0, glow: seat.spec.locked ? 0.55 : 0, glowColor: seat.spec.color, inner: 0 };
+    const idle = { r: rIdle, y: Y_IDLE + (s.reducedMotion ? 0 : beat * 0.12), pitch: 0.12, sx: 1, sy: 1, sz: 1, fingers: 0, dim: 0, glow: seat.spec.locked ? 0.55 : 0, glowColor: seat.spec.color, inner: 0 };
     const rv = s.reveal;
     if (!rv || this.revealKey !== rv.key) return idle;
     const el = now - this.revealStart;
@@ -658,18 +773,18 @@ export class TableWorld {
     if (el < T_SET) {
       // anticipation: lift and cock the wrist
       const k = easeOut(clamp01(el / T_SET));
-      pose.r = lerp(R_IDLE, R_LIFT, k);
+      pose.r = lerp(rIdle, rLift, k);
       pose.y = lerp(Y_IDLE, Y_LIFT, k);
       pose.pitch = lerp(0.12, 0.35, k);
     } else if (el < T_DROP) {
       const k = easeOut(clamp01((el - T_SET) / (T_DROP - T_SET)));
-      pose.r = R_LIFT;
+      pose.r = rLift;
       pose.y = lerp(Y_LIFT, Y_LIFT + 0.4, k);
       pose.pitch = 0.35 + Math.sin(el / 30) * 0.03;
     } else if (el < T_IMPACT) {
       // the drop: fast, stretched
       const k = easeIn(clamp01((el - T_DROP) / (T_IMPACT - T_DROP)));
-      pose.r = lerp(R_LIFT, R_IMPACT, k);
+      pose.r = lerp(rLift, R_IMPACT, k);
       pose.y = lerp(Y_LIFT + 0.4, Y_IMPACT, k);
       pose.pitch = lerp(0.35, 0, k);
       pose.sz = lerp(1, 1.06, k);
@@ -695,7 +810,7 @@ export class TableWorld {
         } else if (rv.winners.length > 0) {
           // everyone else fades and slides gently back
           pose.dim = k;
-          pose.r = lerp(R_IMPACT, R_IMPACT + 0.8, k);
+          pose.r = lerp(R_IMPACT, R_IMPACT + (near ? 0.35 : 0.8), k);
         }
       }
     }
@@ -711,7 +826,7 @@ export class TableWorld {
     return { T_SET, T_DROP, T_IMPACT, T_DONE: T_IMPACT + Math.min(320, beat * 0.5) };
   }
 
-  private updateSeats(s: WorldState, now: number, t: number) {
+  private updateSeats(s: WorldState, now: number, t: number, dt: number) {
     const { T_SET, T_IMPACT, T_DONE } = this.timeline();
     const rv = s.reveal && this.revealKey === s.reveal.key ? s.reveal : null;
     const el = rv ? now - this.revealStart : -1;
@@ -750,18 +865,22 @@ export class TableWorld {
     }
     this.centerLight.intensity = rv && el > T_IMPACT ? 6 + Math.sin(t * 8) * 1.5 : lerp(this.centerLight.intensity, 0, 0.1);
 
+    const scale = handScale(s.seats.length);
+    // Between reveals the hands settle back to their waiting fists smoothly instead of jumping there when the next round starts.
+    const settle = rv ? 1 : 1 - Math.exp(-dt * 7);
     for (const spec of s.seats) {
       const seat = this.seats.get(spec.playerId);
       if (!seat) continue;
       const pose = this.seatPose(seat, now, t);
-      seat.r = pose.r;
-      seat.y = pose.y;
+      seat.r = lerp(seat.r, pose.r, settle);
+      seat.y = lerp(seat.y, pose.y, settle);
+      seat.pitch = lerp(seat.pitch, pose.pitch, settle);
       // flat on the board, fingers to the middle, cuff on the rim
       if (pose.fingers !== seat.shownFingers) {
         seat.shownFingers = pose.fingers;
         seat.hand.show(pose.fingers);
       }
-      seat.hand.place(Math.sin(seat.angle) * pose.r, pose.y, -Math.cos(seat.angle) * pose.r, Math.PI - seat.angle, pose.pitch, { x: pose.sx, z: pose.sz ?? 1 }, pose.dim, pose.inner);
+      seat.hand.place(Math.sin(seat.angle) * seat.r, seat.y, -Math.cos(seat.angle) * seat.r, Math.PI - seat.angle, seat.pitch, { x: pose.sx * scale, z: (pose.sz ?? 1) * scale }, pose.dim, pose.inner);
       const palm = this.palmOf(seat);
       seat.glow.position.copy(palm).setY(palm.y + 0.2);
       const gm = seat.glow.material as THREE.SpriteMaterial;
@@ -873,10 +992,13 @@ export class TableWorld {
     if (!this.labelSink) return;
     const cam = this.labelCamera;
     const out: TableLabels = { center: this.project(new THREE.Vector3(0, 0.25, 0), cam), seats: {}, tokens: {} };
+    const whole = this.framesWhole();
     for (const [id, seat] of this.seats) {
       const far = Math.cos(seat.angle);
-      const r = 4.75 + Math.max(0, far) * 1.6;
-      const p = this.project(new THREE.Vector3(Math.sin(seat.angle) * r, far > 0.3 ? 1.6 : -0.2, -Math.cos(seat.angle) * r), cam);
+      // Group tables: the tag rides on the player's cuff at the rim (rounded, so it only moves when the hand really moves).
+      const r = whole ? Math.round((seat.r + HAND_LENGTH * CUFF_OUT * handScale(this.seats.size) * 0.5) * 10) / 10 : 4.75 + Math.max(0, far) * 1.6;
+      const y = whole ? Math.round((seat.y + 0.45) * 10) / 10 : far > 0.3 ? 1.6 : -0.2;
+      const p = this.project(new THREE.Vector3(Math.sin(seat.angle) * r, y, -Math.cos(seat.angle) * r), cam);
       // Zoomed in, a seat's tag would fall off the frame: keep every tag inside it.
       out.seats[id] = { x: Math.min(Math.max(p.x, 56), this.size.w - 56), y: Math.min(Math.max(p.y, 22), this.size.h - 22) };
     }

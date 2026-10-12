@@ -46,6 +46,7 @@ const TILES: Tile[] = [
 
 const ROWS: { label: string; href: Href; icon: IconName }[] = [
   { href: "/leaderboard", label: "Leaderboard", icon: "trophy" },
+  { href: "/league", label: "Weekly league", icon: "trophy" },
   { href: "/shop", label: "Shop · hands & characters", icon: "bag" },
 ];
 
