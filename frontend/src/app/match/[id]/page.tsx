@@ -553,7 +553,8 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 
       {/* Scoreboard */}
       <section className={`relative flex items-center justify-between gap-2 ${vatar ? "mt-1.5" : "mt-3"}`} aria-label="Scores">
-        <ScoreCard player={myPlayer} label="You" me scoreTarget={match.scoreTarget} compact={vatar} elimination={elimination} target={targetOf(myId)} />
+        {/* Lagos Life's narrow frame at a crowded table: your card is a chip too, so every player fits on one row above the table. */}
+        <ScoreCard player={myPlayer} label="You" me scoreTarget={match.scoreTarget} compact={vatar} mini={vatar && crowded} elimination={elimination} target={targetOf(myId)} />
         <div className="flex shrink-0 flex-col items-center">
           {!finished && phase !== "Lobby" ? <Countdown deadline={match.phaseDeadline} serverOffset={ctl.serverOffset} total={phaseTotal(match)} size={vatar ? 46 : 64} label={phase === "Reveal" ? "next" : match.overtime ? "left!" : "secs"} /> : <span className="heading text-xl text-muted">VS</span>}
         </div>
@@ -807,12 +808,12 @@ function ScoreCard({
   if (mini)
     return (
       <div className={`relative shrink-0 ${out ? "opacity-80" : ""}`} title={`${player.displayName}: ${elimination ? (out ? "escaped" : "still in") : player.score}`}>
-        <Avatar id={player.avatarId} name={player.displayName} size={28} bot={player.isBot} ring={out ? "#2ed38f" : player.connected ? "#f6c744" : "#f05d4e"} />
-        <span className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-ink-deep px-1 text-center font-[family-name:var(--font-heading)] text-[12px] leading-[18px] text-yellow shadow-[0_0_0_1.5px_#f6c744]">
+        <Avatar id={player.avatarId} name={player.displayName} size={28} bot={player.isBot} ring={out || me ? "#2ed38f" : player.connected ? "#f6c744" : "#f05d4e"} />
+        <span className={`absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-ink-deep px-1 text-center font-[family-name:var(--font-heading)] text-[12px] leading-[18px] ${me ? "text-green-glow shadow-[0_0_0_1.5px_#2ed38f]" : "text-yellow shadow-[0_0_0_1.5px_#f6c744]"}`}>
           {elimination ? (out ? "✓" : "•") : player.score}
         </span>
         {target != null && !out && (
-          <span className="anim-pop absolute -bottom-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-yellow px-1.5 font-[family-name:var(--font-heading)] text-[11px] leading-4 text-ink shadow-[0_2px_0_rgba(0,0,0,.45)]" aria-label={`${player.displayName}'s number ${target}`}>
+          <span className={`anim-pop absolute -bottom-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full px-1.5 ${me ? "bg-green-glow" : "bg-yellow"} font-[family-name:var(--font-heading)] text-[11px] leading-4 text-ink shadow-[0_2px_0_rgba(0,0,0,.45)]`} aria-label={`${player.displayName}'s number ${target}`}>
             {target}
           </span>
         )}
