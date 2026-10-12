@@ -16,10 +16,12 @@ public sealed record AnalyticsKpis(
     int OnlineNow, int InMatchNow, int PeakOnline, DateTimeOffset? PeakOnlineAt,
     long Matches, long Sessions, double AvgSessionSeconds,
     long CoinsEarned, long CoinsSpent, long CoinsBought, long CoinsGifted, long CoinsTakenBack,
-    long Duels, long DuelCoinsMoved, long? DistinctDevices);
+    long Duels, long DuelCoinsMoved, long? DistinctDevices,
+    long NewLagosLife = 0, long ActiveLagosLife = 0);
 
 public sealed record ActiveDay(DateOnly Day, long Dau, long Wau, long Mau, double Stickiness);
-public sealed record SignupDay(DateOnly Day, long Guests, long Accounts, long Conversions);
+/// <summary><paramref name="LagosLife"/>: of <paramref name="Accounts"/>, those made by opening the game inside Lagos Life.</summary>
+public sealed record SignupDay(DateOnly Day, long Guests, long Accounts, long Conversions, long LagosLife = 0);
 public sealed record CohortRow(DateOnly Day, long Size, long? D1, long? D7, long? D30);
 public sealed record OnlineDay(DateOnly Day, int Peak, int PeakInMatch, int Samples);
 public sealed record MatchDay(DateOnly Day, string Mode, long Matches);
@@ -34,10 +36,13 @@ public sealed record DuelDay(DateOnly Day, long Duels, long CoinsWon, long Coins
 public sealed record PlatformDay(DateOnly Day, string Platform, long Active, long Played, long Matches);
 public sealed record PlatformTotal(string Platform, long Active, long Played, long Matches);
 
-/// <summary>Web vs mobile over the range (docs/analytics.md, "Platforms"). Mobile is the Android and iOS apps together.</summary>
-public sealed record PlatformSplit(IReadOnlyList<PlatformTotal> Totals, long WebOnly, long MobileOnly, long Both, IReadOnlyList<PlatformDay> Days);
+/// <summary>
+/// Web vs mobile vs Lagos Life over the range (docs/analytics.md, "Platforms"). Mobile is the Android and iOS apps together; Lagos Life
+/// players (accounts made inside Lagos Life) are their own platform, never counted as web.
+/// </summary>
+public sealed record PlatformSplit(IReadOnlyList<PlatformTotal> Totals, long WebOnly, long MobileOnly, long Both, IReadOnlyList<PlatformDay> Days, long LagosLife = 0);
 
-public sealed record TopPlayerRow(string PlayerId, string DisplayName, string? Username, string Role, long Matches, long Wins, long RoundPoints, long Coins, long ActiveDays);
+public sealed record TopPlayerRow(string PlayerId, string DisplayName, string? Username, string Role, long Matches, long Wins, long RoundPoints, long Coins, long ActiveDays, bool LagosLife = false);
 
 public sealed record AnalyticsReport(
     string TimeZone, DateOnly From, DateOnly To, DateOnly Today, bool IncludeAdmins, DateTimeOffset GeneratedAt, long QueryMs,
@@ -158,19 +163,25 @@ public sealed class AnalyticsReportService
             WHERE a.day BETWEEN @from AND @to AND {Human}
             """);
 
+        var activeLagos = q.Scalar($"""
+            SELECT count(DISTINCT a.player_id) FROM player_activity_days a JOIN players p ON p.id = a.player_id
+            WHERE a.day BETWEEN @from AND @to AND p.vatar_id IS NOT NULL AND {Human}
+            """);
+
         // ---- New people: guests vs accounts, and guests who signed up (same id: one person, counted once as a guest and once as a conversion).
         var signupRows = q.Rows($"""
-            WITH ap AS (SELECT ap.* FROM analytics_players ap LEFT JOIN players p ON p.id = ap.player_id WHERE {Human}),
+            WITH ap AS (SELECT ap.*, p.vatar_id IS NOT NULL AS lagos FROM analytics_players ap LEFT JOIN players p ON p.id = ap.player_id WHERE {Human}),
             created AS (
-              SELECT (created_at AT TIME ZONE @tz)::date AS d, count(*) FILTER (WHERE started_as_guest) AS guests, count(*) FILTER (WHERE NOT started_as_guest) AS accounts
+              SELECT (created_at AT TIME ZONE @tz)::date AS d, count(*) FILTER (WHERE started_as_guest) AS guests, count(*) FILTER (WHERE NOT started_as_guest) AS accounts,
+                     count(*) FILTER (WHERE NOT started_as_guest AND lagos) AS lagos
               FROM ap WHERE created_at >= @from_utc AND created_at < @to_utc GROUP BY 1),
             conv AS (
               SELECT (signed_up_at AT TIME ZONE @tz)::date AS d, count(*) AS conversions
               FROM ap WHERE started_as_guest AND signed_up_at >= @from_utc AND signed_up_at < @to_utc GROUP BY 1)
-            SELECT s::date, COALESCE(created.guests, 0), COALESCE(created.accounts, 0), COALESCE(conv.conversions, 0)
+            SELECT s::date, COALESCE(created.guests, 0), COALESCE(created.accounts, 0), COALESCE(conv.conversions, 0), COALESCE(created.lagos, 0)
             FROM generate_series(@from::date, @to::date, interval '1 day') s
             LEFT JOIN created ON created.d = s::date LEFT JOIN conv ON conv.d = s::date ORDER BY 1
-            """, r => new SignupDay(r.Date(0), r.Long(1), r.Long(2), r.Long(3)));
+            """, r => new SignupDay(r.Date(0), r.Long(1), r.Long(2), r.Long(3), r.Long(4)));
 
         // Of the guests created in the range, how many have signed up by now.
         var guestCohort = q.Row($"""
@@ -304,21 +315,21 @@ public sealed class AnalyticsReportService
               WHERE mp.ended_at >= @from_utc AND mp.ended_at < @to_utc AND NOT mp.is_bot AND {Human}
               GROUP BY mp.player_id ORDER BY matches DESC, wins DESC, mp.player_id LIMIT 25)
             SELECT m.player_id, COALESCE(p.display_name, '(removed guest)'), p.username, COALESCE(p.role, 'guest'), m.matches, m.wins, m.rp, m.coins,
-                   (SELECT count(*) FROM player_activity_days a WHERE a.player_id = m.player_id AND a.day BETWEEN @from AND @to)
+                   (SELECT count(*) FROM player_activity_days a WHERE a.player_id = m.player_id AND a.day BETWEEN @from AND @to), p.vatar_id IS NOT NULL
             FROM m LEFT JOIN players p ON p.id = m.player_id ORDER BY m.matches DESC, m.wins DESC, m.player_id
-            """, r => new TopPlayerRow(r.Str(0), r.Str(1), r.StrOrNull(2), r.Str(3), r.Long(4), r.Long(5), r.Long(6), r.Long(7), r.Long(8)));
+            """, r => new TopPlayerRow(r.Str(0), r.Str(1), r.StrOrNull(2), r.Str(3), r.Long(4), r.Long(5), r.Long(6), r.Long(7), r.Long(8), r.Bool(9)));
 
         // ---- Web vs mobile: which app people used (player_platform_days) and played matches from (match_platforms, plus the phone's offline
         // matches against the computer, which only the Android app plays).
         const string played = $$"""
             mp AS (
-              SELECT m.day AS d, m.platform, m.player_id, m.match_id
+              SELECT m.day AS d, CASE WHEN p.vatar_id IS NOT NULL THEN 'lagoslife' ELSE m.platform END AS platform, m.player_id, m.match_id
               FROM match_platforms m LEFT JOIN players p ON p.id = m.player_id WHERE m.day BETWEEN @from AND @to AND {{Human}}
               UNION ALL
               SELECT (o.ended_at AT TIME ZONE @tz)::date, 'android', o.player_id, 'offline:' || o.player_id || ':' || o.client_match_id
               FROM offline_matches o LEFT JOIN players p ON p.id = o.player_id WHERE o.ended_at >= @from_utc AND o.ended_at < @to_utc AND {{Human}}),
             pa AS (
-              SELECT a.day AS d, a.platform, a.player_id
+              SELECT a.day AS d, CASE WHEN p.vatar_id IS NOT NULL THEN 'lagoslife' ELSE a.platform END AS platform, a.player_id
               FROM player_platform_days a LEFT JOIN players p ON p.id = a.player_id WHERE a.day BETWEEN @from AND @to AND {{Human}})
             """;
         var platformDays = q.Rows($$"""
@@ -337,11 +348,11 @@ public sealed class AnalyticsReportService
             """, r => new PlatformTotal(r.Str(0), r.Long(1), r.Long(2), r.Long(3)));
         var split = q.Row($$"""
             WITH {{played}},
-            per AS (SELECT player_id, bool_or(platform = 'web') AS web, bool_or(platform IN ('android', 'ios')) AS mobile
+            per AS (SELECT player_id, bool_or(platform = 'web') AS web, bool_or(platform IN ('android', 'ios')) AS mobile, bool_or(platform = 'lagoslife') AS lagos
                     FROM (SELECT player_id, platform FROM pa UNION ALL SELECT player_id, platform FROM mp) x GROUP BY player_id)
-            SELECT count(*) FILTER (WHERE web AND NOT mobile), count(*) FILTER (WHERE mobile AND NOT web), count(*) FILTER (WHERE web AND mobile) FROM per
-            """, r => (WebOnly: r.Long(0), MobileOnly: r.Long(1), Both: r.Long(2)));
-        var platforms = new PlatformSplit(platformTotals, split.WebOnly, split.MobileOnly, split.Both, platformDays);
+            SELECT count(*) FILTER (WHERE web AND NOT mobile), count(*) FILTER (WHERE mobile AND NOT web), count(*) FILTER (WHERE web AND mobile), count(*) FILTER (WHERE lagos) FROM per
+            """, r => (WebOnly: r.Long(0), MobileOnly: r.Long(1), Both: r.Long(2), Lagos: r.Long(3)));
+        var platforms = new PlatformSplit(platformTotals, split.WebOnly, split.MobileOnly, split.Both, platformDays, split.Lagos);
 
         var devices = DistinctDevices(q);
         var (onlineNow, inMatchNow) = _worker.CountOnline();
@@ -356,7 +367,8 @@ public sealed class AnalyticsReportService
             onlineNow, inMatchNow, peak.Online, peak.At,
             matches.Sum(m => m.Matches), sessionTotals.Count, sessionTotals.Avg,
             economy.Sum(e => e.Earned), economy.Sum(e => e.Spent), economy.Sum(e => e.Bought), economy.Sum(e => e.Gifted), economy.Sum(e => e.TakenBack),
-            duels.Sum(d => d.Duels), duels.Sum(d => d.CoinsWon), devices);
+            duels.Sum(d => d.Duels), duels.Sum(d => d.CoinsWon), devices,
+            signupRows.Sum(s => s.LagosLife), activeLagos);
 
         return new AnalyticsReport(_calendar.ZoneId, from, to, today, admins, _clock.UtcNow, sw.ElapsedMilliseconds, kpis, active, signupRows, retention, online, matches,
             sessions, funnel, economy, byReason, revenue, duels, top, platforms);
@@ -458,6 +470,7 @@ internal static class ReaderExtensions
     public static int Int(this NpgsqlDataReader r, int i) => r.IsDBNull(i) ? 0 : Convert.ToInt32(r.GetValue(i));
     public static double Double(this NpgsqlDataReader r, int i) => r.IsDBNull(i) ? 0 : Convert.ToDouble(r.GetValue(i));
     public static decimal Dec(this NpgsqlDataReader r, int i) => r.IsDBNull(i) ? 0 : Convert.ToDecimal(r.GetValue(i));
+    public static bool Bool(this NpgsqlDataReader r, int i) => !r.IsDBNull(i) && r.GetBoolean(i);
     public static string Str(this NpgsqlDataReader r, int i) => r.IsDBNull(i) ? "" : r.GetString(i);
     public static string? StrOrNull(this NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
     public static DateOnly Date(this NpgsqlDataReader r, int i) => r.GetFieldValue<DateOnly>(i);

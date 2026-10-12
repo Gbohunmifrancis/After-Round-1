@@ -489,7 +489,7 @@ app.Use((ctx, next) =>
 {
     if (AfterRound1.Api.Auth.AuthClaims.PlayerId(ctx.User) is { } playerId)
     {
-        ctx.RequestServices.GetService<AfterRound1.Api.Analytics.ActivityTracker>()?.SeenOn(playerId, AfterRound1.Api.Infrastructure.ClientPlatform.From(ctx));
+        ctx.RequestServices.GetService<AfterRound1.Api.Analytics.ActivityTracker>()?.SeenOn(playerId, AfterRound1.Api.Infrastructure.ClientPlatform.For(ctx, playerId));
     }
 
     return next(ctx);

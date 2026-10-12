@@ -35,6 +35,9 @@ export interface AnalyticsKpis {
   duels: number;
   duelCoinsMoved: number;
   distinctDevices?: number | null;
+  /** Accounts made inside Lagos Life in the range, and Lagos Life players active in it. */
+  newLagosLife?: number;
+  activeLagosLife?: number;
 }
 
 export interface AnalyticsReport {
@@ -47,7 +50,8 @@ export interface AnalyticsReport {
   queryMs: number;
   kpis: AnalyticsKpis;
   active: { day: string; dau: number; wau: number; mau: number; stickiness: number }[];
-  signups: { day: string; guests: number; accounts: number; conversions: number }[];
+  /** lagosLife: of the accounts, those made inside Lagos Life. */
+  signups: { day: string; guests: number; accounts: number; conversions: number; lagosLife?: number }[];
   retention: { day: string; size: number; d1?: number | null; d7?: number | null; d30?: number | null }[];
   online: { day: string; peak: number; peakInMatch: number; samples: number }[];
   matches: { day: string; mode: string; matches: number }[];
@@ -58,13 +62,15 @@ export interface AnalyticsReport {
   /** source: "web" (checkout orders), "google_play" (Android in-app purchases, at Google's listed price before its fee) or "lagos_life" (Vatar pay sheet, before Vatar's share). */
   revenue: { day: string; currency: string; orders: number; amount: number; refunds: number; refunded: number; source?: "web" | "google_play" | "lagos_life" }[];
   duels: { day: string; duels: number; coinsWon: number; coinsLost: number }[];
-  topPlayers: { playerId: string; displayName: string; username?: string | null; role: string; matches: number; wins: number; roundPoints: number; coins: number; activeDays: number }[];
+  topPlayers: { playerId: string; displayName: string; username?: string | null; role: string; matches: number; wins: number; roundPoints: number; coins: number; activeDays: number; lagosLife?: boolean }[];
   /** Web vs mobile (the Android and iOS apps): who used each app, who played matches on it, and the matches played there. */
   platforms?: {
     totals: PlatformTotal[];
     webOnly: number;
     mobileOnly: number;
     both: number;
+    /** People who played inside Lagos Life (its own platform, never counted as web). */
+    lagosLife?: number;
     days: (PlatformTotal & { day: string })[];
   };
 }
@@ -94,7 +100,7 @@ export interface AdminPlayerRow {
 }
 
 /** Which app filter the Players list applies (apps used in the last 30 days). */
-export type PlatformFilter = "all" | "web" | "mobile" | "both";
+export type PlatformFilter = "all" | "web" | "mobile" | "both" | "lagoslife";
 
 export interface AdminPresencePage {
   total: number;
@@ -106,7 +112,7 @@ export interface AdminPresencePage {
   /** How many guests there are; they're listed only under the Guests filter. */
   guests?: number;
   /** Signed-up players by the apps they used in the last `windowDays` days. */
-  apps?: { web: number; mobile: number; both: number; webOnly: number; mobileOnly: number; windowDays: number };
+  apps?: { web: number; mobile: number; both: number; webOnly: number; mobileOnly: number; lagosLife?: number; windowDays: number };
   players: AdminPlayerRow[];
 }
 

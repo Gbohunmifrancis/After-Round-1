@@ -40,6 +40,7 @@ const PLATFORM_LOOK: Record<string, { label: string; glyph: string; cls: string 
   web: { label: "Web", glyph: "🌐", cls: "bg-[#38bdf8]/15 text-[#7dd3fc] ring-[#38bdf8]/30" },
   android: { label: "Android", glyph: "📱", cls: "bg-green/15 text-green-glow ring-green/30" },
   ios: { label: "iPhone", glyph: "📱", cls: "bg-white/10 text-soft ring-white/20" },
+  lagoslife: { label: "Lagos Life", glyph: "👑", cls: "bg-[#f5c443]/15 text-[#f5c443] ring-[#f5c443]/30" },
 };
 
 /** The apps a player used in the last 30 days; the most recent one is outlined. */
@@ -648,16 +649,17 @@ function CoinsDialog({ playerId, name, have, onClose, onDone }: { playerId: stri
 }
 
 /** Web vs mobile at a glance (signed-up players, last 30 days); each tile also filters the list. */
-function AppSplit({ apps, value, onChange }: { apps?: { web: number; mobile: number; both: number; webOnly: number; mobileOnly: number; windowDays: number }; value: PlatformFilter; onChange: (v: PlatformFilter) => void }) {
+function AppSplit({ apps, value, onChange }: { apps?: { web: number; mobile: number; both: number; webOnly: number; mobileOnly: number; lagosLife?: number; windowDays: number }; value: PlatformFilter; onChange: (v: PlatformFilter) => void }) {
   const tiles: { id: PlatformFilter; label: string; glyph: string; n?: number; hint: string }[] = [
     { id: "web", label: "Web", glyph: "🌐", n: apps?.web, hint: apps ? `${apps.webOnly.toLocaleString()} web only` : "" },
     { id: "mobile", label: "Mobile app", glyph: "📱", n: apps?.mobile, hint: apps ? `${apps.mobileOnly.toLocaleString()} app only` : "" },
     { id: "both", label: "Both", glyph: "🔁", n: apps?.both, hint: "web and app" },
+    { id: "lagoslife", label: "Lagos Life", glyph: "👑", n: apps?.lagosLife, hint: "plays inside Lagos Life" },
   ];
   return (
-    <section className="mb-3" aria-label="Web and mobile players">
+    <section className="mb-3" aria-label="Web, mobile and Lagos Life players">
       <p className="mb-1.5 text-[10px] font-black uppercase tracking-wider text-muted">Plays on · last {apps?.windowDays ?? 30} days · tap to filter</p>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {tiles.map((t) => (
           <button
             key={t.id}

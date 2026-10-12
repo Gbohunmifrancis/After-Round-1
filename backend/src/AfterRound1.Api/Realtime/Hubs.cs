@@ -143,7 +143,7 @@ public sealed class MatchHub : Hub
         _players.Touch(PlayerId);
         if (state.FindPlayer(PlayerId) is not null)
         {
-            _activity?.PlayedOn(matchId, PlayerId, ClientPlatform.From(Context.GetHttpContext()));
+            _activity?.PlayedOn(matchId, PlayerId, ClientPlatform.For(Context.GetHttpContext(), PlayerId));
             await _orchestrator.SetConnectedAsync(matchId, PlayerId, true);
         }
 

@@ -74,6 +74,41 @@ public class AnalyticsTests : IClassFixture<AnalyticsFactory>
 
 
     [Fact]
+    public void Lagos_Life_players_are_their_own_platform_never_web()
+    {
+        var clock = _factory.Clock;
+        clock.Fixed = Lagos(2034, 3, 7, 10);
+        var lagos = S<AccountService>().VatarSignIn(new AfterRound1.Api.Payments.VatarPlayer($"t_{Guid.NewGuid():N}"[..14], "Lagos Analyst", "test"));
+        var web = Account("Web Analyst");
+        var tracker = S<ActivityTracker>();
+        // What the requests say ("web" from the browser in Lagos Life's frame, as recorded before Lagos Life was its own platform).
+        tracker.SeenOn(lagos.Id, ClientPlatform.Web);
+        tracker.PlayedOn("m-lagos", lagos.Id, ClientPlatform.Web);
+        tracker.PlayedOn("m-web", web.Id, ClientPlatform.Web);
+        tracker.FlushPlatforms();
+        Flush();
+
+        var r = Report(Lagos(2034, 3, 7), Lagos(2034, 3, 7));
+        var lagosTotal = r.Platforms.Totals.Single(t => t.Platform == ClientPlatform.LagosLife);
+        var webTotal = r.Platforms.Totals.Single(t => t.Platform == ClientPlatform.Web);
+        Assert.Equal((1, 1, 1), (lagosTotal.Active, lagosTotal.Played, lagosTotal.Matches));
+        Assert.Equal((1, 1, 1), (webTotal.Active, webTotal.Played, webTotal.Matches));
+        Assert.Equal((1L, 1L, 0L), (r.Platforms.LagosLife, r.Platforms.WebOnly, r.Platforms.Both));
+        Assert.Equal((1L, 1L), (r.Kpis.NewLagosLife, r.Kpis.ActiveLagosLife));
+        Assert.Equal(1, r.Signups.Single().LagosLife);
+        Assert.Equal(2, r.Signups.Single().Accounts);
+
+        // The admin Players list: a Lagos Life badge and filter, not web.
+        var index = S<AfterRound1.Api.Analytics.PlatformIndex>();
+        index.Invalidate();
+        var apps = index.Current();
+        Assert.Equal([ClientPlatform.LagosLife], apps[lagos.Id].Platforms);
+        Assert.True(AfterRound1.Api.Analytics.PlatformIndex.Matches(apps[lagos.Id], "lagoslife"));
+        Assert.False(AfterRound1.Api.Analytics.PlatformIndex.Matches(apps[lagos.Id], "web"));
+        Assert.False(AfterRound1.Api.Analytics.PlatformIndex.Matches(apps[web.Id], "lagoslife"));
+    }
+
+    [Fact]
     public void Web_and_mobile_are_counted_per_app_and_people_on_both_once_each()
     {
         var clock = _factory.Clock;

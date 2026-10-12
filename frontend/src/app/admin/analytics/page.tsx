@@ -149,6 +149,13 @@ function Report({ r, dim }: { r: AnalyticsReport; dim: boolean }) {
         <Kpi label="Coins earned" value={compact(k.coinsEarned)} sub={`${compact(k.coinsSpent)} spent`} def="Game Coins credited for play and rewards (match rewards, daily chest, story clears, starter coins) vs debited for the shop, premium names and auction wins. From the ledger." tone="#ffd34d" />
         <Kpi label="Coins bought" value={compact(k.coinsBought)} sub={`${compact(k.coinsGifted)} gifted · ${compact(k.coinsTakenBack)} taken back`} def="Coins credited by fulfilled coin-pack orders; admin grants and deductions are shown separately. From the ledger." tone="#ffd34d" />
         <Kpi label="Revenue" value={`₦${compact(revenueTotal)}`} sub={`₦${compact(playTotal)} via Google Play${lagosTotal ? ` · ₦${compact(lagosTotal)} via Lagos Life` : ""} · ₦${compact(refundedTotal)} refunded`} def="Coin packs bought in the range: web checkout orders (amount charged, on the day fulfilled), Android in-app purchases through Google Play (Google's listed price, before its fee, on the day credited) and Lagos Life pay-sheet sales (amount paid, before Vatar's 30% share, on the day credited). Web refunds are on the day refunded." tone="#4cf0a8" />
+        <Kpi
+          label="Lagos Life"
+          value={fmtInt(k.activeLagosLife ?? 0)}
+          sub={`${fmtInt(k.newLagosLife ?? 0)} new${lagosTotal ? ` · ₦${compact(lagosTotal)} sales` : ""}`}
+          def="People who played inside Lagos Life's Games app in the range (accounts made there; they are never counted as web), how many of those accounts are new in the range, and Lagos Life pay-sheet sales (before Vatar's 30% share)."
+          tone="#f5c443"
+        />
         <Kpi label="Devices" value={k.distinctDevices == null ? "—" : fmtInt(k.distinctDevices)} sub="signed in or up in range" def="Distinct devices seen at sign-up, guest start or sign-in in the range (account security records). Shown when that data exists." />
       </section>
 
@@ -165,10 +172,17 @@ function Report({ r, dim }: { r: AnalyticsReport; dim: boolean }) {
 
         <ChartCard
           title="New people"
-          def="People who arrived each day, as a guest or straight into an account. Guest sign-ups (conversions) are listed in the tooltip and table on the day they signed up."
-          csv={{ name: `signups-${r.from}-${r.to}`, rows: r.signups.map((s) => ({ day: s.day, guests: s.guests, accounts: s.accounts, guest_signups: s.conversions })) }}
+          def="People who arrived each day: straight into an account on the web or the app, into an account by opening the game inside Lagos Life, or as a guest. Guest sign-ups (conversions) are listed in the tooltip and table on the day they signed up."
+          csv={{ name: `signups-${r.from}-${r.to}`, rows: r.signups.map((s) => ({ day: s.day, guests: s.guests, accounts: s.accounts, lagos_life_accounts: s.lagosLife ?? 0, guest_signups: s.conversions })) }}
         >
-          <ColumnChart days={days} series={series([r.signups.map((s) => s.accounts), r.signups.map((s) => s.guests)], ["Accounts", "Guests"])} extra={(i) => [{ label: "guests signed up", value: fmtInt(signupsByDay.get(days[i])?.conversions ?? 0) }]} />
+          <ColumnChart
+            days={days}
+            series={series(
+              [r.signups.map((s) => s.accounts - (s.lagosLife ?? 0)), r.signups.map((s) => s.guests), r.signups.map((s) => s.lagosLife ?? 0)],
+              ["Accounts", "Guests", "Lagos Life"],
+            )}
+            extra={(i) => [{ label: "guests signed up", value: fmtInt(signupsByDay.get(days[i])?.conversions ?? 0) }]}
+          />
         </ChartCard>
 
         <ChartCard
@@ -350,16 +364,18 @@ const PLATFORMS = [
   { key: "web", label: "Web", color: "#86b6ef" },
   { key: "android", label: "Android", color: "#4cf0a8" },
   { key: "ios", label: "iOS", color: "#ffd34d" },
+  { key: "lagoslife", label: "Lagos Life", color: "#f5c443" },
 ];
 
-/** Web vs mobile: who used each app and who played on it, as totals for the range and per day. */
+/** Web vs mobile vs Lagos Life: who used each app and who played on it, as totals for the range and per day. */
 function Platforms({ r, days }: { r: AnalyticsReport; days: string[] }) {
   const p = r.platforms;
   if (!p) return null;
   const total = (key: string) => p.totals.find((t) => t.platform === key) ?? { platform: key, active: 0, played: 0, matches: 0 };
   const mobile = ["android", "ios"].map(total).reduce((a, t) => ({ active: a.active + t.active, played: a.played + t.played, matches: a.matches + t.matches }), { active: 0, played: 0, matches: 0 });
   const web = total("web");
-  const shown = PLATFORMS.filter((x) => x.key !== "ios" || total("ios").active + total("ios").played > 0);
+  const lagos = total("lagoslife");
+  const shown = PLATFORMS.filter((x) => !["ios", "lagoslife"].includes(x.key) || total(x.key).active + total(x.key).played > 0);
   const at = (d: string, key: string) => p.days.find((x) => x.day === d && x.platform === key);
   return (
     <div className="mt-5 grid gap-5 xl:grid-cols-[1fr_1.6fr]">
@@ -368,10 +384,17 @@ function Platforms({ r, days }: { r: AnalyticsReport; days: string[] }) {
         <Kpi label="Played on mobile" value={fmtInt(mobile.played)} sub={`${fmtInt(mobile.active)} used it · ${compact(mobile.matches)} matches`} def="People who sat down at a match from the Android or iOS app in the range (including offline games against the computer), how many opened the app, and the matches played there." tone="#4cf0a8" />
         <Kpi label="Web only · mobile only" value={`${fmtInt(p.webOnly)} · ${fmtInt(p.mobileOnly)}`} sub="people in the range" def="People who used only the website, and people who used only the phone app, in the range." />
         <Kpi label="Both" value={fmtInt(p.both)} sub="used web and mobile" def="People who used the website and the phone app in the range (same player id)." tone="#ffd34d" />
+        <Kpi
+          label="Played in Lagos Life"
+          value={fmtInt(lagos.played)}
+          sub={`${fmtInt(p.lagosLife ?? lagos.active)} used it · ${compact(lagos.matches)} matches`}
+          def="People who sat down at a match inside Lagos Life's Games app in the range, how many opened the game there, and the matches they played. Lagos Life accounts only play there, so they are never counted as web."
+          tone="#f5c443"
+        />
       </section>
       <ChartCard
-        title="Web vs mobile"
-        def="People who played at least one match each day, by the app they sat down from (a player on both counts once in each). How many opened each app and the matches played are in the tooltip and table. Older app builds are recognised by their network signature."
+        title="Web vs mobile vs Lagos Life"
+        def="People who played at least one match each day, by the app they sat down from (a player on both counts once in each; Lagos Life is its own column). How many opened each app and the matches played are in the tooltip and table. Older app builds are recognised by their network signature."
         csv={{ name: `platforms-${r.from}-${r.to}`, rows: p.days.map((x) => ({ day: x.day, platform: x.platform, used: x.active, played: x.played, matches: x.matches })) }}
       >
         <ColumnChart
@@ -394,6 +417,7 @@ function TopPlayers({ r }: { r: AnalyticsReport }) {
           <Link href={`/admin/players?q=${encodeURIComponent(p.username ?? p.displayName)}`} className="min-w-0 flex-1 truncate font-black text-cream hover:text-yellow">
             {p.displayName} {p.username && <span className="font-bold text-muted">@{p.username}</span>}
             {p.role === "guest" && <span className="ml-1 rounded-full bg-white/5 px-1.5 text-[9px] uppercase text-muted">guest</span>}
+            {p.lagosLife && <span className="ml-1 rounded-full bg-[#f5c443]/15 px-1.5 text-[9px] font-black uppercase text-[#f5c443]">Lagos Life</span>}
           </Link>
           <span className="digits w-24 text-right font-bold text-soft">
             {p.matches} <span className="text-muted">m</span> · {p.wins} <span className="text-muted">w</span>

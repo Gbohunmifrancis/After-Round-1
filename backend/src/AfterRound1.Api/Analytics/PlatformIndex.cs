@@ -4,11 +4,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AfterRound1.Api.Analytics;
 
-/// <summary>The apps a player used in the window (any of web, android, ios) and the one they used most recently.</summary>
+/// <summary>The apps a player used in the window (any of web, android, ios, lagoslife) and the one they used most recently.</summary>
 public sealed record PlayerPlatforms(IReadOnlyList<string> Platforms, string Last)
 {
     public bool Web => Platforms.Contains(ClientPlatform.Web);
     public bool Mobile => Platforms.Contains(ClientPlatform.Android) || Platforms.Contains(ClientPlatform.Ios);
+    public bool LagosLife => Platforms.Contains(ClientPlatform.LagosLife);
 }
 
 /// <summary>
@@ -24,15 +25,21 @@ public sealed class PlatformIndex
     private readonly Db _db;
     private readonly GameCalendar _calendar;
     private readonly ISystemClock _clock;
+    private readonly InMemoryStore? _store;
     private readonly object _gate = new();
     private (DateTimeOffset BuiltAt, IReadOnlyDictionary<string, PlayerPlatforms> Map)? _cache;
 
-    public PlatformIndex(Db db, GameCalendar calendar, ISystemClock clock)
+    public PlatformIndex(Db db, GameCalendar calendar, ISystemClock clock, InMemoryStore? store = null)
     {
         _db = db;
         _calendar = calendar;
         _clock = clock;
+        _store = store;
     }
+
+    /// <summary>Lagos Life accounts only ever play inside Lagos Life (days recorded before it was its own platform say "web").</summary>
+    private string PlatformOf(string playerId, string platform) =>
+        _store is not null && _store.Players.TryGetValue(playerId, out var p) && p.IsVatar ? ClientPlatform.LagosLife : platform;
 
     /// <summary>Drops the cached index so the next read rebuilds it (tests; the dashboard just waits up to a minute).</summary>
     public void Invalidate()
@@ -62,7 +69,8 @@ public sealed class PlatformIndex
             .ToList());
         var map = rows.GroupBy(r => r.PlayerId).ToDictionary(
             g => g.Key,
-            g => new PlayerPlatforms(g.Select(r => r.Platform).OrderBy(p => p, StringComparer.Ordinal).ToList(), g.MaxBy(r => r.Last)!.Platform));
+            g => new PlayerPlatforms(g.Select(r => PlatformOf(r.PlayerId, r.Platform)).Distinct().OrderBy(p => p, StringComparer.Ordinal).ToList(),
+                PlatformOf(g.Key, g.MaxBy(r => r.Last)!.Platform)));
         lock (_gate)
         {
             _cache = (now, map);
@@ -71,13 +79,14 @@ public sealed class PlatformIndex
         return map;
     }
 
-    /// <summary>Whether a player matches the admin filter: web, mobile, both, android or ios (anything else matches everyone).</summary>
+    /// <summary>Whether a player matches the admin filter: web, mobile, both, android, ios or lagoslife (anything else matches everyone).</summary>
     public static bool Matches(PlayerPlatforms? p, string? filter) => (filter?.Trim().ToLowerInvariant()) switch
     {
         null or "" or "all" => true,
         "web" => p?.Web == true,
         "mobile" => p?.Mobile == true,
         "both" => p is { Web: true, Mobile: true },
+        "lagoslife" => p?.LagosLife == true,
         "android" or "ios" => p?.Platforms.Contains(filter.Trim().ToLowerInvariant()) == true,
         _ => true,
     };

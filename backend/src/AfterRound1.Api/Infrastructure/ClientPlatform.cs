@@ -1,7 +1,8 @@
 namespace AfterRound1.Api.Infrastructure;
 
 /// <summary>
-/// Which app a request came from, for the web vs mobile analytics: <c>web</c>, <c>android</c>, <c>ios</c> or <c>unknown</c>. The clients
+/// Which app a request came from, for the web vs mobile analytics: <c>web</c>, <c>android</c>, <c>ios</c>, <c>lagoslife</c> or <c>unknown</c>.
+/// Lagos Life is decided by the account (players who came in from Lagos Life only ever play inside its frame), see <see cref="For"/>. The clients
 /// say so in the <c>X-Client-Platform</c> header (hub connections: the <c>client</c> query parameter, since browsers can't set headers on a
 /// WebSocket). Builds from before the header are told apart by their user agent: the Android app's HTTP stack is OkHttp, browsers are Mozilla.
 /// </summary>
@@ -11,6 +12,7 @@ public static class ClientPlatform
     public const string Web = "web";
     public const string Android = "android";
     public const string Ios = "ios";
+    public const string LagosLife = "lagoslife";
     public const string Unknown = "unknown";
 
     public static string From(HttpContext? http)
@@ -45,8 +47,15 @@ public static class ClientPlatform
         "web" => Web,
         "android" => Android,
         "ios" => Ios,
+        "lagoslife" => LagosLife,
         _ => null,
     };
 
     public static bool IsMobile(string platform) => platform is Android or Ios;
+
+    /// <summary>The platform for a signed-in player: <see cref="LagosLife"/> for Lagos Life accounts, otherwise what the request says.</summary>
+    public static string For(HttpContext? http, string playerId) =>
+        http?.RequestServices.GetService(typeof(InMemoryStore)) is InMemoryStore store && store.Players.TryGetValue(playerId, out var p) && p.IsVatar
+            ? LagosLife
+            : From(http);
 }

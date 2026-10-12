@@ -286,7 +286,7 @@ public static class GameContentEndpoints
         // Players with their presence (Online / InMatch / Spectating / Offline) and last seen, from the shared in-memory presence snapshot:
         // filter by status (all, online, Online, InMatch, Spectating, Offline) and role (admin, player, guest, bot, humans), sort by status
         // (default), lastSeen, lastSeenAsc or name. The dashboard polls it every ~15 s; see PresenceService.AdminDirectory.
-        // Guests stay out of the list (and the counts) unless role=guest. platform=web|mobile|both|android|ios keeps players who used that
+        // Guests stay out of the list (and the counts) unless role=guest. platform=web|mobile|both|android|ios|lagoslife keeps players who used that
         // app in the last 30 days; each row carries the apps it used (Analytics/PlatformIndex).
         admin.MapGet("/players", (string? q, string? status, string? role, string? sort, string? platform, int? skip, int? take, PresenceService presence, EconomyService economy,
             AfterRound1.Api.Analytics.PlatformIndex platforms, InMemoryStore store) =>
@@ -311,6 +311,7 @@ public static class GameContentEndpoints
                     both = accounts.Count(a => a is { Web: true, Mobile: true }),
                     webOnly = accounts.Count(a => a is { Web: true, Mobile: false }),
                     mobileOnly = accounts.Count(a => a is { Web: false, Mobile: true }),
+                    lagosLife = accounts.Count(a => a.LagosLife),
                     windowDays = AfterRound1.Api.Analytics.PlatformIndex.WindowDays,
                 },
                 players = dir.Rows.Select(x => new
