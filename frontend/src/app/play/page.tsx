@@ -68,14 +68,14 @@ export default function PlayPage() {
 
   useEffect(() => () => void api.leaveQueue().catch(() => undefined), []);
 
-  // Lagos Life's missions and league cards link here with ?people=1: start looking for a real player straight away.
+  // The league and missions cards link here with ?people=1: start looking for a real player straight away.
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!vatar || !player || autoStarted.current || new URLSearchParams(window.location.search).get("people") !== "1") return;
+    if (!player || autoStarted.current || new URLSearchParams(window.location.search).get("people") !== "1") return;
     autoStarted.current = true;
     queueMicrotask(() => void start());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vatar, player]);
+  }, [player]);
 
   async function start() {
     setError(null);

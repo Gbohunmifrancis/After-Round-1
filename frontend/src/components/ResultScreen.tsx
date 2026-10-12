@@ -194,9 +194,9 @@ export function ResultScreen({ match, me, onRematch }: Props) {
           </button>
         </div>
       </div>
-      {/* Lagos Life: how today's missions and this week's league stand after this match. */}
+      {/* How this week's league stands after this match (and, in Lagos Life, today's missions). */}
       {vatar && <LagosMissionsCard />}
-      {vatar && <LagosLeagueCard />}
+      <LagosLeagueCard />
       {match.rematchRequestedBy.length > 0 && !rematchId && (
         <p className="mt-3 text-center text-xs text-muted">Rematch requested by {match.rematchRequestedBy.map((id) => (id === me ? "you" : match.players.find((p) => p.playerId === id)?.displayName)).join(", ")}.</p>
       )}

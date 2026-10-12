@@ -8,11 +8,13 @@ using Microsoft.Extensions.Options;
 namespace AfterRound1.Api.Economy;
 
 /// <summary>
-/// Weekly leagues for Lagos Life players (section "Leagues"): Bronze, Silver, Gold, Diamond, Crown. Everyone starts in Bronze. A player's
-/// first counted Round Points of the week (matches against people, daily missions) put them in a group of <see cref="GroupSize"/> in their
-/// league, filled in the order people join. When the Lagos week ends (Sunday midnight) the top <see cref="PromoteTop"/> of each group move
-/// up and the bottom <see cref="RelegateBottom"/> drop down (a group that isn't full moves the same share of its size: 1 in 6), and the top 3
-/// win the league's coins. Skipping a week keeps your league.
+/// Weekly leagues (section "Leagues"): Bronze, Silver, Gold, Diamond, Crown, for every player with an account (web, app and Lagos Life
+/// together; not guests or bots). Everyone starts in Bronze. A player's first counted Round Points of the week (matches against people,
+/// and Lagos Life's daily missions) put them in a group of <see cref="GroupSize"/> in their league, filled in the order people join. When
+/// the Lagos week ends (Sunday midnight) the top <see cref="PromoteTop"/> of each group move up and the bottom <see cref="RelegateBottom"/>
+/// drop down (a group that isn't full moves the same share of its size: 1 in 6). The top 3 places pay the league's coins, but only to Lagos
+/// Life players: everyone else ranks and moves like anybody, and a top-3 finish tells them what they would have won playing from Lagos
+/// Life. Skipping a week keeps your league.
 /// </summary>
 public sealed class LeagueOptions
 {
@@ -28,6 +30,9 @@ public sealed class LeagueOptions
     public long[] GoldPrizes { get; set; } = [300, 200, 120];
     public long[] DiamondPrizes { get; set; } = [700, 450, 250];
     public long[] CrownPrizes { get; set; } = [1_500, 1_000, 500];
+
+    /// <summary>Where players outside Lagos Life are sent to play for the prizes.</summary>
+    public string LagosLifeUrl { get; set; } = "https://lagoslife.app";
 
     public long[] PrizesFor(int tier) => tier switch
     {
@@ -74,11 +79,14 @@ public static class Leagues
 /// <summary>A Lagos week: Monday 00:00 to the next Monday 00:00, Lagos time, labelled by its ISO week (<c>2026-W42</c>).</summary>
 public sealed record LeagueWeek(string Label, DateTimeOffset Start, DateTimeOffset End);
 
-public sealed record LeagueRowView(int Rank, string PlayerId, string DisplayName, string AvatarId, long Points, bool IsMe, string? Zone);
+/// <summary><paramref name="LagosLife"/>: plays from Lagos Life, so a top-3 finish pays coins.</summary>
+public sealed record LeagueRowView(int Rank, string PlayerId, string DisplayName, string AvatarId, long Points, bool IsMe, string? Zone, bool LagosLife = false);
 
 public sealed record LeagueTierView(int Tier, string Name, IReadOnlyList<long> Prizes);
 
-public sealed record LeagueResultView(string Week, int Tier, string League, int Rank, int Size, string Outcome, int NewTier, string NewLeague, long PrizeCoins);
+/// <summary><paramref name="MissedPrizeCoins"/>: what a top-3 finish would have paid from Lagos Life (players outside it win no coins).</summary>
+public sealed record LeagueResultView(string Week, int Tier, string League, int Rank, int Size, string Outcome, int NewTier, string NewLeague, long PrizeCoins,
+    long MissedPrizeCoins = 0);
 
 public sealed record LeagueView(
     string Week,
@@ -91,7 +99,10 @@ public sealed record LeagueView(
     int RelegateBottom,
     IReadOnlyList<LeagueRowView>? Group,
     LeagueRowView? Me,
-    LeagueResultView? Last);
+    LeagueResultView? Last,
+    bool PrizeEligible,
+    bool CanJoin,
+    string LagosLifeUrl);
 
 /// <summary>
 /// League membership and points. <see cref="AddPoints"/> runs inside the ledger transaction that credits the Round Points
@@ -116,6 +127,12 @@ public sealed class LeagueService
     }
 
     public LeagueOptions Options => _o;
+
+    /// <summary>Plays in the leagues: any account (web, app or Lagos Life), never a guest or a bot.</summary>
+    public bool CanPlay(Player? p) => p is { IsBot: false, IsGuest: false };
+
+    /// <summary>Wins the league's coins for a top-3 finish: Lagos Life players only.</summary>
+    public static bool PrizeEligible(Player? p) => p is { IsVatar: true, IsBot: false };
 
     public LeagueWeek WeekOf(DateTimeOffset at)
     {
@@ -211,8 +228,10 @@ public sealed class LeagueService
         }
 
         var (outcome, newTier) = m.Outcome is { } o ? (o, o == "up" ? Math.Min(m.Tier + 1, Leagues.Top) : o == "down" ? Math.Max(m.Tier - 1, 0) : m.Tier) : Leagues.Outcome(rank, size, m.Tier, _o);
-        var prize = m.SettledAt is not null ? m.PrizeCoins : Leagues.Prize(rank, m.Tier, _o);
-        return new LeagueResultView(m.Week, m.Tier, Leagues.Name(m.Tier), rank, size, outcome, newTier, Leagues.Name(newTier), prize);
+        var placePrize = Leagues.Prize(rank, m.Tier, _o);
+        var eligible = PrizeEligible(_store.Players.GetValueOrDefault(m.PlayerId));
+        var prize = m.SettledAt is not null ? m.PrizeCoins : eligible ? placePrize : 0;
+        return new LeagueResultView(m.Week, m.Tier, Leagues.Name(m.Tier), rank, size, outcome, newTier, Leagues.Name(newTier), prize, eligible ? 0 : placePrize);
     }
 
     /// <summary>The player's league page: this week's group (if they've joined one), their league, the prizes and last week's result.</summary>
@@ -240,14 +259,15 @@ public sealed class LeagueService
                     var rank = i + 1;
                     var zone = rank <= up && tier < Leagues.Top ? "up" : rank > members.Count - down && rank > up && tier > 0 ? "down" : null;
                     var p = _store.Players.GetValueOrDefault(m.PlayerId);
-                    return new LeagueRowView(rank, m.PlayerId, p?.DisplayName ?? "Player", p?.AvatarId ?? "", m.Points, m.PlayerId == playerId, zone);
+                    return new LeagueRowView(rank, m.PlayerId, p?.DisplayName ?? "Player", p?.AvatarId ?? "", m.Points, m.PlayerId == playerId, zone, PrizeEligible(p));
                 }).ToList();
                 me = group.FirstOrDefault(r => r.IsMe);
             }
 
             var tiers = Enumerable.Range(0, Leagues.Top + 1).Select(t => new LeagueTierView(t, Leagues.Name(t), _o.PrizesFor(t))).ToList();
+            var viewer = _store.Players.GetValueOrDefault(playerId);
             return new LeagueView(week.Label, week.End, tier, Leagues.Name(tier), tiers, _o.GroupSize, _o.PromoteTop, _o.RelegateBottom, group, me,
-                last is not null && previous!.Week == WeekOf(week.Start.AddDays(-1)).Label ? last : null);
+                last is not null && previous!.Week == WeekOf(week.Start.AddDays(-1)).Label ? last : null, PrizeEligible(viewer), CanPlay(viewer), _o.LagosLifeUrl);
         });
     }
 
@@ -333,8 +353,10 @@ public sealed class LeagueSettlementService : BackgroundService
 
             var (outcome, newTier) = Leagues.Outcome(rank, members.Count, m.Tier, o);
             var player = _store.Players.GetValueOrDefault(m.PlayerId);
-            // Suspended players keep their place but win nothing.
-            var prize = player is null || player.IsBot || player.IsSuspendedAt(now) ? 0 : Leagues.Prize(rank, m.Tier, o);
+            // Prizes are for Lagos Life players; suspended players keep their place but win nothing. A place's prize is never handed down.
+            var placePrize = Leagues.Prize(rank, m.Tier, o);
+            var prize = !LeagueService.PrizeEligible(player) || player!.IsSuspendedAt(now) ? 0 : placePrize;
+            var missed = player is not null && !LeagueService.PrizeEligible(player) ? placePrize : 0;
             _db.Tx(ctx =>
             {
                 _db.LockPlayer(m.PlayerId);
@@ -358,7 +380,7 @@ public sealed class LeagueSettlementService : BackgroundService
 
                 if (player is not null)
                 {
-                    var (title, body) = Notice(m, rank, members.Count, outcome, newTier, prize);
+                    var (title, body) = Notice(m, rank, members.Count, outcome, newTier, prize, missed);
                     // A drop is news, not a celebration (the app shows "league_down" without confetti).
                     _notices.Add(m.PlayerId, outcome == "down" ? "league_down" : "league", title, body, coins: prize > 0 ? prize : null);
                 }
@@ -372,11 +394,12 @@ public sealed class LeagueSettlementService : BackgroundService
         _log.LogInformation("League group {GroupId} settled ({Members} players)", groupId, members.Count);
     }
 
-    private static (string Title, string Body) Notice(LeagueMemberRow m, int rank, int size, string outcome, int newTier, long prize)
+    private static (string Title, string Body) Notice(LeagueMemberRow m, int rank, int size, string outcome, int newTier, long prize, long missed)
     {
         var league = Leagues.Name(m.Tier);
         var placed = $"You finished #{rank} of {size} in your {league} League group for {m.Week}.";
-        var coins = prize > 0 ? $" {prize:N0} Game Coins are yours." : "";
+        // Outside Lagos Life a top-3 finish pays nothing: say what it would have paid, and where to play for it.
+        var coins = prize > 0 ? $" {prize:N0} Game Coins are yours." : missed > 0 ? $" Play the league from Lagos Life and that finish wins {missed:N0} Game Coins." : "";
         return outcome switch
         {
             "up" => ($"Promoted to {Leagues.Name(newTier)} League!", $"{placed}{coins} The {Leagues.Name(newTier)} League pays bigger prizes."),

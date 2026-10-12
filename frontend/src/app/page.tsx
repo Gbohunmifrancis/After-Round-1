@@ -240,9 +240,9 @@ export default function HomePage() {
       </div>
 
       {!vatar && <InstallPrompt />}
-      {/* Lagos Life: today's missions, this week's league and the Crown of Lagos race. */}
+      {/* Lagos Life: today's missions and the Crown of Lagos race; the weekly league is for everyone. */}
       {vatar && <LagosMissionsCard />}
-      {vatar && <LagosLeagueCard />}
+      <LagosLeagueCard />
       {vatar && <LagosCrownCard />}
 
       <DailyChest />

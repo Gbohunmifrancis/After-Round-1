@@ -122,12 +122,49 @@ public class LagosMissionsAndLeaguesTests : IClassFixture<LagosLeagueFactory>
     }
 
     [Fact]
-    public async Task Missions_and_leagues_are_for_Lagos_Life_players_only()
+    public async Task Missions_are_for_Lagos_Life_players_but_the_league_is_for_everyone()
     {
         var (web, webId) = await _factory.PlayerAsync("Web Player");
         Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync("/api/v1/lagos/missions")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync("/api/v1/lagos/league")).StatusCode);
         Assert.Empty(_factory.Services.GetRequiredService<MissionService>().Record(webId, Enum.GetValues<MissionKind>().ToDictionary(k => k, _ => 50)));
+
+        var league = await web.GetFromJsonAsync<LeagueView>("/api/v1/leagues", Json);
+        Assert.Equal("Bronze", league!.League);
+        Assert.True(league.CanJoin);
+        Assert.False(league.PrizeEligible);
+        Assert.StartsWith("https://", league.LagosLifeUrl);
+
+        var (lagos, _) = await LagosAsync("Lagos Viewer");
+        Assert.True((await lagos.GetFromJsonAsync<LeagueView>("/api/v1/leagues", Json))!.PrizeEligible);
+    }
+
+    [Fact]
+    public async Task Players_outside_Lagos_Life_rank_and_move_but_the_coins_go_only_to_Lagos_Life_players()
+    {
+        var leagues = _factory.Services.GetRequiredService<LeagueService>();
+        var settlement = _factory.Services.GetRequiredService<LeagueSettlementService>();
+        var at = DateTimeOffset.UtcNow.AddDays(-7 * 40);
+
+        var (web, webId) = await _factory.PlayerAsync("Web Champion");
+        var (l1, l1Id) = await LagosAsync("Lagos Second");
+        var (l2, l2Id) = await LagosAsync("Lagos Third");
+        var (l3, l3Id) = await LagosAsync("Lagos Fourth");
+        leagues.AddPoints(webId, 900, at);
+        leagues.AddPoints(l1Id, 800, at.AddMinutes(1));
+        leagues.AddPoints(l2Id, 700, at.AddMinutes(2));
+        leagues.AddPoints(l3Id, 600, at.AddMinutes(3));
+        settlement.SettleFinishedWeeks();
+
+        async Task<long> Prize(HttpClient c) => (await Ledger(c)).EnumerateArray()
+            .Where(e => e.GetProperty("reasonCode").GetString() == "league_prize").Sum(e => e.GetProperty("amount").GetInt64());
+        // First place is the web player's: promoted, no coins, and told what Lagos Life would have paid. Places are never handed down.
+        Assert.Equal(0, await Prize(web));
+        Assert.Equal(1, leagues.View(webId).Tier);
+        Assert.Equal(30, await Prize(l1));
+        Assert.Equal(20, await Prize(l2));
+        Assert.Equal(0, await Prize(l3));
+        var notices = await web.GetFromJsonAsync<JsonElement>("/api/v1/me/notices");
+        Assert.Contains(notices.EnumerateArray(), n => n.GetProperty("kind").GetString() == "league" && n.GetProperty("body").GetString()!.Contains("Lagos Life"));
     }
 
     [Fact]
@@ -177,11 +214,15 @@ public class LagosMissionsAndLeaguesTests : IClassFixture<LagosLeagueFactory>
             Assert.Contains(env.Match.Result!.Rewards[aId].Lines, r => r.Label == $"Mission: {m.Title}");
         }
 
-        // The match's Round Points (and any mission's) put A in a Bronze group this week.
-        var league = await a.GetFromJsonAsync<LeagueView>("/api/v1/lagos/league", Json);
+        // The match's Round Points (and any mission's) put A in a Bronze group this week, and the web player B too (leagues are for
+        // everyone; only Lagos Life players are marked for the prizes).
+        var league = await a.GetFromJsonAsync<LeagueView>("/api/v1/leagues", Json);
         Assert.NotNull(league!.Me);
         Assert.True(league.Me!.Points > 0);
-        Assert.Contains(league.Group!, r => r.PlayerId == aId && r.IsMe);
+        Assert.Contains(league.Group!, r => r.PlayerId == aId && r.IsMe && r.LagosLife);
+        var webLeague = await b.GetFromJsonAsync<LeagueView>("/api/v1/leagues", Json);
+        Assert.NotNull(webLeague!.Me);
+        Assert.False(webLeague.Me!.LagosLife);
     }
 
     [Fact]

@@ -222,8 +222,8 @@ public sealed class EconomyService
                 _boards.AddScore(LagosLifeEconomy.Board, balance.PlayerId, amount, now);
             }
 
-            // Lagos Life's weekly leagues: matches against people and daily missions (Economy/Leagues.cs).
-            if (owner is { IsVatar: true, IsBot: false } && (LagosLifeEconomy.CountsOnBoard(reasonCode) || reasonCode == MissionService.RewardReason))
+            // Weekly leagues, for every account: matches against people, and Lagos Life's daily missions (Economy/Leagues.cs).
+            if (owner is { IsBot: false } && (LagosLifeEconomy.CountsOnBoard(reasonCode) || reasonCode == MissionService.RewardReason))
             {
                 _leagues?.AddPoints(balance.PlayerId, amount, now);
             }

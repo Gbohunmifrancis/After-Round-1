@@ -148,8 +148,8 @@ export const gameApi = {
   lagosCrown: () => call<LagosCrownView>("/lagos/crown"),
   /** Lagos Life daily missions: three a day, refreshed at midnight Lagos time. */
   lagosMissions: () => call<LagosMissionsView>("/lagos/missions"),
-  /** Lagos Life weekly league: your league, your group of 30 and last week's result. */
-  lagosLeague: () => call<LagosLeagueView>("/lagos/league"),
+  /** The weekly league (everyone with an account): your league, your group of 30 and last week's result. Coins go to Lagos Life players. */
+  leagues: () => call<LagosLeagueView>("/leagues"),
 };
 
 /** GET /lagos/missions. */
@@ -182,9 +182,11 @@ export interface LagosLeagueRow {
   points: number;
   isMe: boolean;
   zone: "up" | "down" | null;
+  /** Plays from Lagos Life: a top-3 finish pays coins. */
+  lagosLife: boolean;
 }
 
-/** GET /lagos/league. tier: 0 Bronze … 4 Crown. */
+/** GET /leagues. tier: 0 Bronze … 4 Crown. */
 export interface LagosLeagueView {
   week: string;
   endsAt: string;
@@ -196,7 +198,14 @@ export interface LagosLeagueView {
   relegateBottom: number;
   group: LagosLeagueRow[] | null;
   me: LagosLeagueRow | null;
-  last: { week: string; tier: number; league: string; rank: number; size: number; outcome: "up" | "down" | "stay"; newTier: number; newLeague: string; prizeCoins: number } | null;
+  /** missedPrizeCoins: what the finish would have paid from Lagos Life (players outside it win no coins). */
+  last: { week: string; tier: number; league: string; rank: number; size: number; outcome: "up" | "down" | "stay"; newTier: number; newLeague: string; prizeCoins: number; missedPrizeCoins: number } | null;
+  /** The viewer plays from Lagos Life, so a top-3 finish pays them coins. */
+  prizeEligible: boolean;
+  /** The viewer can join a group (an account, not a guest). */
+  canJoin: boolean;
+  /** Where players outside Lagos Life go to play for the prizes. */
+  lagosLifeUrl: string;
 }
 
 /** GET /lagos/crown. */

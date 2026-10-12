@@ -446,18 +446,18 @@ public static class ApiEndpoints
             });
         }).RequireAuthorization();
 
-        // Lagos Life daily missions (three a day, Lagos midnight) and weekly leagues (groups of 30, Bronze to Crown). Lagos Life players
-        // only: Economy/Missions.cs, Economy/Leagues.cs.
+        // Lagos Life daily missions (three a day, Lagos midnight; Lagos Life players only, Economy/Missions.cs) and the weekly leagues
+        // (groups of 30, Bronze to Crown; Economy/Leagues.cs).
         api.MapGet("/lagos/missions", (ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Economy.MissionService missions) =>
         {
             var me = players.Require(user.PlayerId());
             return me.IsVatar ? Results.Ok(missions.View(me.Id)) : Results.NotFound();
         }).RequireAuthorization();
+        // Weekly leagues are for everyone with an account (web, app, Lagos Life); the coins go to Lagos Life players only.
+        api.MapGet("/leagues", (ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Economy.LeagueService leagues) =>
+            Results.Ok(leagues.View(players.Require(user.PlayerId()).Id))).RequireAuthorization();
         api.MapGet("/lagos/league", (ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Economy.LeagueService leagues) =>
-        {
-            var me = players.Require(user.PlayerId());
-            return me.IsVatar ? Results.Ok(leagues.View(me.Id)) : Results.NotFound();
-        }).RequireAuthorization();
+            Results.Ok(leagues.View(players.Require(user.PlayerId()).Id))).RequireAuthorization();
 
         // ---- Payments -------------------------------------------------------
         api.MapPost("/orders", async (OrderRequest req, ClaimsPrincipal user, PlayerService players, PaymentService payments, AccountSecurity security, CancellationToken ct) =>

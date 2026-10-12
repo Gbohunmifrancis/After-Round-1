@@ -42,6 +42,7 @@ const TILES: { href: string; label: string; icon: ReactNode; tone: string }[] = 
 
 const ROWS: { href: string; label: string; icon: IconName }[] = [
   { href: "/leaderboard", label: "Leaderboard", icon: "trophy" },
+  { href: "/league", label: "Weekly league", icon: "trophy" },
   { href: "/shop", label: "Shop · hands & characters", icon: "bag" },
 ];
 
