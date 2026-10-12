@@ -309,13 +309,14 @@ export default function MatchScreen() {
         </Title>
       </View>
     ) : phase === "Reveal" && reveal ? (
-      <View style={{ alignItems: "center" }}>
+      // At the board's near edge (the one stretch of rim no seat uses), on one line, so it never covers the hands in the middle.
+      <View style={s.revealPill}>
         <Text style={s.total}>TOTAL</Text>
-        <Title size={50} tone="gold">
+        <Title size={28} tone="gold">
           {stage === null || stage === "ready" || stage === "set" ? "–" : reveal.rawTotal}
         </Title>
         {stage === "done" && (
-          <Text style={[s.verdict, { borderColor: iWon ? C.greenGlow : reveal.winners.length ? C.coral : C.cream, color: iWon ? C.greenGlow : reveal.winners.length ? C.coral : C.cream }]}>{iWon ? "WIN" : reveal.winners.length ? "MISS" : "NOBODY"}</Text>
+          <Text style={[s.verdict, { marginTop: 0, fontSize: 15, borderColor: iWon ? C.greenGlow : reveal.winners.length ? C.coral : C.cream, color: iWon ? C.greenGlow : reveal.winners.length ? C.coral : C.cream }]}>{iWon ? "WIN" : reveal.winners.length ? "MISS" : "NOBODY"}</Text>
         )}
       </View>
     ) : null;
@@ -444,6 +445,7 @@ export default function MatchScreen() {
                     onPick={(t) => void pickTarget(t)}
                     onStage={(st) => setRevealUi({ key: reveal?.key ?? null, stage: st })}
                     center={center}
+                    centerSpot={phase === "Reveal" ? "near" : "middle"}
                     fallback={flat}
                     beatMs={chant.beatMs}
                   />
@@ -626,6 +628,7 @@ const s = StyleSheet.create({
   centerPill: { alignItems: "center", borderRadius: 999, backgroundColor: "rgba(10,14,34,0.7)", paddingHorizontal: 14, paddingVertical: 4 },
   centerLabel: { fontFamily: F.bodyBlack, fontSize: 9, letterSpacing: 2, color: C.muted },
   total: { fontFamily: F.heading, fontSize: 13, letterSpacing: 2, color: C.cream },
+  revealPill: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 999, backgroundColor: "rgba(10,14,34,0.85)", paddingLeft: 12, paddingRight: 6, paddingVertical: 3 },
   verdict: { fontFamily: F.title, fontSize: 18, borderWidth: 2, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 1, marginTop: 2, backgroundColor: "rgba(0,0,0,0.3)" },
   dropped: { fontFamily: F.bodyBlack, fontSize: 12, color: C.greenGlow, textAlign: "center" },
   revealLine: { fontFamily: F.heading, fontSize: 17, textAlign: "center", marginTop: 4 },

@@ -986,6 +986,10 @@ export class TableWorld {
     const center = this.project(new THREE.Vector3(0, 0.25, 0));
     this.container.style.setProperty("--cx", `${center.x}px`);
     this.container.style.setProperty("--cy", `${center.y}px`);
+    // The board's near edge, which no seat uses (the reveal's total goes there, clear of the hands); kept inside the frame.
+    const near = this.project(new THREE.Vector3(0, 0.3, TABLE_R - 0.35));
+    this.container.style.setProperty("--nx", `${near.x}px`);
+    this.container.style.setProperty("--ny", `${Math.min(near.y, this.container.clientHeight - 30)}px`);
     for (const [key, el] of this.labels) {
       let p: { x: number; y: number } | null = null;
       if (key.startsWith("seat:")) {

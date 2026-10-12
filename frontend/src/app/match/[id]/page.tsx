@@ -217,7 +217,8 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   // The table's width is what actually fits: measured from the real content above and below it (the Oracle's Whisper included).
   const tableBox = useRef<HTMLDivElement>(null);
   const belowBox = useRef<HTMLDivElement>(null);
-  const fitWidth = useFitWidth(tableBox, belowBox, 0.92);
+  // Lagos Life's frame is short: the controls come up as sheets (below), so the table only needs a sliver of room under it.
+  const fitWidth = useFitWidth(tableBox, belowBox, 0.92, vatar ? 10 : 28);
   const duelState = duel.matchId === (match?.matchId ?? null) ? duel : { matchId: match?.matchId ?? null, seen: false, done: false };
   if (match?.phase === "SlapDuel" && !duelState.seen) setDuel({ ...duelState, seen: true });
 
@@ -389,9 +390,11 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const padRowPx = match.snapshot ? padRowHeight(match.snapshot.targets.length, vatar) : 48;
   // The turn prompt (or the waiting line) under the banner takes room too.
   const promptRoom = myTurn || match.overtime ? 96 : (match.waitingFor?.length ?? 0) > 0 ? 48 : 0;
-  // A crowded table's big board (5+ players, 25+ numbers): the pad comes up as a sheet over the bottom of the table while you pick,
-  // so the table keeps the size it needs for the hands instead of shrinking to make room for every number.
-  const padSheet = crowded && (match.snapshot?.targets.length ?? 0) > 24;
+  // The pad comes up as a sheet over the bottom of the table while you pick, and goes once you lock, so the table keeps the size it
+  // needs for the hands instead of shrinking to make room for the numbers: always in Lagos Life's short frame, and for a crowded
+  // table's big board (5+ players, 25+ numbers). In Lagos Life the finger row does the same.
+  const padSheet = vatar || (crowded && (match.snapshot?.targets.length ?? 0) > 24);
+  const fingerSheet = vatar;
   const tableReserveRaw = (watching ? 250 : phase === "FingerSelection" ? 380 : phase === "TargetSelection" ? (padSheet ? 380 : 320 + padRows * padRowPx) : 250) + promptRoom;
   // On small phones (< 680px tall) this could squish the table below 200px – cap it so there's always room.
   const tableReserve = Math.min(tableReserveRaw, 460);
@@ -420,6 +423,50 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         </div>
       </div>
   ) : null;
+
+  const fingerPanel =
+    match.snapshot && myPlayer ? (
+    <div className="mt-1">
+      {oracle.optional && !vatar && (
+        <div className="mb-1 flex justify-end">
+          <OracleToggle on={oracle.on} onToggle={oracle.toggle} />
+        </div>
+      )}
+      {oracle.hints && (
+        <div className="mb-2">
+          <OracleWhisper
+            whisper={oracle.whisper}
+            hints={oracle.hints}
+            whispersLeft={oracle.whispersLeft}
+            phase="FingerSelection"
+            roundIndex={match.roundIndex}
+            myTarget={mine?.target ?? match.selectedTargets[myId]}
+            names={names}
+            busy={oracle.busy}
+            onWhisper={oracle.spend}
+          />
+        </div>
+      )}
+      {lite && (
+        <p className="mb-1.5 text-center text-sm font-black text-cream">
+          Your number: <span className="digits text-lg text-yellow">{mine?.target ?? match.selectedTargets[myId] ?? "?"}</span>
+        </p>
+      )}
+      {!(fingerSheet && fingerLocked) && <FingerPicker compact feasibility={match.snapshot.playerFingers[myId]} selected={selectedFinger} locked={!!fingerLocked} skin={myPlayer.handSkin} onPick={pickFinger} notes={oracle.hints ? whisperNotes(oracle.whisper) : undefined} />}
+      {fingerLocked && <p className="mt-1.5 text-center text-xs font-black text-green-glow">Dropped · {match.fingerLocked.length}/{activeCount} hands in</p>}
+      <LoopOffer match={match} me={myId} myTarget={mine?.target ?? match.selectedTargets[myId]} />
+      {thirdEye && (
+        <ThirdEyePanel
+          usesLeft={thirdEye.usesLeft}
+          opponents={match.players.filter((p) => p.active && p.playerId !== myId)}
+          locked={match.fingerLocked}
+          peeks={mine?.peeks ?? {}}
+          busy={peekBusy}
+          onPeek={peek}
+        />
+      )}
+    </div>
+    ) : null;
 
   // Each player's number this round: the pad's owner marks while picking, then the locked numbers.
   const targetOf = (id: string): number | null => {
@@ -451,18 +498,19 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         <span className="title-3d digits gold text-3xl leading-none">{mine?.target ?? match.selectedTargets[myId] ?? "?"}</span>
       </div>
     ) : phase === "Reveal" && reveal ? (
-      <div className="flex flex-col items-center text-center">
-        <span className="heading text-sm tracking-[0.2em] text-cream">TOTAL</span>
-        <span key={stage === "done" ? "done" : "wait"} className="title-3d digits gold anim-pop text-6xl leading-none">
+      // At the board's near edge (the one stretch of rim no seat uses), on one line, so it never covers the hands in the middle.
+      <div className="flex items-center gap-2 whitespace-nowrap rounded-full bg-ink-deep/85 py-1 pl-3 pr-1.5 shadow-lg backdrop-blur-sm">
+        <span className="text-[10px] font-black tracking-[0.2em] text-cream/80">TOTAL</span>
+        <span key={stage === "done" ? "done" : "wait"} className="title-3d digits gold anim-pop text-3xl leading-none">
           {stage === null || stage === "ready" || stage === "set" ? "–" : reveal.rawTotal}
         </span>
-        {stage === "done" && (
-          <>
-            {reveal.transformedTotal !== reveal.rawTotal && <span className="heading text-sm text-green-glow">counts as {reveal.transformedTotal}</span>}
-            <span className={`anim-stamp mt-1 rounded-lg border-2 px-3 py-0.5 font-[family-name:var(--font-display)] text-xl ${iWon ? "border-green-glow bg-green/30 text-green-glow" : reveal.winners.length ? "border-coral bg-coral/20 text-coral" : "border-cream/50 bg-black/30 text-cream"}`}>
-              {iWon ? "WIN" : reveal.winners.length ? "MISS" : "NOBODY"}
-            </span>
-          </>
+        {stage === "done" && reveal.transformedTotal !== reveal.rawTotal && <span className="text-[11px] font-black text-green-glow">= {reveal.transformedTotal}</span>}
+        {stage === "done" ? (
+          <span className={`anim-stamp rounded-full border-2 px-2.5 py-0.5 font-[family-name:var(--font-display)] text-base leading-tight ${iWon ? "border-green-glow bg-green/30 text-green-glow" : reveal.winners.length ? "border-coral bg-coral/20 text-coral" : "border-cream/50 bg-black/30 text-cream"}`}>
+            {iWon ? "WIN" : reveal.winners.length ? "MISS" : "NOBODY"}
+          </span>
+        ) : (
+          <span className="w-1.5" />
         )}
       </div>
     ) : null;
@@ -620,6 +668,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
                 onPick={pickTarget}
                 onStage={(s, info) => setRevealUi({ key: reveal?.key ?? null, stage: s, running: info.running })}
                 center={center}
+                centerSpot={phase === "Reveal" ? "near" : "middle"}
                 fallback={flat}
                 beatMs={chant.beatMs}
               />
@@ -629,7 +678,9 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
           <div ref={belowBox}>
           {!vatar && <ChantStrip line={chant.line} />}
 
-          {phase === "Lobby" && (
+          {/* Lagos Life's short frame keeps everything under the table off it, so the table can take the room: the rules show on the
+              match's own card, and the round's result is on the board (the pill at its near edge and the tags on each hand). */}
+          {phase === "Lobby" && !vatar && (
             <div className="mt-2 flex flex-wrap justify-center gap-1.5">
               {match.ruleChips.map((c) => (
                 <span key={c} className="chip">
@@ -641,55 +692,14 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 
           {phase === "TargetSelection" && match.snapshot && !watching && !padSheet && targetPanel}
 
-          {phase === "FingerSelection" && match.snapshot && myPlayer && !watching && (
-            <div className="mt-1">
-              {oracle.optional && !vatar && (
-                <div className="mb-1 flex justify-end">
-                  <OracleToggle on={oracle.on} onToggle={oracle.toggle} />
-                </div>
-              )}
-              {oracle.hints && (
-                <div className="mb-2">
-                  <OracleWhisper
-                    whisper={oracle.whisper}
-                    hints={oracle.hints}
-                    whispersLeft={oracle.whispersLeft}
-                    phase="FingerSelection"
-                    roundIndex={match.roundIndex}
-                    myTarget={mine?.target ?? match.selectedTargets[myId]}
-                    names={names}
-                    busy={oracle.busy}
-                    onWhisper={oracle.spend}
-                  />
-                </div>
-              )}
-              {lite && (
-                <p className="mb-1.5 text-center text-sm font-black text-cream">
-                  Your number: <span className="digits text-lg text-yellow">{mine?.target ?? match.selectedTargets[myId] ?? "?"}</span>
-                </p>
-              )}
-              <FingerPicker compact feasibility={match.snapshot.playerFingers[myId]} selected={selectedFinger} locked={!!fingerLocked} skin={myPlayer.handSkin} onPick={pickFinger} notes={oracle.hints ? whisperNotes(oracle.whisper) : undefined} />
-              {fingerLocked && <p className="mt-1.5 text-center text-xs font-black text-green-glow">Dropped · {match.fingerLocked.length}/{activeCount} hands in</p>}
-              <LoopOffer match={match} me={myId} myTarget={mine?.target ?? match.selectedTargets[myId]} />
-              {thirdEye && (
-                <ThirdEyePanel
-                  usesLeft={thirdEye.usesLeft}
-                  opponents={match.players.filter((p) => p.active && p.playerId !== myId)}
-                  locked={match.fingerLocked}
-                  peeks={mine?.peeks ?? {}}
-                  busy={peekBusy}
-                  onPeek={peek}
-                />
-              )}
-            </div>
-          )}
+          {phase === "FingerSelection" && !watching && !fingerSheet && fingerPanel}
           {watching && (phase === "TargetSelection" || phase === "FingerSelection") && (
             <p className="wood-tile mt-2 flex items-center justify-center gap-2 px-3 py-2 text-center text-sm font-bold text-cream">
               <Icon name="eye" size={18} className="text-sky" /> {phase === "TargetSelection" ? `${match.targetLocked.length}/${activeCount} numbers locked` : `${match.fingerLocked.length}/${activeCount} hands locked`} · you&apos;re watching
             </p>
           )}
 
-          {phase === "Reveal" && (
+          {phase === "Reveal" && !vatar && (
             <p className="heading mt-1 text-center text-lg">
               {stage !== "done" ? (
                 <span className="text-cream/80">{copy.drop}</span>
@@ -739,9 +749,12 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         </div>
       )}
 
-      {phase === "TargetSelection" && !watching && padSheet && !finished && (
-        <div className="anim-sheet-up fixed inset-x-0 bottom-0 z-40 mx-auto max-w-[480px] rounded-t-3xl bg-gradient-to-b from-[#1d2350f2] to-[#0b0f2af7] px-3 pb-[calc(env(safe-area-inset-bottom)+10px)] pt-2 shadow-[0_-10px_30px_rgba(0,0,0,.55),0_-2px_0_#f6c744]">
-          {targetPanel}
+      {((phase === "TargetSelection" && padSheet) || (phase === "FingerSelection" && fingerSheet)) && !watching && !finished && (
+        <div
+          key={phase}
+          className={`anim-sheet-up fixed inset-x-0 bottom-0 z-40 mx-auto max-w-[480px] rounded-t-3xl px-3 pb-[calc(env(safe-area-inset-bottom)+10px)] pt-2 shadow-[0_-10px_30px_rgba(0,0,0,.45),0_-2px_0_#f6c744] ${vatar ? "bg-gradient-to-b from-[#1d2350d9] to-[#0b0f2af2] backdrop-blur-[2px]" : "bg-gradient-to-b from-[#1d2350f2] to-[#0b0f2af7]"}`}
+        >
+          {phase === "TargetSelection" ? targetPanel : fingerPanel}
         </div>
       )}
       {toast && (

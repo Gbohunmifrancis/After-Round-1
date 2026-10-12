@@ -46,6 +46,8 @@ interface Props {
   onPick: (target: number) => void;
   onStage?: (stage: RevealStage, info: { running: number; index: number; playerId?: string }) => void;
   center?: ReactNode;
+  /** Where `center` sits: the middle of the board, or its near edge (the reveal: clear of the hands, which reach the middle). */
+  centerSpot?: "middle" | "near";
   fallback: ReactNode;
   beatMs?: number;
 }
@@ -217,7 +219,7 @@ export function TableScene(props: Props) {
           );
         })}
       {center && labels && (
-        <View pointerEvents="none" style={[s.label, { left: 0, right: 0, top: labels.center.y - 40, alignItems: "center" }]}>
+        <View pointerEvents="none" style={[s.label, { left: 0, right: 0, alignItems: "center" }, props.centerSpot === "near" ? { top: labels.near.y - 20 } : { top: labels.center.y - 40 }]}>
           {center}
         </View>
       )}

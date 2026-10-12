@@ -39,6 +39,8 @@ export interface WorldState {
 
 export interface TableLabels {
   center: { x: number; y: number };
+  /** The board's near edge, which no seat uses (the reveal's total goes there, clear of the hands). */
+  near: { x: number; y: number };
   seats: Record<string, { x: number; y: number }>;
   tokens: Record<number, { x: number; y: number }>;
 }
@@ -991,7 +993,8 @@ export class TableWorld {
   private updateLabels() {
     if (!this.labelSink) return;
     const cam = this.labelCamera;
-    const out: TableLabels = { center: this.project(new THREE.Vector3(0, 0.25, 0), cam), seats: {}, tokens: {} };
+    const nearRim = this.project(new THREE.Vector3(0, 0.3, TABLE_R - 0.35), cam);
+    const out: TableLabels = { center: this.project(new THREE.Vector3(0, 0.25, 0), cam), near: { x: nearRim.x, y: Math.min(nearRim.y, this.size.h - 30) }, seats: {}, tokens: {} };
     const whole = this.framesWhole();
     for (const [id, seat] of this.seats) {
       const far = Math.cos(seat.angle);

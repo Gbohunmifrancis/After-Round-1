@@ -43,6 +43,8 @@ interface Props {
   onPick: (target: number) => void;
   onStage?: (stage: RevealStage, info: { running: number; index: number; playerId?: string }) => void;
   center?: ReactNode;
+  /** Where `center` sits: the middle of the board, or its near edge (the reveal: clear of the hands, which reach the middle). */
+  centerSpot?: "middle" | "near";
   /** Rendered instead of the 3D table when WebGL is unavailable. */
   fallback: ReactNode;
   /** One beat of the chant in ms: the reveal's slam lands on it. */
@@ -159,7 +161,7 @@ export function TableScene(props: Props) {
   const small = seats.length >= 5;
 
   return (
-    <div ref={container} className="relative mx-auto aspect-[1/0.92] w-full max-w-[760px] touch-manipulation select-none" style={{ ["--cx" as string]: "50%", ["--cy" as string]: "50%" }}>
+    <div ref={container} className="relative mx-auto aspect-[1/0.92] w-full max-w-[760px] touch-manipulation select-none" style={{ ["--cx" as string]: "50%", ["--cy" as string]: "50%", ["--nx" as string]: "50%", ["--ny" as string]: "85%" }}>
       {/* Feathered edges: seats and legs reaching past the box fade into the room plate instead of being cut off. */}
       <canvas ref={canvas} className="absolute inset-0 h-full w-full" style={whole ? CLOSE_FADE : TABLE_FADE} aria-hidden />
       {/* Screen-reader / keyboard access to the 3D tokens */}
@@ -209,7 +211,10 @@ export function TableScene(props: Props) {
         );
       })}
       {center && (
-        <div className="pointer-events-none absolute" style={{ left: "var(--cx)", top: "var(--cy)", transform: "translate(-50%,-50%)" }}>
+        <div
+          className="pointer-events-none absolute z-10 transition-[top] duration-300"
+          style={props.centerSpot === "near" ? { left: "var(--nx)", top: "var(--ny)", transform: "translate(-50%,-50%)" } : { left: "var(--cx)", top: "var(--cy)", transform: "translate(-50%,-50%)" }}
+        >
           {center}
         </div>
       )}
