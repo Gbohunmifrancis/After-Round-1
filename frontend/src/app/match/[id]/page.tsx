@@ -638,13 +638,14 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
                 {myTurn || match.overtime ? (
                   <TurnPrompt compact match={match} me={myId} myTurn={myTurn} watching={watching} serverOffset={ctl.serverOffset} />
                 ) : (
-                  <h1 key={banner.title} className={`anim-pop title-3d ${phase === "Reveal" ? "gold" : ""} mt-1 text-[1.15rem] leading-none`}>
+                  // While the shout is on, it is the title (one "Gbede ooh", not two stacked).
+                  <h1 key={banner.title} className={`anim-pop title-3d ${phase === "Reveal" ? "gold" : ""} mt-1 text-[1.15rem] leading-none ${chant.gbede ? "invisible" : ""}`}>
                     {banner.title}
                   </h1>
                 )}
               </div>
             )}
-            <GbedeBurst show={chant.gbede} />
+            <GbedeBurst show={chant.gbede} small={vatar} />
             <div className="mx-auto" style={{ width: fitWidth ? `min(100%, ${fitWidth}px)` : `min(100%, max(200px, calc((100svh - ${tableReserve}px) / 0.92)))`, minWidth: "200px" }}>
             {/* Lite mode (or no WebGL): the flat 2D board, and the 3D engine is never downloaded. */}
             {lite ? (

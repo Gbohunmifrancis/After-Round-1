@@ -64,12 +64,12 @@ export function ChantStrip({ line }: { line: number | null }) {
   );
 }
 
-/** The big sung "GBEDE OOH!" over the drop. */
-export function GbedeBurst({ show }: { show: string | null }) {
+/** The big sung "GBEDE OOH!" over the drop. `small` (Lagos Life's short frame): a smaller shout at the very top, off the board. */
+export function GbedeBurst({ show, small = false }: { show: string | null; small?: boolean }) {
   if (!show) return null;
   return (
-    <div key={show} aria-hidden className="anim-gbede pointer-events-none absolute inset-x-0 top-[12%] z-20 text-center">
-      <span className="title-3d gold text-[2.6rem] leading-none drop-shadow-[0_6px_0_rgba(0,0,0,.45)]">GBEDE OOH!</span>
+    <div key={show} aria-hidden className={`anim-gbede pointer-events-none absolute inset-x-0 z-20 text-center ${small ? "top-0" : "top-[12%]"}`}>
+      <span className={`title-3d gold leading-none ${small ? "text-[1.35rem] drop-shadow-[0_3px_0_rgba(0,0,0,.45)]" : "text-[2.6rem] drop-shadow-[0_6px_0_rgba(0,0,0,.45)]"}`}>GBEDE OOH!</span>
     </div>
   );
 }
