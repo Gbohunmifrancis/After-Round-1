@@ -10,7 +10,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.afterround1.tech"
+        "EXPO_PUBLIC_API_URL": "https://api.afterround1.tech",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     },
     "production": {
@@ -18,7 +19,8 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.afterround1.tech"
+        "EXPO_PUBLIC_API_URL": "https://api.afterround1.tech",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     }
   },

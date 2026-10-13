@@ -26,6 +26,29 @@ using StackExchange.Redis;
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
+// Crash and error reports to Sentry, only when SENTRY_DSN is set (Railway). Nothing personal is sent: no IP addresses, account details or
+// request bodies. Expected answers (ApiException: 4xx with a code) and cancelled requests aren't bugs, so they're dropped; ERROR logs
+// (failed webhooks, settlement retries, background jobs) become events.
+if (config["SENTRY_DSN"] is { Length: > 0 } sentryDsn)
+{
+    builder.WebHost.UseSentry(o =>
+    {
+        o.Dsn = sentryDsn;
+        o.Environment = config["SENTRY_ENVIRONMENT"] ?? builder.Environment.EnvironmentName.ToLowerInvariant();
+        if (config["RAILWAY_GIT_COMMIT_SHA"] is { Length: >= 12 } sha)
+        {
+            o.Release = $"afterround1-api@{sha[..12]}";
+        }
+
+        o.SendDefaultPii = false;
+        o.MaxRequestBodySize = Sentry.Extensibility.RequestSize.None;
+        o.TracesSampleRate = config.GetValue("Sentry:TracesSampleRate", 0.05);
+        o.MinimumEventLevel = LogLevel.Error;
+        o.AddExceptionFilterForType<ApiException>();
+        o.AddExceptionFilterForType<OperationCanceledException>();
+    });
+}
+
 // Money and account writes are synchronous database calls made under per-player locks (see Persistence/Db.cs). On Linux even a
 // synchronous socket read is completed through the thread pool, so if every pool thread is blocked on PostgreSQL, nothing can complete
 // their reads and the process stalls until command timeouts (measured: a 1,000-player burst froze for ~30 s with the old minimum of 64).

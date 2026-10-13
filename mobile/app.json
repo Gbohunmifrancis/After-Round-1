@@ -67,6 +67,7 @@
       ],
       "expo-asset",
       "expo-iap",
+      "@sentry/react-native/expo",
       [
         "expo-notifications",
         {

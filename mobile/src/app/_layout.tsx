@@ -2,6 +2,7 @@ import { LilitaOne_400Regular } from "@expo-google-fonts/lilita-one";
 import { LuckiestGuy_400Regular } from "@expo-google-fonts/luckiest-guy";
 import { Nunito_700Bold, Nunito_900Black } from "@expo-google-fonts/nunito";
 import { PermanentMarker_400Regular } from "@expo-google-fonts/permanent-marker";
+import * as Sentry from "@sentry/react-native";
 import { useFonts } from "expo-font";
 import { Stack, type ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -25,7 +26,20 @@ import { C } from "@/ui/theme";
 
 void SplashScreen.preventAutoHideAsync();
 
-export default function RootLayout() {
+// Crash and error reports to Sentry, only when EXPO_PUBLIC_SENTRY_DSN is set (EAS build env). Nothing personal is sent (no user details,
+// IP addresses, headers or bodies), and performance is sampled lightly.
+const SENTRY_DSN = process.env.EXPO_PUBLIC_SENTRY_DSN;
+if (SENTRY_DSN) {
+  Sentry.init({
+    dsn: SENTRY_DSN,
+    environment: process.env.EXPO_PUBLIC_SENTRY_ENVIRONMENT ?? (__DEV__ ? "development" : "production"),
+    sendDefaultPii: false,
+    tracesSampleRate: 0.05,
+    enabled: !__DEV__,
+  });
+}
+
+function RootLayout() {
   const [fontsLoaded] = useFonts({ LuckiestGuy_400Regular, LilitaOne_400Regular, Nunito_700Bold, Nunito_900Black, PermanentMarker_400Regular });
   const [stores, setStores] = useState(false);
   const localReady = useLocal((s) => s.hydrated);
@@ -94,7 +108,10 @@ export default function RootLayout() {
 }
 
 /** Any screen that crashes shows this instead of an error (nothing technical, a way back). */
-export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    if (SENTRY_DSN) Sentry.captureException(error);
+  }, [error]);
   return (
     <View style={s.error}>
       <Adire />
@@ -112,3 +129,5 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 const s = StyleSheet.create({
   error: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, padding: 28, backgroundColor: C.indigoBg },
 });
+
+export default SENTRY_DSN ? Sentry.wrap(RootLayout) : RootLayout;

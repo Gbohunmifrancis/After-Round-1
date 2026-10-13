@@ -11,6 +11,7 @@
     "@microsoft/signalr": "^10.0.11",
     "@react-native-google-signin/google-signin": "^16.1.5",
     "@react-native-masked-view/masked-view": "0.3.2",
+    "@sentry/react-native": "~7.11.0",
     "@types/three": "^0.186.0",
     "expo": "~57.0.27",
     "expo-asset": "~57.0.19",
