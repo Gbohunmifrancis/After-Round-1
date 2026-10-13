@@ -15,6 +15,7 @@ import { startSessionKeeper } from "@/lib/http";
 import { sound, sfx, type SfxName } from "@/lib/sound";
 import { useAutoLite, useLite } from "@/lib/lite";
 import { usePrefs, useSession } from "@/lib/session";
+import { tagSentryPlayer } from "@/lib/telemetry";
 import { inVatar, reauthVatar, useVatar } from "@/lib/vatar";
 import { useConsent } from "@/lib/consent";
 import { SplashScene } from "./Splash";
@@ -291,6 +292,12 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
   const vatarStatus = useVatar((s) => s.status);
   const vatarError = useVatar((s) => s.error);
   const vatar = hydrated && inVatar();
+
+  // Crash reports: a scrambled player id and which app this is (lib/telemetry.ts).
+  const sentryPlayerId = useSession((s) => s.player?.id ?? null);
+  useEffect(() => {
+    if (hydrated) void tagSentryPlayer(sentryPlayerId, vatar ? "lagoslife" : "web");
+  }, [hydrated, sentryPlayerId, vatar]);
 
   // Auth guard: anything but public pages needs a session, an account or a guest (signed-out visitors land on /login, where they can
   // sign up, sign in or play as a guest).

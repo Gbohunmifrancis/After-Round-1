@@ -8,8 +8,9 @@ import { ApiError, TIER_COLOR, assetSrc, type ItemTier } from "@/lib/admin";
 
 /* ---------- Small icons the game's Icon set doesn't have ---------- */
 
-export type AdminGlyph = "upload" | "trash" | "copy" | "at" | "coin-stack" | "edit" | "list" | "chart" | "download";
+export type AdminGlyph = "upload" | "trash" | "copy" | "at" | "coin-stack" | "edit" | "list" | "chart" | "download" | "alert";
 const glyphs: Record<AdminGlyph, ReactNode> = {
+  alert: <path d="M12 3 2 20.5h20zM11 10h2v5h-2zM11 16.5h2v2h-2z" />,
   upload: <path d="M12 3 6.5 8.5h3.6V15h3.8V8.5h3.6zM4 17h16v4H4z" />,
   trash: <path d="M9 3h6l1 2h4v2.5H4V5h4zM5.5 9h13l-1 12h-11zM9.5 11.5v7M14.5 11.5v7" stroke="#0a0e22" strokeWidth="1.6" />,
   copy: <path d="M8 3h11a1 1 0 0 1 1 1v12h-3V6H8zM4 8h11a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />,

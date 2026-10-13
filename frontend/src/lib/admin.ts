@@ -369,7 +369,34 @@ export interface FeedbackItem {
   readAt: string | null;
 }
 
+/** One open problem from Sentry (backend Infrastructure/SentryIssues.cs). source: where it happened. */
+export interface ErrorIssue {
+  id: string;
+  title: string;
+  culprit?: string | null;
+  level: string;
+  source: "api" | "web" | "app";
+  lagosLife: boolean;
+  events: number;
+  players: number;
+  firstSeen: string;
+  lastSeen: string;
+  isNew: boolean;
+  permalink?: string | null;
+}
+
+export interface ErrorsView {
+  configured: boolean;
+  /** Railway variables still to set when not configured. */
+  missing: string[];
+  period: string;
+  totals?: { events: number; players: number; problems: number; newProblems: number; lagosLifeEvents: number } | null;
+  issues: ErrorIssue[];
+  error?: string | null;
+}
+
 export const admin = {
+  errors: (source: string, period: string, lagos: boolean) => request<ErrorsView>(`/errors${qs({ source, period, lagos: lagos || undefined })}`),
   whoami: () => request<WhoAmI>("/whoami"),
 
   catalog: (category?: CatalogCategory) => request<CatalogItemView[]>(`/catalog${qs({ category })}`),

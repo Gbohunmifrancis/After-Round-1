@@ -3,6 +3,7 @@ import { LuckiestGuy_400Regular } from "@expo-google-fonts/luckiest-guy";
 import { Nunito_700Bold, Nunito_900Black } from "@expo-google-fonts/nunito";
 import { PermanentMarker_400Regular } from "@expo-google-fonts/permanent-marker";
 import * as Sentry from "@sentry/react-native";
+import * as Crypto from "expo-crypto";
 import { useFonts } from "expo-font";
 import { Stack, type ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -37,6 +38,18 @@ if (SENTRY_DSN) {
     tracesSampleRate: 0.05,
     enabled: !__DEV__,
   });
+  Sentry.setTag("platform", "android");
+  // Crash reports carry only a scrambled player id, the same as the server's and the web's: the first 16 hex characters of
+  // SHA-256("ar1:" + playerId). Never a name, email or address.
+  let tagged: string | null | undefined;
+  const tagPlayer = (playerId: string | null) => {
+    if (playerId === tagged) return;
+    tagged = playerId;
+    if (!playerId) return Sentry.setUser(null);
+    void Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `ar1:${playerId}`).then((hex) => tagged === playerId && Sentry.setUser({ id: hex.slice(0, 16) }));
+  };
+  tagPlayer(useSession.getState().player?.id ?? null);
+  useSession.subscribe((st) => tagPlayer(st.player?.id ?? null));
 }
 
 function RootLayout() {

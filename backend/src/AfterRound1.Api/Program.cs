@@ -231,6 +231,9 @@ builder.Services.AddHttpClient("expo-push", c => c.Timeout = TimeSpan.FromSecond
 builder.Services.AddSingleton<AfterRound1.Api.Social.PushService>();
 builder.Services.AddHostedService<MatchTickerService>();
 builder.Services.AddHttpClient("self");
+// The admin Errors page reads open problems from Sentry (Infrastructure/SentryIssues.cs).
+builder.Services.AddHttpClient("sentry", c => c.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddSingleton<AfterRound1.Api.Infrastructure.SentryIssues>();
 
 // Payments: Bachs__* env vars, plus the plain BACHS_API_KEY / BACHS_WEBHOOK_SECRET / BACHS_WEBHOOK_SECRET_PREVIOUS names used as GitHub
 // secrets. Fake client when no API key is configured, real client otherwise.
@@ -523,7 +526,17 @@ app.Use((ctx, next) =>
 {
     if (AfterRound1.Api.Auth.AuthClaims.PlayerId(ctx.User) is { } playerId)
     {
-        ctx.RequestServices.GetService<AfterRound1.Api.Analytics.ActivityTracker>()?.SeenOn(playerId, AfterRound1.Api.Infrastructure.ClientPlatform.For(ctx, playerId));
+        var platform = AfterRound1.Api.Infrastructure.ClientPlatform.For(ctx, playerId);
+        ctx.RequestServices.GetService<AfterRound1.Api.Analytics.ActivityTracker>()?.SeenOn(playerId, platform);
+        // Crash reports carry only a scrambled player id (so Sentry can count the players an error hit) and the app they were in.
+        if (Sentry.SentrySdk.IsEnabled)
+        {
+            Sentry.SentrySdk.ConfigureScope(scope =>
+            {
+                scope.User = new Sentry.SentryUser { Id = AfterRound1.Api.Infrastructure.SentryPlayer.ScrambledId(playerId) };
+                scope.SetTag("platform", platform);
+            });
+        }
     }
 
     return next(ctx);

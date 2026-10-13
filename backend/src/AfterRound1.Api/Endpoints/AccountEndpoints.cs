@@ -198,6 +198,10 @@ public static class AccountEndpoints
 
         // ---- Admin: push notifications to the mobile app (Social/PushService) ------------------------------------------------
         // playerIds: comma-separated, for a notification to a chosen list of players.
+        // ---- Admin: open problems from Sentry, read-only (Infrastructure/SentryIssues.cs). source: all|api|web|app; period: 1h|24h|7d|14d.
+        admin.MapGet("/errors", async (string? source, string? period, bool? lagos, AfterRound1.Api.Infrastructure.SentryIssues sentry, CancellationToken ct) =>
+            Results.Ok(await sentry.GetAsync(source, period, lagos ?? false, ct)));
+
         admin.MapGet("/push/audience", (string? playerId, string? playerIds, AfterRound1.Api.Social.PushService push) => Results.Ok(new
         {
             audience = push.Audience(playerId, string.IsNullOrWhiteSpace(playerIds) ? null : playerIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)),
