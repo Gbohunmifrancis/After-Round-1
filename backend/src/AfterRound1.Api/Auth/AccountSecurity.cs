@@ -113,6 +113,11 @@ public sealed class AccountSecurity
             _ = OtpService.NewCode();
             PasswordHasher.Verify(Guid.NewGuid().ToString("N"), DummyHash);
         }
+        else if (ResetCodesToday(p.Id) >= MaxResetCodesPerDay)
+        {
+            // Enough codes for one day: guessing six digits online stays out of reach (the answer is the same, so it says nothing).
+            PasswordHasher.Verify(Guid.NewGuid().ToString("N"), DummyHash);
+        }
         else
         {
             _db.Tx(_ =>
@@ -125,6 +130,15 @@ public sealed class AccountSecurity
         }
 
         return new CodeSent(true, null, next, _otp.CodeMinutes);
+    }
+
+    /// <summary>Reset codes sent to one account per 24 hours (each allows a few tries), so a code can't be worn down by guessing.</summary>
+    private const int MaxResetCodesPerDay = 8;
+
+    private int ResetCodesToday(string playerId)
+    {
+        var since = _clock.UtcNow.AddDays(-1);
+        return _db.Read(ctx => ctx.OneTimeCodes.Count(c => c.PlayerId == playerId && c.Purpose == OtpService.ResetPassword && c.CreatedAt >= since));
     }
 
     /// <summary>Checks the reset code, sets the new password and signs every session out. The caller issues the new session.</summary>

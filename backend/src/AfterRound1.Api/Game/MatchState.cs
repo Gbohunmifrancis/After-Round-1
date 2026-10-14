@@ -26,6 +26,9 @@ public sealed class MatchPlayer
     public BotDifficulty? Difficulty { get; init; }
     public bool HubConnected { get; set; }
 
+    /// <summary>The live hub connections of this player at the table (one per tab or device).</summary>
+    public HashSet<string> Connections { get; } = new();
+
     /// <summary>Opened this table at least once (the match hub, or a fetch of the match): the lobby waits for everybody to have joined.</summary>
     public bool Joined { get; set; }
     public DateTimeOffset LastSeenAt { get; set; }
@@ -183,6 +186,9 @@ public sealed class MatchState
     public Dictionary<string, List<RewardLine>> Rewards { get; } = new();
     public Dictionary<string, (long Spent, long Refunded)> AuctionLedger { get; } = new();
     public List<(long Sequence, string Type, DateTimeOffset At, object Payload)> EventLog { get; } = new();
+
+    /// <summary>Ticks in a row that threw (MatchOrchestrator calls the match off past a limit). Not part of the match's state.</summary>
+    public int TickFailures;
     public object Lock { get; } = new();
 
     public List<DuelRecord> Duels { get; } = new();

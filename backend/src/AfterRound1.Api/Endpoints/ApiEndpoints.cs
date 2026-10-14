@@ -195,11 +195,13 @@ public static class ApiEndpoints
             return Results.Ok(Session(player, pair, players, economy));
         }).AllowAnonymous().RequireRateLimiting("auth");
 
+        // Signing out works with the refresh token alone (holding it is proof enough), so a session whose access token has run out
+        // can still be ended; with a valid access token only that player's own sessions can be ended.
         api.MapPost("/auth/logout", (RefreshRequest? req, ClaimsPrincipal user, TokenService tokens) =>
         {
-            tokens.Logout(req?.RefreshToken, user.PlayerId());
+            tokens.Logout(req?.RefreshToken, user.Identity?.IsAuthenticated == true ? user.PlayerId() : null);
             return Results.NoContent();
-        }).RequireAuthorization();
+        }).AllowAnonymous().RequireRateLimiting("auth");
 
         api.MapGet("/auth/username-available", (string? username, AccountService accounts) =>
             Results.Ok(new { username = AccountService.NormalizeUsername(username), available = accounts.IsAvailable(username) })).AllowAnonymous();
@@ -221,6 +223,7 @@ public static class ApiEndpoints
             var p = players.Require(user.PlayerId());
             // A starter face, or "char:{id}" for a character the player owns (checked); the picture never changes powers.
             if (!string.IsNullOrWhiteSpace(req.AvatarId)) avatars.Choose(p, req.AvatarId);
+            if (!p.IsAdmin && AfterRound1.Api.Content.UsernamePolicy.IsStaffLike(req.DisplayName)) throw AfterRound1.Api.Content.UsernamePolicy.StaffLikeName();
             players.Update(p, x =>
             {
                 if (!string.IsNullOrWhiteSpace(req.DisplayName)) x.DisplayName = req.DisplayName.Trim()[..Math.Min(24, req.DisplayName.Trim().Length)];

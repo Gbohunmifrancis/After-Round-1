@@ -200,7 +200,7 @@ public class AnalyticsTests : IClassFixture<AnalyticsFactory>
     {
         _factory.Clock.Fixed = Lagos(2030, 2, 10, 9);
         var p = Account("Plain Player");
-        var a = Account("Staff Member");
+        var a = Account("Crew Member");
         S<PlayerRepository>().Update(a, x => x.Role = Roles.Admin);
         var bot = S<InMemoryStore>().Players.Values.First(x => x.IsBot);
         var players = S<PlayerRepository>();

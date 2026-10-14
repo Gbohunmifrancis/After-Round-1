@@ -177,7 +177,7 @@ public class SocialTests : IClassFixture<SocialFactory>
 
         // Someone signed in to a player account on the admin's own machine opens the dashboard: refused, and the machine itself is never
         // banned (the admin keeps working from it).
-        var (player, _) = await _factory.PlayerAsync("Admin's Other Account");
+        var (player, _) = await _factory.PlayerAsync("Second Account");
         player.DefaultRequestHeaders.Add("X-Device-Id", device);
         Assert.Equal(HttpStatusCode.Forbidden, (await player.GetAsync("/api/v1/admin/whoami")).StatusCode);
         var bans = await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/moderation/bans");

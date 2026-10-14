@@ -184,8 +184,11 @@ public sealed class TokenService
         return result ?? throw Invalid();
     }
 
-    /// <summary>Signs out the session the refresh token belongs to (its whole family). Ignores tokens of other players.</summary>
-    public void Logout(string? refreshToken, string playerId)
+    /// <summary>
+    /// Signs out the session the refresh token belongs to (its whole family). With <paramref name="playerId"/> (a signed-in caller),
+    /// tokens of other players are ignored; without, the token itself is the proof.
+    /// </summary>
+    public void Logout(string? refreshToken, string? playerId)
     {
         if (string.IsNullOrWhiteSpace(refreshToken))
         {
@@ -193,7 +196,7 @@ public sealed class TokenService
         }
 
         var hash = Hash(refreshToken);
-        var family = _db.Read(ctx => ctx.RefreshTokens.AsNoTracking().Where(t => t.TokenHash == hash && t.PlayerId == playerId).Select(t => t.FamilyId).FirstOrDefault());
+        var family = _db.Read(ctx => ctx.RefreshTokens.AsNoTracking().Where(t => t.TokenHash == hash && (playerId == null || t.PlayerId == playerId)).Select(t => t.FamilyId).FirstOrDefault());
         if (family is not null)
         {
             RevokeFamily(family, "logout");

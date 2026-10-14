@@ -500,12 +500,27 @@ public sealed partial class MatchOrchestrator
             return new RematchOutcome(true, null, null, null);
         });
 
-    public Task SetConnectedAsync(string matchId, string playerId, bool connected) => WithMatch(matchId, (s, events) =>
+    /// <param name="connectionId">The hub connection that joined or dropped: a player is connected while any of their connections
+    /// (tabs, devices) is, so closing one of two tabs doesn't mark them away.</param>
+    public Task SetConnectedAsync(string matchId, string playerId, bool connected, string? connectionId = null) => WithMatch(matchId, (s, events) =>
     {
         var p = s.FindPlayer(playerId);
         if (p is null)
         {
             return 0;
+        }
+
+        if (connectionId is not null)
+        {
+            if (connected)
+            {
+                p.Connections.Add(connectionId);
+            }
+            else if (p.Connections.Remove(connectionId) && p.Connections.Count > 0)
+            {
+                p.LastSeenAt = _clock.UtcNow;
+                return 0; // one tab went away, another is still at the table
+            }
         }
 
         p.HubConnected = connected;
@@ -606,12 +621,38 @@ public sealed partial class MatchOrchestrator
 
                 return 0;
             });
+            s.TickFailures = 0;
         }
         catch (Exception ex)
         {
             _log.LogError(ex, "Tick failed for match {MatchId}", s.MatchId);
+            // A match whose every tick fails (a bad state) would stay "live" for ever and keep its players out of new matches: after
+            // ten seconds of failures it is called off, with no winner and nothing lost.
+            if (Interlocked.Increment(ref s.TickFailures) >= MaxTickFailures)
+            {
+                try
+                {
+                    await WithMatch(s.MatchId, (state, events) =>
+                    {
+                        if (state.IsActive)
+                        {
+                            CancelBeforeStart(state, events, "Something went wrong at this table, so the match was called off. Nobody won or lost anything.");
+                        }
+
+                        return 0;
+                    });
+                    _log.LogCritical("Match {MatchId} was called off after {Failures} failed ticks", s.MatchId, MaxTickFailures);
+                }
+                catch (Exception stop)
+                {
+                    _log.LogCritical(stop, "Could not call off broken match {MatchId}", s.MatchId);
+                }
+            }
         }
     }
+
+    /// <summary>Consecutive failed ticks (4 a second) before a match is called off.</summary>
+    private const int MaxTickFailures = 40;
 
     /// <summary>
     /// Drops finished matches older than the retention (and lobbies that never started within an hour) so memory stays proportional to
@@ -772,20 +813,7 @@ public sealed partial class MatchOrchestrator
     private void CancelBeforeStart(MatchState s, List<GameEvent> events, string reason, string? leftBy = null)
     {
         s.CancelReason = reason;
-        // Bids still open (called off during the first round's number pick) give their coins back.
-        if (s.Round is { } round)
-        {
-            foreach (var auction in round.Auctions.Values.Where(a => a.Status == "Open"))
-            {
-                foreach (var hold in auction.HoldsByPlayer.Values.SelectMany(h => h))
-                {
-                    _economy.ReleaseHold(hold, "auction_refund_cancelled");
-                }
-
-                auction.HoldsByPlayer.Clear();
-                auction.Status = "NoBids";
-            }
-        }
+        ReleaseOpenBids(s, "auction_refund_cancelled");
 
         s.Score = s.Score with { IsComplete = true, Outcome = MatchOutcome.Drawn, Winners = Array.Empty<string>(), Standings = Array.Empty<string>() };
         s.Phase = MatchPhase.Abandoned;
@@ -1203,7 +1231,6 @@ public sealed partial class MatchOrchestrator
             }
 
             var resolution = RulesEngine.ResolveReservationAuction(auction.ToRulesState(), auction.RuleBids(), s.Ruleset);
-            auction.Status = "Settled";
             auction.WinnerPlayerId = resolution.WinnerPlayerId;
             auction.WinningAmount = resolution.WinningAmount;
             foreach (var (playerId, holds) in auction.HoldsByPlayer)
@@ -1225,6 +1252,10 @@ public sealed partial class MatchOrchestrator
                 var current = s.AuctionLedger.GetValueOrDefault(playerId);
                 s.AuctionLedger[playerId] = won ? (current.Spent + resolution.WinningAmount, current.Refunded) : (current.Spent, current.Refunded + amount);
             }
+
+            // Marked settled only once every hold is captured or released: a failure part-way leaves it open, and its remaining holds
+            // are released when the match ends (ReleaseOpenBids) instead of being stranded.
+            auction.Status = "Settled";
 
             if (resolution.WinnerPlayerId is { } winner)
             {
@@ -1339,8 +1370,32 @@ public sealed partial class MatchOrchestrator
     /// <summary>Called (outside the match lock, on the thread pool) with the player ids when a match ends: live leaderboard and presence.</summary>
     public Action<IReadOnlyList<string>>? MatchEnded { get; set; }
 
+    /// <summary>
+    /// A match that ends while bids are still open (someone left during a number pick) gives every bidder's held coins back now,
+    /// instead of leaving them held until the stale-hold sweeper runs.
+    /// </summary>
+    private void ReleaseOpenBids(MatchState s, string reasonCode)
+    {
+        if (s.Round is not { } round)
+        {
+            return;
+        }
+
+        foreach (var auction in round.Auctions.Values.Where(a => a.Status == "Open"))
+        {
+            foreach (var hold in auction.HoldsByPlayer.Values.SelectMany(h => h))
+            {
+                _economy.ReleaseHold(hold, reasonCode);
+            }
+
+            auction.HoldsByPlayer.Clear();
+            auction.Status = "NoBids";
+        }
+    }
+
     private void Complete(MatchState s, List<GameEvent> events)
     {
+        ReleaseOpenBids(s, "auction_refund_match_over");
         s.Phase = MatchPhase.Completed;
         s.PhaseDeadline = null;
         s.EndedAt = _clock.UtcNow;
@@ -1466,6 +1521,7 @@ public sealed partial class MatchOrchestrator
                 Standings = remaining.Select(p => p.PlayerId).Concat(s.Players.Where(p => !p.Active).Select(p => p.PlayerId)).ToList(),
             };
             s.AbandonedBy = playerId;
+            ReleaseOpenBids(s, "auction_refund_match_over");
             s.Phase = MatchPhase.Abandoned;
             s.PhaseDeadline = null;
             s.EndedAt = _clock.UtcNow;

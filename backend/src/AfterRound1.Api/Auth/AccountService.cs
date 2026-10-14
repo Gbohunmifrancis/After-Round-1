@@ -114,7 +114,7 @@ public sealed partial class AccountService
     {
         client ??= ClientInfo.None;
         _guard.EnsureCanCreate(client, guest: true);
-        var displayName = string.IsNullOrWhiteSpace(req?.DisplayName) ? GuestPolicy.NewName() : req.DisplayName.Trim();
+        var displayName = string.IsNullOrWhiteSpace(req?.DisplayName) || UsernamePolicy.IsStaffLike(req.DisplayName) ? GuestPolicy.NewName() : req.DisplayName.Trim();
         if (displayName.Length > 24)
         {
             displayName = displayName[..24];
@@ -189,6 +189,11 @@ public sealed partial class AccountService
     /// <summary>A new account (not a guest upgrade). With <paramref name="googleSub"/> it signs in with Google: no password, email already verified.</summary>
     private Player CreateAccount(RegisterRequest req, string email, string username, ClientInfo client, string? googleSub = null)
     {
+        if (UsernamePolicy.IsStaffLike(req.DisplayName))
+        {
+            throw UsernamePolicy.StaffLikeName();
+        }
+
         var displayName = string.IsNullOrWhiteSpace(req.DisplayName) ? username : req.DisplayName.Trim();
         if (displayName.Length > 24)
         {
@@ -279,7 +284,7 @@ public sealed partial class AccountService
                     p.LastSeenAt = now;
                     if (!string.IsNullOrWhiteSpace(req.DisplayName))
                     {
-                        p.DisplayName = req.DisplayName.Trim()[..Math.Min(24, req.DisplayName.Trim().Length)];
+                        p.DisplayName = UsernamePolicy.IsStaffLike(req.DisplayName) ? check.Username : req.DisplayName.Trim()[..Math.Min(24, req.DisplayName.Trim().Length)];
                     }
                     else if (GuestPolicy.IsGeneratedName(p.DisplayName))
                     {

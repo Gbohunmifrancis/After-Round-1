@@ -138,19 +138,18 @@ public sealed partial class OfflineMatchService
                 });
                 ctx.SaveChanges();
 
+                // Offline results are reported by the phone (only checked for legal moves), so they count as played, won or lost, but
+                // never touch the win streak: a streak, and its bonus, is earned online.
                 _players.Update(player, r =>
                 {
                     r.MatchesPlayed++;
                     if (won)
                     {
                         r.Wins++;
-                        r.WinStreak++;
-                        r.BestWinStreak = Math.Max(r.BestWinStreak, r.WinStreak);
                     }
                     else
                     {
                         r.Losses++;
-                        r.WinStreak = 0;
                     }
                 });
 
@@ -164,10 +163,6 @@ public sealed partial class OfflineMatchService
                 {
                     Pay(player.Id, rewards, "Match win", Currency.RoundPoints, _rewards.MatchWinRoundPoints, "match_win", $"{key}:win:rp", id);
                     Pay(player.Id, rewards, "Match win", Currency.GameCoins, _rewards.MatchWinGameCoins, "match_win", $"{key}:win:gc", id);
-                    if (player.WinStreak > 0 && player.WinStreak % _rewards.StreakLength == 0)
-                    {
-                        Pay(player.Id, rewards, $"{player.WinStreak}-win streak", Currency.RoundPoints, _rewards.StreakBonusRoundPoints, "streak", $"{key}:streak:rp", id);
-                    }
                 }
             });
         }

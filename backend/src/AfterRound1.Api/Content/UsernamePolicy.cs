@@ -106,6 +106,27 @@ public static partial class UsernamePolicy
         }
     }
 
+    /// <summary>Words a display name may not pose as (staff, the game itself), compared on the look-alike skeleton without spaces.</summary>
+    private static readonly string[] StaffWords = ["admin", "moderator", "support", "official", "afterround", "afterroundone", "staff", "helpdesk"];
+
+    /// <summary>
+    /// A display name that would pass for the team ("Admin", "After Round 1 Support", "0fficial"): shown in invites and pushes, so
+    /// players aren't allowed to take one. Admins get theirs from the server.
+    /// </summary>
+    public static bool IsStaffLike(string? displayName)
+    {
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            return false;
+        }
+
+        var skeleton = Normalize(displayName).Replace(" ", "").Replace("_", "").Replace(".", "").Replace("-", "");
+        return StaffWords.Any(w => skeleton.Contains(w, StringComparison.Ordinal));
+    }
+
+    public static ApiException StaffLikeName() =>
+        new("DISPLAY_NAME_RESERVED", "That name is kept for the After Round 1 team. Pick another.", 400);
+
     public static readonly string[] SystemNames =
     {
         "admin", "administrator", "root", "system", "support", "help", "helpdesk", "moderator", "mod", "staff", "official", "team",

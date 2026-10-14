@@ -93,6 +93,9 @@ public class AccountTests : IClassFixture<AccountFactory>
         Assert.Equal("USERNAME_TAKEN", await Reg(new { email = $"other{email}", username, password = "longenough", acceptTerms = true }));
         Assert.Equal("EMAIL_TAKEN", await Reg(new { email = email.ToUpperInvariant(), username = Unique("tundex"), password = "longenough", acceptTerms = true }));
         Assert.Equal("USERNAME_RESERVED", await Reg(new { email = $"x{email}", username = "admin", password = "longenough", acceptTerms = true }));
+        Assert.Equal("DISPLAY_NAME_RESERVED", await Reg(new { email = $"y{email}", username = Unique("tundey"), displayName = "After Round 1 Supp0rt", password = "longenough", acceptTerms = true }));
+        Assert.True(AfterRound1.Api.Content.UsernamePolicy.IsStaffLike("ADM1N"));
+        Assert.False(AfterRound1.Api.Content.UsernamePolicy.IsStaffLike("Tunde Bakare"));
 
         var avail = await client.GetFromJsonAsync<JsonElement>($"/api/v1/auth/username-available?username={username}");
         Assert.False(avail.GetProperty("available").GetBoolean());
@@ -181,7 +184,8 @@ public class AccountTests : IClassFixture<AccountFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = session.GetProperty("refreshToken").GetString() })).StatusCode);
         // The other device's session keeps working.
         Assert.Equal(HttpStatusCode.OK, (await anonymous.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = other.GetProperty("refreshToken").GetString() })).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken = "x" })).StatusCode);
+        // Signing out works with just the refresh token (an expired access token can't strand a session), and says nothing about tokens it doesn't know.
+        Assert.Equal(HttpStatusCode.NoContent, (await anonymous.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken = "x" })).StatusCode);
     }
 
     [Fact]

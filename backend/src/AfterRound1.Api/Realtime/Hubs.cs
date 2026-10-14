@@ -145,7 +145,7 @@ public sealed class MatchHub : Hub
         if (state.FindPlayer(PlayerId) is not null)
         {
             _activity?.PlayedOn(matchId, PlayerId, ClientPlatform.For(Context.GetHttpContext(), PlayerId));
-            await _orchestrator.SetConnectedAsync(matchId, PlayerId, true);
+            await _orchestrator.SetConnectedAsync(matchId, PlayerId, true, Context.ConnectionId);
         }
 
         return _orchestrator.GetEnvelope(matchId, PlayerId);
@@ -183,7 +183,7 @@ public sealed class MatchHub : Hub
         _stats.MatchDisconnected();
         if (Context.Items.TryGetValue("matchId", out var id) && id is string matchId && _orchestrator.Find(matchId)?.FindPlayer(PlayerId) is not null)
         {
-            await _orchestrator.SetConnectedAsync(matchId, PlayerId, false);
+            await _orchestrator.SetConnectedAsync(matchId, PlayerId, false, Context.ConnectionId);
         }
 
         await base.OnDisconnectedAsync(exception);

@@ -40,7 +40,7 @@ public sealed partial class AccountService
         }
 
         var displayName = new string(vatar.Name.Where(c => !char.IsControl(c)).ToArray()).Trim();
-        if (displayName.Length == 0)
+        if (displayName.Length == 0 || Content.UsernamePolicy.IsStaffLike(displayName))
         {
             displayName = "Lagos Player";
         }

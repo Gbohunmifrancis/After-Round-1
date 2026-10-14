@@ -237,7 +237,7 @@ public class ApiTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/v1/admin/analytics/overview")).StatusCode);
         anonymous.DefaultRequestHeaders.Add("X-Admin-Key", "dev-admin-key");
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/v1/admin/analytics/overview")).StatusCode);
-        var (player, _) = await PlayerAsync("Not An Admin");
+        var (player, _) = await PlayerAsync("Just A Player");
         Assert.Equal(HttpStatusCode.Forbidden, (await player.GetAsync("/api/v1/admin/analytics/overview")).StatusCode);
         var admin = await _factory.AdminAsync();
         var overview = await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/analytics/overview");
