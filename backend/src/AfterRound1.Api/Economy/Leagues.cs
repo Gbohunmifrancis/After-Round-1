@@ -132,7 +132,8 @@ public sealed class LeagueService
     public bool CanPlay(Player? p) => p is { IsBot: false, IsGuest: false };
 
     /// <summary>Wins the league's coins for a top-3 finish: Lagos Life players only.</summary>
-    public static bool PrizeEligible(Player? p) => p is { IsVatar: true, IsBot: false };
+    /// <summary>League coins go to Lagos Life players from the live world (sandbox testers buy coins with test payments).</summary>
+    public static bool PrizeEligible(Player? p) => p is { IsVatarLive: true, IsBot: false };
 
     public LeagueWeek WeekOf(DateTimeOffset at)
     {

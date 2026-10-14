@@ -203,8 +203,11 @@ public sealed class LagosCrownService : BackgroundService
         var winner = ranked
             .Where(r => r.Score >= _lagos.Options.CrownMinWeeklyScore)
             .Select(r => (Row: r, Player: _store.Players.TryGetValue(r.PlayerId, out var p) ? p : null))
-            .FirstOrDefault(x => x.Player is { IsBot: false } p && !p.IsSuspendedAt(now));
+            .FirstOrDefault(x => x.Player is { IsBot: false, IsVatarLive: true } p && !p.IsSuspendedAt(now));
 
+        // The week is marked done before anything is paid: if the award fails half-way it is logged (and can be granted by an admin),
+        // never paid twice by the next run (a crown grant followed by the repeat-winner coins).
+        _settings.Set(WeekKey(week.Label), winner.Player?.Id ?? "-");
         LagosCrownWinner? result = null;
         if (winner.Player is { } player && _store.Catalog.TryGetValue(LagosLifeEconomy.CrownItemId, out var crown))
         {
@@ -219,7 +222,6 @@ public sealed class LagosCrownService : BackgroundService
             _log.LogInformation("Lagos Life crown {Week}: nobody reached {Min} Round Points", week.Label, _lagos.Options.CrownMinWeeklyScore);
         }
 
-        _settings.Set(WeekKey(week.Label), result?.PlayerId ?? "-");
         return result;
     }
 

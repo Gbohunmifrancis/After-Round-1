@@ -640,6 +640,10 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("city");
 
+                    b.Property<long>("CoinDebt")
+                        .HasColumnType("bigint")
+                        .HasColumnName("coin_debt");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1203,6 +1207,56 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasDatabaseName("ix_bans_kind_value");
 
                     b.ToTable("bans", (string)null);
+                });
+
+            modelBuilder.Entity("AfterRound1.Api.Persistence.CoinReversalRow", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("key");
+
+                    b.Property<long>("Coins")
+                        .HasColumnType("bigint")
+                        .HasColumnName("coins");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("Debited")
+                        .HasColumnType("bigint")
+                        .HasColumnName("debited");
+
+                    b.Property<long>("Debt")
+                        .HasColumnType("bigint")
+                        .HasColumnName("debt");
+
+                    b.Property<string>("PlayerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("player_id");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("reference");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("source");
+
+                    b.HasKey("Key")
+                        .HasName("pk_coin_reversals");
+
+                    b.HasIndex("PlayerId")
+                        .HasDatabaseName("ix_coin_reversals_player_id");
+
+                    b.ToTable("coin_reversals", (string)null);
                 });
 
             modelBuilder.Entity("AfterRound1.Api.Persistence.DeviceSighting", b =>

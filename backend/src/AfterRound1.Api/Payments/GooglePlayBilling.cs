@@ -43,12 +43,19 @@ public sealed record GooglePlayProduct(string ProductId, string Name, long Coins
 /// <summary>What Google says about a one-time product purchase (purchases.products.get).</summary>
 public sealed record GooglePurchaseState(int PurchaseState, int ConsumptionState, string? OrderId, string? ObfuscatedAccountId);
 
+/// <summary>A purchase Google refunded, charged back or revoked (Voided Purchases API).</summary>
+public sealed record GoogleVoidedPurchase(string PurchaseToken, string? OrderId, DateTimeOffset VoidedAt);
+
 public interface IGooglePlayVerifier
 {
     bool Enabled { get; }
 
     /// <summary>Google's record of the purchase, or null when the token isn't a purchase of this product in this app.</summary>
     Task<GooglePurchaseState?> GetAsync(string productId, string purchaseToken, CancellationToken ct = default);
+
+    /// <summary>In-app purchases voided since <paramref name="since"/> (refunds, chargebacks, revocations).</summary>
+    Task<IReadOnlyList<GoogleVoidedPurchase>> VoidedSinceAsync(DateTimeOffset since, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<GoogleVoidedPurchase>>([]);
 }
 
 public sealed class GooglePlayVerifier : IGooglePlayVerifier
@@ -114,6 +121,48 @@ public sealed class GooglePlayVerifier : IGooglePlayVerifier
             body.TryGetProperty("obfuscatedExternalAccountId", out var a) ? a.GetString() : null);
     }
 
+    public async Task<IReadOnlyList<GoogleVoidedPurchase>> VoidedSinceAsync(DateTimeOffset since, CancellationToken ct = default)
+    {
+        var list = new List<GoogleVoidedPurchase>();
+        if (_account is null)
+        {
+            return list;
+        }
+
+        string? page = null;
+        do
+        {
+            var url = $"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{Uri.EscapeDataString(_options.PackageName)}/purchases/voidedpurchases"
+                      + $"?startTime={since.ToUnixTimeMilliseconds()}&maxResults=1000&type=0" + (page is null ? "" : $"&token={Uri.EscapeDataString(page)}");
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Authorization = new("Bearer", await AccessTokenAsync(ct));
+            using var res = await _http.SendAsync(req, ct);
+            if (!res.IsSuccessStatusCode)
+            {
+                _log.LogWarning("Google Play voided purchases check failed: HTTP {Status}", (int)res.StatusCode);
+                break;
+            }
+
+            var body = await res.Content.ReadFromJsonAsync<JsonElement>(ct);
+            if (body.TryGetProperty("voidedPurchases", out var items))
+            {
+                foreach (var v in items.EnumerateArray())
+                {
+                    if (v.TryGetProperty("purchaseToken", out var t) && t.GetString() is { Length: > 0 } token)
+                    {
+                        var at = v.TryGetProperty("voidedTimeMillis", out var vt) && long.TryParse(vt.GetString(), out var ms) ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : DateTimeOffset.UtcNow;
+                        list.Add(new GoogleVoidedPurchase(token, v.TryGetProperty("orderId", out var o) ? o.GetString() : null, at));
+                    }
+                }
+            }
+
+            page = body.TryGetProperty("tokenPagination", out var tp) && tp.TryGetProperty("nextPageToken", out var np) ? np.GetString() : null;
+        }
+        while (page is { Length: > 0 } && list.Count < 20_000);
+
+        return list;
+    }
+
     /// <summary>OAuth access token for the service account (JWT bearer grant), cached until shortly before it expires.</summary>
     private async Task<string> AccessTokenAsync(CancellationToken ct)
     {
@@ -170,9 +219,14 @@ public sealed class GooglePlayBilling
     private readonly AfterRound1.Api.Persistence.Db _db;
     private readonly ISystemClock _clock;
     private readonly ILogger<GooglePlayBilling> _log;
+    private readonly CoinClawback? _clawback;
+    private readonly AfterRound1.Api.Persistence.SettingsRepository? _settings;
 
-    public GooglePlayBilling(IGooglePlayVerifier google, EconomyService economy, AfterRound1.Api.Persistence.Db db, ISystemClock clock, ILogger<GooglePlayBilling> log)
+    public GooglePlayBilling(IGooglePlayVerifier google, EconomyService economy, AfterRound1.Api.Persistence.Db db, ISystemClock clock, ILogger<GooglePlayBilling> log,
+        CoinClawback? clawback = null, AfterRound1.Api.Persistence.SettingsRepository? settings = null)
     {
+        _clawback = clawback;
+        _settings = settings;
         _google = google;
         _economy = economy;
         _db = db;
@@ -214,7 +268,16 @@ public sealed class GooglePlayBilling
             throw new ApiException("INVALID_PURCHASE", "That purchase isn't one of our coin packs.");
         }
 
-        var key = $"gplay:{token}";
+        // Keyed by a hash of the token (tokens can be longer than the key column). Tokens credited before under the raw key stay credited.
+        var tokenHash = TokenHash(token);
+        var key = $"gplay:h:{tokenHash}";
+        if (token.Length <= 194 && _economy.FindByIdempotencyKey($"gplay:{token}") is { } credited)
+        {
+            return credited.PlayerId == player.Id
+                ? new GooglePurchaseResult("credited", credited.Amount, _economy.GetBalance(player.Id))
+                : throw new ApiException("INVALID_PURCHASE", "That purchase belongs to another account.", 403);
+        }
+
         var state = await _google.GetAsync(productId, token, ct) ?? throw new ApiException("INVALID_PURCHASE", "Google doesn't know that purchase.", 400);
         // 0 purchased, 1 cancelled, 2 pending (cash payments, carrier billing): pending is credited when it completes.
         if (state.PurchaseState == 2)
@@ -240,10 +303,44 @@ public sealed class GooglePlayBilling
         return new GooglePurchaseResult("credited", item.Coins, _economy.GetBalance(player.Id));
     }
 
+    private static string TokenHash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+
+    private const string VoidedSinceKey = "google-play-voided-since";
+
+    /// <summary>
+    /// Takes back the coins of purchases Google voided (refunded, charged back or revoked) since the last check. Each token is taken back
+    /// once (CoinClawback); the window overlaps the previous run a little so nothing falls between two checks.
+    /// </summary>
+    public async Task<int> ProcessVoidedAsync(CancellationToken ct)
+    {
+        if (!_google.Enabled || _clawback is null || _settings is null)
+        {
+            return 0;
+        }
+
+        var started = _clock.UtcNow;
+        var since = DateTimeOffset.TryParse(_settings.Get(VoidedSinceKey), out var s) ? s : started.AddDays(-30);
+        var voided = await _google.VoidedSinceAsync(since, ct);
+        var taken = 0;
+        foreach (var v in voided)
+        {
+            var hash = TokenHash(v.PurchaseToken);
+            var row = _db.Read(ctx => ctx.GooglePlayPurchases.AsNoTracking().FirstOrDefault(r => r.TokenHash == hash));
+            if (row is not null && _clawback.Reverse(row.PlayerId, row.Coins, "google_play", v.OrderId ?? row.OrderId ?? hash[..16], $"gplay-void:{hash}"))
+            {
+                taken++;
+                _log.LogWarning("Google Play purchase {OrderId} was voided: its {Coins} coins were taken back from {PlayerId}", v.OrderId, row.Coins, row.PlayerId);
+            }
+        }
+
+        _settings.Set(VoidedSinceKey, started.AddHours(-1).ToString("O"));
+        return taken;
+    }
+
     /// <summary>The purchase for the admin Revenue chart (once per token; a retried redeem changes nothing).</summary>
     private void Record(string playerId, GooglePlayProduct item, string token, string? orderId, decimal? price, string? currency)
     {
-        var tokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+        var tokenHash = TokenHash(token);
         var amount = price is > 0 and < 100_000_000 ? decimal.Round(price.Value, 2) : (decimal?)null;
         var cur = currency?.Trim().ToUpperInvariant() is { Length: 3 } c && c.All(char.IsAsciiLetterUpper) ? c : null;
         try
@@ -259,5 +356,43 @@ public sealed class GooglePlayBilling
             // The coins are already credited; only the chart misses this one.
             _log.LogWarning(ex, "Could not record Google Play purchase {OrderId} for revenue", orderId);
         }
+    }
+}
+
+/// <summary>Checks Google Play for voided purchases every few hours (GooglePlayBilling.ProcessVoidedAsync).</summary>
+public sealed class GooglePlayVoidedSync : BackgroundService
+{
+    private readonly GooglePlayBilling _billing;
+    private readonly IGooglePlayVerifier _google;
+    private readonly ILogger<GooglePlayVoidedSync> _log;
+
+    public GooglePlayVoidedSync(GooglePlayBilling billing, IGooglePlayVerifier google, ILogger<GooglePlayVoidedSync> log)
+    {
+        _billing = billing;
+        _google = google;
+        _log = log;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (!_google.Enabled)
+        {
+            return;
+        }
+
+        await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken);
+        using var timer = new PeriodicTimer(TimeSpan.FromHours(4));
+        do
+        {
+            try
+            {
+                await _billing.ProcessVoidedAsync(stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _log.LogError(ex, "Google Play voided purchases sync failed");
+            }
+        }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 }

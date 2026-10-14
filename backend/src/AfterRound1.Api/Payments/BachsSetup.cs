@@ -66,6 +66,7 @@ public static class BachsSetup
             ? sp.GetRequiredService<FakeBachsClient>()
             : sp.GetRequiredService<HttpBachsClient>());
         services.AddSingleton<PaymentService>();
+        services.AddSingleton<CoinClawback>();
         services.AddHostedService<BachsReconciler>();
         return builder;
     }

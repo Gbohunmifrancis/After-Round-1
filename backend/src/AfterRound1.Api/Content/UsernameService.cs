@@ -23,8 +23,11 @@ public sealed class UsernameService
     private readonly Db _db;
     private readonly PlayerRepository _players;
 
-    public UsernameService(InMemoryStore store, EconomyService economy, ISystemClock clock, Db db, PlayerRepository players)
+    private readonly AfterRound1.Api.Payments.CoinClawback? _clawback;
+
+    public UsernameService(InMemoryStore store, EconomyService economy, ISystemClock clock, Db db, PlayerRepository players, AfterRound1.Api.Payments.CoinClawback? clawback = null)
     {
+        _clawback = clawback;
         _store = store;
         _economy = economy;
         _clock = clock;
@@ -147,6 +150,7 @@ public sealed class UsernameService
             throw new ApiException(taken.Code!, taken.Message, 409);
         }
 
+        _clawback?.RequireNoDebt(player); // coins owed from a refunded purchase are collected first
         _db.Tx(ctx =>
         {
             _db.LockPlayer(player.Id);

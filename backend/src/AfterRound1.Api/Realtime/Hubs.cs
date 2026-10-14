@@ -138,6 +138,7 @@ public sealed class MatchHub : Hub
     public async Task<MatchEnvelope> JoinMatch(string matchId)
     {
         var state = _orchestrator.Require(matchId);
+        _ = _orchestrator.GetEnvelope(matchId, PlayerId); // throws for a private table this player isn't at
         await Groups.AddToGroupAsync(Context.ConnectionId, HubGroups.Match(matchId));
         Context.Items["matchId"] = matchId;
         _players.Touch(PlayerId);
@@ -204,8 +205,9 @@ public sealed class AuctionHub : Hub
 
     public async Task<IReadOnlyList<AuctionView>> JoinAuction(string matchId)
     {
+        var auctions = _orchestrator.GetEnvelope(matchId, PlayerId).Match.Auctions; // throws for a private table this player isn't at
         await Groups.AddToGroupAsync(Context.ConnectionId, HubGroups.Match(matchId));
-        return _orchestrator.GetEnvelope(matchId, PlayerId).Match.Auctions;
+        return auctions;
     }
 
     public Task<ActionOutcome> PlaceBid(string matchId, string auctionId, long amount, string? clientActionId) =>

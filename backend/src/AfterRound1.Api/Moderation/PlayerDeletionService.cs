@@ -137,7 +137,7 @@ public sealed class PlayerDeletionService
         }
 
         _boards.RemoveMember(LeaderboardStore.Players, playerId);
-        _log.LogWarning("Deleted player {PlayerId} (@{Username}, {Email})", playerId, p.Username, p.Email);
+        _log.LogWarning("Deleted player {PlayerId} (@{Username})", playerId, p.Username);
         return new(playerId, true, null);
     }
 

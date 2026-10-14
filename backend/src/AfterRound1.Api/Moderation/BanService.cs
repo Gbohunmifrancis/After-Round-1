@@ -307,6 +307,17 @@ public sealed class BanGateMiddleware(RequestDelegate next)
             return;
         }
 
+        // A suspended account's access token stops working at once (not when it expires); sign-in explains the suspension.
+        if (AuthClaims.PlayerId(http.User) is { } suspendedId && !path.StartsWith("/api/v1/auth/", StringComparison.OrdinalIgnoreCase)
+            && http.RequestServices.GetRequiredService<InMemoryStore>().Players.TryGetValue(suspendedId, out var suspended) && suspended.IsSuspendedAt(DateTimeOffset.UtcNow)
+            && !suspended.IsAdmin)
+        {
+            var e = ModerationService.Suspended(suspended);
+            http.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await http.Response.WriteAsJsonAsync(new { code = e.Code, message = e.Message, suspendedUntil = suspended.SuspendedUntil });
+            return;
+        }
+
         // A session that was valid until the account needed an identity check (FraudService) stops here: sign in again and answer.
         if (AuthClaims.PlayerId(http.User) is { } playerId && !path.StartsWith("/api/v1/auth/", StringComparison.OrdinalIgnoreCase)
             && http.RequestServices.GetRequiredService<InMemoryStore>().Players.TryGetValue(playerId, out var player) && player.IdentityCheckRequired && !player.IsAdmin)

@@ -46,8 +46,9 @@ public class LagosMissionsAndLeaguesTests : IClassFixture<LagosLeagueFactory>
 
     private async Task<(HttpClient Client, string PlayerId)> LagosAsync(string name)
     {
-        var vid = "t_" + Guid.NewGuid().ToString("N")[..12];
-        var res = await _factory.CreateClient().PostAsJsonAsync("/api/v1/auth/vatar", new { session = $"sess|{VatarMode.Test}|{vid}|{name}" });
+        // Live Lagos Life players: league coins never go to the sandbox world's testers.
+        var vid = "p_" + Guid.NewGuid().ToString("N")[..12];
+        var res = await _factory.CreateClient().PostAsJsonAsync("/api/v1/auth/vatar", new { session = $"sess|{VatarMode.Live}|{vid}|{name}" });
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var session = await res.Content.ReadFromJsonAsync<JsonElement>();
         var client = _factory.CreateClient();

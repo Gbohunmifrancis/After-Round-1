@@ -92,6 +92,17 @@ public sealed class ChallengeService
                 throw ApiException.Forbidden("This challenge was sent to someone else.");
             }
 
+            // One match at a time for both players (a second tab or device can't seat them twice).
+            if (_orchestrator.ActiveMatchFor(acceptor.Id) is { } playing)
+            {
+                throw new ApiException("ALREADY_IN_MATCH", "Finish (or leave) your current match first.", 409).With("matchId", playing.MatchId);
+            }
+
+            if (_orchestrator.ActiveMatchFor(challenge.ChallengerId) is not null)
+            {
+                throw new ApiException("CHALLENGER_BUSY", "They're in another match right now. Try again in a minute.", 409);
+            }
+
             var challenger = _players.Require(challenge.ChallengerId);
             var ruleset = Rulesets.OneVsOne(challenge.ScoreTarget, challenge.Ranked);
             if (!challenge.UseAuction)
@@ -111,6 +122,11 @@ public sealed class ChallengeService
 
     public async Task DeclineAsync(Player player, Challenge challenge)
     {
+        if (!IsParty(challenge, player.Id))
+        {
+            throw ApiException.NotFound("Challenge");
+        }
+
         lock (challenge)
         {
             if (challenge.Status == ChallengeStatus.Pending)
@@ -121,6 +137,9 @@ public sealed class ChallengeService
 
         await _publisher.PublishToPlayerAsync(challenge.ChallengerId, "ChallengeDeclined", new { challengeId = challenge.Id, status = challenge.Status.ToString() });
     }
+
+    /// <summary>The challenger, or the player it was sent to. An open link challenge has no second party until someone accepts it.</summary>
+    public static bool IsParty(Challenge c, string playerId) => c.ChallengerId == playerId || c.ChallengedId == playerId;
 
     public IReadOnlyList<ChallengeView> Incoming(string playerId) =>
         _store.Challenges.Values.Where(c => c.ChallengedId == playerId).Select(c => { Expire(c); return c; })

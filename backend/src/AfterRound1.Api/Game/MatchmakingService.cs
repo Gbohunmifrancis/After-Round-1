@@ -17,6 +17,12 @@ public sealed class MatchmakingService
 
     private readonly ConcurrentDictionary<string, Ticket> _queue = new();
     private readonly ConcurrentDictionary<string, string> _found = new();
+
+    /// <summary>When each queued player last asked about their place (the app polls every couple of seconds while it searches).</summary>
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _seen = new();
+
+    /// <summary>A ticket nobody has polled for this long belongs to a closed app: it is never matched (and is dropped).</summary>
+    private static readonly TimeSpan TicketTimeout = TimeSpan.FromSeconds(30);
     private readonly object _lock = new();
     private readonly InMemoryStore _store;
     private readonly PlayerService _players;
@@ -45,36 +51,60 @@ public sealed class MatchmakingService
         }
 
         scoreTarget = Math.Clamp(scoreTarget, 1, 10);
+        var now = _clock.UtcNow;
         Ticket? partner = null;
+        MatchState? match = null;
+        Player? other = null;
         lock (_lock)
         {
             if (_found.TryGetValue(player.Id, out var existing))
             {
-                return new QueueStatus("matched", 0, false, existing, scoreTarget);
+                if (_orchestrator.Find(existing) is { IsActive: true })
+                {
+                    return new QueueStatus("matched", 0, false, existing, scoreTarget);
+                }
+
+                _found.TryRemove(player.Id, out _);
             }
 
-            partner = _queue.Values.Where(t => t.PlayerId != player.Id && t.ScoreTarget == scoreTarget && t.Ranked == ranked).OrderBy(t => t.EnqueuedAt).FirstOrDefault();
+            // One match at a time: someone already seated (another tab or device) isn't queued again.
+            if (_orchestrator.ActiveMatchFor(player.Id) is { } playing)
+            {
+                throw new ApiException("ALREADY_IN_MATCH", "Finish (or leave) your current match first.", 409).With("matchId", playing.MatchId);
+            }
+
+            _seen[player.Id] = now;
+            foreach (var stale in _queue.Values.Where(t => t.PlayerId != player.Id && !Fresh(t.PlayerId, now)).ToList())
+            {
+                Leave(stale.PlayerId);
+            }
+
+            partner = _queue.Values
+                .Where(t => t.PlayerId != player.Id && t.ScoreTarget == scoreTarget && t.Ranked == ranked && _orchestrator.ActiveMatchFor(t.PlayerId) is null)
+                .OrderBy(t => t.EnqueuedAt).FirstOrDefault();
             if (partner is not null)
             {
-                _queue.TryRemove(partner.PlayerId, out _);
-                _queue.TryRemove(player.Id, out _);
+                Leave(partner.PlayerId);
+                Leave(player.Id);
+                // Created and recorded under the queue lock, so a second request from either player (another tab) sees this match
+                // instead of being paired into a second one.
+                other = _players.Require(partner.PlayerId);
+                match = _orchestrator.Create(new MatchSpec(Rulesets.OneVsOne(scoreTarget, ranked), new[] { PlayerService.ToMatchPlayer(player), PlayerService.ToMatchPlayer(other) },
+                    false, null, null, null, null, Pace: MatchPace.Slowest(speed, partner.Speed)));
+                _found[player.Id] = match.MatchId;
+                _found[other.Id] = match.MatchId;
             }
             else
             {
-                _queue.TryAdd(player.Id, new Ticket(player.Id, scoreTarget, ranked, _clock.UtcNow, speed));
+                _queue.TryAdd(player.Id, new Ticket(player.Id, scoreTarget, ranked, now, speed));
             }
         }
 
-        if (partner is null)
+        if (match is null || other is null)
         {
             return Status(player.Id);
         }
 
-        var other = _players.Require(partner.PlayerId);
-        var match = _orchestrator.Create(new MatchSpec(Rulesets.OneVsOne(scoreTarget, ranked), new[] { PlayerService.ToMatchPlayer(player), PlayerService.ToMatchPlayer(other) }, false, null, null, null, null,
-            Pace: MatchPace.Slowest(speed, partner.Speed)));
-        _found[player.Id] = match.MatchId;
-        _found[other.Id] = match.MatchId;
         await _orchestrator.StartAsync(match.MatchId);
         await _publisher.PublishToPlayerAsync(other.Id, "MatchFound", new { matchId = match.MatchId });
         await _publisher.PublishToPlayerAsync(player.Id, "MatchFound", new { matchId = match.MatchId });
@@ -93,11 +123,19 @@ public sealed class MatchmakingService
             return new QueueStatus("idle", 0, false, null, 0);
         }
 
+        _seen[playerId] = _clock.UtcNow;
+
         var waiting = (int)(_clock.UtcNow - ticket.EnqueuedAt).TotalSeconds;
         return new QueueStatus("searching", waiting, _flags.BotsEnabled && waiting >= _game.MatchmakingBotSuggestSeconds, null, ticket.ScoreTarget);
     }
 
-    public void Leave(string playerId) => _queue.TryRemove(playerId, out _);
+    public void Leave(string playerId)
+    {
+        _queue.TryRemove(playerId, out _);
+        _seen.TryRemove(playerId, out _);
+    }
+
+    private bool Fresh(string playerId, DateTimeOffset now) => _seen.TryGetValue(playerId, out var at) && now - at <= TicketTimeout;
 
     /// <param name="botPlayerId">Play a specific bot (for example one picked from the players list); otherwise one is dealt by difficulty.</param>
     public async Task<MatchState> StartComputerMatchAsync(Player player, BotDifficulty difficulty, int scoreTarget, bool auction, string? botPlayerId = null, GameSpeed speed = GameSpeed.Normal)

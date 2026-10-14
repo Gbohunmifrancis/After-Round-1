@@ -45,6 +45,7 @@ public sealed class GameDbContext : DbContext
     public DbSet<PlayerPlatformDay> PlatformDays => Set<PlayerPlatformDay>();
     public DbSet<MatchPlatform> MatchPlatforms => Set<MatchPlatform>();
     public DbSet<GooglePlayPurchase> GooglePlayPurchases => Set<GooglePlayPurchase>();
+    public DbSet<CoinReversalRow> CoinReversals => Set<CoinReversalRow>();
     public DbSet<ItemGrant> ItemGrants => Set<ItemGrant>();
     public DbSet<PlayerNotice> Notices => Set<PlayerNotice>();
 
@@ -397,6 +398,16 @@ public sealed class GameDbContext : DbContext
         AccountModel.Configure(m);
         SocialModel.Configure(m);
         LagosModel.Configure(m);
+        m.Entity<CoinReversalRow>(b =>
+        {
+            b.ToTable("coin_reversals");
+            b.HasKey(x => x.Key);
+            b.Property(x => x.Key).HasMaxLength(200);
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.Property(x => x.Source).HasMaxLength(32);
+            b.Property(x => x.Reference).HasMaxLength(128);
+            b.HasIndex(x => x.PlayerId);
+        });
     }
 
     /// <summary>jsonb conversion (and comparer) for a mutable value type, for mappings outside this file.</summary>

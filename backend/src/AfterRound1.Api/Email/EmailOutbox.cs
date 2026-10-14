@@ -38,7 +38,7 @@ public sealed class LogEmailTransport(ILogger<LogEmailTransport> log, IHostEnvir
         }
         else
         {
-            log.LogWarning("Email to {To} not sent: no SMTP server is configured (set SMTP_HOST). Subject: {Subject}", email.To, email.Subject);
+            log.LogWarning("Email to {To} not sent: no SMTP server is configured (set SMTP_HOST). Subject: {Subject}", EmailOutbox.MaskEmail(email.To), email.Subject);
         }
 
         return Task.FromResult<string?>($"log-{email.Id}");

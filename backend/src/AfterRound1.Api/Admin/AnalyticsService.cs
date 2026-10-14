@@ -123,7 +123,7 @@ public sealed class AnalyticsService
                 seed = m.Seed,
                 ruleset = m.Ruleset,
                 phase = m.Phase.ToString(),
-                players = m.Players.Select(p => new { p.PlayerId, p.DisplayName, p.IsBot, difficulty = p.Difficulty?.ToString(), p.Active }),
+                players = m.Players.Select(p => new { p.PlayerId, p.DisplayName, p.IsBot, difficulty = p.Difficulty?.ToString(), p.Active }).ToList(),
                 score = m.Score,
                 abandonedBy = m.AbandonedBy,
                 rounds = m.Rounds.Select(r => new
@@ -132,14 +132,14 @@ public sealed class AnalyticsService
                     r.StartedAt,
                     r.LockClosedAt,
                     r.RevealedAt,
-                    inputs = r.Inputs,
+                    inputs = r.Inputs.ToList(),
                     result = r.Result,
                     reserved = r.Reserved,
                     autoTarget = r.AutoTarget,
                     autoFinger = r.AutoFinger,
-                    auctions = r.Auctions.Values.Select(a => new { a.AuctionId, a.Target, a.OpeningPrice, a.ReasonCode, a.FormulaVersion, a.Probability, a.Status, a.WinnerPlayerId, a.WinningAmount, bids = a.Bids }),
-                }),
-                events = m.EventLog.Where(e => e.Type != "StateChanged").Select(e => new { e.Sequence, e.Type, e.At, e.Payload }),
+                    auctions = r.Auctions.Values.Select(a => new { a.AuctionId, a.Target, a.OpeningPrice, a.ReasonCode, a.FormulaVersion, a.Probability, a.Status, a.WinnerPlayerId, a.WinningAmount, bids = a.Bids.ToList() }).ToList(),
+                }).ToList(),
+                events = m.EventLog.Where(e => e.Type != "StateChanged").Select(e => new { e.Sequence, e.Type, e.At, e.Payload }).ToList(),
                 rewards = m.Rewards,
             };
         }

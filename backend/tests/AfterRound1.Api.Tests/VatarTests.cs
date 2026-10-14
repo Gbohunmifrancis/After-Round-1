@@ -448,7 +448,7 @@ public class VatarTests : IClassFixture<VatarFactory>
     [Fact]
     public async Task The_crown_is_for_Lagos_Life_only_and_the_weekly_number_one_wins_it()
     {
-        var (lagosClient, session) = await LagosAsync(NewVatarId(), "Crown Chaser");
+        var (lagosClient, session) = await LagosAsync(NewVatarId(VatarMode.Live), "Crown Chaser", VatarMode.Live); // the crown is for the live world
         var champId = session.GetProperty("player").GetProperty("id").GetString()!;
         var crownId = AfterRound1.Api.Economy.LagosLifeEconomy.CrownItemId;
 

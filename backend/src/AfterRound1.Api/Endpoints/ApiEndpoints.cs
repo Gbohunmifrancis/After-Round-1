@@ -300,12 +300,21 @@ public static class ApiEndpoints
         api.MapGet("/challenges/by-token/{token}", (string token, ChallengeService challenges) => Results.Ok(challenges.View(challenges.RequireByToken(token), false))).RequireAuthorization();
         api.MapGet("/challenges/{id}", (string id, ClaimsPrincipal user, ChallengeService challenges) =>
         {
+            // Only its two players see a challenge by id (a link challenge is opened with its token).
             var c = challenges.Require(id);
-            return Results.Ok(challenges.View(c, includeToken: c.ChallengerId == user.PlayerId()));
+            return ChallengeService.IsParty(c, user.PlayerId())
+                ? Results.Ok(challenges.View(c, includeToken: c.ChallengerId == user.PlayerId()))
+                : throw ApiException.NotFound("Challenge");
         }).RequireAuthorization();
         api.MapPost("/challenges/{id}/accept", async (string id, HttpContext http, ClaimsPrincipal user, PlayerService players, ChallengeService challenges, MatchOrchestrator orchestrator) =>
         {
-            var match = await challenges.AcceptAsync(players.Require(user.PlayerId()), challenges.Require(id), MatchPace.FromRequest(http));
+            var c = challenges.Require(id);
+            if (c.ChallengedId is null)
+            {
+                throw ApiException.NotFound("Challenge"); // a link challenge is accepted with its token, not its id
+            }
+
+            var match = await challenges.AcceptAsync(players.Require(user.PlayerId()), c, MatchPace.FromRequest(http));
             return Results.Ok(orchestrator.GetEnvelope(match.MatchId, user.PlayerId()));
         }).RequireAuthorization();
         api.MapPost("/challenges/by-token/{token}/accept", async (string token, HttpContext http, ClaimsPrincipal user, PlayerService players, ChallengeService challenges, MatchOrchestrator orchestrator) =>
@@ -509,6 +518,8 @@ public static class ApiEndpoints
                 return Results.Json(new { code = "WEBHOOK_TOO_LARGE" }, statusCode: 413);
             }
 
+            LimitBody(request, maxBytes); // also without a Content-Length: the server stops reading past the limit
+
             // Verify against the exact bytes received, before any JSON parsing.
             using var buffer = new MemoryStream();
             await request.Body.CopyToAsync(buffer);
@@ -534,6 +545,12 @@ public static class ApiEndpoints
             ILoggerFactory lf, CancellationToken ct) =>
         {
             const int maxBytes = 256 * 1024;
+            if (request.ContentLength > maxBytes)
+            {
+                return Results.Json(new { code = "WEBHOOK_TOO_LARGE" }, statusCode: 413);
+            }
+
+            LimitBody(request, maxBytes);
             using var buffer = new MemoryStream();
             await request.Body.CopyToAsync(buffer, ct);
             if (buffer.Length > maxBytes)
@@ -632,5 +649,14 @@ public static class ApiEndpoints
                 $"auction={req.AuctionEnabled?.ToString() ?? "-"} bots={req.BotsEnabled?.ToString() ?? "-"} 1v1={req.OneVsOneEnabled?.ToString() ?? "-"} payments={req.PaymentsEnabled?.ToString() ?? "-"}; {req.Reason}");
             return Results.Ok(flags.Snapshot());
         });
+    }
+
+    /// <summary>Caps how much of an unauthenticated request body the server will read (webhooks are read whole before their signature is checked).</summary>
+    private static void LimitBody(HttpRequest request, long maxBytes)
+    {
+        if (request.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+        {
+            limit.MaxRequestBodySize = maxBytes;
+        }
     }
 }

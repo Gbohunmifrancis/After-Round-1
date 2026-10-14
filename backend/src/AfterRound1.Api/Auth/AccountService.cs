@@ -240,10 +240,6 @@ public sealed partial class AccountService
             throw new ApiException("USERNAME_TAKEN", "That username is taken. Try another one.", 409);
         }
 
-        if (player.IsAdmin)
-        {
-            _log.LogWarning("Account {Email} signed up and was made an admin (ADMIN_EMAILS)", email);
-        }
 
         return player;
     }
@@ -312,10 +308,6 @@ public sealed partial class AccountService
         }
 
         _log.LogInformation("Guest {PlayerId} signed up as @{Username}", guest.Id, guest.Username);
-        if (guest.IsAdmin)
-        {
-            _log.LogWarning("Account {Email} signed up and was made an admin (ADMIN_EMAILS)", email);
-        }
 
         return guest;
     }
@@ -506,7 +498,7 @@ public sealed partial class AccountService
 
         if (string.IsNullOrEmpty(_admin.Password))
         {
-            _log.LogWarning("ADMIN_EMAIL is set but ADMIN_PASSWORD is not, and no account exists for {Email}; no admin was created.", bootEmail);
+            _log.LogWarning("ADMIN_EMAIL is set but ADMIN_PASSWORD is not, and no account exists for it; no admin was created.");
             return;
         }
 
@@ -538,7 +530,7 @@ public sealed partial class AccountService
             _usernames.AssignNew(admin, username, allowReserved: true);
             _players.Insert(admin);
         });
-        _log.LogWarning("Created bootstrap admin {Email} (@{Username})", bootEmail, username);
+        _log.LogWarning("Created the bootstrap admin (@{Username})", username);
     }
 
     private static ApiException InvalidCredentials(int retryAfterSeconds = 0)

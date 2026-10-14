@@ -52,6 +52,12 @@ public sealed class Player
     public DateOnly? BotWinDay { get; set; }
     public long BotWonToday { get; set; }
 
+    /// <summary>
+    /// Coins still owed from a refunded or charged-back purchase that had already been spent (Payments/CoinClawback). Collected from
+    /// the balance before the player can spend coins again.
+    /// </summary>
+    public long CoinDebt { get; set; }
+
     /// <summary>Null for bots and guests. Stored lower-case; unique across players (and on its look-alike skeleton).</summary>
     public string? Username { get; set; }
 
@@ -71,6 +77,9 @@ public sealed class Player
 
     /// <summary>Came in from Lagos Life: their own economy and weekly board (Economy/LagosLife.cs).</summary>
     public bool IsVatar => VatarId is not null && !IsBot;
+
+    /// <summary>A Lagos Life player from the live world (not the sandbox, whose purchases are test payments).</summary>
+    public bool IsVatarLive => IsVatar && VatarId!.StartsWith("live:", StringComparison.Ordinal);
 
     /// <summary>Sign-in email as typed. Null for bots and guests.</summary>
     public string? Email { get; set; }

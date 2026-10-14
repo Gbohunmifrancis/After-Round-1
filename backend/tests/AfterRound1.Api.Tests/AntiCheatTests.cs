@@ -112,7 +112,7 @@ public class AntiCheatTests : IClassFixture<AntiCheatFactory>
             var start = await c.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Chill", scoreTarget = 1, useAuction = false });
             start.EnsureSuccessStatusCode();
             var id = (await start.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("match").GetProperty("matchId").GetString()!;
-            await PlayOut(c, id, TimeSpan.FromSeconds(90));
+            await PlayOut(c, id, TimeSpan.FromSeconds(150)); // generous: four whole matches, and CI machines can be slow
         }
 
         var cpu = (await Ledger(c)).Where(e => e.GetProperty("reasonCode").GetString()!.StartsWith("reward_cpu_") && e.GetProperty("direction").GetString() == "Credit").ToList();

@@ -189,6 +189,7 @@ builder.Services.AddOptions<AfterRound1.Api.Payments.GooglePlayOptions>().Config
 builder.Services.AddHttpClient("google-play", c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSingleton<AfterRound1.Api.Payments.IGooglePlayVerifier, AfterRound1.Api.Payments.GooglePlayVerifier>();
 builder.Services.AddSingleton<AfterRound1.Api.Payments.GooglePlayBilling>();
+builder.Services.AddHostedService<AfterRound1.Api.Payments.GooglePlayVoidedSync>();
 // Lagos Life (Vatar Games SDK): sign-in and coin packs inside its Games app (Payments/Vatar.cs); off until a Vatar secret is set.
 builder.Services.AddOptions<AfterRound1.Api.Payments.VatarOptions>().Configure<IConfiguration>((o, cfg) =>
 {
@@ -432,7 +433,7 @@ AfterRound1.Api.Analytics.AdminOpsSetup.StartAdminOps(app.Services);
     orchestrator.MissionsFinished = app.Services.GetRequiredService<AfterRound1.Api.Economy.MissionService>().OnMatchFinished;
     orchestrator.MatchEnded = ids =>
     {
-        _ = leaderboard.MatchEndedAsync();
+        _ = leaderboard.MatchEndedAsync().ContinueWith(t => app.Logger.LogError(t.Exception, "Leaderboard refresh after a match failed"), TaskContinuationOptions.OnlyOnFaulted);
         foreach (var id in ids)
         {
             presence.Changed(id);
@@ -542,8 +543,13 @@ app.Use((ctx, next) =>
     return next(ctx);
 });
 app.UseRateLimiter();
-app.MapOpenApi().AllowAnonymous();
-app.MapGet("/", () => Results.Ok(new { name = "After Round 1 API", version = "0.2.0", docs = "/openapi/v1.json", health = "/health" })).AllowAnonymous();
+if (app.Environment.IsDevelopment())
+{
+    // The API description lists every route (admin ones included): only for development.
+    app.MapOpenApi().AllowAnonymous();
+}
+
+app.MapGet("/", () => Results.Ok(new { name = "After Round 1 API", version = "0.2.0", health = "/health" })).AllowAnonymous();
 // Health stays cheap under load: the database and Redis checks are cached for a few seconds, so a load balancer (or a load test) polling
 // it never adds a query per call. With Health:Stats=true, /health?stats=true adds process and load figures (CPU, memory, connections,
 // live matches, ticker cost); off by default because it reveals load.

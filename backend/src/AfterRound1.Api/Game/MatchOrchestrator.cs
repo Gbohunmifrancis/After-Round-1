@@ -215,9 +215,23 @@ public sealed partial class MatchOrchestrator
     // Views
     // ------------------------------------------------------------------
 
+    /// <summary>
+    /// Who may watch a match: its players, and anyone for matches that aren't from a private room (the players list's "Watch").
+    /// A private room's table is for the people invited to it.
+    /// </summary>
+    public bool CanWatch(MatchState s, string? viewerId) =>
+        (viewerId is not null && s.FindPlayer(viewerId) is not null)
+        || s.RoomId is null
+        || (_store.Rooms.TryGetValue(s.RoomId, out var room) && (room.IsPublic || (viewerId is not null && room.PlayerIds.Contains(viewerId))));
+
     public MatchEnvelope GetEnvelope(string matchId, string? viewerId)
     {
         var s = Require(matchId);
+        if (!CanWatch(s, viewerId))
+        {
+            throw ApiException.NotFound("Match");
+        }
+
         lock (s.Lock)
         {
             if (viewerId is not null && s.FindPlayer(viewerId) is { } mp)
@@ -606,6 +620,7 @@ public sealed partial class MatchOrchestrator
     public int Evict(DateTimeOffset now)
     {
         var retention = TimeSpan.FromMinutes(Math.Max(0, _game.FinishedMatchRetentionMinutes));
+        SweepRoomsAndChallenges(now, retention);
         var dropped = new List<MatchState>();
         foreach (var m in _matches.Values)
         {
@@ -642,6 +657,33 @@ public sealed partial class MatchOrchestrator
         }
 
         return dropped.Count;
+    }
+
+    /// <summary>
+    /// Rooms and challenges are kept in memory only while they can still matter: closed or expired ones go (with their code and link
+    /// indexes) once the retention has passed, so memory and the room-code space don't fill up with every room ever made.
+    /// </summary>
+    private void SweepRoomsAndChallenges(DateTimeOffset now, TimeSpan retention)
+    {
+        var cutoff = now - retention;
+        foreach (var room in _store.Rooms.Values)
+        {
+            var live = room.MatchId is { } id && _matches.TryGetValue(id, out var m) && m.IsActive;
+            if (!live && (room.Status == RoomStatus.Closed || room.ExpiresAt <= cutoff) && room.ExpiresAt <= now && _store.Rooms.TryRemove(room.Id, out _))
+            {
+                _store.RoomIdByCode.TryRemove(new KeyValuePair<string, string>(room.Code, room.Id));
+            }
+        }
+
+        foreach (var challenge in _store.Challenges.Values)
+        {
+            var settled = challenge.Status != ChallengeStatus.Pending ? challenge.CreatedAt : challenge.ExpiresAt;
+            var done = challenge.Status != ChallengeStatus.Pending || challenge.ExpiresAt <= now;
+            if (done && settled <= cutoff && challenge.ExpiresAt <= cutoff && _store.Challenges.TryRemove(challenge.Id, out _))
+            {
+                _store.ChallengeIdByToken.TryRemove(new KeyValuePair<string, string>(challenge.Token, challenge.Id));
+            }
+        }
     }
 
     private void OnDeadline(MatchState s, List<GameEvent> events)
@@ -1114,7 +1156,7 @@ public sealed partial class MatchOrchestrator
         RefreshSnapshot(s, round);
         ScheduleBots(s);
         Emit(s, events, EventTypes.RuleSnapshotPublished, round.Snapshot!);
-        Emit(s, events, EventTypes.RoundLockClosed, new { phase = "TargetSelection", targets = round.Targets, redrop = true });
+        Emit(s, events, EventTypes.RoundLockClosed, new { phase = "TargetSelection", targets = round.Targets.ToDictionary(), redrop = true });
         EmitState(s, events);
         return true;
     }
@@ -1223,7 +1265,7 @@ public sealed partial class MatchOrchestrator
         s.PhaseDeadline = _clock.UtcNow.AddSeconds(s.Ruleset.FingerSelectionSeconds);
         RefreshSnapshot(s, round);
         ScheduleBots(s);
-        Emit(s, events, EventTypes.RoundLockClosed, new { phase = "TargetSelection", targets = round.Targets });
+        Emit(s, events, EventTypes.RoundLockClosed, new { phase = "TargetSelection", targets = round.Targets.ToDictionary() });
         EmitState(s, events);
     }
 
@@ -1288,7 +1330,7 @@ public sealed partial class MatchOrchestrator
 
         s.Phase = MatchPhase.Reveal;
         s.PhaseDeadline = _clock.UtcNow.AddSeconds(s.Pace.RevealSeconds);
-        Emit(s, events, EventTypes.RevealStarted, new { fingers = round.Fingers, targets = round.Targets });
+        Emit(s, events, EventTypes.RevealStarted, new { fingers = round.Fingers.ToDictionary(), targets = round.Targets.ToDictionary() });
         Emit(s, events, EventTypes.RoundResolved, ToResultView(result));
         Emit(s, events, EventTypes.ScoreUpdated, new { scores = s.Score.Scores, roundsPlayed = s.Score.RoundsPlayed, isComplete = s.Score.IsComplete });
         EmitState(s, events);
@@ -1318,7 +1360,17 @@ public sealed partial class MatchOrchestrator
         if (MatchEnded is { } handler)
         {
             var ids = s.Players.Select(p => p.PlayerId).ToList();
-            _ = Task.Run(() => handler(ids));
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    handler(ids);
+                }
+                catch (Exception ex)
+                {
+                    _log.LogError(ex, "After-match handler failed for {MatchId}", s.MatchId);
+                }
+            });
         }
     }
 
@@ -1723,8 +1775,13 @@ public sealed partial class MatchOrchestrator
 
     private ActionOutcome Reject(MatchState s, List<GameEvent> events, string playerId, ValidationResult check, string? clientActionId)
     {
-        var payload = new { playerId, code = check.Code, message = check.Message, clientActionId };
-        s.EventLog.Add((s.Sequence, EventTypes.ActionRejected, _clock.UtcNow, payload));
+        // Logged for the replay only for players at the table, and within the log's cap: anyone can send actions at any match id.
+        if (s.FindPlayer(playerId) is not null && s.EventLog.Count < MaxEventLog)
+        {
+            var payload = new { playerId, code = check.Code, message = check.Message, clientActionId };
+            s.EventLog.Add((s.Sequence, EventTypes.ActionRejected, _clock.UtcNow, payload));
+        }
+
         return new ActionOutcome(false, check.Code, check.Message, clientActionId, s.FindPlayer(playerId) is null ? null : BuildPrivate(s, playerId));
     }
 
@@ -1733,11 +1790,14 @@ public sealed partial class MatchOrchestrator
         var seq = Interlocked.Increment(ref s.Sequence);
         var evt = new GameEvent(type, seq, _clock.UtcNow, s.MatchId, s.RoundIndex, s.Ruleset.RulesetId, s.Ruleset.Version, payload);
         events.Add(evt);
-        if (s.EventLog.Count < 2000)
+        // Full state snapshots aren't kept (each one repeats the whole match; the replay never shows them).
+        if (s.EventLog.Count < MaxEventLog && type != EventTypes.StateChanged)
         {
             s.EventLog.Add((seq, type, evt.ServerTime, payload));
         }
     }
+
+    private const int MaxEventLog = 2000;
 
     private void EmitState(MatchState s, List<GameEvent> events) => Emit(s, events, EventTypes.StateChanged, BuildView(s));
 
@@ -1862,7 +1922,7 @@ public sealed partial class MatchOrchestrator
             held,
             round?.AutoTarget.Contains(playerId) ?? false,
             round?.AutoFinger.Contains(playerId) ?? false,
-            round is not null && round.Peeks.TryGetValue(playerId, out var peeks) ? peeks : null,
+            round is not null && round.Peeks.TryGetValue(playerId, out var peeks) ? peeks.ToDictionary() : null,
             s.FindPlayer(playerId) is { Escaped: true },
             BuildWhisper(s, playerId));
     }

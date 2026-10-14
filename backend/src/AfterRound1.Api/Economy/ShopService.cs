@@ -19,8 +19,11 @@ public sealed class ShopService
     private readonly Db _db;
     private readonly PlayerRepository _players;
 
-    public ShopService(InMemoryStore store, EconomyService economy, ISystemClock clock, Db db, PlayerRepository players)
+    private readonly AfterRound1.Api.Payments.CoinClawback? _clawback;
+
+    public ShopService(InMemoryStore store, EconomyService economy, ISystemClock clock, Db db, PlayerRepository players, AfterRound1.Api.Payments.CoinClawback? clawback = null)
     {
+        _clawback = clawback;
         _store = store;
         _economy = economy;
         _clock = clock;
@@ -74,6 +77,9 @@ public sealed class ShopService
         {
             throw new ApiException("ALREADY_OWNED", "You already own this item.");
         }
+
+        // Coins owed from a refunded purchase are collected first.
+        _clawback?.RequireNoDebt(player);
 
         // Debit and item in one transaction: never charged without the item, never the item without the charge.
         _db.Tx(_ =>

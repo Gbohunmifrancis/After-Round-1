@@ -80,7 +80,7 @@ public sealed class PaymentService
             throw new ApiException("PAYMENTS_DISABLED", "Purchases are paused right now.", 503);
         }
 
-        if (!_store.Catalog.TryGetValue(productId, out var product) || product.PriceMoney is null)
+        if (!_store.Catalog.TryGetValue(productId, out var product) || product.PriceMoney is null || !product.Enabled)
         {
             throw ApiException.NotFound("Product");
         }
@@ -773,7 +773,7 @@ public sealed class PaymentService
         var debit = Math.Min(outstanding, Math.Max(0, available));
         if (debit > 0)
         {
-            _economy.Post(order.PlayerId, Currency.GameCoins, -debit, reasonCode, "order", order.Id, $"reverse:{order.Id}", "bachs-webhook");
+            _economy.Post(order.PlayerId, Currency.GameCoins, -debit, reasonCode, "order", order.Id, $"reverse:{order.Id}:{Guid.NewGuid():N}", "bachs-webhook");
             order.CoinsReversed += debit;
         }
 
@@ -786,6 +786,9 @@ public sealed class PaymentService
         }
     }
 
+    // Freeze, unfreeze and reversal entries are keyed per step (a fresh key each time): an order can be disputed, won and disputed
+    // again, or refunded and then lose a dispute, and each step must really move coins. Replayed webhooks are already dropped by their
+    // event id (inside the same transaction) before any of this runs.
     private string OnDispute(PaymentOrder order, JsonElement data)
     {
         var status = Str(data, "status")?.ToLowerInvariant() ?? "needs_response";
@@ -796,7 +799,7 @@ public sealed class PaymentService
         {
             if (order.CoinsFrozenAmount > 0)
             {
-                _economy.Post(order.PlayerId, Currency.GameCoins, order.CoinsFrozenAmount, "dispute_unfreeze", "order", order.Id, $"dispute_unfreeze:{order.Id}", "bachs-webhook");
+                _economy.Post(order.PlayerId, Currency.GameCoins, order.CoinsFrozenAmount, "dispute_unfreeze", "order", order.Id, $"dispute_unfreeze:{order.Id}:{Guid.NewGuid():N}", "bachs-webhook");
                 order.CoinsFrozenAmount = 0;
             }
 
@@ -832,7 +835,7 @@ public sealed class PaymentService
             var freeze = Math.Min(Math.Max(0, outstanding), Math.Max(0, available));
             if (freeze > 0)
             {
-                _economy.Post(order.PlayerId, Currency.GameCoins, -freeze, "dispute_freeze", "order", order.Id, $"dispute_freeze:{order.Id}", "bachs-webhook");
+                _economy.Post(order.PlayerId, Currency.GameCoins, -freeze, "dispute_freeze", "order", order.Id, $"dispute_freeze:{order.Id}:{Guid.NewGuid():N}", "bachs-webhook");
                 order.CoinsFrozenAmount = freeze;
             }
         }

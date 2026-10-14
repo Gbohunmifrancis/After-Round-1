@@ -74,7 +74,7 @@ public sealed class RateLimitOptions
     public int CreatePerMinute { get; set; } = 30;
 
     /// <summary>Lagos Life sign-ins per client address per minute (mobile networks share addresses widely).</summary>
-    public int VatarSignInPerMinute { get; set; } = 3000;
+    public int VatarSignInPerMinute { get; set; } = 300;
 
     /// <summary>Real-time hub calls per connection per second (picks, drops, presses, bids, watches).</summary>
     public int HubCallsPerSecond { get; set; } = 15;

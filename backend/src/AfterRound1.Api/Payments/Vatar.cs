@@ -311,8 +311,11 @@ public sealed class VatarBilling
     private readonly ISystemClock _clock;
     private readonly ILogger<VatarBilling> _log;
 
-    public VatarBilling(IVatarClient vatar, EconomyService economy, InMemoryStore store, Db db, ISystemClock clock, ILogger<VatarBilling> log)
+    private readonly CoinClawback? _clawback;
+
+    public VatarBilling(IVatarClient vatar, EconomyService economy, InMemoryStore store, Db db, ISystemClock clock, ILogger<VatarBilling> log, CoinClawback? clawback = null)
     {
+        _clawback = clawback;
         _vatar = vatar;
         _economy = economy;
         _store = store;
@@ -322,6 +325,34 @@ public sealed class VatarBilling
     }
 
     public static string LedgerKey(string purchaseId) => $"vatar:{purchaseId}";
+
+    /// <summary>
+    /// A Lagos Life purchase was refunded: once Vatar confirms it, the coins it credited are taken back (what was already spent becomes
+    /// debt, collected before the player can spend again). Each purchase once.
+    /// </summary>
+    private async Task<string> RefundedAsync(string mode, JsonElement data, CancellationToken ct)
+    {
+        var purchaseId = data.TryGetProperty("purchaseId", out var pid) ? pid.GetString() : null;
+        if (string.IsNullOrEmpty(purchaseId) || _clawback is null)
+        {
+            return "ignored";
+        }
+
+        var credited = _economy.FindByIdempotencyKey(LedgerKey(purchaseId));
+        if (credited is null)
+        {
+            return "not_credited"; // never credited: nothing to take back (and a later claim is refused as refunded)
+        }
+
+        var p = await _vatar.GetPurchaseAsync(mode, purchaseId, ct);
+        if (p is not { Status: "refunded" })
+        {
+            _log.LogWarning("Vatar says purchase {PurchaseId} was refunded but its status is {Status}: not taken back", purchaseId, p?.Status ?? "unknown");
+            return "not_refunded";
+        }
+
+        return _clawback.Reverse(credited.PlayerId, credited.Amount, "lagos_life", purchaseId, $"vatar-refund:{purchaseId}") ? "reversed" : "already_reversed";
+    }
 
     public const int MinPriceNaira = 100;
     public const int MaxPriceNaira = 50_000;
@@ -439,6 +470,11 @@ public sealed class VatarBilling
         {
             _log.LogWarning("Vatar webhook says mode {BodyMode} but was signed with the {Mode} secret: ignored", bodyMode, mode);
             return "ignored";
+        }
+
+        if (type == "purchase.refunded" && root.TryGetProperty("data", out var refunded))
+        {
+            return await RefundedAsync(mode, refunded, ct);
         }
 
         if (type != "purchase.paid" || !root.TryGetProperty("data", out var data))
