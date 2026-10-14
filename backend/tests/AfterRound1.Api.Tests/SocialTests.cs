@@ -104,14 +104,23 @@ public class SocialTests : IClassFixture<SocialFactory>
         prober.DefaultRequestHeaders.Add("X-Device-Id", device);
         (await prober.PutAsJsonAsync("/api/v1/me/secret-question", new { question = "What was my first school called?", answer = "Ikeja Primary", password = AppFactory.Password })).EnsureSuccessStatusCode();
 
-        // A curious first probe is refused, nothing more: no suspension, no ban.
-        var probe = await prober.GetAsync("/api/v1/admin/whoami");
+        // Opening admin pages (a link someone sent) is only refused, however often: nothing is scored.
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.Equal("ADMIN_REQUIRED", await TestAuth.CodeOf(await prober.GetAsync("/api/v1/admin/whoami")));
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await prober.GetAsync("/api/v1/me")).StatusCode);
+
+        // A first attempt to change something there is refused, nothing more: no suspension, no ban.
+        Task<HttpResponseMessage> Change() => prober.PutAsJsonAsync("/api/v1/admin/feature-flags", new { auctionEnabled = false, reason = "probe" });
+        var probe = await Change();
         Assert.Equal(HttpStatusCode.Forbidden, probe.StatusCode);
         Assert.Equal("ADMIN_REQUIRED", await TestAuth.CodeOf(probe));
         Assert.Equal(HttpStatusCode.OK, (await prober.GetAsync("/api/v1/me")).StatusCode);
 
         // A second one crosses the line: the session stops working and the next sign-in asks the secret question.
-        Assert.Equal("ADMIN_REQUIRED", await TestAuth.CodeOf(await prober.GetAsync("/api/v1/admin/whoami")));
+        Assert.Equal("ADMIN_REQUIRED", await TestAuth.CodeOf(await Change()));
         var stopped = await prober.GetAsync("/api/v1/me");
         Assert.Equal(HttpStatusCode.Unauthorized, stopped.StatusCode);
         Assert.Equal("IDENTITY_CHECK", await TestAuth.CodeOf(stopped));
@@ -145,8 +154,8 @@ public class SocialTests : IClassFixture<SocialFactory>
         var username = TestAuth.UniqueUsername("noq");
         var email = $"{username}@test.local";
         var (client, id) = await _factory.PlayerAsync("No Question", username, email);
-        await client.GetAsync("/api/v1/admin/whoami");
-        await client.GetAsync("/api/v1/admin/whoami");
+        await client.PutAsJsonAsync("/api/v1/admin/feature-flags", new { auctionEnabled = false, reason = "probe" });
+        await client.PutAsJsonAsync("/api/v1/admin/feature-flags", new { auctionEnabled = false, reason = "probe" });
         var login = await _factory.CreateClient().PostAsJsonAsync("/api/v1/auth/login", new { email, password = AppFactory.Password });
         var check = await login.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("IDENTITY_CHECK", check.GetProperty("code").GetString());
