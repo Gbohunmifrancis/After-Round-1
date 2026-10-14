@@ -40,6 +40,16 @@ public sealed class ShopService
 
     public bool Owns(string playerId, CatalogItem item) => item.DefaultOwned || _store.Inventory.ContainsKey(InMemoryStore.InventoryKey(playerId, item.Id));
 
+    /// <summary>
+    /// The ledger key for a purchase, built here and never taken from the client as is: the client's key only tells one of its own
+    /// purchases of this item from another, inside the buyer's and the item's namespace (so it can't name another player's ledger entry).
+    /// </summary>
+    public static string PurchaseKey(string playerId, string itemId, string? clientKey)
+    {
+        var nonce = new string((clientKey ?? "").Where(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or ':').Take(48).ToArray());
+        return $"shop:{playerId}:{itemId}:{(nonce.Length > 0 ? nonce : Guid.NewGuid().ToString("N"))}";
+    }
+
     public ShopItemView Purchase(Player player, string itemId, string idempotencyKey)
     {
         if (!_store.Catalog.TryGetValue(itemId, out var item) || item.Category is CatalogCategory.CoinPack or CatalogCategory.Sound || !item.Enabled

@@ -157,7 +157,7 @@ public sealed class UsernameService
                 throw new ApiException("USERNAME_TAKEN", "Someone already owns that username.", 409);
             }
 
-            _economy.Post(player.Id, Currency.GameCoins, -row.PriceGameCoins, "premium_username", "username", key, $"premium-username:{key}", player.Id);
+            _economy.Post(player.Id, Currency.GameCoins, -row.PriceGameCoins, "premium_username", "username", key, $"premium-username:{key}:{player.Id}:{Guid.NewGuid():N}", player.Id);
             row.OwnerPlayerId = player.Id;
             row.SoldAt = _clock.UtcNow;
             ctx.ReservedUsernames.Update(row);

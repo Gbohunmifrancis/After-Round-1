@@ -363,7 +363,7 @@ public static class ApiEndpoints
         api.MapPost("/shop/purchase", (PurchaseRequest req, ClaimsPrincipal user, PlayerService players, ShopService shop, EconomyService economy) =>
         {
             var p = players.Require(user.PlayerId()).RequireAccount("buy from the shop");
-            var item = shop.Purchase(p, req.ItemId, req.IdempotencyKey ?? $"shop:{p.Id}:{req.ItemId}");
+            var item = shop.Purchase(p, req.ItemId, ShopService.PurchaseKey(p.Id, req.ItemId, req.IdempotencyKey));
             return Results.Ok(new { item, balance = economy.GetBalance(p.Id) });
         }).RequireAuthorization();
         api.MapPost("/shop/equip", (EquipRequest req, ClaimsPrincipal user, PlayerService players, ShopService shop) =>

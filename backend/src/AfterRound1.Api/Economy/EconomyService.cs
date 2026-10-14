@@ -80,11 +80,11 @@ public sealed class EconomyService
             // Checked after the balance row lock: a concurrent duplicate has either committed (found here) or not started.
             if (ctx.Ledger.AsNoTracking().FirstOrDefault(e => e.IdempotencyKey == idempotencyKey) is { } existing)
             {
-                return existing;
+                return SameWrite(existing, playerId, currency, Direction(amount), reasonCode, referenceType, referenceId);
             }
 
             return Apply(ctx, balance, currency, amount, reasonCode, referenceType, referenceId, idempotencyKey, actor);
-        }));
+        }), existing => SameWrite(existing, playerId, currency, Direction(amount), reasonCode, referenceType, referenceId));
     }
 
     /// <summary>
@@ -104,10 +104,12 @@ public sealed class EconomyService
             _db.LockPlayers(fromId, toId);
             var ids = new[] { fromId, toId }.Distinct(StringComparer.Ordinal).OrderBy(i => i, StringComparer.Ordinal);
             var rows = ids.ToDictionary(id => id, id => LockBalance(ctx, id));
-            var debit = ctx.Ledger.AsNoTracking().FirstOrDefault(e => e.IdempotencyKey == debitKey)
-                        ?? Apply(ctx, rows[fromId], Currency.GameCoins, -amount, debitReason, referenceType, referenceId, debitKey, actor);
-            var credit = ctx.Ledger.AsNoTracking().FirstOrDefault(e => e.IdempotencyKey == creditKey)
-                         ?? Apply(ctx, rows[toId], Currency.GameCoins, amount, creditReason, referenceType, referenceId, creditKey, actor);
+            var debit = ctx.Ledger.AsNoTracking().FirstOrDefault(e => e.IdempotencyKey == debitKey) is { } d
+                ? SameWrite(d, fromId, Currency.GameCoins, LedgerDirection.Debit, debitReason, referenceType, referenceId)
+                : Apply(ctx, rows[fromId], Currency.GameCoins, -amount, debitReason, referenceType, referenceId, debitKey, actor);
+            var credit = ctx.Ledger.AsNoTracking().FirstOrDefault(e => e.IdempotencyKey == creditKey) is { } c
+                ? SameWrite(c, toId, Currency.GameCoins, LedgerDirection.Credit, creditReason, referenceType, referenceId)
+                : Apply(ctx, rows[toId], Currency.GameCoins, amount, creditReason, referenceType, referenceId, creditKey, actor);
             return (debit, credit);
         });
     }
@@ -125,7 +127,7 @@ public sealed class EconomyService
             var balance = LockBalance(ctx, playerId);
             if (ctx.Ledger.AsNoTracking().FirstOrDefault(e => e.IdempotencyKey == idempotencyKey) is { } existing)
             {
-                return ctx.Holds.AsNoTracking().First(h => h.Id == existing.ReferenceId);
+                return SameHold(ctx.Holds.AsNoTracking().FirstOrDefault(h => h.Id == existing.ReferenceId), existing, playerId, referenceId);
             }
 
             if (balance.GameCoinsAvailable < amount)
@@ -142,7 +144,7 @@ public sealed class EconomyService
             Write(ctx, balance, new LedgerEntry(Ids.New("led"), playerId, Currency.GameCoins, amount, LedgerDirection.Hold, "auction_hold", "hold", hold.Id,
                 idempotencyKey, before, balance.GameCoinsAvailable, balance.GameCoinsHeld, actor, _rewards.EconomyVersion, now));
             return hold;
-        }), existing => _db.Read(ctx => ctx.Holds.AsNoTracking().First(h => h.Id == existing.ReferenceId)));
+        }), existing => SameHold(_db.Read(ctx => ctx.Holds.AsNoTracking().FirstOrDefault(h => h.Id == existing.ReferenceId)), existing, playerId, referenceId));
     }
 
     public void ReleaseHold(string holdId, string reasonCode, string actor = "auction") => Settle(holdId, release: true, reasonCode, "hold", holdId, actor);
@@ -187,6 +189,38 @@ public sealed class EconomyService
                 reasonCode, referenceType, referenceId, key, before, balance.GameCoinsAvailable, balance.GameCoinsHeld, actor, _rewards.EconomyVersion, now));
         }));
     }
+
+    private static LedgerDirection Direction(long amount) => amount > 0 ? LedgerDirection.Credit : LedgerDirection.Debit;
+
+    /// <summary>
+    /// A replayed key only counts as "already done" when it is the same write: same player, currency, direction, reason and reference.
+    /// Keys are one namespace across all players, so anything else is a key reused for a different write (never return someone else's
+    /// entry as if this one had been applied: the caller would then hand out what it was paying for).
+    /// </summary>
+    private static LedgerEntry SameWrite(LedgerEntry existing, string playerId, Currency currency, LedgerDirection direction, string reasonCode, string referenceType,
+        string referenceId)
+    {
+        if (existing.PlayerId != playerId || existing.Currency != currency || existing.Direction != direction || existing.ReasonCode != reasonCode
+            || existing.ReferenceType != referenceType || existing.ReferenceId != referenceId)
+        {
+            throw KeyReused();
+        }
+
+        return existing;
+    }
+
+    private static CreditHold SameHold(CreditHold? hold, LedgerEntry existing, string playerId, string referenceId)
+    {
+        if (hold is null || existing.Direction != LedgerDirection.Hold || hold.PlayerId != playerId || hold.ReferenceId != referenceId)
+        {
+            throw KeyReused();
+        }
+
+        return hold;
+    }
+
+    private static ApiException KeyReused() =>
+        new("IDEMPOTENCY_KEY_REUSED", "That request key was already used for something else. Try again.", 409);
 
     private LedgerEntry Apply(GameDbContext ctx, BalanceRow balance, Currency currency, long amount, string reasonCode, string referenceType, string referenceId, string idempotencyKey, string actor)
     {
