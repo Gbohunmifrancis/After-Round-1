@@ -2,6 +2,7 @@
 
 import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { api, API_URL, ApiError } from "./api";
 import { gameApi } from "./game-api";
 import { CLIENT_PLATFORM, getAccessToken } from "./http";
@@ -85,6 +86,8 @@ export function useMatch(matchId: string | null): MatchController {
 
   const applyView = useCallback((view: MatchView) => {
     if (view.sequence < seqRef.current) return; // stale
+    // The same state again (a poll or heartbeat with nothing new): no re-render of the whole match screen.
+    if (view.sequence === seqRef.current && phaseKeyRef.current !== null) return;
     seqRef.current = view.sequence;
     // Socket events carry the shared view only; the private selection must be refetched when the round or phase moves on.
     const key = `${view.roundIndex}:${view.phase}`;
@@ -100,19 +103,26 @@ export function useMatch(matchId: string | null): MatchController {
 
   const applyEnvelope = useCallback(
     (env: MatchEnvelope) => {
+      // A slow response that arrives after newer state must not bring back the previous round's pick.
+      const stale = env.match.sequence < seqRef.current;
       applyView(env.match);
-      if (env.mine) setMine(env.mine);
+      if (env.mine && !stale) setMine(env.mine);
     },
     [applyView],
   );
 
+  const refreshing = useRef(false);
   const refresh = useCallback(async () => {
-    if (!matchId) return;
+    // One request at a time: on a slow connection the 1.5 s poll and the heartbeat would otherwise pile up.
+    if (!matchId || refreshing.current) return;
+    refreshing.current = true;
     try {
       applyEnvelope(await api.match(matchId));
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load the match.");
+    } finally {
+      refreshing.current = false;
     }
   }, [matchId, applyEnvelope]);
 
@@ -149,21 +159,43 @@ export function useMatch(matchId: string | null): MatchController {
         setStatus("polling");
       }
     });
-    conn.onclose(() => setStatus("polling"));
-
-    (async () => {
+    // Once the automatic reconnect gives up (the app was in the background, the network dropped), keep trying with backoff
+    // instead of polling for the rest of the match; coming back to the app tries again at once.
+    let attempt = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const connect = async () => {
+      if (cancelled || conn.state !== HubConnectionState.Disconnected) return;
       try {
         await conn.start();
         if (cancelled) return;
         applyEnvelope(await conn.invoke<MatchEnvelope>("JoinMatch", matchId));
+        attempt = 0;
         setStatus("live");
       } catch {
-        if (!cancelled) {
-          setStatus("polling");
-          await refresh();
-        }
+        if (cancelled) return;
+        setStatus("polling");
+        await refresh();
+        scheduleRetry();
       }
-    })();
+    };
+    const scheduleRetry = () => {
+      clearTimeout(retry);
+      if (cancelled) return;
+      retry = setTimeout(() => void connect(), Math.min(30_000, 1000 * 2 ** Math.min(attempt++, 5)));
+    };
+    conn.onclose(() => {
+      setStatus("polling");
+      scheduleRetry();
+    });
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      void refresh();
+      if (conn.state === HubConnectionState.Disconnected) {
+        attempt = 0;
+        void connect();
+      }
+    });
+    void connect();
 
     // Safety-net polling keeps the UI honest when events are dropped, and is the only path when sockets are blocked.
     const interval = setInterval(() => {
@@ -173,6 +205,8 @@ export function useMatch(matchId: string | null): MatchController {
     return () => {
       cancelled = true;
       clearInterval(interval);
+      clearTimeout(retry);
+      appState.remove();
       connRef.current = null;
       void conn.stop();
     };
@@ -300,11 +334,38 @@ class LobbyConnection {
   private readonly listeners = new Set<LobbyListener>();
   private readonly topics = new Map<string, number>();
   private heartbeat: ReturnType<typeof setInterval> | null = null;
+  /** After the connection was lost: who to reconnect for, and the pending retry (with backoff). */
+  private lost: string | null = null;
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  private attempt = 0;
+
+  constructor() {
+    // Back in the app after the connection gave up: reconnect at once.
+    AppState.addEventListener("change", (state) => {
+      if (state === "active" && this.lost && !this.conn) {
+        this.attempt = 0;
+        this.open(this.lost);
+      }
+    });
+  }
+
+  /** Lost (server restart, long background): reconnect for the same player with backoff; watched topics are kept and re-joined. */
+  private reconnectLater(owner: string) {
+    this.lost = owner;
+    if (this.retry) clearTimeout(this.retry);
+    const delay = Math.min(30_000, 1000 * 2 ** Math.min(this.attempt++, 5));
+    this.retry = setTimeout(() => {
+      this.retry = null;
+      if (this.lost === owner && !this.conn) this.open(owner);
+    }, delay);
+  }
 
   /** Ensures the connection for this player exists (a new player replaces the old connection). */
   open(owner: string) {
     if (this.conn && this.owner === owner) return;
-    this.close();
+    if (this.owner !== owner && this.lost !== owner) this.close();
+    else this.drop();
+    this.lost = null;
     this.owner = owner;
     const conn = buildConnection("lobby");
     this.conn = conn;
@@ -320,13 +381,20 @@ class LobbyConnection {
     conn.onreconnected(() => this.rejoin());
     // Gave up reconnecting (server restart, long offline): start again on the next page that needs the lobby.
     conn.onclose(() => {
-      if (this.conn === conn) this.drop();
+      if (this.conn !== conn) return;
+      this.drop();
+      this.reconnectLater(owner);
     });
     conn
       .start()
-      .then(() => this.rejoin())
+      .then(() => {
+        this.attempt = 0;
+        return this.rejoin();
+      })
       .catch(() => {
-        if (this.conn === conn) this.drop();
+        if (this.conn !== conn) return;
+        this.drop();
+        this.reconnectLater(owner);
       });
     this.heartbeat = setInterval(() => {
       if (conn.state === HubConnectionState.Connected) conn.invoke("Heartbeat").catch(() => undefined);
@@ -336,6 +404,9 @@ class LobbyConnection {
   close() {
     const conn = this.conn;
     this.drop();
+    this.lost = null;
+    if (this.retry) clearTimeout(this.retry);
+    this.retry = null;
     this.topics.clear();
     if (conn) void conn.stop();
   }

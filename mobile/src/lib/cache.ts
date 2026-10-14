@@ -1,7 +1,26 @@
 import Storage from "expo-sqlite/kv-store";
 import { useCallback, useState } from "react";
 import { ApiError, OFFLINE_MESSAGE } from "@/shared/http";
+import { useSession } from "@/shared/session";
 import { useNet, useLiveLoad } from "./net";
+
+/**
+ * Cached screens (wallet history, friends, matches, invites) belong to the account that loaded them: when the account signs out
+ * or another one signs in on this phone, they are wiped.
+ */
+let cacheOwner = useSession.getState().player?.id ?? null;
+useSession.subscribe((s) => {
+  const now = s.player?.id ?? null;
+  if (now === cacheOwner) return;
+  if (cacheOwner !== null) {
+    try {
+      for (const k of Storage.getAllKeysSync()) if (k.startsWith("cache:")) Storage.removeItemSync(k);
+    } catch {
+      /* storage unavailable: nothing to wipe */
+    }
+  }
+  cacheOwner = now;
+});
 
 /**
  * Screen data that also works offline: the last good response is kept on the phone and shown straight away (and whenever the

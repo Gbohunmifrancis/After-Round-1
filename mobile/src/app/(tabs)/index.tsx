@@ -19,6 +19,7 @@ import { Icon } from "@/ui/Icon";
 import { Page } from "@/ui/Page";
 import { Sheet, toast } from "@/ui/overlays";
 import { C, F } from "@/ui/theme";
+import { useBusy } from "@/lib/busy";
 
 const LOBBY_TOPICS: LobbyTopic[] = ["presence"];
 
@@ -102,14 +103,17 @@ export default function Home() {
     }
   }
 
-  async function accept(c: ChallengeView) {
-    try {
-      const env = await api.acceptChallenge(c.id);
-      router.push(`/match/${env.match.matchId}`);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not accept.", "bad");
-    }
-  }
+  // One accept at a time: a double tap must not send two accepts and open two match screens.
+  const [accepting, runAccept] = useBusy();
+  const accept = (c: ChallengeView) =>
+    runAccept(async () => {
+      try {
+        const env = await api.acceptChallenge(c.id);
+        router.push(`/match/${env.match.matchId}`);
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "Could not accept.", "bad");
+      }
+    });
 
   return (
     <Page tabs onRefresh={() => [challenges, friends, everyone].forEach((x) => x.reload())} refreshing={friends.loading}>
@@ -162,10 +166,17 @@ export default function Home() {
                   First to {c.scoreTarget} · {c.useAuction ? "auction on" : "no auction"}
                 </Body>
               </View>
-              <Btn label="Accept" size="sm" onPress={() => void accept(c)} />
+              <Btn label="Accept" size="sm" busy={accepting} onPress={() => void accept(c)} />
               <Pressable
-                accessibilityLabel="Decline"
-                onPress={() => api.declineChallenge(c.id).then(() => challenges.setData((l) => (l ?? []).filter((x) => x.id !== c.id))).catch(() => undefined)}
+                accessibilityRole="button"
+                accessibilityLabel={`Decline ${c.challengerName}'s challenge`}
+                hitSlop={8}
+                onPress={() =>
+                  api
+                    .declineChallenge(c.id)
+                    .then(() => challenges.setData((l) => (l ?? []).filter((x) => x.id !== c.id)))
+                    .catch((e: Error) => toast(e.message || "Could not decline.", "bad"))
+                }
                 style={s.x}
               >
                 <Icon name="x" size={12} />

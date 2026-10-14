@@ -153,16 +153,16 @@ export const api = {
   updateProfile: (body: { displayName?: string; avatarId?: string; city?: string; tagline?: string }) => request<PlayerView>("/me", { method: "PUT", body: JSON.stringify(body) }),
   ledger: () => request<LedgerEntry[]>("/me/ledger"),
   onlinePlayers: () => request<PlayerView[]>("/players/online"),
-  player: (id: string) => request<PlayerView>(`/players/${id}`),
+  player: (id: string) => request<PlayerView>(`/players/${encodeURIComponent(id)}`),
 
   rooms: () => request<RoomView[]>("/rooms"),
   createRoom: (body: { name?: string; mode?: string; maxPlayers?: number; rounds?: number; scoreTarget?: number; auction?: boolean; ranked?: boolean; isPublic?: boolean }) =>
     request<RoomView>("/rooms", { method: "POST", body: JSON.stringify(body) }),
-  room: (code: string) => request<RoomView>(`/rooms/${code}`),
-  joinRoom: (code: string) => request<RoomView>(`/rooms/${code}/join`, { method: "POST" }),
-  leaveRoom: (code: string) => request<RoomView>(`/rooms/${code}/leave`, { method: "POST" }),
-  addBot: (code: string, difficulty: string) => request<RoomView>(`/rooms/${code}/bots`, { method: "POST", body: JSON.stringify({ difficulty }) }),
-  startRoom: (code: string) => request<MatchEnvelope>(`/rooms/${code}/start`, { method: "POST" }),
+  room: (code: string) => request<RoomView>(`/rooms/${encodeURIComponent(code)}`),
+  joinRoom: (code: string) => request<RoomView>(`/rooms/${encodeURIComponent(code)}/join`, { method: "POST" }),
+  leaveRoom: (code: string) => request<RoomView>(`/rooms/${encodeURIComponent(code)}/leave`, { method: "POST" }),
+  addBot: (code: string, difficulty: string) => request<RoomView>(`/rooms/${encodeURIComponent(code)}/bots`, { method: "POST", body: JSON.stringify({ difficulty }) }),
+  startRoom: (code: string) => request<MatchEnvelope>(`/rooms/${encodeURIComponent(code)}/start`, { method: "POST" }),
 
   queue: (scoreTarget: number, ranked = false) => request<QueueStatus>("/matchmaking/queue", { method: "POST", body: JSON.stringify({ scoreTarget, ranked }) }),
   queueStatus: () => request<QueueStatus>("/matchmaking/status"),
@@ -173,21 +173,21 @@ export const api = {
   createChallenge: (body: { challengedPlayerId?: string; scoreTarget: number; ranked?: boolean; useAuction?: boolean }) =>
     request<ChallengeView>("/challenges", { method: "POST", body: JSON.stringify(body) }),
   incomingChallenges: () => request<ChallengeView[]>("/challenges/incoming"),
-  challengeByToken: (token: string) => request<ChallengeView>(`/challenges/by-token/${token}`),
-  acceptChallengeByToken: (token: string) => request<MatchEnvelope>(`/challenges/by-token/${token}/accept`, { method: "POST" }),
-  acceptChallenge: (id: string) => request<MatchEnvelope>(`/challenges/${id}/accept`, { method: "POST" }),
-  declineChallenge: (id: string) => request<void>(`/challenges/${id}/decline`, { method: "POST" }),
+  challengeByToken: (token: string) => request<ChallengeView>(`/challenges/by-token/${encodeURIComponent(token)}`),
+  acceptChallengeByToken: (token: string) => request<MatchEnvelope>(`/challenges/by-token/${encodeURIComponent(token)}/accept`, { method: "POST" }),
+  acceptChallenge: (id: string) => request<MatchEnvelope>(`/challenges/${encodeURIComponent(id)}/accept`, { method: "POST" }),
+  declineChallenge: (id: string) => request<void>(`/challenges/${encodeURIComponent(id)}/decline`, { method: "POST" }),
 
-  match: (id: string) => request<MatchEnvelope>(`/matches/${id}`),
+  match: (id: string) => request<MatchEnvelope>(`/matches/${encodeURIComponent(id)}`),
   selectTarget: (roundId: string, target: number, clientActionId?: string) =>
-    request<ActionOutcome>(`/rounds/${roundId}/target`, { method: "POST", body: JSON.stringify({ target, clientActionId }) }),
+    request<ActionOutcome>(`/rounds/${encodeURIComponent(roundId)}/target`, { method: "POST", body: JSON.stringify({ target, clientActionId }) }),
   selectFinger: (roundId: string, value: number, clientActionId?: string) =>
-    request<ActionOutcome>(`/rounds/${roundId}/finger`, { method: "POST", body: JSON.stringify({ value, clientActionId }) }),
-  lock: (roundId: string, clientActionId?: string) => request<ActionOutcome>(`/rounds/${roundId}/lock`, { method: "POST", body: JSON.stringify({ clientActionId }) }),
+    request<ActionOutcome>(`/rounds/${encodeURIComponent(roundId)}/finger`, { method: "POST", body: JSON.stringify({ value, clientActionId }) }),
+  lock: (roundId: string, clientActionId?: string) => request<ActionOutcome>(`/rounds/${encodeURIComponent(roundId)}/lock`, { method: "POST", body: JSON.stringify({ clientActionId }) }),
   bid: (auctionId: string, amount: number, clientActionId?: string) =>
-    request<ActionOutcome>(`/auctions/${auctionId}/bids`, { method: "POST", body: JSON.stringify({ amount, clientActionId }) }),
-  rematch: (matchId: string) => request<{ newMatchId?: string | null }>(`/matches/${matchId}/rematch`, { method: "POST" }),
-  leaveMatch: (matchId: string) => request<void>(`/matches/${matchId}/leave`, { method: "POST" }),
+    request<ActionOutcome>(`/auctions/${encodeURIComponent(auctionId)}/bids`, { method: "POST", body: JSON.stringify({ amount, clientActionId }) }),
+  rematch: (matchId: string) => request<{ newMatchId?: string | null }>(`/matches/${encodeURIComponent(matchId)}/rematch`, { method: "POST" }),
+  leaveMatch: (matchId: string) => request<void>(`/matches/${encodeURIComponent(matchId)}/leave`, { method: "POST" }),
 
   catalog: () => request<ShopItemView[]>("/shop/catalog"),
   purchase: (itemId: string) => request<{ item: ShopItemView; balance: Balance }>("/shop/purchase", { method: "POST", body: JSON.stringify({ itemId, idempotencyKey: `${itemId}:${Date.now()}` }) }),

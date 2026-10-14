@@ -41,6 +41,16 @@ function useNow(everyMs = 30_000): number {
 }
 
 /** This week's league (GET /leagues), kept for offline and refreshed every minute while shown. */
+/** Opens the Lagos Life link from the server, but only an https link to Lagos Life itself (never another scheme or site). */
+function openLagosLife(url: string) {
+  try {
+    const u = new URL(url);
+    if (u.protocol === "https:" && (u.hostname === "lagoslife.app" || u.hostname.endsWith(".lagoslife.app"))) void Linking.openURL(u.toString());
+  } catch {
+    /* not a link */
+  }
+}
+
 export function useLeague() {
   const player = useSession((x) => x.player);
   return useCached<LeagueView>(player ? `league:${player.id}` : null, () => gameApi.leagues(), [], 60_000);
@@ -164,7 +174,7 @@ export function LagosLifeInvite({ url, top }: { url: string; top: number }) {
           <Text style={s.inviteText}>The top 3 of every group win up to {top.toLocaleString()} coins when they play the league from Lagos Life&apos;s Games app.</Text>
         </View>
       </View>
-      <Pressable onPress={() => void Linking.openURL(url)} accessibilityRole="link" style={({ pressed }) => [s.inviteBtn, pressed && { opacity: 0.85 }]}>
+      <Pressable onPress={() => void openLagosLife(url)} accessibilityRole="link" style={({ pressed }) => [s.inviteBtn, pressed && { opacity: 0.85 }]}>
         <Text style={s.inviteBtnText}>Play in Lagos Life ↗</Text>
       </Pressable>
     </LinearGradient>

@@ -76,12 +76,24 @@ async function callRefresh(rejected?: string | null): Promise<boolean> {
   const refreshToken = useSession.getState().refreshToken;
   if (!refreshToken) return false;
   let res: Response;
+  // A stalled connection must not hold every request until the OS gives up.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15_000);
   try {
-    res = await fetch(`${API_URL}/api/v1/auth/refresh`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ refreshToken }) });
+    res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+      signal: ctrl.signal,
+    });
   } catch {
-    // Offline: keep the session; the next call retries.
+    // Offline or timed out: keep the session; the next call retries.
+    refreshFailures++;
     return !!useSession.getState().token;
+  } finally {
+    clearTimeout(timer);
   }
+  if (res.status >= 500) refreshFailures++;
   if (!res.ok) {
     if (res.status === 403) {
       const body = parseJson(await res.text().catch(() => "")) as { code?: string; detail?: string } | null;
@@ -94,6 +106,7 @@ async function callRefresh(rejected?: string | null): Promise<boolean> {
     return false;
   }
   useSession.getState().setSession((await res.json()) as AuthResult);
+  refreshFailures = 0;
   return true;
 }
 
@@ -144,6 +157,11 @@ export function errorFrom(status: number, body: unknown, _fallback?: string): Ap
   const err = new ApiError(code, friendlyMessage(status, code, b.detail ?? b.message), status, extra);
   if (err.code === "EMAIL_NOT_VERIFIED") emit("verify-email");
   if (err.code === "BANNED") emit("banned");
+  // Suspended while signed in (the server refuses the session at once): sign out and say why.
+  if (err.code === "ACCOUNT_SUSPENDED" && status === 403 && useSession.getState().token) {
+    emit("suspended", err.message);
+    useSession.getState().clear();
+  }
   return err;
 }
 
@@ -178,12 +196,16 @@ export async function logout(): Promise<void> {
 }
 
 let keeperTimer: ReturnType<typeof setTimeout> | null = null;
+/** Refreshes in a row that failed (offline, timeout, server error): the keeper backs off instead of hammering a recovering API. */
+let refreshFailures = 0;
 
 function schedule() {
   if (keeperTimer) clearTimeout(keeperTimer);
   keeperTimer = null;
   if (!useSession.getState().refreshToken) return;
-  const due = Math.max(5_000, expiresAt() - Date.now() - REFRESH_EARLY_MS);
+  // Every 5 s at most normally; after failures 10 s, 20 s, … up to 5 min, with jitter so every phone doesn't retry at once.
+  const backoff = refreshFailures === 0 ? 5_000 : Math.min(300_000, 5_000 * 2 ** refreshFailures) * (0.75 + Math.random() * 0.5);
+  const due = Math.max(backoff, expiresAt() - Date.now() - REFRESH_EARLY_MS);
   keeperTimer = setTimeout(() => void refreshSession().finally(schedule), due);
 }
 

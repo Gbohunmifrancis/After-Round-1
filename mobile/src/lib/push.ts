@@ -84,7 +84,8 @@ async function unregister() {
   const token = await Storage.getItem(TOKEN_KEY).catch(() => null);
   if (!token) return;
   await Storage.removeItem(TOKEN_KEY).catch(() => undefined);
-  await authFetch(`${API_URL}/api/v1/me/push-devices?token=${encodeURIComponent(token)}`, { method: "DELETE" }).catch(() => undefined);
+  // In a header, not the URL: URLs end up in proxy logs and crash-report breadcrumbs.
+  await authFetch(`${API_URL}/api/v1/me/push-devices`, { method: "DELETE", headers: { "x-push-token": token } }).catch(() => undefined);
 }
 
 /** Moves the reminders on: the next one is tomorrow at 7pm, then three days from now. */
@@ -103,9 +104,16 @@ async function scheduleReminders() {
   }
 }
 
-function open(data: Record<string, unknown> | undefined) {
+/** Notification taps already handled (the launch tap can arrive both as a listener event and as the last response). */
+const handled = new Set<string>();
+
+function open(data: Record<string, unknown> | undefined, id?: string) {
+  if (id) {
+    if (handled.has(id)) return;
+    handled.add(id);
+  }
   if (!data || !useSession.getState().refreshToken) return;
-  if (data.type === "challenge" && typeof data.token === "string") router.push(`/challenge/${data.token}`);
+  if (data.type === "challenge" && typeof data.token === "string" && /^[A-Za-z0-9_-]{6,80}$/.test(data.token)) router.push(`/challenge/${data.token}`);
   else if (data.type === "room" && typeof data.roomCode === "string" && /^[A-Z0-9]{4,10}$/.test(data.roomCode)) router.push(`/room/${data.roomCode}`);
   else if (data.type === "friend") router.push("/players");
   else if (data.type === "news" && typeof data.link === "string" && NEWS_LINKS.has(data.link)) router.push(data.link as "/");
@@ -145,8 +153,10 @@ export function startPush() {
   started = true;
   void channels().then(() => register()).then(() => scheduleReminders());
 
-  Notifications.addNotificationResponseReceivedListener((r) => open(r.notification.request.content.data));
-  void Notifications.getLastNotificationResponseAsync().then((r) => r && setTimeout(() => open(r.notification.request.content.data), 800));
+  Notifications.addNotificationResponseReceivedListener((r) => open(r.notification.request.content.data, r.notification.request.identifier));
+  void Notifications.getLastNotificationResponseAsync().then(
+    (r) => r && setTimeout(() => open(r.notification.request.content.data, r.notification.request.identifier), 800),
+  );
 
   onBeforeLogout(unregister);
 

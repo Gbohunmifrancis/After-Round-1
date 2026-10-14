@@ -40,17 +40,26 @@ export default function PlayPage() {
   const announced = useRef(false);
   // Lagos Life's frame is short: one screen, the computer first (see QuickComputer below).
   const vatar = useInVatar();
+  // The match is opened once, whichever arrives first (the lobby event or the status poll), and the search stops there.
+  const opened = useRef<string | null>(null);
+  const openMatch = (matchId: string) => {
+    if (opened.current === matchId) return;
+    opened.current = matchId;
+    setSearching(false);
+    sfx("notify");
+    router.push(`/match/${matchId}`);
+  };
 
   useLobbyEvents((type, payload) => {
-    if (type === "MatchFound") {
-      sfx("notify");
-      router.push(`/match/${(payload as { matchId: string }).matchId}`);
-    }
+    if (type === "MatchFound") openMatch((payload as { matchId: string }).matchId);
   });
 
   useEffect(() => {
     if (!searching) return;
+    let polling = false;
     const id = setInterval(async () => {
+      if (polling) return; // a slow reply must not overlap the next poll
+      polling = true;
       try {
         const s = await api.queueStatus();
         setWaited(s.waitingSeconds);
@@ -59,13 +68,21 @@ export default function PlayPage() {
           announced.current = true;
           sfx("notify");
         }
-        if (s.status === "matched" && s.matchId) router.push(`/match/${s.matchId}`);
+        if (s.status === "matched" && s.matchId) openMatch(s.matchId);
+        else if (s.status === "idle") {
+          // Dropped from the queue (the tab was away too long): say so, one tap looks again.
+          setSearching(false);
+          setError("The search stopped while you were away. Tap Play to look again.");
+        }
       } catch {
         /* keep polling */
+      } finally {
+        polling = false;
       }
     }, 1500);
     return () => clearInterval(id);
-  }, [searching, router]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searching]);
 
   useEffect(() => () => void api.leaveQueue().catch(() => undefined), []);
 
@@ -82,8 +99,9 @@ export default function PlayPage() {
     setError(null);
     announced.current = false;
     try {
+      opened.current = null;
       const s = await api.queue(scoreTarget);
-      if (s.status === "matched" && s.matchId) router.push(`/match/${s.matchId}`);
+      if (s.status === "matched" && s.matchId) openMatch(s.matchId);
       else setSearching(true);
     } catch (e) {
       sfx("error");

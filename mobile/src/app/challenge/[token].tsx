@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { sfx } from "@/lib/sound";
@@ -11,7 +11,7 @@ import { Page } from "@/ui/Page";
 import { C } from "@/ui/theme";
 
 /** Accept a challenge from a link or a push notification (the web's app/challenge/[token]/page.tsx). */
-export default function AcceptChallenge() {
+function AcceptChallenge() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const player = useSession((s) => s.player);
   const [challenge, setChallenge] = useState<ChallengeView | null>(null);
@@ -80,4 +80,11 @@ export default function AcceptChallenge() {
       )}
     </Page>
   );
+}
+
+/** Opened from a link or a notification while signed out: the sign-in screen, not a spinner that never ends. */
+export default function AcceptChallengeRoute() {
+  const signedIn = useSession((x) => !!x.refreshToken);
+  if (!signedIn) return <Redirect href="/login" />;
+  return <AcceptChallenge />;
 }

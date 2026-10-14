@@ -74,6 +74,17 @@ export function useLagosLeagueState(enabled: boolean): { view: LagosLeagueView |
 }
 
 /** A league's shield: its metal, the green-white-green band across it, and Lagos Life's crown on the Crown League. */
+/** The server's Lagos Life link, only if it is an https link to Lagos Life (never javascript: or another site). */
+function lagosLifeHref(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.protocol === "https:" && (u.hostname === "lagoslife.app" || u.hostname.endsWith(".lagoslife.app"))) return u.toString();
+  } catch {
+    /* not a link */
+  }
+  return "https://lagoslife.app";
+}
+
 export function LeagueBadge({ tier, size = 48, dim = false }: { tier: number; size?: number; dim?: boolean }) {
   const [light, deep] = LEAGUE_COLORS[Math.max(0, Math.min(4, tier))];
   const id = `lg-${tier}-${size}`;
@@ -364,7 +375,7 @@ export function LagosLifeInvite({ url, top, compact = false }: { url: string; to
         </div>
       </div>
       <div className="px-3 pb-3">
-        <a href={url} target="_blank" rel="noopener noreferrer" className="btn3d w-full !h-11 text-base" style={{ background: `linear-gradient(180deg, ${LL.mint}, ${LL.green})` }} data-sfx="open">
+        <a href={lagosLifeHref(url)} target="_blank" rel="noopener noreferrer" className="btn3d w-full !h-11 text-base" style={{ background: `linear-gradient(180deg, ${LL.mint}, ${LL.green})` }} data-sfx="open">
           Play in Lagos Life ↗
         </a>
       </div>

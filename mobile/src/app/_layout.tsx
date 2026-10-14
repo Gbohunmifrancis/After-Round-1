@@ -53,7 +53,9 @@ if (SENTRY_DSN) {
 }
 
 function RootLayout() {
-  const [fontsLoaded] = useFonts({ LuckiestGuy_400Regular, LilitaOne_400Regular, Nunito_700Bold, Nunito_900Black, PermanentMarker_400Regular });
+  // A font that fails to load falls back to the system font rather than keeping the app on the splash.
+  const [fontsReady, fontError] = useFonts({ LuckiestGuy_400Regular, LilitaOne_400Regular, Nunito_700Bold, Nunito_900Black, PermanentMarker_400Regular });
+  const fontsLoaded = fontsReady || !!fontError;
   const [stores, setStores] = useState(false);
   const localReady = useLocal((s) => s.hydrated);
   const signedIn = useSession((s) => !!s.refreshToken);
@@ -62,7 +64,13 @@ function RootLayout() {
   const wasSignedIn = useRef<boolean | null>(null);
 
   useEffect(() => {
-    void storesHydrated().then(() => setStores(true));
+    // Stored state that never finishes loading must not keep the app on the splash: go on after 6 s (signed out at worst).
+    const giveUp = setTimeout(() => setStores(true), 6000);
+    void storesHydrated().then(() => {
+      clearTimeout(giveUp);
+      setStores(true);
+    });
+    return () => clearTimeout(giveUp);
   }, []);
 
   useEffect(() => {

@@ -392,9 +392,15 @@ public static class ApiEndpoints
             push.Register(players.Require(user.PlayerId()), req);
             return Results.NoContent();
         }).RequireAuthorization().RequireRateLimiting("create");
-        api.MapDelete("/me/push-devices", (string token, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Social.PushService push) =>
+        // The token comes in the X-Push-Token header (kept out of URLs, so out of proxy logs); ?token= still works for older app builds.
+        api.MapDelete("/me/push-devices", (string? token, HttpRequest request, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Social.PushService push) =>
         {
-            push.Unregister(players.Require(user.PlayerId()), token);
+            var value = request.Headers["X-Push-Token"].ToString() is { Length: > 0 } header ? header : token;
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                push.Unregister(players.Require(user.PlayerId()), value);
+            }
+
             return Results.NoContent();
         }).RequireAuthorization();
 

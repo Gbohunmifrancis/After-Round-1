@@ -39,22 +39,36 @@ export default function Play() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const announced = useRef(false);
+  // The match is opened once, whichever arrives first (the lobby event or the status poll), and the search stops there.
+  const opened = useRef<string | null>(null);
+  const openMatch = (matchId: string) => {
+    if (opened.current === matchId) return;
+    opened.current = matchId;
+    setSearching(false);
+    router.push(`/match/${matchId}`);
+  };
 
   useLobbyEvents((type, payload) => {
-    if (type === "MatchFound") router.push(`/match/${(payload as { matchId: string }).matchId}`);
+    if (type === "MatchFound") openMatch((payload as { matchId: string }).matchId);
   });
 
   useEffect(() => {
     if (!searching) return;
+    let polling = false;
     const id = setInterval(async () => {
+      if (polling) return; // a slow reply must not overlap the next poll
+      polling = true;
       try {
         const st = await api.queueStatus();
         setWaited(st.waitingSeconds);
         setSuggest(st.suggestComputer);
         if (st.suggestComputer) announced.current = true;
-        if (st.status === "matched" && st.matchId) router.push(`/match/${st.matchId}`);
+        if (st.status === "matched" && st.matchId) openMatch(st.matchId);
+        else if (st.status === "idle") setSearching(false); // dropped from the queue (e.g. the app was away too long)
       } catch {
         /* keep polling */
+      } finally {
+        polling = false;
       }
     }, 1500);
     return () => clearInterval(id);
@@ -66,8 +80,9 @@ export default function Play() {
     setError(null);
     announced.current = false;
     try {
+      opened.current = null;
       const st = await api.queue(scoreTarget);
-      if (st.status === "matched" && st.matchId) router.push(`/match/${st.matchId}`);
+      if (st.status === "matched" && st.matchId) openMatch(st.matchId);
       else setSearching(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not start matchmaking.");

@@ -1,5 +1,5 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -82,7 +82,7 @@ function useTableNotes(match: MatchView | null, me: string, subscribe: (fn: (evt
 }
 
 /** A live match (the web's app/match/[id]/page.tsx): HUD, scores, the 3D table, number pad, finger picker, duel and result. */
-export default function MatchScreen() {
+function MatchScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const me = useSession((x) => x.player);
@@ -206,32 +206,45 @@ export default function MatchScreen() {
     return { key: r.resultHash, fingers: Object.fromEntries(r.players.map((p) => [p.playerId, p.fingerValue])), winners: r.winners, rawTotal: r.rawTotal, transformedTotal: r.transformedTotal };
   }, [match?.lastResult, match?.phase]);
 
-  async function pickTarget(t: number) {
-    if (targetLocked || watching) return;
-    sfx("select", t);
-    patch({ target: t });
-    const r = await ctl.selectTarget(t);
-    if (!r.ok) {
-      sfx("error");
-      patch({ target: null });
-      toast(r.message ?? "That number is not available.", "bad");
-      return;
+  // A pick (select + lock) in flight ignores further taps: a quick second tap must not send a second select and lock.
+  const picking = useRef(false);
+  async function guardPick(go: () => Promise<void>) {
+    if (picking.current) return;
+    picking.current = true;
+    try {
+      await go();
+    } finally {
+      picking.current = false;
     }
-    await lock();
   }
-  async function pickFinger(v: number) {
-    if (fingerLocked || watching) return;
-    sfx("select", v + 3);
-    patch({ finger: v });
-    const r = await ctl.selectFinger(v);
-    if (!r.ok) {
-      sfx("error");
-      patch({ finger: null });
-      toast(r.message ?? copy.noRepeat, "bad");
-      return;
-    }
-    await lock();
-  }
+  const pickTarget = (t: number) =>
+    guardPick(async () => {
+      if (targetLocked || watching) return;
+      sfx("select", t);
+      patch({ target: t });
+      const r = await ctl.selectTarget(t);
+      if (!r.ok) {
+        sfx("error");
+        patch({ target: null });
+        toast(r.message ?? "That number is not available.", "bad");
+        return;
+      }
+      await lock();
+    });
+  const pickFinger = (v: number) =>
+    guardPick(async () => {
+      if (fingerLocked || watching) return;
+      sfx("select", v + 3);
+      patch({ finger: v });
+      const r = await ctl.selectFinger(v);
+      if (!r.ok) {
+        sfx("error");
+        patch({ finger: null });
+        toast(r.message ?? copy.noRepeat, "bad");
+        return;
+      }
+      await lock();
+    });
   async function lock() {
     const r = await ctl.lock();
     if (r.ok) sfx("lock");
@@ -632,3 +645,10 @@ const s = StyleSheet.create({
   pickChip: { flexDirection: "row", alignItems: "center", gap: 3, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.1)", paddingLeft: 2, paddingRight: 6, paddingVertical: 2 },
   sheet: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 25, paddingHorizontal: 12, paddingTop: 10, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 2, borderColor: C.yellow },
 });
+
+/** Opened from a link or a notification while signed out: the sign-in screen, not a spinner that never ends. */
+export default function MatchScreenRoute() {
+  const signedIn = useSession((x) => !!x.refreshToken);
+  if (!signedIn) return <Redirect href="/login" />;
+  return <MatchScreen />;
+}

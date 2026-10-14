@@ -51,9 +51,14 @@ const sessionStorage: StateStorage = {
   getItem: async (name) => {
     const [base, secret] = await Promise.all([Storage.getItem(name), SecureStore.getItemAsync(`${name}.tokens`).catch(() => null)]);
     if (!base) return null;
-    const parsed = JSON.parse(base) as { state: Record<string, unknown>; version?: number };
-    if (secret) Object.assign(parsed.state, JSON.parse(secret));
-    return JSON.stringify(parsed);
+    // A damaged copy (an interrupted write, a storage bug) starts signed out instead of leaving the app stuck on the splash.
+    try {
+      const parsed = JSON.parse(base) as { state: Record<string, unknown>; version?: number };
+      if (secret) Object.assign(parsed.state, JSON.parse(secret));
+      return JSON.stringify(parsed);
+    } catch {
+      return null;
+    }
   },
   setItem: async (name, value) => {
     const parsed = JSON.parse(value) as { state: Record<string, unknown>; version?: number };

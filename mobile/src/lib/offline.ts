@@ -31,6 +31,14 @@ db.execSync(`
   );
 `);
 
+// Whose match it is: matches played while signed in only ever sync to that account (null: played signed out, synced by whoever
+// signs in next, as before). Added to older installs' tables here.
+try {
+  db.execSync("ALTER TABLE pending_matches ADD COLUMN owner TEXT");
+} catch {
+  /* already there */
+}
+
 function countPending(): number {
   return db.getFirstSync<{ n: number }>("SELECT COUNT(*) AS n FROM pending_matches")?.n ?? 0;
 }
@@ -43,7 +51,7 @@ export function saveMatch(s: MatchState): void {
   if (s.phase !== "done" || !s.endedAt) return;
   const payload = { clientMatchId: s.id, scoreTarget: s.scoreTarget, difficulty: s.difficulty, startedAt: s.startedAt, endedAt: s.endedAt, drops: s.drops };
   const won = s.me > s.bot ? 1 : 0;
-  db.runSync("INSERT OR IGNORE INTO pending_matches (id, payload, won, ended_at) VALUES (?, ?, ?, ?)", s.id, JSON.stringify(payload), won, s.endedAt);
+  db.runSync("INSERT OR IGNORE INTO pending_matches (id, payload, won, ended_at, owner) VALUES (?, ?, ?, ?, ?)", s.id, JSON.stringify(payload), won, s.endedAt, useSession.getState().player?.id ?? null);
   db.runSync("INSERT OR IGNORE INTO match_history (id, won, me, bot, difficulty, ended_at, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')", s.id, won, s.me, s.bot, s.difficulty, s.endedAt);
   useSync.setState({ pending: countPending() });
   void syncNow();
@@ -55,11 +63,27 @@ let running: Promise<void> | null = null;
 export function syncNow(): Promise<void> {
   running ??= (async () => {
     try {
-      while (useSession.getState().refreshToken && useNet.getState().online) {
-        const matches = pendingPayloads();
-        if (!matches.length) break;
-        const r = await gameApi.syncOfflineMatches(matches);
+      // At most a few batches per run, so an answer that leaves rows behind can never spin in a tight loop.
+      for (let batch = 0; batch < 10 && useSession.getState().refreshToken && useNet.getState().online; batch++) {
+        const me = useSession.getState().player?.id ?? null;
+        const rows = pendingRows(me);
+        if (!rows.length) break;
+        let r;
+        try {
+          r = await gameApi.syncOfflineMatches(rows.map((x) => x.payload));
+        } catch (e) {
+          const status = (e as { status?: number } | null)?.status ?? 0;
+          // The server refused the batch itself (not offline, not busy): set it aside so newer matches still sync.
+          if (status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429) {
+            setAside(rows.map((x) => x.id));
+            continue;
+          }
+          throw e;
+        }
         applyResults(r.results);
+        // Anything sent that came back without a result is set aside too (it would otherwise be sent again and again).
+        const answered = new Set(r.results.map((x) => x.clientMatchId));
+        setAside(rows.map((x) => x.id).filter((id) => !answered.has(id)));
         useSession.getState().setBalance(r.balance);
         useSession.getState().setPlayer(r.player);
       }
@@ -89,7 +113,33 @@ export function startOfflineSync(): () => void {
 
 /** Up to 50 queued matches, oldest first, as the API expects them. */
 export function pendingPayloads(): unknown[] {
-  return db.getAllSync<{ payload: string }>("SELECT payload FROM pending_matches ORDER BY ended_at LIMIT 50").map((r) => JSON.parse(r.payload));
+  return pendingRows(useSession.getState().player?.id ?? null).map((r) => r.payload);
+}
+
+/** This account's queued matches (and ones played signed out), oldest first; unreadable rows are set aside. */
+function pendingRows(playerId: string | null): { id: string; payload: unknown }[] {
+  const rows = db.getAllSync<{ id: string; payload: string }>(
+    "SELECT id, payload FROM pending_matches WHERE owner IS NULL OR owner = ? ORDER BY ended_at LIMIT 50",
+    playerId ?? "",
+  );
+  const out: { id: string; payload: unknown }[] = [];
+  for (const r of rows) {
+    try {
+      out.push({ id: r.id, payload: JSON.parse(r.payload) });
+    } catch {
+      setAside([r.id]);
+    }
+  }
+  return out;
+}
+
+/** Takes matches the server won't take out of the queue (marked rejected in the history). */
+function setAside(ids: string[]): void {
+  for (const id of ids) {
+    db.runSync("DELETE FROM pending_matches WHERE id = ?", id);
+    db.runSync("UPDATE match_history SET status = 'rejected' WHERE id = ? AND status = 'pending'", id);
+  }
+  if (ids.length) useSync.setState({ pending: countPending() });
 }
 
 type Result = { clientMatchId: string; status: string; rewards: { currency: string; amount: number }[] };

@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import { BackHandler, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from "react-native";
 import { powerLook } from "@/components/match/Table";
 import { useLiveLoad } from "@/lib/net";
@@ -18,7 +18,7 @@ import { C, F } from "@/ui/theme";
 type SlapMode = "Off" | "Practice" | "Stakes";
 
 /** Rooms (the web's app/room/[code]/page.tsx): /room/new creates one; any other code is that room's lobby. */
-export default function RoomScreen() {
+function RoomScreen() {
   const { code } = useLocalSearchParams<{ code: string }>();
   useEffect(() => {
     sound.setTrack("room");
@@ -157,28 +157,53 @@ function RoomLobby({ code }: { code: string }) {
   const [seating, setSeating] = useState<string | null>(null);
   const [invited, setInvited] = useState<Set<string>>(new Set());
   const [starting, setStarting] = useState(false);
+  // A room this player isn't in yet (opened from a link or a notification): shown first and joined only with an explicit tap, so
+  // a link someone sends can't seat them at a stakes table. The poll never joins, stops while leaving, and never overlaps.
+  const [preview, setPreview] = useState<RoomView | null>(null);
+  const [joining, setJoining] = useState(false);
+  const leaving = useRef(false);
+  const loading = useRef(false);
 
   useLiveLoad(
     () => {
-      if (!me) return;
+      if (!me || leaving.current || loading.current) return;
+      loading.current = true;
       void (async () => {
         try {
           const r = await api.room(code);
-          if (!r.players.some((p) => p.playerId === me.id) && r.status === "Open") {
-            setRoom(await api.joinRoom(code));
+          if (leaving.current) return;
+          if (!r.players.some((p) => p.playerId === me.id)) {
+            setRoom(null);
+            setPreview(r);
             return;
           }
+          setPreview(null);
           setRoom(r);
           setError(null);
           if (r.matchId && r.status === "InMatch") router.replace(`/match/${r.matchId}`);
         } catch (e) {
           setError(e instanceof Error ? e.message : "Room not found.");
+        } finally {
+          loading.current = false;
         }
       })();
     },
     [code, me?.id],
     2000,
   );
+
+  async function join() {
+    if (joining) return;
+    setJoining(true);
+    try {
+      setRoom(await api.joinRoom(code));
+      setPreview(null);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not join the room.", "bad");
+    } finally {
+      setJoining(false);
+    }
+  }
 
   useEffect(() => {
     if (!me) return;
@@ -202,6 +227,11 @@ function RoomLobby({ code }: { code: string }) {
       emoji: "🚪",
     });
     if (!ok) return;
+    if (!room) {
+      router.dismissTo("/"); // only looking at it: nothing to leave
+      return;
+    }
+    leaving.current = true; // stops the poll, so a late reply can't seat them again
     await api.leaveRoom(code).catch(() => undefined);
     router.dismissTo("/");
   }
@@ -351,7 +381,24 @@ function RoomLobby({ code }: { code: string }) {
           <Btn label="Leave room" tone="dark" onPress={() => void leave()} />
         </>
       ) : (
-        <Body muted>{error ?? "Loading room…"}</Body>
+        preview ? (
+          <Panel>
+            <Title>{preview.name}</Title>
+            <Body muted>
+              {preview.mode === "OneVsOne" ? "1 v 1" : `Up to ${preview.maxPlayers} players`} · {preview.players.length} seated
+              {preview.slapDuel === "Stakes" ? " · Slap duel for coins" : ""}
+            </Body>
+            {preview.ruleChips.length > 0 && <Body muted>{preview.ruleChips.join(" · ")}</Body>}
+            {preview.status === "Open" ? (
+              <Btn label={joining ? "Joining…" : "Join room"} tone="yellow" busy={joining} onPress={() => void join()} />
+            ) : (
+              <Body muted>This room isn&apos;t taking players right now.</Body>
+            )}
+            <Btn label="Not now" tone="dark" onPress={() => router.dismissTo("/")} />
+          </Panel>
+        ) : (
+          <Body muted>{error ?? "Loading room…"}</Body>
+        )
       )}
     </Page>
   );
@@ -379,3 +426,10 @@ const s = StyleSheet.create({
   charPowers: { position: "absolute", right: 4, top: 4, fontSize: 10, backgroundColor: "#2a0b5c", borderRadius: 999, paddingHorizontal: 3 },
   charSeat: { fontFamily: F.bodyBlack, fontSize: 10, color: C.greenGlow },
 });
+
+/** Opened from a link or a notification while signed out: the sign-in screen, not a spinner that never ends. */
+export default function RoomScreenRoute() {
+  const signedIn = useSession((x) => !!x.refreshToken);
+  if (!signedIn) return <Redirect href="/login" />;
+  return <RoomScreen />;
+}

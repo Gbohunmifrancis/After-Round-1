@@ -21,8 +21,11 @@ public sealed class MatchmakingService
     /// <summary>When each queued player last asked about their place (the app polls every couple of seconds while it searches).</summary>
     private readonly ConcurrentDictionary<string, DateTimeOffset> _seen = new();
 
-    /// <summary>A ticket nobody has polled for this long belongs to a closed app: it is never matched (and is dropped).</summary>
-    private static readonly TimeSpan TicketTimeout = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// A ticket nobody has polled for this long belongs to a closed app: it is never matched (and is dropped). Long enough for a
+    /// browser tab in the background, whose timers may run only once a minute.
+    /// </summary>
+    private static readonly TimeSpan TicketTimeout = TimeSpan.FromSeconds(75);
     private readonly object _lock = new();
     private readonly InMemoryStore _store;
     private readonly PlayerService _players;
