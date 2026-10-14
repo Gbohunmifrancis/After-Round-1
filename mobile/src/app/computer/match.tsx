@@ -18,7 +18,7 @@ import { DuelRings, GUARD_ASPECT, sprite } from "@/components/match/SlapDuel";
 import { ASSETS } from "@/shared/asset-index";
 import { useFrameCallback, useSharedValue } from "react-native-reanimated";
 import { useLocal } from "@/lib/session";
-import { useSession } from "@/shared/session";
+import { usePrefs, useSession } from "@/shared/session";
 import type { TargetAvailability } from "@/shared/types";
 import type { TableReveal, TableSeat } from "@/three/TableScene";
 
@@ -130,6 +130,7 @@ function Seat({ name, avatar, score, ring, called, difficulty }: { name: string;
 
 /** The 3D table, fed from the offline match: you and the computer as two seats, the numbers you can call, the drop and the count. */
 function Board({ m, name, avatarId, skin, onPick }: { m: MatchState; name: string; avatarId?: string | null; skin: string; onPick: (n: number) => void }) {
+  const reducedMotion = usePrefs((p) => p.reducedMotion);
   const can = available(m);
   const targets: TargetAvailability[] = Array.from({ length: 11 }, (_, n) => ({
     target: n,
@@ -163,7 +164,7 @@ function Board({ m, name, avatarId, skin, onPick }: { m: MatchState; name: strin
         inAuction={NO_AUCTION}
         seats={seats}
         reveal={reveal}
-        reducedMotion={false}
+        reducedMotion={reducedMotion}
         onPick={(n) => {
           if (m.phase !== "pick" || !can.includes(n) || n === m.botTarget) return;
           tap();
@@ -373,7 +374,7 @@ function SlapDuel({ won, difficulty, seed, skin, name, avatarId, onDone }: { won
       if (r.outcome === "Hit" || r.outcome === "Glancing") {
         sound("slap", 0.5 + 0.4 * r.intensity);
         thud(true);
-        shake.setValue(1);
+        if (!usePrefs.getState().reducedMotion) shake.setValue(1); // no screen shake with reduce motion
         Animated.timing(shake, { toValue: 0, duration: 380, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
       } else sound("dodge", 0.5);
     }, 160);

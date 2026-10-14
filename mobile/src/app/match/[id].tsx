@@ -1,7 +1,7 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AuctionSheet } from "@/components/match/AuctionSheet";
 import { copy, Countdown, FingerPicker, NumberPad, speedInfo } from "@/components/match/Parts";
@@ -260,6 +260,29 @@ function MatchScreen() {
     if (!r.ok) toast(r.message ?? "The Third Eye stayed shut.", "bad");
   }
 
+  // TalkBack hears the round as it goes (the hands themselves are only drawn on the table): the lock-in, then every player's fingers,
+  // the total, who called it and the score.
+  const announceText = (() => {
+    if (!match) return "";
+    const nameOf = (id: string) => (id === myId ? "You" : (match.players.find((p) => p.playerId === id)?.displayName ?? "Someone"));
+    const st = revealUi.key === reveal?.key ? revealUi.stage : null;
+    if (match.phase === "Reveal" && reveal && st === "done") {
+      const won = reveal.winners.includes(myId);
+      const fingers = Object.entries(reveal.fingers)
+        .map(([id, f]) => `${nameOf(id)} showed ${f}`)
+        .join(", ");
+      const who = won ? "You win the round." : reveal.winners.length ? `${reveal.winners.map(nameOf).join(" and ")} called it.` : "Nobody called it.";
+      const score = match.players.map((p) => `${p.playerId === myId ? "you" : p.displayName} ${p.score}`).join(", ");
+      return `${fingers}. Total ${reveal.transformedTotal}. ${who} Score: ${score}.`;
+    }
+    if (match.phase === "TargetSelection" && targetLocked && selectedTarget != null) return `Locked ${selectedTarget}. Waiting for the others.`;
+    if (match.phase === "FingerSelection" && fingerLocked && selectedFinger != null) return `You laid ${selectedFinger}. Waiting for the others.`;
+    return "";
+  })();
+  useEffect(() => {
+    if (announceText) AccessibilityInfo.announceForAccessibility(announceText);
+  }, [announceText]);
+
   if (!me || !match) {
     return (
       <View style={[s.loading, { paddingTop: insets.top }]}>
@@ -334,7 +357,12 @@ function MatchScreen() {
               </Chip>
             )}
             {match.auctionEnabled && !targetLocked && (
-              <Pressable onPress={() => (guest ? toast("Sign up to bid in the auction.", "info") : patch({ auctionOpen: true, auctionTarget: selectedTarget ?? null }))}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Number auction: bid to reserve a number"
+                hitSlop={6}
+                onPress={() => (guest ? toast("Sign up to bid in the auction.", "info") : patch({ auctionOpen: true, auctionTarget: selectedTarget ?? null }))}
+              >
                 <Chip>
                   <Text style={{ fontFamily: F.bodyBlack, fontSize: 12, color: C.yellow }}>🪙 {copy.reserve}</Text>
                 </Chip>

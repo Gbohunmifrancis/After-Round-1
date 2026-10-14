@@ -6,6 +6,7 @@ import { API_URL, authFetch } from "@/shared/http";
 import type { MatchPlayerView, MatchView, PowerStateView } from "@/shared/types";
 import { Avatar, Btn, Heading, Panel, Title, WoodTile } from "@/ui/kit";
 import { C, F } from "@/ui/theme";
+import { usePrefs } from "@/shared/session";
 
 /** The web's TurnPrompt, LoopOffer, Chant and Powers components for React Native. */
 
@@ -25,11 +26,13 @@ function useSecondsLeft(deadline: string | null | undefined, serverOffset: numbe
 
 function Pulse({ children }: { children: React.ReactNode }) {
   const [v] = useState(() => new Animated.Value(1));
+  const reduced = usePrefs((p) => p.reducedMotion);
   useEffect(() => {
+    if (reduced) return; // reduce motion: no endless pulsing
     const a = Animated.loop(Animated.sequence([Animated.timing(v, { toValue: 1.05, duration: 520, easing: Easing.inOut(Easing.quad), useNativeDriver: true }), Animated.timing(v, { toValue: 1, duration: 520, easing: Easing.inOut(Easing.quad), useNativeDriver: true })]));
     a.start();
     return () => a.stop();
-  }, [v]);
+  }, [v, reduced]);
   return <Animated.View style={{ transform: [{ scale: v }] }}>{children}</Animated.View>;
 }
 

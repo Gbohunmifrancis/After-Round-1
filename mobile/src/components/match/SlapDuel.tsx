@@ -10,6 +10,7 @@ import { armoryKey } from "@/shared/assets";
 import type { ActionOutcome, DuelView, GameEvent, MatchView } from "@/shared/types";
 import { Btn, Coin, Img, Title } from "@/ui/kit";
 import { C, F } from "@/ui/theme";
+import { usePrefs } from "@/shared/session";
 
 /**
  * The end-of-match slap duel, native, as on the web (src/duel/top-view.js): the table seen from above, the owner's hand photos in each
@@ -165,7 +166,7 @@ export function SlapDuel({ match, me, subscribe, press, onDone, onCoins }: { mat
       if (landed) {
         sfx("slam");
         thud(true);
-        shake.setValue(1);
+        if (!usePrefs.getState().reducedMotion) shake.setValue(1); // no screen shake with reduce motion
         Animated.timing(shake, { toValue: 0, duration: 380, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
       } else if (outcome === "Dodged") sfx("whoosh");
     });
@@ -414,11 +415,13 @@ export function DuelRings({ w, h, duel, mine, theirs, show, intro, locked }: { w
 /** Carried Away: a dizzy swirl over the defender, who is looking elsewhere. */
 function Swirl({ size }: { size: number }) {
   const [spin] = useState(() => new Animated.Value(0));
+  const reduced = usePrefs((p) => p.reducedMotion);
   useEffect(() => {
+    if (reduced) return; // reduce motion: the swirl stays still
     const a = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 1800, easing: Easing.linear, useNativeDriver: true }));
     a.start();
     return () => a.stop();
-  }, [spin]);
+  }, [spin, reduced]);
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
   return (
     <Animated.View pointerEvents="none" style={[s.swirl, { width: size, height: size, marginLeft: -size / 2, marginTop: -size / 2, transform: [{ rotate }] }]}>

@@ -118,11 +118,13 @@ export function JourneyMap({ story, onPick, onLocked }: { story: StoryView; onPi
   const h = w * (JOURNEY_MAP.height / JOURNEY_MAP.width);
   const current = story.nextLevelId ?? story.levels.find((l) => l.status === "open")?.id;
   const [pulse] = useState(() => new Animated.Value(1));
+  const reducedPulse = usePrefs((p) => p.reducedMotion);
   useEffect(() => {
+    if (reducedPulse) return; // reduce motion: no endless pulsing
     const a = Animated.loop(Animated.sequence([Animated.timing(pulse, { toValue: 1.08, duration: 650, easing: Easing.inOut(Easing.quad), useNativeDriver: true }), Animated.timing(pulse, { toValue: 1, duration: 650, easing: Easing.inOut(Easing.quad), useNativeDriver: true })]));
     a.start();
     return () => a.stop();
-  }, [pulse]);
+  }, [pulse, reducedPulse]);
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={[s.map, { height: h || 600 }]}>
       <Img source={img(JOURNEY_MAP.src)} style={StyleSheet.absoluteFill} contentFit="fill" accessibilityLabel="The journey from the Market Gate to the Council of the Count" />

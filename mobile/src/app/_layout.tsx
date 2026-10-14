@@ -9,7 +9,7 @@ import { Stack, type ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, AppState, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Intro } from "@/components/Intro";
 import { releaseSounds } from "@/lib/feedback";
@@ -18,7 +18,7 @@ import { startOfflineSync } from "@/lib/offline";
 import { startPush } from "@/lib/push";
 import { useLocal } from "@/lib/session";
 import { onForeground, startSessionKeeper } from "@/shared/http";
-import { storesHydrated, useSession } from "@/shared/session";
+import { storesHydrated, useSession, usePrefs } from "@/shared/session";
 import { OfflineBar } from "@/ui/chrome";
 import { Adire, Btn, Body, Logo } from "@/ui/kit";
 import { SideMenu } from "@/ui/menu";
@@ -78,6 +78,17 @@ function RootLayout() {
     setIntro(useLocal.getState().introHeard ? "quiet" : "sound");
     void SplashScreen.hideAsync();
   }, [ready]);
+
+  // The phone's own "remove animations" setting turns the in-app reduce motion on (and keeps following it).
+  useEffect(() => {
+    if (!stores) return;
+    const follow = (on: boolean) => {
+      if (on && !usePrefs.getState().reducedMotion) usePrefs.getState().toggleReducedMotion();
+    };
+    void AccessibilityInfo.isReduceMotionEnabled().then(follow).catch(() => undefined);
+    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", follow);
+    return () => sub.remove();
+  }, [stores]);
 
   // The intro sound plays once more on the very first sign-in.
   useEffect(() => {

@@ -205,7 +205,7 @@ export default function Players() {
                     <Text style={s.meta}>{r.player.username ? `@${r.player.username} · ` : ""}wants to be friends</Text>
                   </View>
                   <Btn label="Accept" size="sm" disabled={busyId === r.player.playerId} onPress={() => void accept(r.id, r.player)} />
-                  <Pressable onPress={() => void decline(r.id, r.player)} accessibilityLabel="Decline" style={s.x}>
+                  <Pressable onPress={() => void decline(r.id, r.player)} accessibilityRole="button" accessibilityLabel="Decline friend request" hitSlop={8} style={s.x}>
                     <Icon name="x" size={12} />
                   </Pressable>
                 </Panel>
@@ -229,7 +229,7 @@ export default function Players() {
                   {sent[p.playerId] && <Text style={[s.meta, { color: C.greenGlow }]}>{sent[p.playerId]}</Text>}
                 </View>
                 {p.status === "Online" && <Btn label={busy === p.playerId ? "…" : "Challenge"} tone="yellow" size="sm" disabled={busy === p.playerId} onPress={() => void challenge(p)} />}
-                <Pressable onPress={() => void remove(p)} accessibilityLabel={`Remove ${p.displayName}`} style={s.x}>
+                <Pressable onPress={() => void remove(p)} accessibilityRole="button" accessibilityLabel={`Remove ${p.displayName}`} hitSlop={8} style={s.x}>
                   <Icon name="x" size={12} />
                 </Pressable>
               </Panel>
