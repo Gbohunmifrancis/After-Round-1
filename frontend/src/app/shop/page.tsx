@@ -24,6 +24,7 @@ import { buyVatarPack, useInVatar } from "@/lib/vatar";
 import { LoadError } from "@/components/LoadError";
 import { fmtMoney } from "@/lib/format";
 
+import { Coin } from "@/components/Coin";
 const tabs: { key: ShopItemView["category"]; label: string; icon: IconName | "coin"; title: string; tagline: string }[] = [
   { key: "CoinPack", label: "Coins", icon: "coin", title: "Game Coins", tagline: "Top up through secure hosted checkout." },
   { key: "HandSkin", label: "Hands", icon: "sparkle", title: "Hand Skins", tagline: "Different hands. Same energy." },
@@ -172,7 +173,7 @@ function Shop() {
         aria-label={`Buy ${item.name} for ${item.priceGameCoins.toLocaleString("en-NG")} coins`}
         onClick={() => buy(item)}
       >
-        <i className="coin" style={{ ["--s" as string]: "1.1rem" }} /> {busy === item.id ? "Buying…" : item.priceGameCoins.toLocaleString("en-NG")}
+        <Coin size="sm" /> {busy === item.id ? "Buying…" : item.priceGameCoins.toLocaleString("en-NG")}
       </button>
     );
 
@@ -207,7 +208,7 @@ function Shop() {
 
       {/* Your coins, up front, with the way to top up. */}
       <div className="mb-3 flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-yellow/20 to-yellow/5 py-2.5 pl-3.5 pr-2.5 shadow-[inset_0_0_0_1.5px_rgba(246,199,68,.45)]">
-        <i className="coin shrink-0" style={{ ["--s" as string]: "1.9rem" }} aria-hidden />
+        <Coin size="xl" className="shrink-0" />
         <div className="min-w-0">
           <div className="font-[family-name:var(--font-heading)] text-2xl leading-none text-yellow">{(coins ?? 0).toLocaleString("en-NG")}</div>
           <div className="text-[11px] font-bold text-cream/80">Game Coins</div>
@@ -239,9 +240,9 @@ function Shop() {
                 setTab(t.key);
                 setMsg(null);
               }}
-              className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-t-2xl px-1 pb-2 pt-2.5 text-[11px] font-black transition ${on ? "bg-gradient-to-b from-green to-green-deep text-soft shadow-[inset_0_-3px_0_#f6c744]" : gold ? "bg-gradient-to-b from-[#ffe27a] to-yellow-deep text-ink" : "bg-ink-soft text-muted"}`}
+              className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-t-2xl px-1 pb-2 pt-2.5 text-[11px] font-black transition ${on ? "bg-gradient-to-b from-green to-green-deep text-soft shadow-[inset_0_-3px_0_var(--color-yellow)]" : gold ? "bg-gradient-to-b from-[#ffe27a] to-yellow-deep text-ink" : "bg-ink-soft text-muted"}`}
             >
-              {t.icon === "coin" ? <i className="coin" style={{ ["--s" as string]: "1.4rem" }} /> : <Icon name={t.icon} size={22} />}
+              {t.icon === "coin" ? <Coin size="md" /> : <Icon name={t.icon} size={22} />}
               <span className="w-full truncate text-center">{t.label}</span>
             </button>
           );
@@ -266,7 +267,7 @@ function Shop() {
                 <div
                   className={`relative flex flex-row items-center gap-3 overflow-hidden rounded-2xl bg-ink-deep/70 p-3 ${
                     item.id === bestPack
-                      ? "shadow-[0_0_0_2px_#f6c744,0_6px_0_rgba(0,0,0,.35)]"
+                      ? "shadow-[0_0_0_2px_var(--color-yellow),0_6px_0_rgba(0,0,0,.35)]"
                       : "shadow-[0_0_0_1.5px_rgba(255,255,255,.12),0_6px_0_rgba(0,0,0,.35)]"
                   }`}
                 >
@@ -274,7 +275,7 @@ function Shop() {
                   <div className="flex shrink-0 flex-col items-center">
                     <div className="flex -space-x-3">
                       {Array.from({ length: Math.min(4, Math.ceil(item.grantsGameCoins / 800)) }).map((_, i) => (
-                        <i key={i} className="coin" style={{ ["--s" as string]: "2.6rem", animationDelay: `${i * 0.2}s` }} />
+                        <Coin key={i} size="hero" style={{ animationDelay: `${i * 0.2}s` }} />
                       ))}
                     </div>
                     <span className="title-3d gold mt-1 text-xl">{item.grantsGameCoins.toLocaleString("en-NG")}</span>
@@ -310,7 +311,7 @@ function Shop() {
             {list.map((item) => (
               <li key={`${tab}-${item.id}`}>
                 <Tilt>
-                  <div className={`relative flex flex-col overflow-hidden rounded-2xl bg-ink-deep/70 shadow-[0_6px_0_rgba(0,0,0,.35)] ${item.equipped ? "shadow-[0_0_0_3px_#2ed38f,0_0_20px_rgba(46,211,143,.45)]" : "shadow-[0_0_0_1.5px_rgba(255,255,255,.12)]"}`}>
+                  <div className={`relative flex flex-col overflow-hidden rounded-2xl bg-ink-deep/70 shadow-[0_6px_0_rgba(0,0,0,.35)] ${item.equipped ? "shadow-[0_0_0_3px_var(--color-green-glow),0_0_20px_rgba(46,211,143,.45)]" : "shadow-[0_0_0_1.5px_rgba(255,255,255,.12)]"}`}>
                     <div className="relative flex h-32 items-center justify-center overflow-hidden">
                       {item.id === "hand-classic" ? (
                         <Hand fingers={5} size={110} />
@@ -390,8 +391,8 @@ function Shop() {
         {short && (
           <div className="text-center">
             <div className="flex justify-center -space-x-3" aria-hidden>
-              <i className="coin" style={{ ["--s" as string]: "2.6rem" }} />
-              <i className="coin" style={{ ["--s" as string]: "2.6rem" }} />
+              <Coin size="hero" />
+              <Coin size="hero" />
             </div>
             <p className="heading mt-2 text-lg">
               {short.item.name} costs {short.item.priceGameCoins.toLocaleString("en-NG")} coins
@@ -408,7 +409,7 @@ function Shop() {
                   window.scrollTo({ top: 0 });
                 }}
               >
-                <i className="coin" style={{ ["--s" as string]: "1.2rem" }} /> Buy coins
+                <Coin size="sm" /> Buy coins
               </button>
               <button
                 className="btn3d dark w-full"

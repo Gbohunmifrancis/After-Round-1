@@ -101,10 +101,10 @@ export function DialoguePlayer({ lines, story, background, caption, onDone, skip
 
   if (!line) return null;
   const isGod = speaker?.kind === "god";
-  const plate = isGod ? "from-[#ffe27a] to-[#b07f12] text-ink" : speaker?.kind === "elder" ? "from-[#f4ebd0] to-[#bfae86] text-ink" : "from-[#3fc7c0] to-[#1f6f7a] text-soft";
+  const plate = isGod ? "from-[#ffe27a] to-[#b07f12] text-ink" : speaker?.kind === "elder" ? "from-cream to-[#bfae86] text-ink" : "from-[#3fc7c0] to-[#1f6f7a] text-soft";
 
   return (
-    <div className="fixed inset-0 z-[90] flex flex-col overflow-hidden bg-ink-deep" role="dialog" aria-modal="true" aria-label={caption ?? "Story scene"}>
+    <div className="fixed inset-0 z-(--z-scene) flex flex-col overflow-hidden bg-ink-deep" role="dialog" aria-modal="true" aria-label={caption ?? "Story scene"}>
       {background ? <img src={mediaUrl(background)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} /> : <div className="adire absolute inset-0" />}
       <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/10 to-black/80" />
 

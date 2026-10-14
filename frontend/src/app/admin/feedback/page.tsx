@@ -6,10 +6,11 @@ import { Icon } from "@/components/Icon";
 import { admin, type FeedbackItem } from "@/lib/admin";
 import { EmptyState, PageHeader, Segmented, Spinner, Unavailable, fmtTime, timeAgo, useAdminData } from "../_components/ui";
 
+import { palette } from "@/lib/palette";
 const KIND: Record<FeedbackItem["kind"], { label: string; color: string }> = {
-  idea: { label: "💡 Idea", color: "#2ed38f" },
-  bug: { label: "🐞 Bug", color: "#f05d4e" },
-  other: { label: "💬 Other", color: "#9aa3c7" },
+  idea: { label: "💡 Idea", color: palette.greenGlow },
+  bug: { label: "🐞 Bug", color: palette.coral },
+  other: { label: "💬 Other", color: palette.muted },
 };
 
 const PLATFORM: Record<string, string> = { web: "Web", app: "Android app", lagos: "Lagos Life" };
@@ -76,7 +77,7 @@ export default function FeedbackPage() {
                     {f.page ? ` · ${f.page}` : ""}
                   </div>
                 </div>
-                <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-black text-ink" style={{ background: KIND[f.kind]?.color ?? "#9aa3c7" }}>
+                <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-black text-ink" style={{ background: KIND[f.kind]?.color ?? palette.muted }}>
                   {KIND[f.kind]?.label ?? f.kind}
                 </span>
               </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { palette } from "@/lib/palette";
 export function Countdown({ deadline, serverOffset, total, label = "seconds", size = 84 }: { deadline?: string | null; serverOffset: number; total: number; label?: string; size?: number }) {
   const [now, setNow] = useState(() => Date.now() + serverOffset);
   useEffect(() => {
@@ -23,11 +24,11 @@ export function Countdown({ deadline, serverOffset, total, label = "seconds", si
       </span>
       <svg width={size} height={size} className="-rotate-90" aria-hidden>
         <circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.12)" strokeWidth="6" fill="rgba(17,22,46,0.9)" />
-        <circle cx={size / 2} cy={size / 2} r={r} stroke={urgent ? "#f05d4e" : "#2ed38f"} strokeWidth="6" fill="none" strokeDasharray={c} strokeDashoffset={c * (1 - fraction)} strokeLinecap="round" style={{ transition: "stroke-dashoffset 200ms linear" }} />
+        <circle cx={size / 2} cy={size / 2} r={r} stroke={urgent ? palette.coral : palette.greenGlow} strokeWidth="6" fill="none" strokeDasharray={c} strokeDashoffset={c * (1 - fraction)} strokeLinecap="round" style={{ transition: "stroke-dashoffset 200ms linear" }} />
       </svg>
       <div className="absolute flex flex-col items-center leading-none" aria-hidden>
         <span className={`display text-2xl ${urgent ? "text-coral" : "text-soft"}`}>{remaining}</span>
-        <span className="text-[9px] uppercase tracking-widest text-muted">{label}</span>
+        <span className="text-[10px] uppercase tracking-widest text-muted">{label}</span>
       </div>
     </div>
   );

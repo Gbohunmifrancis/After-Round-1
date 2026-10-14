@@ -34,6 +34,14 @@
 
 :root {
   color-scheme: dark;
+  /* Overlay layers, lowest first (use as z-(--z-menu)): pick a layer, never a new number. Page content and the bars use z-0…z-50,
+     dialogs (Modal) z-50. */
+  --z-float: 60; /* floating extras over the page: cookie bar, confetti, the hunt egg, the Oracle's whisper */
+  --z-menu: 70; /* the side menu */
+  --z-toast: 80; /* toasts and banners (match notes, social and live alerts) */
+  --z-scene: 90; /* full-screen story scenes */
+  --z-takeover: 95; /* invite takeover, the credits roll */
+  --z-top: 100; /* the skip link and the loading screen */
 }
 
 /* A control reached with the keyboard is never hidden under the fixed header or bottom bar (WCAG 2.4.11). */
@@ -726,7 +734,7 @@ a {
 .splash-overlay {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: var(--z-top);
   display: flex;
   align-items: center;
   justify-content: center;

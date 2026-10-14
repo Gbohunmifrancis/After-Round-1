@@ -7,6 +7,7 @@ import { Avatar } from "@/components/Avatar";
 import { LL, LagosLifeBand, LagosLifeMark } from "@/components/LagosLifeBrand";
 import { contentUrl, gameApi, type LagosCrownView } from "@/lib/game-api";
 
+import { Coin } from "@/components/Coin";
 /** "2d 4h", "5h 12m", "9m": time left in the week. */
 function left(endsAt: string, now: number): string {
   const ms = Math.max(0, new Date(endsAt).getTime() - now);
@@ -50,7 +51,7 @@ function PrizeArt({ crown, size }: { crown: LagosCrownView; size: number }) {
       style={{ width: size, height: size, background: `radial-gradient(circle at 50% 35%, ${LL.inkSoft}, ${LL.ink})`, boxShadow: `0 0 0 2px ${LL.gold}, 0 0 22px rgba(245,196,67,.4)` }}
     >
       {art ? <img src={art} alt="" className="h-full w-full object-cover" /> : <LagosLifeMark size={size * 0.62} className="-mt-2" />}
-      <span className="absolute inset-x-0 bottom-0 py-0.5 text-center text-[9px] font-black uppercase tracking-wider" style={{ background: "linear-gradient(to top, rgba(0,0,0,.85), transparent)", color: LL.gold }}>
+      <span className="absolute inset-x-0 bottom-0 py-0.5 text-center text-[10px] font-black uppercase tracking-wider" style={{ background: "linear-gradient(to top, rgba(0,0,0,.85), transparent)", color: LL.gold }}>
         Mythic
       </span>
     </span>
@@ -108,7 +109,7 @@ export function LagosCrownBanner({ crown }: { crown: LagosCrownView | null }) {
           <div className="eyebrow" style={{ color: LL.gold }}>This week&apos;s prize</div>
           <div className="title-3d gold truncate text-2xl leading-none">{prize.name}</div>
           <div className="mt-1 text-[11px] font-bold text-cream/80">
-            Lagos Life exclusive · <i className="coin" style={{ ["--s" as string]: "0.85rem" }} aria-hidden /> {prize.priceGameCoins.toLocaleString("en-NG")} in the shop
+            Lagos Life exclusive · <Coin size="xs" /> {prize.priceGameCoins.toLocaleString("en-NG")} in the shop
           </div>
           <div className="mt-1 flex flex-wrap gap-1">
             {prize.powers.map((p) => (

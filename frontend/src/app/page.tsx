@@ -29,6 +29,7 @@ import type { ChallengeView, PresenceView } from "@/lib/types";
 import { useBusy } from "@/lib/busy";
 import { challengesGone, useChallengesGone } from "@/lib/challenges";
 
+import { CloseButton } from "@/components/CloseButton";
 const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
 /** The "who's around" panel follows presence live while the home page is open. */
 const LOBBY_TOPICS: LobbyTopic[] = ["presence"];
@@ -302,9 +303,7 @@ export default function HomePage() {
           <button className="btn3d sm" onClick={() => router.push(`/room/${roomInvite.roomCode}`)}>
             Join
           </button>
-          <button className="icon-btn !h-9 !w-9" aria-label="Dismiss" onClick={() => setRoomInvite(null)}>
-            <Icon name="x" size={14} />
-          </button>
+          <CloseButton onClick={() => setRoomInvite(null)} label="Dismiss" />
         </section>
       )}
 
@@ -313,7 +312,7 @@ export default function HomePage() {
           <h2 className="heading flex items-center gap-2 text-lg tracking-wide">
             FRIENDS ONLINE
             <span className="chip !py-0.5 !text-green-glow">
-              <span className="h-2 w-2 rounded-full bg-green-glow shadow-[0_0_6px_#2ed38f]" aria-hidden /> {friendsOnline?.length ?? "…"}
+              <span className="h-2 w-2 rounded-full bg-green-glow shadow-[0_0_6px_var(--color-green-glow)]" aria-hidden /> {friendsOnline?.length ?? "…"}
             </span>
           </h2>
           <span className="flex items-center gap-2">
@@ -353,7 +352,7 @@ export default function HomePage() {
           <h2 className="heading flex items-center gap-2 text-lg tracking-wide">
             ONLINE NOW
             <span className="chip !py-0.5 !text-green-glow">
-              <span className="h-2 w-2 rounded-full bg-green-glow shadow-[0_0_6px_#2ed38f]" aria-hidden /> {online ? Math.max(onlineTotal - 1, online.length) : "…"}
+              <span className="h-2 w-2 rounded-full bg-green-glow shadow-[0_0_6px_var(--color-green-glow)]" aria-hidden /> {online ? Math.max(onlineTotal - 1, online.length) : "…"}
             </span>
           </h2>
           <Link href="/players" className="text-xs font-black text-green-glow">

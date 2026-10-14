@@ -49,7 +49,7 @@ export function SecretQuestionCard() {
   }
 
   return (
-    <section className={`panel flat mt-4 p-4 ${has ? "" : "!shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_0_0_2px_#f6c744]"}`} aria-label="Secret question">
+    <section className={`panel flat mt-4 p-4 ${has ? "" : "!shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_0_0_2px_var(--color-yellow)]"}`} aria-label="Secret question">
       <div className="flex items-start gap-3">
         <span className="text-2xl" aria-hidden>
           🗝️

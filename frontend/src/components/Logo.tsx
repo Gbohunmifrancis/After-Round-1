@@ -1,3 +1,4 @@
+import { palette } from "@/lib/palette";
 /* eslint-disable @next/next/no-img-element */
 
 /**
@@ -25,7 +26,7 @@ export function Logo({ size = "lg", tagline = true, text = false }: { size?: "sm
       <span className={`title-3d gold ${scale} relative -mt-1 rotate-1`}>
         ROUND 1
         <svg className="absolute -bottom-3 left-[6%] h-3 w-[88%]" viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden>
-          <path d="M2 8 C 40 2, 90 11, 130 5 S 190 6, 198 4" stroke="#f05d4e" strokeWidth="6" fill="none" strokeLinecap="round" />
+          <path d="M2 8 C 40 2, 90 11, 130 5 S 190 6, 198 4" stroke={palette.coral} strokeWidth="6" fill="none" strokeLinecap="round" />
         </svg>
       </span>
       {tagline && (

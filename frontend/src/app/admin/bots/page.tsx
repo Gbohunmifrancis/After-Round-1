@@ -7,6 +7,7 @@ import { DIFFICULTIES, admin, toInput, type BotDifficulty, type BotRosterEntry }
 import { useAdmin } from "../_components/AdminShell";
 import { Art, BotBadge, DIFFICULTY_COLOR, DiabolicalBadge, EmptyState, PageHeader, Spinner, TierBadge, Unavailable, timeAgo, useAdminData } from "../_components/ui";
 
+import { palette } from "@/lib/palette";
 export default function BotsPage() {
   const roster = useAdminData(() => admin.bots(), "bots");
   const [filter, setFilter] = useState<BotDifficulty | "all">("all");
@@ -32,7 +33,7 @@ export default function BotsPage() {
             aria-checked={filter === d}
             onClick={() => setFilter(d)}
             className={`min-h-9 flex-1 whitespace-nowrap rounded-xl px-4 text-xs font-black ${filter === d ? "text-ink" : "text-muted"}`}
-            style={filter === d ? { background: d === "all" ? "#2ed38f" : DIFFICULTY_COLOR[d] } : undefined}
+            style={filter === d ? { background: d === "all" ? palette.greenGlow : DIFFICULTY_COLOR[d] } : undefined}
           >
             {d === "all" ? "All" : d} {roster.data && <span className="opacity-70">{d === "all" ? roster.data.length : roster.data.filter((b) => b.character.botDifficulty === d).length}</span>}
           </button>
@@ -92,7 +93,7 @@ function BotCard({ entry, onSaved, onReload }: { entry: BotRosterEntry; onSaved:
     save({ botDifficulty: d });
   }
 
-  const tone = DIFFICULTY_COLOR[c.botDifficulty ?? ""] ?? "#9aa3c7";
+  const tone = DIFFICULTY_COLOR[c.botDifficulty ?? ""] ?? palette.muted;
 
   return (
     <article className={`panel flat flex h-full flex-col p-3.5 ${c.enabled ? "" : "opacity-70"}`}>
@@ -138,7 +139,7 @@ function BotCard({ entry, onSaved, onReload }: { entry: BotRosterEntry; onSaved:
           <>
             <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-muted">
               <span className="flex items-center gap-1.5">
-                <span className={`h-2 w-2 rounded-full ${bot.status === "Offline" ? "bg-muted" : "bg-green-glow shadow-[0_0_6px_#2ed38f]"}`} />
+                <span className={`h-2 w-2 rounded-full ${bot.status === "Offline" ? "bg-muted" : "bg-green-glow shadow-[0_0_6px_var(--color-green-glow)]"}`} />
                 {bot.status}
                 {bot.matchId ? " · at a table" : ""}
               </span>
@@ -190,7 +191,7 @@ function Num({ label, v, color }: { label: string; v: number; color?: string }) 
       <div className="title-3d digits text-xl leading-none" style={color ? { color } : undefined}>
         {v.toLocaleString("en-NG")}
       </div>
-      <div className="mt-0.5 text-[9px] font-black uppercase tracking-wider text-muted">{label}</div>
+      <div className="mt-0.5 text-[10px] font-black uppercase tracking-wider text-muted">{label}</div>
     </div>
   );
 }

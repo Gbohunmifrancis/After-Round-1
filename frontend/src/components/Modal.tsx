@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { Icon } from "./Icon";
 import { useDialogFocus } from "@/lib/focus";
-import { sfx } from "@/lib/sound";
 
+import { CloseButton } from "./CloseButton";
 export function Modal({ open, onClose, title, children, tone = "panel" }: { open: boolean; onClose: () => void; title?: ReactNode; children: ReactNode; tone?: "panel" | "wood" }) {
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -39,17 +38,7 @@ export function Modal({ open, onClose, title, children, tone = "panel" }: { open
           ) : (
             <span />
           )}
-          <button
-            className="icon-btn !h-9 !w-9 shrink-0"
-            data-sfx="none"
-            onClick={() => {
-              sfx("close");
-              onClose();
-            }}
-            aria-label="Close"
-          >
-            <Icon name="x" size={16} />
-          </button>
+          <CloseButton onClick={onClose} />
         </div>
         {children}
       </div>

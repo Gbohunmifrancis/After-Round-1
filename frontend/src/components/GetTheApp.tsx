@@ -43,7 +43,7 @@ export function GetTheApp({ className = "", compact = false }: { className?: str
       </div>
       <div className="flex items-center justify-between gap-2 rounded-xl bg-green/15 py-1.5 pl-3 pr-1.5">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-green-glow shadow-[0_0_6px_#2ed38f]" aria-hidden />
+          <span className="h-2 w-2 shrink-0 rounded-full bg-green-glow shadow-[0_0_6px_var(--color-green-glow)]" aria-hidden />
           <span className="text-xs font-black leading-tight text-green-glow">Now live on Google Play</span>
         </div>
         <a href={PLAY_URL} target="_blank" rel="noopener noreferrer" className="shrink-0" aria-label="Get it on Google Play">

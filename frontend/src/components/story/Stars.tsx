@@ -6,6 +6,7 @@ import { mediaUrl } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
 import { MAX_STARS, STORY_ART } from "@/lib/story";
 
+import { palette } from "@/lib/palette";
 /** 0–3 story stars. With `animateFrom`, the stars past it pop in one by one (with a sound). */
 export function Stars({ value, size = 18, animateFrom, max = MAX_STARS, className = "", delay = 400 }: { value: number; size?: number; animateFrom?: number; max?: number; className?: string; delay?: number }) {
   const [lit, setLit] = useState(animateFrom ?? value);
@@ -44,7 +45,7 @@ export function StoryFace({ src, name, size = 44, god = false, ring, className =
   return (
     <span
       className={`relative inline-flex shrink-0 overflow-hidden rounded-full bg-ink-soft ${className}`}
-      style={{ width: size, height: size, boxShadow: `0 0 0 ${Math.max(2, Math.round(size / 18))}px ${ring ?? (god ? "#f6c744" : "rgba(255,255,255,.3)")}, 0 4px 10px rgba(0,0,0,.45)` }}
+      style={{ width: size, height: size, boxShadow: `0 0 0 ${Math.max(2, Math.round(size / 18))}px ${ring ?? (god ? palette.yellow : "rgba(255,255,255,.3)")}, 0 4px 10px rgba(0,0,0,.45)` }}
       title={name}
     >
       <img src={mediaUrl(src)} alt={name} className="h-full w-full object-cover" draggable={false} />

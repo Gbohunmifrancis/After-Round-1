@@ -165,7 +165,7 @@ export default function PlayPage() {
                 data-sfx="select"
                 onClick={() => setScoreTarget(m.n)}
                 aria-pressed={scoreTarget === m.n}
-                className={`flex flex-col items-center rounded-2xl px-1 py-3 transition ${scoreTarget === m.n ? "-translate-y-1 bg-gradient-to-b from-green to-green-deep shadow-[0_0_0_3px_#f6c744,0_6px_0_#053d2b]" : "bg-ink-deep/70 shadow-[0_0_0_1.5px_rgba(255,255,255,.12)]"}`}
+                className={`flex flex-col items-center rounded-2xl px-1 py-3 transition ${scoreTarget === m.n ? "-translate-y-1 bg-gradient-to-b from-green to-green-deep shadow-[0_0_0_3px_var(--color-yellow),0_6px_0_#053d2b]" : "bg-ink-deep/70 shadow-[0_0_0_1.5px_rgba(255,255,255,.12)]"}`}
               >
                 <span className="text-3xl" aria-hidden>
                   {m.trophy}
@@ -209,7 +209,7 @@ export default function PlayPage() {
               <span className="absolute -left-2 bottom-4 h-4 w-4 rotate-45 bg-cream" />
             </div>
             <h2 className="title-3d mt-3 text-[1.9rem] leading-none">{baba.name}</h2>
-            <p className="mt-1 text-[9px] font-black uppercase tracking-[0.22em] text-cream/80">Always fair · always a good game</p>
+            <p className="mt-1 text-[10px] font-black uppercase tracking-[0.22em] text-cream/80">Always fair · always a good game</p>
             <span className="chip mt-2 !border-green-glow !bg-ink-deep/50 !text-green-glow">
               <Icon name="robot" size={14} /> Computer opponent
             </span>
@@ -294,11 +294,11 @@ function QuickComputer(props: {
 }) {
   const { baba, scoreTarget, setScoreTarget, difficulty, setDifficulty } = props;
   const chip = (on: boolean) =>
-    `flex-1 rounded-xl px-1 py-1.5 text-center transition ${on ? "bg-gradient-to-b from-green to-green-deep shadow-[0_0_0_2px_#f6c744]" : "bg-ink-deep/70 shadow-[0_0_0_1.5px_rgba(255,255,255,.12)]"}`;
+    `flex-1 rounded-xl px-1 py-1.5 text-center transition ${on ? "bg-gradient-to-b from-green to-green-deep shadow-[0_0_0_2px_var(--color-yellow)]" : "bg-ink-deep/70 shadow-[0_0_0_1.5px_rgba(255,255,255,.12)]"}`;
   return (
     <section className="panel green relative mt-1 overflow-hidden px-3 pb-2.5 pt-3">
       <div className="flex items-center gap-3">
-        <img src={baba.art} alt="" className="h-14 w-14 shrink-0 rounded-full bg-ink-deep/50 object-cover object-top shadow-[0_0_0_2px_#f6c744]" />
+        <img src={baba.art} alt="" className="h-14 w-14 shrink-0 rounded-full bg-ink-deep/50 object-cover object-top shadow-[0_0_0_2px_var(--color-yellow)]" />
         <div className="min-w-0">
           <h1 className="title-3d text-[1.45rem] leading-none">Play {baba.name}</h1>
           <p className="mt-1 text-[11px] font-bold leading-snug text-cream/80">The computer plays by the same rules as you. Pick, tap Play.</p>

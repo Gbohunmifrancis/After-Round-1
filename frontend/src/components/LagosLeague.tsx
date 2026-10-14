@@ -6,6 +6,8 @@ import { Avatar } from "@/components/Avatar";
 import { LL, LL_PANEL, LagosLifeBand, LagosLifeMark, timeLeft } from "@/components/LagosLifeBrand";
 import { gameApi, type LagosLeagueRow, type LagosLeagueView } from "@/lib/game-api";
 
+import { palette } from "@/lib/palette";
+import { Coin } from "@/components/Coin";
 /** Bronze, Silver, Gold, Diamond, Crown: [light, deep]. */
 export const LEAGUE_COLORS: [string, string][] = [
   ["#f0b27a", "#8a4f22"],
@@ -26,7 +28,7 @@ function useNow(everyMs = 30_000): number {
 }
 
 /** After Round 1's own panel (players outside Lagos Life): its navy and a gold edge. */
-const AR1_PANEL = { background: "linear-gradient(180deg, #232c66, #121735)", boxShadow: "0 0 0 2px #f6c744, 0 8px 0 rgba(0,0,0,.35)" } as const;
+const AR1_PANEL = { background: "linear-gradient(180deg, #232c66, #121735)", boxShadow: "0 0 0 2px var(--color-yellow), 0 8px 0 rgba(0,0,0,.35)" } as const;
 
 /** The league's panel: Lagos Life's near-black and crown band inside Lagos Life, After Round 1's navy everywhere else. */
 function Panel({ lagos, className = "", children, label }: { lagos: boolean; className?: string; children: React.ReactNode; label?: string }) {
@@ -139,7 +141,7 @@ export function LagosLeagueCard({ preview }: { preview?: LagosLeagueView } = {})
       <div className="flex items-center gap-3 p-3">
         <LeagueBadge tier={view.tier} size={52} />
         <div className="min-w-0 flex-1">
-          <div className="eyebrow flex items-center gap-1 whitespace-nowrap" style={{ color: lagos ? LL.mint : "#2ed38f" }}>
+          <div className="eyebrow flex items-center gap-1 whitespace-nowrap" style={{ color: lagos ? LL.mint : palette.greenGlow }}>
             {lagos && <LagosLifeMark size={13} />} <span className="truncate">Weekly league · {timeLeft(view.endsAt, now)} left</span>
           </div>
           <div className="heading truncate text-lg leading-tight" style={{ color }}>
@@ -254,7 +256,7 @@ export function LagosLeagueBoard({ view }: { view: LagosLeagueView | null }) {
                 <div className={t.tier === view.tier ? "anim-float" : ""}>
                   <LeagueBadge tier={t.tier} size={t.tier === view.tier ? 50 : 34} dim={t.tier > view.tier} />
                 </div>
-                <span className="mt-0.5 text-[9px] font-black uppercase tracking-wider" style={{ color: t.tier === view.tier ? LEAGUE_COLORS[t.tier][0] : "rgba(253,243,220,.5)" }}>
+                <span className="mt-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: t.tier === view.tier ? LEAGUE_COLORS[t.tier][0] : "rgba(253,243,220,.5)" }}>
                   {t.name}
                 </span>
               </div>
@@ -271,17 +273,17 @@ export function LagosLeagueBoard({ view }: { view: LagosLeagueView | null }) {
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
             <div className="rounded-2xl p-2" style={{ background: "rgba(0,0,0,.35)" }}>
               <div className="heading text-lg" style={{ color: LL.gold }}>{timeLeft(view.endsAt, now)}</div>
-              <div className="text-[9px] font-bold uppercase tracking-wider text-muted">left</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-muted">left</div>
             </div>
             <div className="rounded-2xl p-2" style={{ background: "rgba(0,0,0,.35)" }}>
               <div className="heading text-lg" style={{ color: view.me?.zone === "up" ? LL.mint : view.me?.zone === "down" ? "#ff7b7b" : LL.cream }}>
                 {view.me ? `#${view.me.rank}` : "—"}
               </div>
-              <div className="text-[9px] font-bold uppercase tracking-wider text-muted">{view.me ? `of ${group.length}` : "not in yet"}</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-muted">{view.me ? `of ${group.length}` : "not in yet"}</div>
             </div>
             <div className="rounded-2xl p-2" style={{ background: "rgba(0,0,0,.35)" }}>
               <div className="heading text-lg" style={{ color: LL.mint }}>{(view.me?.points ?? 0).toLocaleString("en-NG")}</div>
-              <div className="text-[9px] font-bold uppercase tracking-wider text-muted">RP this week</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-muted">RP this week</div>
             </div>
           </div>
 
@@ -289,7 +291,7 @@ export function LagosLeagueBoard({ view }: { view: LagosLeagueView | null }) {
             {tierPrizes.map((coins, i) => (
               <span key={i} className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-black" style={{ background: "rgba(245,196,67,.14)", color: LL.gold }}>
                 <span aria-hidden>{["🥇", "🥈", "🥉"][i]}</span>
-                <i className="coin" style={{ ["--s" as string]: "0.9rem" }} aria-hidden />
+                <Coin size="xs" />
                 {coins.toLocaleString("en-NG")}
               </span>
             ))}
@@ -330,12 +332,12 @@ export function LagosLeagueBoard({ view }: { view: LagosLeagueView | null }) {
             {group.map((r) => (
               <Fragment key={r.playerId}>
                 {r.rank === lastUp + 1 && lastUp > 0 && view.tier < 4 && (
-                  <li aria-hidden className="my-1 flex items-center gap-2 px-2 text-[9px] font-black uppercase tracking-wider" style={{ color: LL.mint }}>
+                  <li aria-hidden className="my-1 flex items-center gap-2 px-2 text-[10px] font-black uppercase tracking-wider" style={{ color: LL.mint }}>
                     <span className="h-px flex-1" style={{ background: LL.mint }} /> ▲ move up to {NAMES[view.tier + 1]} <span className="h-px flex-1" style={{ background: LL.mint }} />
                   </li>
                 )}
                 {r.rank === firstDown && (
-                  <li aria-hidden className="my-1 flex items-center gap-2 px-2 text-[9px] font-black uppercase tracking-wider text-[#ff7b7b]">
+                  <li aria-hidden className="my-1 flex items-center gap-2 px-2 text-[10px] font-black uppercase tracking-wider text-[#ff7b7b]">
                     <span className="h-px flex-1 bg-[#ff7b7b]" /> ▼ drop to {NAMES[view.tier - 1]} <span className="h-px flex-1 bg-[#ff7b7b]" />
                   </li>
                 )}

@@ -16,6 +16,8 @@ import { useInVatar } from "@/lib/vatar";
 import { LoadError } from "@/components/LoadError";
 import { fmtInt } from "@/lib/format";
 
+import { palette } from "@/lib/palette";
+import { Tabs } from "@/components/Tabs";
 /** Scopes as the server names them (the "leaderboard:{scope}" topics push "weekly", "season" and "all-time"). */
 const SCOPES = [
   ["weekly", "This week"],
@@ -103,13 +105,12 @@ function Leaderboard() {
   return (
     <Shell hud>
       <TopBar eyebrow="Our people play further" title="Leaderboard" />
-      <div className={`wood-tile grid ${tabs.length === 4 ? "grid-cols-4" : "grid-cols-3"} gap-1 p-1`} role="tablist">
-        {tabs.map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={scope === k} onClick={() => setScope(k)} className={`heading rounded-xl py-2 text-sm transition ${scope === k ? "bg-gradient-to-b from-cream to-[#e6d6ad] text-wood-dark shadow-[0_3px_0_#8a5529]" : "text-cream/80"}`}>
-            {k === LAGOS ? <LagosLifeTag label="Lagos" size={14} className="justify-center" /> : l}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Leaderboard"
+        value={scope}
+        onChange={setScope}
+        items={tabs.map(([k, l]) => ({ id: k, label: k === LAGOS ? <LagosLifeTag label="Lagos" size={14} className="justify-center" /> : l }))}
+      />
       {scope === LAGOS && <LagosCrownBanner crown={crown} />}
       {scope === LAGOS ? (
         <p className="mt-2 text-center text-xs text-muted">
@@ -118,7 +119,7 @@ function Leaderboard() {
       ) : (
       <p className="mt-2 flex flex-wrap items-center justify-center gap-x-2 text-center text-xs text-muted">
         <span key={pulse} className={`chip !py-0.5 !text-green-glow ${pulse ? "anim-pop" : ""}`}>
-          <span className="h-2 w-2 animate-pulse rounded-full bg-green-glow shadow-[0_0_6px_#2ed38f]" aria-hidden /> Live
+          <span className="h-2 w-2 animate-pulse rounded-full bg-green-glow shadow-[0_0_6px_var(--color-green-glow)]" aria-hidden /> Live
         </span>
         <span>
           Ranked by <b className="text-soft">Round Points</b> earned in play · {board?.period ?? "…"}. Bots rank too. Game Coins never count.
@@ -135,7 +136,7 @@ function Leaderboard() {
       )}
 
       {guest && (
-        <div className="panel flat mt-4 p-3 !shadow-[0_0_0_2px_#f6c744]">
+        <div className="panel flat mt-4 p-3 !shadow-[0_0_0_2px_var(--color-yellow)]">
           <div className="flex items-center gap-3">
             <span className="heading w-12 text-center text-xl text-yellow">{board?.me ? `#${board.me.rank}` : "—"}</span>
             <Avatar id={player?.avatarId ?? "avatar-1"} name={player?.displayName ?? "You"} size={38} />
@@ -152,7 +153,7 @@ function Leaderboard() {
       )}
 
       {!guest && board?.me && board.me.rank > (board?.rows.length ?? 0) && (
-        <div className="panel flat mt-4 flex items-center gap-3 p-3 !shadow-[0_0_0_2px_#2ed38f]">
+        <div className="panel flat mt-4 flex items-center gap-3 p-3 !shadow-[0_0_0_2px_var(--color-green-glow)]">
           <span className="heading min-w-10 text-center text-xl tabular-nums text-yellow">#{fmtInt(board.me.rank)}</span>
           <Avatar id={board.me.avatarId} name={board.me.displayName} size={38} bot={board.me.isBot} />
           <div className="heading flex-1">You</div>
@@ -162,7 +163,7 @@ function Leaderboard() {
 
       <ol className="stagger mt-3 space-y-2">
         {rest.map((r) => (
-          <li key={r.playerId} className={`panel flat flex items-center gap-3 p-3 ${r.playerId === player?.id ? "!shadow-[0_0_0_2px_#2ed38f]" : ""}`}>
+          <li key={r.playerId} className={`panel flat flex items-center gap-3 p-3 ${r.playerId === player?.id ? "!shadow-[0_0_0_2px_var(--color-green-glow)]" : ""}`}>
             <span className="heading min-w-10 text-center text-lg tabular-nums text-cream/70">#{fmtInt(r.rank)}</span>
             <Avatar id={r.avatarId} name={r.displayName} size={38} bot={r.isBot} ring={r.isBot ? "#c79bff" : undefined} />
             <div className="min-w-0 flex-1">
@@ -206,7 +207,7 @@ function Podium({ row, place, me }: { row: LeaderboardRow; place: number; me: bo
   return (
     <div className="anim-bounce-in flex w-[6.4rem] flex-col items-center" style={{ animationDelay: `${(3 - place) * 120}ms` }}>
       {place === 1 && <span className="anim-float text-3xl">👑</span>}
-      <Avatar id={row.avatarId} name={row.displayName} size={place === 1 ? 70 : 56} bot={row.isBot} ring={me ? "#2ed38f" : row.isBot ? "#c79bff" : place === 1 ? "#f6c744" : "#fff9ee"} />
+      <Avatar id={row.avatarId} name={row.displayName} size={place === 1 ? 70 : 56} bot={row.isBot} ring={me ? palette.greenGlow : row.isBot ? "#c79bff" : place === 1 ? palette.yellow : palette.soft} />
       <span className="mt-1 w-full truncate text-center text-xs font-black">{me ? "You" : row.displayName}</span>
       {row.isBot && <BotChip />}
       <span className="heading text-sm text-yellow">{fmtInt(row.roundPoints)} RP</span>
@@ -219,7 +220,7 @@ function Podium({ row, place, me }: { row: LeaderboardRow; place: number; me: bo
 
 function BotChip() {
   return (
-    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#2a0b5c] px-1.5 text-[9px] font-black uppercase tracking-wider text-[#e7b6ff] shadow-[0_0_0_1px_#c79bff]">
+    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#2a0b5c] px-1.5 text-[10px] font-black uppercase tracking-wider text-[#e7b6ff] shadow-[0_0_0_1px_#c79bff]">
       <Icon name="robot" size={10} /> Bot
     </span>
   );

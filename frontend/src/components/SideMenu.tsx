@@ -12,6 +12,8 @@ import { useDialogFocus } from "@/lib/focus";
 import { useIsGuest, useSession } from "@/lib/session";
 import { useInVatar } from "@/lib/vatar";
 
+import { CloseButton } from "./CloseButton";
+import { Coin } from "@/components/Coin";
 /** Line glyphs the shared icon set doesn't have (story globe, hand, phone, speech bubble). */
 function Glyph({ name, size = 19 }: { name: "globe" | "hand" | "phone" | "chat"; size?: number }) {
   const paths: Record<typeof name, ReactNode> = {
@@ -98,7 +100,7 @@ export function SideMenu({ open, onClose, onSettings, onHowTo }: { open: boolean
   return (
     <>
       {/* Closed: inert, so its links are out of the Tab order and hidden from screen readers (not just slid off-screen). */}
-      <div className={`fixed inset-0 z-[70] ${open ? "" : "pointer-events-none"}`} aria-hidden={!open} inert={!open}>
+      <div className={`fixed inset-0 z-(--z-menu) ${open ? "" : "pointer-events-none"}`} aria-hidden={!open} inert={!open}>
         <div className={`absolute inset-0 bg-black/60 transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0"}`} onClick={onClose} />
         <aside
           ref={panel}
@@ -111,7 +113,7 @@ export function SideMenu({ open, onClose, onSettings, onHowTo }: { open: boolean
           <div className="kente-strip absolute inset-x-0 top-0" aria-hidden />
           <nav className="scrollbar-none flex flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+0.9rem)] pt-[calc(env(safe-area-inset-top)+1.4rem)]">
             <div className="flex items-center gap-3">
-              <span className="shrink-0 rounded-full shadow-[0_0_0_3px_#f6c744]">
+              <span className="shrink-0 rounded-full shadow-[0_0_0_3px_var(--color-yellow)]">
                 <Avatar id={player?.avatarId ?? "avatar-1"} name={player?.displayName ?? "You"} size={50} />
               </span>
               <div className="min-w-0 flex-1">
@@ -121,18 +123,16 @@ export function SideMenu({ open, onClose, onSettings, onHowTo }: { open: boolean
                   {player?.level ? ` · Level ${player.level}` : ""}
                 </div>
               </div>
-              <button className="icon-btn !h-9 !w-9 shrink-0 self-start" onClick={onClose} aria-label="Close menu" data-sfx="close">
-                <Icon name="x" size={16} />
-              </button>
+              <CloseButton onClick={onClose} label="Close menu" className="self-start" />
             </div>
 
             <div className="mt-4 flex items-center justify-between rounded-2xl bg-yellow/10 py-2 pl-3 pr-2 shadow-[inset_0_0_0_1.5px_rgba(246,199,68,.35)]">
               <span className="flex items-center gap-2 font-[family-name:var(--font-heading)] text-xl text-yellow">
-                <i className="coin shrink-0" style={{ ["--s" as string]: "1.35rem" }} aria-hidden />
+                <Coin size="md" className="shrink-0" />
                 {(coins ?? 0).toLocaleString("en-NG")}
                 <span className="sr-only">Game Coins</span>
               </span>
-              <Link href="/shop?tab=CoinPack" onClick={onClose} className="rounded-xl bg-gradient-to-b from-[#ffe27a] to-yellow-deep px-3 py-1.5 text-xs font-black text-ink shadow-[0_3px_0_#7a5208] active:translate-y-px">
+              <Link href="/shop?tab=CoinPack" onClick={onClose} className="btn3d sm yellow !min-h-9 !px-3 !text-xs">
                 + Buy coins
               </Link>
             </div>
@@ -150,7 +150,7 @@ export function SideMenu({ open, onClose, onSettings, onHowTo }: { open: boolean
                   <Link
                     href={t.href}
                     onClick={onClose}
-                    className={`flex h-full min-h-[5.4rem] flex-col justify-between gap-2 rounded-2xl p-3 transition ${isActive(pathname, t.href) ? "bg-green/25 shadow-[inset_0_0_0_1.5px_#2ed38f]" : "bg-white/5 shadow-[inset_0_0_0_1px_rgba(255,255,255,.07)] hover:bg-white/10"}`}
+                    className={`flex h-full min-h-[5.4rem] flex-col justify-between gap-2 rounded-2xl p-3 transition ${isActive(pathname, t.href) ? "bg-green/25 shadow-[inset_0_0_0_1.5px_var(--color-green-glow)]" : "bg-white/5 shadow-[inset_0_0_0_1px_rgba(255,255,255,.07)] hover:bg-white/10"}`}
                   >
                     <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${t.tone}`} aria-hidden>
                       {t.icon}

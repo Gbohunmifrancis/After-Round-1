@@ -7,6 +7,7 @@ import { useConsent } from "@/lib/consent";
 import { Modal } from "./Modal";
 import { SwitchKnob } from "./SwitchKnob";
 
+import { palette } from "@/lib/palette";
 /** A chin-chin "cookie": the house snack. */
 export function ChinChin({ size = 44 }: { size?: number }) {
   return (
@@ -19,7 +20,7 @@ export function ChinChin({ size = 44 }: { size?: number }) {
         </radialGradient>
       </defs>
       {/* the bite */}
-      <path d="M24 3a21 21 0 1 0 20.6 25.1 6 6 0 0 1-7.3-5.9 6 6 0 0 1-6.7-7.5A6 6 0 0 1 27.4 3.3 21 21 0 0 0 24 3Z" fill="url(#cc-dough)" stroke="#7a4a22" strokeWidth="1.6" />
+      <path d="M24 3a21 21 0 1 0 20.6 25.1 6 6 0 0 1-7.3-5.9 6 6 0 0 1-6.7-7.5A6 6 0 0 1 27.4 3.3 21 21 0 0 0 24 3Z" fill="url(#cc-dough)" stroke={palette.wood} strokeWidth="1.6" />
       <g fill="#5b3214">
         <circle cx="16" cy="17" r="2.4" />
         <circle cx="13" cy="29" r="2" />
@@ -121,7 +122,7 @@ export function CookieConsent() {
   return (
     <>
       {show && (
-        <div className="fixed inset-x-0 bottom-0 z-[60] px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]" role="region" aria-label="Cookie consent">
+        <div className="fixed inset-x-0 bottom-0 z-(--z-float) px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]" role="region" aria-label="Cookie consent">
           <div className="anim-bounce-in mx-auto max-w-md overflow-hidden rounded-3xl border-2 border-yellow/40 bg-gradient-to-b from-ink-soft to-ink-deep shadow-[0_18px_40px_rgba(0,0,0,.6)]">
             <div className="kente-strip" />
             <div className="p-4">

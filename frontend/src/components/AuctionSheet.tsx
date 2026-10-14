@@ -7,6 +7,8 @@ import { useDialogFocus } from "@/lib/focus";
 import { sfx } from "@/lib/sound";
 import type { ActionOutcome, AuctionView, PrivateSelectionView } from "@/lib/types";
 
+import { CloseButton } from "./CloseButton";
+import { Coin } from "@/components/Coin";
 interface Props {
   onClose: () => void;
   auctions: AuctionView[];
@@ -85,9 +87,7 @@ export function AuctionSheet({ onClose, auctions, mine, me, available, initialTa
           <div className="plank">
             <h2 className="title-3d gold text-2xl leading-none">Reserve a Target</h2>
           </div>
-          <button className="icon-btn !h-9 !w-9" data-sfx="close" onClick={onClose} aria-label="Close">
-            <Icon name="x" size={16} />
-          </button>
+          <CloseButton onClick={onClose} />
         </div>
         <p className="mb-3 text-xs font-bold text-cream/80">Win the auction to hold a number for this round. Losing bids are refunded.</p>
         <div className="panel flat mb-3 flex items-center justify-between px-4 py-2">
@@ -101,7 +101,7 @@ export function AuctionSheet({ onClose, auctions, mine, me, available, initialTa
           <div className="text-right">
             <div className="text-[10px] font-black uppercase tracking-widest text-muted">Spendable coins</div>
             <div className="heading flex items-center justify-end gap-1 text-2xl text-yellow">
-              <i className="coin" style={{ ["--s" as string]: "1.3rem" }} /> {available}
+              <Coin size="md" /> {available}
             </div>
             {mine?.heldCredits ? <div className="text-[10px] text-muted">+{mine.heldCredits} held in bids</div> : null}
           </div>
@@ -121,7 +121,7 @@ export function AuctionSheet({ onClose, auctions, mine, me, available, initialTa
                     setUserAmount(null);
                     setMessage(null);
                   }}
-                  className={`relative flex w-[6.2rem] shrink-0 flex-col items-center rounded-xl px-1 pb-2 pt-1 transition ${selected ? "-translate-y-1 bg-[#1b1408] shadow-[0_0_0_3px_#f6c744,0_0_20px_rgba(246,199,68,.5)]" : "bg-[#efe1bd] text-wood-dark shadow-[0_0_0_2px_#8a5529,0_4px_0_#4d2c12]"}`}
+                  className={`relative flex w-[6.2rem] shrink-0 flex-col items-center rounded-xl px-1 pb-2 pt-1 transition ${selected ? "-translate-y-1 bg-[#1b1408] shadow-[0_0_0_3px_var(--color-yellow),0_0_20px_rgba(246,199,68,.5)]" : "bg-[#efe1bd] text-wood-dark shadow-[0_0_0_2px_#8a5529,0_4px_0_var(--color-wood-dark)]"}`}
                   aria-pressed={selected}
                 >
                   <span className={`heading text-4xl leading-none ${selected ? "text-yellow" : a.reasonCode === "RARE_TOTAL" ? "text-coral-deep" : "text-green-deep"}`}>{a.target}</span>
@@ -129,7 +129,7 @@ export function AuctionSheet({ onClose, auctions, mine, me, available, initialTa
                   <span className={`mt-1 w-full rounded px-1 py-0.5 text-center text-[10px] font-black ${lc.bg} ${lc.text}`}>{a.demandLabel}</span>
                   <span className={`mt-1 text-[10px] font-bold ${selected ? "text-cream/80" : ""}`}>Bid 🪙 {a.currentBid || "—"}</span>
                   <span className={`text-[10px] font-bold ${selected ? "text-cream/80" : ""}`}>Next 🪙 {a.minNextBid}</span>
-                  {a.leadingPlayerId === me && <span className="absolute -right-1 -top-2 rounded-full bg-green px-1.5 text-[9px] font-black text-ink">YOU LEAD</span>}
+                  {a.leadingPlayerId === me && <span className="absolute -right-1 -top-2 rounded-full bg-green px-1.5 text-[10px] font-black text-ink">YOU LEAD</span>}
                 </button>
               </li>
             );
@@ -179,7 +179,7 @@ export function AuctionSheet({ onClose, auctions, mine, me, available, initialTa
             {message && <p className={`mt-2 rounded-lg px-3 py-2 text-sm font-bold ${message.ok ? "bg-green/25 text-green-glow" : "bg-coral/20 text-coral"}`}>{message.text}</p>}
             <div className="mt-3 flex gap-2">
               <button className="btn3d flex-1" data-sfx="none" disabled={busy || projected < 0 || secondsLeft === 0} onClick={place}>
-                Place Bid <i className="coin" style={{ ["--s" as string]: "1.2rem" }} /> {amount}
+                Place Bid <Coin size="sm" /> {amount}
               </button>
               <button className="btn3d dark" data-sfx="close" onClick={onClose}>
                 Skip

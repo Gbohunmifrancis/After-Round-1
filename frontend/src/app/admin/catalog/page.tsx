@@ -11,6 +11,8 @@ import { AnyIconView, Art, BotBadge, Coins, DiabolicalBadge, EmptyState, PageHea
 import { CATEGORY_TABS, artFor, tabFor } from "./categories";
 import { CatalogEditor } from "./Editor";
 
+import { palette } from "@/lib/palette";
+import { Coin } from "@/components/Coin";
 export default function CatalogPage() {
   return (
     <Suspense fallback={<Spinner />}>
@@ -108,7 +110,7 @@ function Catalog() {
               role="tab"
               aria-selected={active}
               onClick={() => go({ tab: t.key })}
-              className={`flex min-w-[5.6rem] shrink-0 flex-col items-center gap-0.5 rounded-t-2xl px-2.5 pb-2 pt-2.5 text-[11px] font-black transition ${active ? "bg-gradient-to-b from-green to-green-deep text-soft shadow-[inset_0_-3px_0_#f6c744]" : "bg-ink-soft text-muted hover:text-soft"}`}
+              className={`flex min-w-[5.6rem] shrink-0 flex-col items-center gap-0.5 rounded-t-2xl px-2.5 pb-2 pt-2.5 text-[11px] font-black transition ${active ? "bg-gradient-to-b from-green to-green-deep text-soft shadow-[inset_0_-3px_0_var(--color-yellow)]" : "bg-ink-soft text-muted hover:text-soft"}`}
             >
               <AnyIconView i={t.icon} size={20} />
               <span className="whitespace-nowrap">
@@ -192,7 +194,7 @@ function ItemCard({ item, events, busy, onEdit, onToggle }: { item: CatalogItemV
   const ring = !item.enabled
     ? "shadow-[0_0_0_1.5px_rgba(255,255,255,.08)]"
     : item.diabolical
-      ? "shadow-[0_0_0_2px_#f05d4e,0_0_18px_rgba(240,93,78,.4)]"
+      ? "shadow-[0_0_0_2px_var(--color-coral),0_0_18px_rgba(240,93,78,.4)]"
       : "shadow-[0_0_0_1.5px_rgba(255,255,255,.12)]";
   const event = events.find((e) => e.event === item.soundEvent);
   return (
@@ -203,7 +205,7 @@ function ItemCard({ item, events, busy, onEdit, onToggle }: { item: CatalogItemV
             <div className="flex flex-col items-center">
               <div className="flex -space-x-3">
                 {Array.from({ length: Math.max(1, Math.min(4, Math.ceil(item.grantsGameCoins / 800))) }).map((_, i) => (
-                  <i key={i} className="coin" style={{ ["--s" as string]: "2.6rem", animationDelay: `${i * 0.2}s` }} />
+                  <Coin key={i} size="hero" style={{ animationDelay: `${i * 0.2}s` }} />
                 ))}
               </div>
               <span className="title-3d gold mt-1 text-xl">{item.grantsGameCoins.toLocaleString("en-NG")}</span>
@@ -242,8 +244,8 @@ function ItemCard({ item, events, busy, onEdit, onToggle }: { item: CatalogItemV
           )}
           {item.category === "HandSkin" && (
             <div className="mt-1.5 grid grid-cols-2 gap-1.5 text-[10px] font-black">
-              <MiniBar label="PWR" v={item.power} color="#f05d4e" />
-              <MiniBar label="GRD" v={item.guard} color="#38bdf8" />
+              <MiniBar label="PWR" v={item.power} color={palette.coral} />
+              <MiniBar label="GRD" v={item.guard} color={palette.sky} />
             </div>
           )}
           <div className="mt-auto flex items-center justify-between gap-2 pt-2">

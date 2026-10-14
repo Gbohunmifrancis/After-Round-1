@@ -7,6 +7,8 @@ import { BackButton, MenuGlyph, RefreshButton } from "./NavButtons";
 import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
 
+import { palette } from "@/lib/palette";
+import { Coin } from "@/components/Coin";
 /** Number that rolls toward its target and ticks a coin sound while rising. */
 export function useCountUp(target: number, duration = 700, sound = false) {
   const [value, setValue] = useState(target);
@@ -43,12 +45,12 @@ export function LevelRing({ size = 52, progress, level, avatarId, name }: { size
     <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
       <Avatar id={avatarId} name={name} size={size - 8} className="absolute left-1 top-1" ring="transparent" />
       <svg width={size} height={size} className="absolute inset-0 -rotate-90" aria-hidden>
-        <circle cx={size / 2} cy={size / 2} r={r} stroke="#0a0e22" strokeWidth={stroke} fill="none" />
+        <circle cx={size / 2} cy={size / 2} r={r} stroke={palette.inkDeep} strokeWidth={stroke} fill="none" />
         <circle cx={size / 2} cy={size / 2} r={r} stroke="url(#lvl)" strokeWidth={stroke} fill="none" strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(1, Math.max(0, progress)))} strokeLinecap="round" style={{ transition: "stroke-dashoffset 900ms cubic-bezier(.2,.8,.2,1)" }} />
         <defs>
           <linearGradient id="lvl" x1="0" x2="1">
             <stop offset="0" stopColor="#ffe27a" />
-            <stop offset="1" stopColor="#2ed38f" />
+            <stop offset="1" stopColor={palette.greenGlow} />
           </linearGradient>
         </defs>
       </svg>
@@ -98,7 +100,7 @@ export function Hud({ onMenu, back = false }: { onMenu?: () => void; back?: bool
         <span className="min-w-6 pr-1 text-[0.95rem]">{short(rp)}</span>
       </span>
       <Link href="/shop?tab=CoinPack" className="pill" aria-label={`${balance?.gameCoinsAvailable ?? 0} Game Coins, buy more`}>
-        <i className="coin" style={{ ["--s" as string]: "1.55rem" }} />
+        <Coin size="lg" />
         <span className="min-w-8">{short(coins)}</span>
         <span className="plus">+</span>
       </Link>

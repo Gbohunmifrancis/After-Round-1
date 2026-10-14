@@ -10,7 +10,8 @@ import { storyAdminApi, storyApi } from "@/lib/story-api";
 import { useAdmin } from "../_components/AdminShell";
 import { EmptyState, ErrorNote, Label, PageHeader, SearchField, Segmented, Spinner, Toggle, Unavailable, fmtTime, timeAgo, useAdminData, useDebounced } from "../_components/ui";
 
-const HINT_COLOR: Record<HintLevel, string> = { Full: "#2ed38f", Partial: "#38bdf8", Whisper: "#c79bff", None: "#f05d4e" };
+import { palette } from "@/lib/palette";
+const HINT_COLOR: Record<HintLevel, string> = { Full: palette.greenGlow, Partial: palette.sky, Whisper: "#c79bff", None: palette.coral };
 const CHAPTER: Record<string, string> = { ch1: "Ch.1 Market Gate", ch2: "Ch.2 Dusk Creek", ch3: "Ch.3 Forge Hills", ch4: "Ch.4 Harmattan Court", ch5: "Ch.5 Hall of Numbers", finale: "Finale · Council" };
 
 const pct = (n: number) => `${Math.round((n ?? 0) * (n <= 1 ? 100 : 1))}%`;
@@ -84,7 +85,7 @@ function Stat({ label, value, color }: { label: string; value: number | string; 
       <div className="title-3d digits text-2xl leading-none" style={color ? { color } : undefined}>
         {typeof value === "number" ? value.toLocaleString("en-NG") : value}
       </div>
-      <div className="mt-0.5 text-[9px] font-black uppercase tracking-wider text-muted">{label}</div>
+      <div className="mt-0.5 text-[10px] font-black uppercase tracking-wider text-muted">{label}</div>
     </div>
   );
 }
@@ -109,7 +110,7 @@ function LevelCard({ level: l, names, onEdit }: { level: AdminStoryLevelView; na
       <div className="flex items-center gap-3">
         <span className="flex -space-x-3">
           {faceFor(l).slice(0, 4).map((src) => (
-            <span key={src} className="relative inline-flex h-12 w-12 overflow-hidden rounded-full bg-ink-soft" style={{ boxShadow: `0 0 0 2.5px ${god || l.group ? "#f6c744" : "rgba(255,255,255,.3)"}` }}>
+            <span key={src} className="relative inline-flex h-12 w-12 overflow-hidden rounded-full bg-ink-soft" style={{ boxShadow: `0 0 0 2.5px ${god || l.group ? palette.yellow : "rgba(255,255,255,.3)"}` }}>
               <img src={src} alt="" className="h-full w-full object-cover" />
             </span>
           ))}
@@ -136,7 +137,7 @@ function LevelCard({ level: l, names, onEdit }: { level: AdminStoryLevelView; na
         <Setting label="Score to win" value={l.group?.length && !e.scoreTarget ? "escape" : String(e.scoreTarget ?? "—")} cls={mark("scoreTarget")} />
         <Setting label="Timers" value={`${e.targetSeconds ?? "—"}s / ${e.fingerSeconds ?? "—"}s`} cls={mark("targetSeconds") || mark("fingerSeconds")} />
         <div className="col-span-2 rounded-xl bg-ink-deep/60 px-2 py-1.5">
-          <div className="text-[9px] uppercase tracking-wider text-muted">Hints</div>
+          <div className="text-[10px] uppercase tracking-wider text-muted">Hints</div>
           <div className={mark("hints") || undefined} style={{ color: mark("hints") ? undefined : HINT_COLOR[hints] }}>
             {hints}
             {hints === "Whisper" ? ` ×${e.whispers ?? 0}` : ""}
@@ -148,7 +149,7 @@ function LevelCard({ level: l, names, onEdit }: { level: AdminStoryLevelView; na
       <div className="mt-3 grid grid-cols-4 gap-1.5 rounded-2xl bg-ink-deep/60 p-2 text-center">
         <Num label="Attempts" v={s?.attempts ?? 0} />
         <Num label="Clears" v={s?.clears ?? 0} color="#4cf0a8" />
-        <Num label="Clear rate" v={pct(s?.clearRate ?? 0)} color="#f6c744" />
+        <Num label="Clear rate" v={pct(s?.clearRate ?? 0)} color={palette.yellow} />
         <Num label="Avg ★" v={(s?.averageStars ?? 0).toFixed(1)} color="#ffd34d" />
       </div>
       <div className="mt-1.5 flex items-center justify-between text-[10px] font-bold text-muted">
@@ -169,7 +170,7 @@ function LevelCard({ level: l, names, onEdit }: { level: AdminStoryLevelView; na
 function Setting({ label, value, cls, small }: { label: string; value: string; cls?: string; small?: boolean }) {
   return (
     <div className="min-w-0 rounded-xl bg-ink-deep/60 px-2 py-1.5">
-      <div className="text-[9px] uppercase tracking-wider text-muted">{label}</div>
+      <div className="text-[10px] uppercase tracking-wider text-muted">{label}</div>
       <div className={`truncate ${small ? "text-[10px]" : ""} ${cls ?? ""}`} title={value}>
         {value}
       </div>
@@ -183,7 +184,7 @@ function Num({ label, v, color }: { label: string; v: number | string; color?: s
       <div className="title-3d digits text-lg leading-none" style={color ? { color } : undefined}>
         {typeof v === "number" ? v.toLocaleString("en-NG") : v}
       </div>
-      <div className="mt-0.5 text-[9px] font-black uppercase tracking-wider text-muted">{label}</div>
+      <div className="mt-0.5 text-[10px] font-black uppercase tracking-wider text-muted">{label}</div>
     </div>
   );
 }

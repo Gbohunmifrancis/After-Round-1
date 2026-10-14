@@ -10,9 +10,9 @@ export const POWER_LOOK: Record<string, { icon: string; short: string; tone: str
   IronPalm: { icon: "🛡️", short: "Iron Palm", tone: "from-[#8a9bb5] to-[#2f3b52]" },
   DoubleSlap: { icon: "👋", short: "Double Slap", tone: "from-[#ff7a6b] to-[#8f2f26]" },
   CoinLeech: { icon: "🪙", short: "Coin Leech", tone: "from-[#ffd34d] to-[#8a5a06]" },
-  SlowNeedle: { icon: "🐢", short: "Slow Needle", tone: "from-[#2ed38f] to-[#075c40]" },
+  SlowNeedle: { icon: "🐢", short: "Slow Needle", tone: "from-green-glow to-[#075c40]" },
   SteadyBreath: { icon: "🫁", short: "Steady Breath", tone: "from-[#7fd8c0] to-[#1f6b4f]" },
-  CarriedAway: { icon: "😵‍💫", short: "Carried Away", tone: "from-[#f6c744] to-[#7a3d0f]" },
+  CarriedAway: { icon: "😵‍💫", short: "Carried Away", tone: "from-yellow to-[#7a3d0f]" },
 };
 
 export function powerLook(kind: string) {

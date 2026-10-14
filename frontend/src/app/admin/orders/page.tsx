@@ -7,20 +7,21 @@ import { ORDER_STATUSES, admin, type AdminOrderView } from "@/lib/admin";
 import { useAdmin } from "../_components/AdminShell";
 import { EmptyState, ErrorNote, PageHeader, Spinner, Toggle, Unavailable, copyText, fmtTime, timeAgo, useAdminData } from "../_components/ui";
 
+import { palette } from "@/lib/palette";
 /** State colours always ship with a text label. */
 const STATE_COLOR: Record<string, string> = {
-  fulfilled: "#2ed38f",
-  processing: "#38bdf8",
-  review: "#f6c744",
+  fulfilled: palette.greenGlow,
+  processing: palette.sky,
+  review: palette.yellow,
   refunded: "#b8c0dc",
-  disputed: "#f05d4e",
-  failed: "#f05d4e",
-  expired: "#9aa3c7",
-  cancelled: "#9aa3c7",
+  disputed: palette.coral,
+  failed: palette.coral,
+  expired: palette.muted,
+  cancelled: palette.muted,
 };
 
 function StateChip({ o }: { o: AdminOrderView }) {
-  const c = STATE_COLOR[o.state] ?? "#9aa3c7";
+  const c = STATE_COLOR[o.state] ?? palette.muted;
   return (
     <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: c, background: `${c}1f`, boxShadow: `inset 0 0 0 1.5px ${c}88` }} title={`Status: ${o.status}`}>
       <span className="h-1.5 w-1.5 rounded-full" style={{ background: c }} />
@@ -112,7 +113,7 @@ export default function OrdersPage() {
       ) : (
         <ul className="space-y-2">
           {list.map((o) => (
-            <li key={o.id} className={`panel flat p-3 ${o.flagged ? "shadow-[0_0_0_2px_#f6c744,0_10px_24px_rgba(0,0,0,.45)]" : ""}`}>
+            <li key={o.id} className={`panel flat p-3 ${o.flagged ? "shadow-[0_0_0_2px_var(--color-yellow),0_10px_24px_rgba(0,0,0,.45)]" : ""}`}>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                 <span className="title-3d digits text-xl text-yellow">{money(o)}</span>
                 <StateChip o={o} />

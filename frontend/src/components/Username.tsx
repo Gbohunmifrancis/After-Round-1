@@ -9,6 +9,7 @@ import { sfx } from "@/lib/sound";
 import { useIsGuest, useSession } from "@/lib/session";
 import type { PremiumUsername, UsernameCheck } from "@/lib/types";
 
+import { Coin } from "@/components/Coin";
 export const cleanUsername = (raw: string) => raw.trim().replace(/^@/, "").toLowerCase();
 export const usernameShapeOk = (u: string) => /^[a-z0-9_]{3,20}$/.test(u);
 
@@ -160,7 +161,7 @@ export function UsernameCard() {
       {price !== null && (
         <button className="btn3d yellow mt-3 w-full !h-auto flex-col !py-2.5" onClick={buy} disabled={busy || (!guest && coins < price)} data-sfx="none">
           <span className="flex items-center gap-2">
-            <i className="coin" style={{ ["--s" as string]: "1.3rem" }} /> {busy ? "Buying…" : `Buy @${check!.username} for ${price.toLocaleString("en-NG")} coins`}
+            <Coin size="md" /> {busy ? "Buying…" : `Buy @${check!.username} for ${price.toLocaleString("en-NG")} coins`}
           </span>
           <span className="sub">{coins < price ? `You have ${coins.toLocaleString("en-NG")} · ${(price - coins).toLocaleString("en-NG")} more needed` : "It replaces your current tag"}</span>
         </button>
@@ -180,7 +181,7 @@ export function UsernameCard() {
                 <button className="chip !py-1 hover:!border-yellow" onClick={() => setDraft(n.name)} data-sfx="select">
                   <span className="font-black">@{n.name}</span>
                   <span className="flex items-center gap-0.5 text-yellow">
-                    <i className="coin" style={{ ["--s" as string]: "0.85rem" }} />
+                    <Coin size="xs" />
                     {n.priceGameCoins.toLocaleString("en-NG")}
                   </span>
                 </button>

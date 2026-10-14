@@ -151,7 +151,7 @@ export function HiddenCowrie() {
         <button
           onClick={claim}
           aria-label="A hidden cowrie"
-          className="fixed z-[60] h-9 w-9 rounded-full opacity-70 transition hover:scale-125 hover:opacity-100"
+          className="fixed z-(--z-float) h-9 w-9 rounded-full opacity-70 transition hover:scale-125 hover:opacity-100"
           // Within the app's column (it's centred and at most 28rem wide on big screens).
           style={{
             left: `calc(50% + ${clue.x - 0.5} * min(100%, 28rem))`,
@@ -169,7 +169,7 @@ export function HiddenCowrie() {
       {toast && (
         <div
           role="status"
-          className="anim-pop fixed inset-x-0 bottom-28 z-[90] mx-auto w-fit max-w-[90%] rounded-xl bg-yellow px-4 py-2 text-center text-sm font-black text-ink shadow-lg"
+          className="anim-pop fixed inset-x-0 bottom-28 z-(--z-toast) mx-auto w-fit max-w-[90%] rounded-xl bg-yellow px-4 py-2 text-center text-sm font-black text-ink shadow-lg"
         >
           {toast}
         </div>
@@ -264,7 +264,7 @@ export function DailyHunt() {
                 <span className="title-3d digits gold text-2xl leading-none">
                   {c.found ? c.digit : "?"}
                 </span>
-                <span className="mt-0.5 text-[9px] font-black uppercase tracking-wider text-cream/70">
+                <span className="mt-0.5 text-[10px] font-black uppercase tracking-wider text-cream/70">
                   {c.found ? "found" : `clue ${c.index + 1}`}
                 </span>
               </li>

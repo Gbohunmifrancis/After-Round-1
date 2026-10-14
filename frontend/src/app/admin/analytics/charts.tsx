@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Glyph } from "../_components/ui";
 
+import { palette } from "@/lib/palette";
 /*
  * Small SVG charts for the admin Analytics page (dark "back room" surface). Method: the dataviz skill — one axis, thin marks
  * (2px lines, <=24px columns with 4px rounded caps and a 2px surface gap between stacked segments), recessive hairline grid, a
@@ -13,7 +14,7 @@ import { Glyph } from "../_components/ui";
 
 export const SERIES = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300"] as const;
 const GRID = "rgba(154,163,199,.16)";
-const AXIS = "#9aa3c7";
+const AXIS = palette.muted;
 const SURFACE = "#0f1433";
 
 export interface Series {
@@ -404,7 +405,7 @@ export function Kpi({ label, value, sub, def, tone = "#fff7e0" }: { label: strin
     <div tabIndex={0} className="group panel flat relative h-full p-3 outline-none focus-visible:ring-2 focus-visible:ring-yellow" aria-describedby={undefined}>
       <div className="flex items-center gap-1">
         <span className="eyebrow !tracking-[0.14em]">{label}</span>
-        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white/10 text-[9px] font-black text-muted" aria-hidden>
+        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white/10 text-[10px] font-black text-muted" aria-hidden>
           i
         </span>
       </div>

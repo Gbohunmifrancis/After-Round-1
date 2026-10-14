@@ -8,6 +8,7 @@ import { useLobbyEvents, type LobbyTopic } from "@/lib/realtime";
 import type { ClanBoardPeriod, ClanBoardView } from "@/lib/story";
 import { storyApi } from "@/lib/story-api";
 
+import { Tabs } from "@/components/Tabs";
 const PERIODS: { id: ClanBoardPeriod; label: string }[] = [
   { id: "weekly", label: "This week" },
   { id: "season", label: "Season" },
@@ -54,22 +55,10 @@ export function ClanBoard() {
           <p className="text-[11px] font-bold text-muted">Every star a member earns counts for their clan.</p>
         </div>
         <span className="chip !py-0.5 !text-green-glow">
-          <span className="h-2 w-2 rounded-full bg-green-glow shadow-[0_0_6px_#2ed38f]" aria-hidden /> Live
+          <span className="h-2 w-2 rounded-full bg-green-glow shadow-[0_0_6px_var(--color-green-glow)]" aria-hidden /> Live
         </span>
       </div>
-      <div className="mt-3 flex gap-1 rounded-2xl bg-ink-deep/70 p-1 shadow-[inset_0_2px_6px_rgba(0,0,0,.5)]" role="tablist" aria-label="Period">
-        {PERIODS.map((p) => (
-          <button
-            key={p.id}
-            role="tab"
-            aria-selected={period === p.id}
-            onClick={() => setPeriod(p.id)}
-            className={`min-h-9 flex-1 rounded-xl text-xs font-black transition ${period === p.id ? "bg-gradient-to-b from-green-glow to-green text-ink shadow-[0_3px_0_#075c40]" : "text-muted"}`}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Period" variant="pill" className="mt-3" value={period} onChange={setPeriod} items={PERIODS} />
 
       {error && !view ? (
         <p className="mt-3 rounded-xl bg-coral/15 px-3 py-2 text-sm font-bold text-coral">{error}</p>
@@ -95,7 +84,7 @@ export function ClanBoard() {
               <div className="relative min-w-0 flex-1">
                 <div className="heading truncate text-base leading-tight">
                   {r.name}
-                  {r.isMine && <span className="ml-1.5 rounded-full bg-green-glow px-1.5 align-middle text-[9px] font-black uppercase text-ink">Yours</span>}
+                  {r.isMine && <span className="ml-1.5 rounded-full bg-green-glow px-1.5 align-middle text-[10px] font-black uppercase text-ink">Yours</span>}
                 </div>
                 <div className="flex items-center gap-1 text-[11px] font-bold text-muted">
                   <Icon name="users" size={12} /> {r.members.toLocaleString("en-NG")} champion{r.members === 1 ? "" : "s"}

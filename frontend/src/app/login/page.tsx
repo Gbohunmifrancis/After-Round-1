@@ -26,6 +26,8 @@ import { useLite } from "@/lib/lite";
 import { useAfterIdle } from "@/lib/idle";
 import { isGuestSession, usePrefs, useSession } from "@/lib/session";
 
+import { Tabs } from "@/components/Tabs";
+import { Coin } from "@/components/Coin";
 const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
 
 /** Minimum age shown at sign-up. Business decision per the BRD (age policy); change here. */
@@ -304,7 +306,7 @@ function Login() {
                 </p>
               )}
               {guest && (
-                <div className="mb-4 rounded-2xl bg-ink-deep/70 p-3 text-sm shadow-[0_0_0_2px_#f6c744]">
+                <div className="mb-4 rounded-2xl bg-ink-deep/70 p-3 text-sm shadow-[0_0_0_2px_var(--color-yellow)]">
                   <p className="flex items-center gap-2 font-black">
                     <span className="rounded-full bg-yellow px-1.5 text-[10px] uppercase tracking-wider text-ink">Guest</span>
                     <span className="truncate">You&apos;re playing as {session.player?.displayName}</span>
@@ -314,19 +316,16 @@ function Login() {
                   </p>
                 </div>
               )}
-              <div className="wood-tile mb-4 grid grid-cols-2 gap-1 p-1" role="tablist" aria-label="Account">
-                {(["create", "login"] as const).map((m) => (
-                  <button
-                    key={m}
-                    role="tab"
-                    aria-selected={mode === m}
-                    onClick={() => switchMode(m)}
-                    className={`heading rounded-xl py-2.5 text-[1.05rem] transition ${mode === m ? "bg-gradient-to-b from-cream to-[#e6d6ad] text-wood-dark shadow-[0_3px_0_#8a5529]" : "text-cream/80"}`}
-                  >
-                    {m === "create" ? "Create account" : "Log in"}
-                  </button>
-                ))}
-              </div>
+              <Tabs
+                label="Account"
+                className="mb-4"
+                value={mode}
+                onChange={switchMode}
+                items={[
+                  { id: "create", label: "Create account" },
+                  { id: "login", label: "Log in" },
+                ]}
+              />
 
               <GoogleButton mode={mode} onCredential={(c) => void onGoogle(c)} disabled={busy} />
 
@@ -507,8 +506,8 @@ function Login() {
         </Modal>
         <Modal open={guestOpen} onClose={() => setGuestOpen(false)} title={<h2 className="title-3d text-3xl">Play as guest</h2>}>
           <div className="space-y-3 text-sm">
-            <p className="flex items-start gap-3 rounded-2xl bg-ink-deep/70 p-3 font-bold text-cream/95 shadow-[0_0_0_2px_#f6c744]">
-              <i className="coin mt-0.5 shrink-0" style={{ ["--s" as string]: "1.6rem" }} />
+            <p className="flex items-start gap-3 rounded-2xl bg-ink-deep/70 p-3 font-bold text-cream/95 shadow-[0_0_0_2px_var(--color-yellow)]">
+              <Coin size="lg" className="mt-0.5 shrink-0" />
               <span>{GUEST_DISCLAIMER}</span>
             </p>
             <ul className="space-y-1.5 text-xs font-semibold text-muted">

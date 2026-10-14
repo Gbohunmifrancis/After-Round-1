@@ -14,6 +14,8 @@ import type { DuelView, MatchView } from "@/lib/types";
 import { useInVatar } from "@/lib/vatar";
 import { fmtInt } from "@/lib/format";
 
+import { palette } from "@/lib/palette";
+import { Coin } from "@/components/Coin";
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 
 interface Props {
@@ -101,7 +103,7 @@ export function ResultScreen({ match, me, onRematch }: Props) {
 
   const rematchId = match.rematchMatchId;
   const coins = rewards ? rewards.gameCoins - rewards.auctionSpent + rewards.auctionRefunded : 0;
-  const tone = won ? "#f6c744" : drawn ? "#9aa3c7" : "#f05d4e";
+  const tone = won ? palette.yellow : drawn ? palette.muted : palette.coral;
 
   return (
     <div>
@@ -138,7 +140,7 @@ export function ResultScreen({ match, me, onRematch }: Props) {
       {rewards && (
         <section className="mt-3 grid grid-cols-3 gap-2 text-center" aria-label="Your rewards">
           <Stat label="Round Points" value={`${rewards.roundPoints >= 0 ? "+" : ""}${fmtInt(rewards.roundPoints)}`} icon={<i className="star" style={{ ["--s" as string]: "1.1rem" }} />} />
-          <Stat label="Coins" value={`${coins >= 0 ? "+" : "−"}${fmtInt(Math.abs(coins))}`} icon={<i className="coin" style={{ ["--s" as string]: "1.1rem" }} />} bad={coins < 0} />
+          <Stat label="Coins" value={`${coins >= 0 ? "+" : "−"}${fmtInt(Math.abs(coins))}`} icon={<Coin size="sm" />} bad={coins < 0} />
           <Stat label="Streak" value={`${rewards.winStreak}`} icon={<span aria-hidden>🔥</span>} />
         </section>
       )}
@@ -223,7 +225,7 @@ export function ResultScreen({ match, me, onRematch }: Props) {
 function Side({ name, avatar, winner, right = false }: { name: string; avatar?: { avatarId: string; displayName: string; isBot: boolean }; winner: boolean; right?: boolean }) {
   return (
     <div className={`flex min-w-0 items-center gap-2 ${right ? "flex-row-reverse text-right" : ""}`}>
-      <Avatar id={avatar?.avatarId ?? "avatar-1"} name={avatar?.displayName ?? name} size={44} bot={avatar?.isBot} ring={winner ? "#f6c744" : "#3a4166"} />
+      <Avatar id={avatar?.avatarId ?? "avatar-1"} name={avatar?.displayName ?? name} size={44} bot={avatar?.isBot} ring={winner ? palette.yellow : "#3a4166"} />
       <span className="max-w-[5.5rem] truncate text-sm font-black">
         {name}
         {winner && <span className="block text-[10px] font-black uppercase text-yellow">Winner</span>}
@@ -275,11 +277,11 @@ function EliminationBoard({ match, me }: { match: MatchView; me: string }) {
           const d = duels.find((x) => x.defenderId === id);
           const line = id === champion ? { text: duels.length ? `Champion · gave ${duels.length} slap${duels.length === 1 ? "" : "s"}` : "Champion · first out", tone: "text-yellow" } : duels.length ? duelLine(d) : { text: i === standings.length - 1 ? "Last at the table" : "Escaped", tone: "text-muted" };
           return (
-            <li key={id} className={`flex items-center gap-2.5 rounded-2xl px-2 py-1.5 ${id === me ? "bg-green/25 shadow-[0_0_0_1.5px_#2ed38f]" : "bg-ink-deep/55"}`}>
+            <li key={id} className={`flex items-center gap-2.5 rounded-2xl px-2 py-1.5 ${id === me ? "bg-green/25 shadow-[0_0_0_1.5px_var(--color-green-glow)]" : "bg-ink-deep/55"}`}>
               <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-[family-name:var(--font-heading)] text-lg ${i === 0 ? "bg-gradient-to-b from-[#ffe27a] to-[#b07f12] text-ink shadow-[0_2px_0_#7a5208]" : i === standings.length - 1 ? "bg-gradient-to-b from-[#ff8f80] to-coral-deep text-ink" : "bg-ink-soft text-cream"}`}>
                 {i + 1}
               </span>
-              <Avatar id={p?.avatarId ?? "avatar-1"} name={p?.displayName ?? "?"} size={34} bot={p?.isBot} ring={i === 0 ? "#f6c744" : undefined} />
+              <Avatar id={p?.avatarId ?? "avatar-1"} name={p?.displayName ?? "?"} size={34} bot={p?.isBot} ring={i === 0 ? palette.yellow : undefined} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-black">
                   {id === me ? "You" : p?.displayName}

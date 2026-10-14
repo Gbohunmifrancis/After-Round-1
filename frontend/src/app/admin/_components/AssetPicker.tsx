@@ -72,7 +72,7 @@ function PickerBody({ kind, onPick }: { kind: Kind; onPick: (url: string) => voi
           <ul className="grid grid-cols-3 gap-2">
             {list.data?.map((a) => (
               <li key={a.id}>
-                <button type="button" onClick={() => onPick(a.url)} className="group block w-full overflow-hidden rounded-xl bg-ink-deep/70 shadow-[0_0_0_1.5px_rgba(255,255,255,.12)] hover:shadow-[0_0_0_3px_#2ed38f]" title={a.originalName}>
+                <button type="button" onClick={() => onPick(a.url)} className="group block w-full overflow-hidden rounded-xl bg-ink-deep/70 shadow-[0_0_0_1.5px_rgba(255,255,255,.12)] hover:shadow-[0_0_0_3px_var(--color-green-glow)]" title={a.originalName}>
                   <Art url={a.url} alt={a.originalName} className="aspect-square w-full" fit="contain" />
                   <span className="block truncate px-1.5 py-1 text-[10px] font-bold text-muted group-hover:text-soft">{a.originalName}</span>
                 </button>

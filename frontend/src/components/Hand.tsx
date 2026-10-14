@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { handSrc, skinOf } from "@/lib/assets";
 
+import { palette } from "@/lib/palette";
 interface HandProps {
   fingers: number;
   skin?: string;
@@ -11,7 +12,7 @@ interface HandProps {
   rotate?: number;
 }
 
-const glowColor = { green: "#2ed38f", yellow: "#f6c744", coral: "#f05d4e" } as const;
+const glowColor = { green: palette.greenGlow, yellow: palette.yellow, coral: palette.coral } as const;
 
 /** Clay-render hand (0 = closed fist). Skins tint the shared renders. */
 export function Hand({ fingers, skin, size = 96, className = "", dim = false, glow = null, rotate = 0 }: HandProps) {

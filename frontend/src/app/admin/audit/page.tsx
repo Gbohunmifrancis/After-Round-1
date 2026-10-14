@@ -5,12 +5,13 @@ import { Icon } from "@/components/Icon";
 import { admin } from "@/lib/admin";
 import { EmptyState, PageHeader, SearchField, Spinner, Unavailable, fmtTime, timeAgo, useAdminData } from "../_components/ui";
 
+import { palette } from "@/lib/palette";
 const AREA_COLOR: Record<string, string> = {
-  catalog: "#2ed38f",
-  asset: "#38bdf8",
-  username: "#f6c744",
-  coins: "#d9a441",
-  flags: "#f05d4e",
+  catalog: palette.greenGlow,
+  asset: palette.sky,
+  username: palette.yellow,
+  coins: palette.gold,
+  flags: palette.coral,
 };
 
 function areaOf(action: string) {
@@ -50,7 +51,7 @@ export default function AuditPage() {
             aria-selected={area === a}
             onClick={() => setArea(a)}
             className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-black capitalize ${area === a ? "text-ink shadow-[0_3px_0_rgba(0,0,0,.35)]" : "bg-ink-soft text-muted"}`}
-            style={area === a ? { background: a === "all" ? "#2ed38f" : (AREA_COLOR[a] ?? "#9aa3c7") } : undefined}
+            style={area === a ? { background: a === "all" ? palette.greenGlow : (AREA_COLOR[a] ?? palette.muted) } : undefined}
           >
             {a}
           </button>
@@ -68,7 +69,7 @@ export default function AuditPage() {
       ) : (
         <ol className="panel flat divide-y divide-white/5 overflow-hidden p-0">
           {shown.map((e, i) => {
-            const c = AREA_COLOR[areaOf(e.action)] ?? "#9aa3c7";
+            const c = AREA_COLOR[areaOf(e.action)] ?? palette.muted;
             return (
               <li key={`${e.at}-${i}`} className="grid gap-x-3 gap-y-1 px-3 py-2.5 sm:grid-cols-[7.5rem_9rem_minmax(0,1fr)] sm:items-baseline">
                 <span className="text-[11px] font-bold text-muted" title={e.at}>

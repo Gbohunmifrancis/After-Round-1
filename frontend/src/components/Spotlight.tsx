@@ -9,7 +9,8 @@ import { contentUrl } from "@/lib/game-api";
 import { usePrefs } from "@/lib/session";
 import type { ShopItemView } from "@/lib/types";
 
-const TIER_COLOR: Record<string, string> = { Common: "#b8c0dc", Rare: "#2ed38f", Epic: "#e0479e", Legendary: "#f6c744", Mythic: "#ff8a3d" };
+import { palette } from "@/lib/palette";
+const TIER_COLOR: Record<string, string> = { Common: "#b8c0dc", Rare: palette.greenGlow, Epic: "#e0479e", Legendary: palette.yellow, Mythic: "#ff8a3d" };
 
 /**
  * The home banner: one character at a time, the portrait plus a slim name tag (name and title). Tapping the tag opens the character's

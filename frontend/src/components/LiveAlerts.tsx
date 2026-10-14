@@ -132,7 +132,7 @@ export function LiveAlerts() {
         )}
       </Modal>
       {note && (
-        <div role="status" className="anim-pop fixed inset-x-0 bottom-24 z-[90] mx-auto w-fit max-w-[90%] rounded-xl bg-yellow px-4 py-2 text-sm font-black text-ink shadow-lg">
+        <div role="status" className="anim-pop fixed inset-x-0 bottom-24 z-(--z-toast) mx-auto w-fit max-w-[90%] rounded-xl bg-yellow px-4 py-2 text-sm font-black text-ink shadow-lg">
           {note}
         </div>
       )}

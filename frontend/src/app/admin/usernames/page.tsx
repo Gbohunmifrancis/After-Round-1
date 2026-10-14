@@ -6,14 +6,16 @@ import { USERNAME_CLASSES, admin, type ReservedUsernameView, type UsernameClass 
 import { useAdmin } from "../_components/AdminShell";
 import { EmptyState, Glyph, PageHeader, SearchField, Segmented, Spinner, Toggle, Unavailable, fmtTime, useAdminData } from "../_components/ui";
 
+import { palette } from "@/lib/palette";
+import { Coin } from "@/components/Coin";
 const CLASS_INFO: Record<UsernameClass, { color: string; blurb: string; price: number }> = {
-  System: { color: "#9aa3c7", blurb: "Never available (admin, support, brand words).", price: 0 },
-  Game: { color: "#2ed38f", blurb: "Game words. Premium, sold for coins.", price: 5000 },
-  Celebrity: { color: "#f6c744", blurb: "Well-known names. Premium.", price: 25000 },
+  System: { color: palette.muted, blurb: "Never available (admin, support, brand words).", price: 0 },
+  Game: { color: palette.greenGlow, blurb: "Game words. Premium, sold for coins.", price: 5000 },
+  Celebrity: { color: palette.yellow, blurb: "Well-known names. Premium.", price: 25000 },
 };
 
 function ClassChip({ cls }: { cls: UsernameClass }) {
-  const c = CLASS_INFO[cls]?.color ?? "#9aa3c7";
+  const c = CLASS_INFO[cls]?.color ?? palette.muted;
   return (
     <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: c, boxShadow: `inset 0 0 0 1.5px ${c}99`, background: `${c}1a` }}>
       {cls}
@@ -130,7 +132,7 @@ export default function UsernamesPage() {
             {newCls !== "System" && (
               <div className="flex items-center gap-3">
                 <div className="relative flex-1">
-                  <i className="coin pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" style={{ ["--s" as string]: "18px" }} />
+                  <Coin size="sm" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
                   <input className="field !h-11 !pl-10" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} placeholder={CLASS_INFO[newCls].price.toLocaleString("en-NG")} aria-label="Price in Game Coins" />
                 </div>
                 <label className="flex items-center gap-2 text-xs font-black">
@@ -163,7 +165,7 @@ export default function UsernamesPage() {
                 aria-selected={cls === c}
                 onClick={() => setCls(c)}
                 className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-black ${cls === c ? "text-ink shadow-[0_3px_0_rgba(0,0,0,.35)]" : "bg-ink-soft text-muted"}`}
-                style={cls === c ? { background: c === "all" ? "#2ed38f" : CLASS_INFO[c].color } : undefined}
+                style={cls === c ? { background: c === "all" ? palette.greenGlow : CLASS_INFO[c].color } : undefined}
               >
                 {c === "all" ? "All" : c} <span className="opacity-70">{c === "all" ? all.length : all.filter((r) => r.class === c).length}</span>
               </button>
@@ -231,7 +233,7 @@ function Row({ r, busy, onSale, onRelease, onPrice }: { r: ReservedUsernameView;
           <span className="text-xs font-bold text-muted">never sold</span>
         ) : (
           <>
-            <i className="coin shrink-0" style={{ ["--s" as string]: "15px" }} />
+            <Coin size="xs" className="shrink-0" />
             <input
               className="field !h-8 !w-24 !rounded-lg !px-2 !text-sm digits"
               inputMode="numeric"

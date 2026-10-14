@@ -48,7 +48,7 @@ export function Credits({ story, onClose }: { story: StoryView; onClose: () => v
   );
 
   return (
-    <div className="fixed inset-0 z-[95] overflow-hidden bg-ink-deep" role="dialog" aria-modal="true" aria-label="Credits">
+    <div className="fixed inset-0 z-(--z-takeover) overflow-hidden bg-ink-deep" role="dialog" aria-modal="true" aria-label="Credits">
       <img src={STORY_ART.council} alt="" className="absolute inset-0 h-full w-full object-cover opacity-60" draggable={false} />
       <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/30 to-black/80" />
       <div className="absolute inset-x-0 bottom-0 flex items-end justify-center -space-x-6 px-2 opacity-90">

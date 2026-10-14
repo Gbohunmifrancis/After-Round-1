@@ -71,7 +71,7 @@ export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () =>
                 role="radio"
                 aria-checked={kind === k.id}
                 onClick={() => setKind(k.id)}
-                className={`flex-1 rounded-xl py-2 text-sm font-black transition ${kind === k.id ? "bg-gradient-to-b from-green to-green-deep text-white shadow-[0_0_0_2px_#f6c744]" : "bg-ink-deep/70 text-cream/80 shadow-[0_0_0_1.5px_rgba(255,255,255,.12)]"}`}
+                className={`flex-1 rounded-xl py-2 text-sm font-black transition ${kind === k.id ? "bg-gradient-to-b from-green to-green-deep text-white shadow-[0_0_0_2px_var(--color-yellow)]" : "bg-ink-deep/70 text-cream/80 shadow-[0_0_0_1.5px_rgba(255,255,255,.12)]"}`}
               >
                 {k.label}
               </button>

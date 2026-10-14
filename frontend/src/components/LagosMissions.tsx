@@ -7,6 +7,7 @@ import { LL, LL_PANEL, LagosLifeBand, LagosLifeMark, timeLeft } from "@/componen
 import { gameApi, type LagosMission, type LagosMissionsView } from "@/lib/game-api";
 import { sfx } from "@/lib/sound";
 
+import { Coin } from "@/components/Coin";
 /** Easy, medium, hard: mint, gold, coral. */
 const DIFFICULTY: Record<LagosMission["difficulty"], { label: string; color: string }> = {
   easy: { label: "Easy", color: LL.mint },
@@ -94,7 +95,7 @@ function MissionRow({ m, fresh }: { m: LagosMission; fresh: boolean }) {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="text-[9px] font-black uppercase tracking-wider" style={{ color: d.color }}>
+            <span className="text-[10px] font-black uppercase tracking-wider" style={{ color: d.color }}>
               {d.label}
             </span>
           </div>
@@ -157,7 +158,7 @@ export function LagosMissionsCard({ preview, play = true }: { preview?: LagosMis
           className={`mt-2.5 flex items-center gap-2 rounded-2xl px-3 py-2 ${view.allDone && fresh.size ? "anim-pop" : ""}`}
           style={{ background: view.allDone ? `linear-gradient(90deg, ${LL.green}, ${LL.mint})` : "rgba(245,196,67,.1)", boxShadow: view.allDone ? "none" : `inset 0 0 0 1px rgba(245,196,67,.35)` }}
         >
-          <i className="coin" style={{ ["--s" as string]: "1.15rem" }} aria-hidden />
+          <Coin size="sm" />
           <span className={`min-w-0 flex-1 text-[12px] font-black ${view.allDone ? "text-white" : "text-cream"}`}>
             {view.allDone ? `All 3 done! +${view.allDoneCoins} coins paid` : `Finish all 3 for +${view.allDoneCoins} coins`}
           </span>

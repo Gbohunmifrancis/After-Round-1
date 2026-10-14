@@ -40,6 +40,8 @@ import type { TableReveal, TableSeat } from "@/three/TableScene";
 import type { RevealStage, TablePhase } from "@/three/TableWorld";
 import { useConfirm } from "@/components/ConfirmSheet";
 
+import { palette } from "@/lib/palette";
+import { Coin } from "@/components/Coin";
 const TableScene = dynamic(() => import("@/three/TableScene").then((m) => m.TableScene), {
   ssr: false,
   loading: () => <div className="mx-auto aspect-[1/0.78] w-full max-w-[520px] animate-pulse rounded-full bg-wood/20" />,
@@ -469,7 +471,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
           )}
           {match.auctionEnabled && !targetLocked && !vatar && (
             <button className="chip !text-yellow" data-sfx="open" onClick={() => (guest ? promptSignUp("bid in the auction") : patch({ auctionOpen: true, auctionTarget: selectedTarget ?? null }))}>
-              <i className="coin" style={{ ["--s" as string]: "0.9rem" }} /> {copy.reserve}
+              <Coin size="xs" /> {copy.reserve}
             </button>
           )}
         </div>
@@ -556,7 +558,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             </div>
           ) : (
           <div className="wood-tile px-3 py-1.5">
-            <div className="text-[9px] font-black uppercase tracking-[0.2em] text-cream/70">
+            <div className="text-[10px] font-black uppercase tracking-[0.2em] text-cream/70">
               {match.mode === "OneVsOne" ? `First to ${match.scoreTarget}` : elimination ? `Elimination · ${activeCount} left` : `${match.maxRounds} rounds`}
             </div>
             <div className="heading text-lg leading-tight">
@@ -761,7 +763,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         <div
           key={`picks-${match.roundIndex}`}
           role="status"
-          className={`anim-bounce-in pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] z-[75] mx-auto flex w-fit max-w-[94%] flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-b from-[#ffe27a] to-yellow-deep px-3 py-1.5 text-sm font-black text-ink shadow-[0_6px_0_#7a5208,0_10px_24px_rgba(0,0,0,.5)] ${crowded || vatar ? "anim-fade-late" : ""}`}
+          className={`anim-bounce-in pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] z-(--z-toast) mx-auto flex w-fit max-w-[94%] flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-b from-[#ffe27a] to-yellow-deep px-3 py-1.5 text-sm font-black text-ink shadow-[0_6px_0_#7a5208,0_10px_24px_rgba(0,0,0,.5)] ${crowded || vatar ? "anim-fade-late" : ""}`}
         >
           {crowded ? (
             <>
@@ -786,22 +788,22 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       {((phase === "TargetSelection" && padSheet) || (phase === "FingerSelection" && fingerSheet)) && !watching && !finished && (
         <div
           key={phase}
-          className={`anim-sheet-up fixed inset-x-0 bottom-0 z-40 mx-auto max-w-[480px] rounded-t-3xl px-3 pb-[calc(env(safe-area-inset-bottom)+10px)] pt-2 shadow-[0_-10px_30px_rgba(0,0,0,.45),0_-2px_0_#f6c744] ${vatar ? "bg-gradient-to-b from-[#1d2350d9] to-[#0b0f2af2] backdrop-blur-[2px]" : "bg-gradient-to-b from-[#1d2350f2] to-[#0b0f2af7]"}`}
+          className={`anim-sheet-up fixed inset-x-0 bottom-0 z-40 mx-auto max-w-[480px] rounded-t-3xl px-3 pb-[calc(env(safe-area-inset-bottom)+10px)] pt-2 shadow-[0_-10px_30px_rgba(0,0,0,.45),0_-2px_0_var(--color-yellow)] ${vatar ? "bg-gradient-to-b from-[#1d2350d9] to-[#0b0f2af2] backdrop-blur-[2px]" : "bg-gradient-to-b from-[#1d2350f2] to-[#0b0f2af7]"}`}
         >
           {phase === "TargetSelection" ? targetPanel : fingerPanel}
         </div>
       )}
       {toast && (
-        <div role="status" className="anim-pop fixed inset-x-0 bottom-6 z-[80] mx-auto w-fit max-w-[90%] rounded-xl bg-coral px-4 py-2 text-sm font-black text-ink shadow-lg">
+        <div role="status" className="anim-pop fixed inset-x-0 bottom-6 z-(--z-toast) mx-auto w-fit max-w-[90%] rounded-xl bg-coral px-4 py-2 text-sm font-black text-ink shadow-lg">
           {toast}
         </div>
       )}
       {notes.length > 0 && (
-        <ul className="pointer-events-none fixed inset-x-0 top-3 z-[80] mx-auto flex w-full max-w-md flex-col items-center gap-1.5 px-3" aria-live="polite">
+        <ul className="pointer-events-none fixed inset-x-0 top-3 z-(--z-toast) mx-auto flex w-full max-w-md flex-col items-center gap-1.5 px-3" aria-live="polite">
           {notes.map((n) => (
             <li
               key={n.id}
-              className={`anim-bounce-in flex max-w-full items-center gap-2 rounded-2xl px-3 py-2 text-sm font-black shadow-[0_8px_20px_rgba(0,0,0,.5)] ${n.tone === "power" ? "bg-gradient-to-b from-[#5b1fb8] to-[#2a0b5c] text-soft shadow-[0_0_0_2px_#c79bff,0_8px_20px_rgba(0,0,0,.5)]" : "bg-gradient-to-b from-green to-green-deep text-ink shadow-[0_0_0_2px_#f6c744,0_8px_20px_rgba(0,0,0,.5)]"}`}
+              className={`anim-bounce-in flex max-w-full items-center gap-2 rounded-2xl px-3 py-2 text-sm font-black shadow-[0_8px_20px_rgba(0,0,0,.5)] ${n.tone === "power" ? "bg-gradient-to-b from-[#5b1fb8] to-[#2a0b5c] text-soft shadow-[0_0_0_2px_#c79bff,0_8px_20px_rgba(0,0,0,.5)]" : "bg-gradient-to-b from-green to-green-deep text-ink shadow-[0_0_0_2px_var(--color-yellow),0_8px_20px_rgba(0,0,0,.5)]"}`}
             >
               <span className="text-lg" aria-hidden>
                 {n.icon}
@@ -856,8 +858,8 @@ function ScoreCard({
   if (mini)
     return (
       <div className={`relative shrink-0 ${out ? "opacity-80" : ""}`} title={`${player.displayName}: ${elimination ? (out ? "escaped" : "still in") : player.score}`}>
-        <Avatar id={player.avatarId} name={player.displayName} size={28} bot={player.isBot} ring={out || me ? "#2ed38f" : player.connected ? "#f6c744" : "#f05d4e"} />
-        <span className={`absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-ink-deep px-1 text-center font-[family-name:var(--font-heading)] text-[12px] leading-[18px] ${me ? "text-green-glow shadow-[0_0_0_1.5px_#2ed38f]" : "text-yellow shadow-[0_0_0_1.5px_#f6c744]"}`}>
+        <Avatar id={player.avatarId} name={player.displayName} size={28} bot={player.isBot} ring={out || me ? palette.greenGlow : player.connected ? palette.yellow : palette.coral} />
+        <span className={`absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-ink-deep px-1 text-center font-[family-name:var(--font-heading)] text-[12px] leading-[18px] ${me ? "text-green-glow shadow-[0_0_0_1.5px_var(--color-green-glow)]" : "text-yellow shadow-[0_0_0_1.5px_var(--color-yellow)]"}`}>
           {elimination ? (out ? "✓" : "•") : player.score}
         </span>
         {target != null && !out && (
@@ -869,10 +871,10 @@ function ScoreCard({
     );
   return (
     <div
-      className={`relative flex shrink-0 items-center gap-2 rounded-2xl p-1.5 pr-3 ${out ? "bg-gradient-to-br from-[#0f4d3a] to-ink-soft opacity-80 shadow-[0_0_0_2px_#2ed38f]" : me ? "bg-gradient-to-br from-green-deep to-ink-soft shadow-[0_0_0_2px_#2ed38f]" : "bg-gradient-to-br from-[#5a3d10] to-ink-soft shadow-[0_0_0_2px_#f6c744]"} ${compact ? "pr-2" : ""}`}
+      className={`relative flex shrink-0 items-center gap-2 rounded-2xl p-1.5 pr-3 ${out ? "bg-gradient-to-br from-[#0f4d3a] to-ink-soft opacity-80 shadow-[0_0_0_2px_var(--color-green-glow)]" : me ? "bg-gradient-to-br from-green-deep to-ink-soft shadow-[0_0_0_2px_var(--color-green-glow)]" : "bg-gradient-to-br from-[#5a3d10] to-ink-soft shadow-[0_0_0_2px_var(--color-yellow)]"} ${compact ? "pr-2" : ""}`}
       title={out ? `${player.displayName} escaped${player.placement ? ` · place ${player.placement}` : ""}` : player.displayName}
     >
-      <Avatar id={player.avatarId} name={player.displayName} size={compact ? 34 : 44} bot={player.isBot} ring={out ? "#2ed38f" : player.connected ? (me ? "#2ed38f" : "#f6c744") : "#f05d4e"} />
+      <Avatar id={player.avatarId} name={player.displayName} size={compact ? 34 : 44} bot={player.isBot} ring={out ? palette.greenGlow : player.connected ? (me ? palette.greenGlow : palette.yellow) : palette.coral} />
       {target != null && !out && (
         <span
           className={`anim-pop absolute -bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-full px-2 py-0.5 font-[family-name:var(--font-heading)] text-sm leading-none shadow-[0_2px_0_rgba(0,0,0,.45)] ${me ? "bg-green-glow text-ink" : "bg-yellow text-ink"}`}
@@ -883,7 +885,7 @@ function ScoreCard({
         </span>
       )}
       {out && (
-        <span className="absolute -left-1 -top-2 rounded-full bg-green-glow px-1.5 text-[9px] font-black uppercase leading-4 text-ink shadow-[0_2px_0_#075c40]">
+        <span className="absolute -left-1 -top-2 rounded-full bg-green-glow px-1.5 text-[10px] font-black uppercase leading-4 text-ink shadow-[0_2px_0_#075c40]">
           {player.placement ? `#${player.placement}` : "Out"}
         </span>
       )}
@@ -927,7 +929,7 @@ function Standings({ match, me, escaped }: { match: MatchView; me: string; escap
   const still = match.players.filter((p) => p.active && !p.escaped);
   const total = match.players.length;
   return (
-    <section className={`panel mt-3 p-3 ${escaped ? "!shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_0_0_2px_#3a2a12,0_0_0_4px_#2ed38f,0_14px_30px_rgba(0,0,0,.55)]" : "flat"}`} aria-label="Standings">
+    <section className={`panel mt-3 p-3 ${escaped ? "!shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_0_0_2px_#3a2a12,0_0_0_4px_var(--color-green-glow),0_14px_30px_rgba(0,0,0,.55)]" : "flat"}`} aria-label="Standings">
       {escaped && (
         <div className="mb-2 flex items-center gap-2">
           <span className="chip !border-0 !bg-green-glow !text-ink">

@@ -78,12 +78,12 @@ export function SocialToasts() {
 
   if (toasts.length === 0) return null;
   return (
-    <ul className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.6rem)] z-[85] mx-auto flex w-full max-w-md flex-col items-center gap-1.5 px-3" aria-live="polite">
+    <ul className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.6rem)] z-(--z-toast) mx-auto flex w-full max-w-md flex-col items-center gap-1.5 px-3" aria-live="polite">
       {toasts.map((t) => (
         <li key={t.id} className="anim-bounce-in pointer-events-auto w-full">
           <Link
             href={t.kind === "request" || t.kind === "accepted" ? "/players?tab=friends" : "/players"}
-            className={`flex items-center gap-2.5 rounded-2xl px-3 py-2 text-ink shadow-[0_0_0_2px_#f6c744,0_8px_20px_rgba(0,0,0,.5)] ${t.kind === "arrival" ? "bg-gradient-to-b from-[#ffe27a] to-yellow-deep" : "bg-gradient-to-b from-green to-green-deep"}`}
+            className={`flex items-center gap-2.5 rounded-2xl px-3 py-2 text-ink shadow-[0_0_0_2px_var(--color-yellow),0_8px_20px_rgba(0,0,0,.5)] ${t.kind === "arrival" ? "bg-gradient-to-b from-[#ffe27a] to-yellow-deep" : "bg-gradient-to-b from-green to-green-deep"}`}
           >
             <span className="relative">
               <Avatar id={t.p.avatarId} name={t.p.displayName} size={34} />

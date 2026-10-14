@@ -16,6 +16,7 @@ import { shortName } from "./MatchStory";
 import { DialoguePlayer } from "./DialoguePlayer";
 import { Stars, StoryFace } from "./Stars";
 
+import { Coin } from "@/components/Coin";
 type Step = "stars" | "dialogue" | "outro" | "epilogue" | "credits" | "done";
 
 interface Props {
@@ -129,7 +130,7 @@ export function StoryResult({ match, me, story, script, onSettled }: Props) {
           level?.group && (
             <div className="flex w-[40%] shrink-0 -space-x-5">
               {level.group.slice(0, 4).map((g, i) => (
-                <img key={g.id} src={mediaUrl(g.avatarUrl)} alt={g.name} className={`w-1/2 rounded-full shadow-[0_0_0_2px_#d9a441] ${won ? "anim-bow" : ""}`} style={{ animationDelay: `${i * 0.3}s` }} draggable={false} />
+                <img key={g.id} src={mediaUrl(g.avatarUrl)} alt={g.name} className={`w-1/2 rounded-full shadow-[0_0_0_2px_var(--color-gold)] ${won ? "anim-bow" : ""}`} style={{ animationDelay: `${i * 0.3}s` }} draggable={false} />
               ))}
             </div>
           )
@@ -168,7 +169,7 @@ export function StoryResult({ match, me, story, script, onSettled }: Props) {
           <h2 className="eyebrow !tracking-[0.16em]">First clear</h2>
           {sr.rewards.gameCoins > 0 && (
             <div className="flex items-center gap-3 rounded-xl bg-ink-deep/50 px-3 py-2">
-              <i className="coin" style={{ ["--s" as string]: "1.6rem" }} />
+              <Coin size="lg" />
               <span className="flex-1 text-sm font-extrabold">Gods&apos; purse · Game Coins</span>
               <b className="heading text-xl text-yellow">+{sr.rewards.gameCoins}</b>
             </div>
@@ -181,7 +182,7 @@ export function StoryResult({ match, me, story, script, onSettled }: Props) {
             </div>
           )}
           {god && level?.opponent && (
-            <div className="flex items-center gap-3 rounded-xl bg-gradient-to-r from-[#5a3d10] to-ink-deep/60 px-3 py-2 shadow-[0_0_0_1.5px_#d9a441]">
+            <div className="flex items-center gap-3 rounded-xl bg-gradient-to-r from-[#5a3d10] to-ink-deep/60 px-3 py-2 shadow-[0_0_0_1.5px_var(--color-gold)]">
               <StoryFace src={level.opponent.avatarUrl} name={level.opponent.name} size={44} god />
               <span className="min-w-0 flex-1">
                 <b className="block text-sm font-black text-yellow">{level.opponent.name} joins your roster</b>
@@ -222,7 +223,7 @@ export function StoryResult({ match, me, story, script, onSettled }: Props) {
             )}
             {duelCoins !== 0 && (
               <span className={`chip !py-0.5 !text-sm ${duelCoins < 0 ? "!text-coral" : ""}`}>
-                <i className="coin" style={{ ["--s" as string]: "1rem" }} /> {duelCoins > 0 ? "+" : "−"}
+                <Coin size="sm" /> {duelCoins > 0 ? "+" : "−"}
                 {Math.abs(duelCoins)}
               </span>
             )}
@@ -233,7 +234,7 @@ export function StoryResult({ match, me, story, script, onSettled }: Props) {
           <div className="mt-2 space-y-1.5">
             {duelLines.map((l, i) => (
               <div key={i} className={`flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 ${l.amount < 0 ? "bg-coral/15" : "bg-ink-deep/50"}`}>
-                {l.currency === "RoundPoints" ? <i className="star" style={{ ["--s" as string]: "1.2rem" }} /> : <i className="coin" style={{ ["--s" as string]: "1.2rem" }} />}
+                {l.currency === "RoundPoints" ? <i className="star" style={{ ["--s" as string]: "1.2rem" }} /> : <Coin size="sm" />}
                 <span className="flex-1 text-[13px] font-extrabold">{l.label}</span>
                 <b className={`heading text-lg ${l.amount < 0 ? "text-coral" : "text-yellow"}`}>{l.amount < 0 ? `−${Math.abs(l.amount)}` : `+${l.amount}`}</b>
               </div>

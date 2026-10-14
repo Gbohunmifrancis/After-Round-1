@@ -16,6 +16,8 @@ import { useSession } from "@/lib/session";
 import { POWER_INFO, STORY_ART, chapterLabel, hasSeen, hintCopy, markSeen, syncSeen, opponentName, rewardHandName, type DialogueLine, type LevelView, type StoryScriptView, type StoryView } from "@/lib/story";
 import { loadScript, loadStory, storyApi } from "@/lib/story-api";
 
+import { palette } from "@/lib/palette";
+import { Coin } from "@/components/Coin";
 export default function LevelIntroPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
@@ -169,7 +171,7 @@ export default function LevelIntroPage({ params }: { params: Promise<{ id: strin
               </div>
             </div>
             <div className="mt-3 flex items-start gap-3 rounded-2xl bg-ink-deep/60 p-2.5">
-              <StoryFace src={STORY_ART.elderAvatar} name="The Elder" size={36} ring="#f4ebd0" />
+              <StoryFace src={STORY_ART.elderAvatar} name="The Elder" size={36} ring={palette.cream} />
               <p className="text-sm font-semibold leading-snug text-cream/90">
                 <b className="text-yellow">Elder&apos;s tip · </b>
                 {level.tip}
@@ -180,16 +182,16 @@ export default function LevelIntroPage({ params }: { params: Promise<{ id: strin
           {/* Numbers */}
           <section className="grid grid-cols-3 gap-2 text-center">
             <div className="wood-tile px-2 py-2.5">
-              <div className="text-[9px] font-black uppercase tracking-[0.16em] text-cream/70">To win</div>
+              <div className="text-[10px] font-black uppercase tracking-[0.16em] text-cream/70">To win</div>
               <div className="heading mt-1 text-base leading-tight text-yellow">{finale ? "Escape" : "First to"}</div>
               {!finale && <div className="title-3d digits gold text-[1.7rem] leading-none">{level.scoreTarget}</div>}
             </div>
             <div className="wood-tile px-2 py-2.5" title={hint.body}>
-              <div className="text-[9px] font-black uppercase tracking-[0.16em] text-cream/70">Oracle</div>
+              <div className="text-[10px] font-black uppercase tracking-[0.16em] text-cream/70">Oracle</div>
               <div className="heading mt-1 text-base leading-tight text-sky">{hint.title}</div>
             </div>
             <div className="wood-tile px-2 py-2.5">
-              <div className="text-[9px] font-black uppercase tracking-[0.16em] text-cream/70">Your best</div>
+              <div className="text-[10px] font-black uppercase tracking-[0.16em] text-cream/70">Your best</div>
               <Stars value={level.stars} size={22} className="mt-1 justify-center" />
               <div className="text-[10px] font-black text-cream/70">{level.bestScore ?? "not yet"}</div>
             </div>
@@ -247,7 +249,7 @@ export default function LevelIntroPage({ params }: { params: Promise<{ id: strin
             </div>
             <div className={`mt-2 flex flex-wrap items-center gap-2 ${level.status === "cleared" ? "opacity-60" : ""}`}>
               <span className="chip !text-sm">
-                <i className="coin" style={{ ["--s" as string]: "1.1rem" }} /> +{level.firstClearReward.gameCoins}
+                <Coin size="sm" /> +{level.firstClearReward.gameCoins}
               </span>
               {level.firstClearReward.roundPoints > 0 && (
                 <span className="chip !text-sm">

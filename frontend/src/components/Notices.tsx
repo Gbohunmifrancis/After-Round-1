@@ -12,6 +12,7 @@ import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
 import type { NoticeView } from "@/lib/types";
 
+import { Coin } from "@/components/Coin";
 /** Notices are checked once per app load (and again when the player changes): opening the app is when they are shown. */
 let checkedFor: string | null = null;
 
@@ -92,7 +93,7 @@ export function Notices() {
                   {art ? (
                     <img src={art} alt="" className={`h-full w-full object-cover ${good(n) ? "" : "opacity-60 grayscale"}`} />
                   ) : n.coins ? (
-                    <i className="coin" style={{ ["--s" as string]: "2rem" }} />
+                    <Coin size="xl" />
                   ) : (
                     <span className="text-2xl">🎁</span>
                   )}

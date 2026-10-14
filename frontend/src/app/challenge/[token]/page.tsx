@@ -9,6 +9,7 @@ import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
 import type { ChallengeView } from "@/lib/types";
 
+import { palette } from "@/lib/palette";
 export default function AcceptChallengePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
   const router = useRouter();
@@ -47,9 +48,9 @@ export default function AcceptChallengePage({ params }: { params: Promise<{ toke
       {challenge ? (
         <section className="panel anim-bounce-in p-5 text-center">
           <div className="flex items-center justify-center gap-4">
-            <Avatar id={challenge.challengerAvatarId ?? "avatar-1"} name={challenge.challengerName} size={72} ring="#f6c744" />
+            <Avatar id={challenge.challengerAvatarId ?? "avatar-1"} name={challenge.challengerName} size={72} ring={palette.yellow} />
             <span className="title-3d gold text-4xl">VS</span>
-            <Avatar id={player?.avatarId ?? "avatar-1"} name="You" size={72} ring="#2ed38f" />
+            <Avatar id={player?.avatarId ?? "avatar-1"} name="You" size={72} ring={palette.greenGlow} />
           </div>
           <h2 className="heading mt-4 text-2xl">{challenge.challengerName} dey challenge you</h2>
           <p className="text-sm text-muted">

@@ -346,14 +346,14 @@ function RoomLobby({ code }: { code: string }) {
                     <li key={c.id} className="shrink-0">
                       <button
                         data-test="add-bot"
-                        className={`relative flex w-[5.6rem] flex-col items-center rounded-2xl px-1 pb-2 pt-1.5 text-center transition ${taken ? "bg-green/25 shadow-[0_0_0_2px_#2ed38f]" : "wood-tile active:brightness-90"} disabled:opacity-60`}
+                        className={`relative flex w-[5.6rem] flex-col items-center rounded-2xl px-1 pb-2 pt-1.5 text-center transition ${taken ? "bg-green/25 shadow-[0_0_0_2px_var(--color-green-glow)]" : "wood-tile active:brightness-90"} disabled:opacity-60`}
                         disabled={taken || seating !== null || room.players.length >= room.maxPlayers}
                         onClick={() => seat(c)}
                         aria-label={`Seat ${c.name}, ${c.botDifficulty}`}
                       >
                         <img src={avatarSrc(c.assetUrl ?? "avatar-bot", true)} alt="" className="h-14 w-14 rounded-full object-cover shadow-[0_0_0_2px_rgba(255,255,255,.25)]" />
                         <span className="mt-1 line-clamp-1 text-[11px] font-black leading-tight">{c.name}</span>
-                        <span className="text-[9px] font-black uppercase tracking-wider text-yellow">{c.botDifficulty}</span>
+                        <span className="text-[10px] font-black uppercase tracking-wider text-yellow">{c.botDifficulty}</span>
                         {c.powers.length > 0 && (
                           <span className="absolute right-1 top-1 rounded-full bg-[#2a0b5c] px-1 text-[10px] leading-4 shadow-[0_0_0_1px_#c79bff]" title={c.powers.map((p) => p.name).join(", ")}>
                             {c.powers.map((p) => powerLook(p.kind).icon).join("")}

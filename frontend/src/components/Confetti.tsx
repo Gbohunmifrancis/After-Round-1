@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 import { useLite } from "@/lib/lite";
 import { usePrefs } from "@/lib/session";
 
-const COLORS = ["#2ed38f", "#f6c744", "#f05d4e", "#fff9ee", "#38bdf8", "#d9a441"];
+import { palette } from "@/lib/palette";
+const COLORS = [palette.greenGlow, palette.yellow, palette.coral, palette.soft, palette.sky, palette.gold];
 
 /** Lightweight canvas confetti burst. Re-fires whenever `fireKey` changes. */
 export function Confetti({ fireKey, count = 140 }: { fireKey: string | number | null; count?: number }) {
@@ -67,5 +68,5 @@ export function Confetti({ fireKey, count = 140 }: { fireKey: string | number | 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [fireKey, count, reduced]);
-  return <canvas ref={ref} className="pointer-events-none fixed inset-0 z-[60] h-full w-full" aria-hidden />;
+  return <canvas ref={ref} className="pointer-events-none fixed inset-0 z-(--z-float) h-full w-full" aria-hidden />;
 }

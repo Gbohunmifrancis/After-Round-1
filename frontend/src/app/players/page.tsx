@@ -14,6 +14,7 @@ import { useIsGuest, useSession } from "@/lib/session";
 import type { PresenceView } from "@/lib/types";
 import { LoadError } from "@/components/LoadError";
 
+import { Tabs } from "@/components/Tabs";
 type Tab = "online" | "friends" | "find";
 const TABS: { id: Tab; label: string }[] = [
   { id: "online", label: "Online" },
@@ -162,27 +163,12 @@ function Players() {
   return (
     <Shell hud>
       <TopBar eyebrow="Your people" title="Players" />
-      <div className="wood-tile grid grid-cols-3 gap-1 p-1" role="tablist" aria-label="Players">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={`heading relative rounded-xl py-2 text-sm transition ${tab === t.id ? "bg-gradient-to-b from-cream to-[#e6d6ad] text-wood-dark shadow-[0_3px_0_#8a5529]" : "text-cream/80"}`}
-          >
-            {t.label}
-            {t.id === "friends" && (friends?.incoming.length ?? 0) > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-coral px-1 text-[11px] font-black text-ink">{friends!.incoming.length}</span>
-            )}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Players" value={tab} onChange={setTab} items={TABS.map((t) => ({ ...t, badge: t.id === "friends" ? (friends?.incoming.length ?? 0) : 0 }))} />
 
       {tab === "online" && (
         <section className="mt-3">
           <p className="mb-2 flex items-center justify-center gap-2 text-xs font-bold text-muted">
-            <span className="h-2.5 w-2.5 rounded-full bg-green-glow shadow-[0_0_8px_#2ed38f]" aria-hidden /> {online ? `${online.online} online now` : "Looking around…"}
+            <span className="h-2.5 w-2.5 rounded-full bg-green-glow shadow-[0_0_8px_var(--color-green-glow)]" aria-hidden /> {online ? `${online.online} online now` : "Looking around…"}
           </p>
           {/* Both lists appear together once the friends are known, so "Playing now" doesn't jump down when they arrive. */}
           {friends === null && !onlineFailed && (

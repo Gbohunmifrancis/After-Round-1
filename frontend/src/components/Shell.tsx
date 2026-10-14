@@ -370,7 +370,7 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
     <div className="adire min-h-dvh w-full overflow-x-clip">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-xl focus:bg-yellow focus:px-4 focus:py-2 focus:font-black focus:text-ink"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-(--z-top) focus:rounded-xl focus:bg-yellow focus:px-4 focus:py-2 focus:font-black focus:text-ink"
       >
         Skip to content
       </a>

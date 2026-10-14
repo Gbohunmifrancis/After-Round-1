@@ -11,9 +11,9 @@ import { sfx } from "@/lib/sound";
 import type { PresenceStatus, PresenceView } from "@/lib/types";
 
 export const STATUS_LOOK: Record<PresenceStatus, { label: string; dot: string; text: string }> = {
-  Online: { label: "Online", dot: "bg-green-glow shadow-[0_0_8px_#2ed38f]", text: "text-green-glow" },
-  InMatch: { label: "In a match", dot: "bg-yellow shadow-[0_0_8px_#f6c744]", text: "text-yellow" },
-  Spectating: { label: "Spectating", dot: "bg-sky shadow-[0_0_8px_#38bdf8]", text: "text-sky" },
+  Online: { label: "Online", dot: "bg-green-glow shadow-[0_0_8px_var(--color-green-glow)]", text: "text-green-glow" },
+  InMatch: { label: "In a match", dot: "bg-yellow shadow-[0_0_8px_var(--color-yellow)]", text: "text-yellow" },
+  Spectating: { label: "Spectating", dot: "bg-sky shadow-[0_0_8px_var(--color-sky)]", text: "text-sky" },
   Offline: { label: "Offline", dot: "bg-muted/60", text: "text-muted" },
 };
 
@@ -77,7 +77,7 @@ export function PlayerRow({ p, me, onChallenge, note, busy }: { p: PresenceView;
         <div className="flex items-center gap-1.5">
           <span className="truncate text-sm font-black">{p.playerId === me ? "You" : p.displayName}</span>
           {p.isBot && (
-            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#2a0b5c] px-1.5 text-[9px] font-black uppercase tracking-wider text-[#e7b6ff] shadow-[0_0_0_1px_#c79bff]">
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#2a0b5c] px-1.5 text-[10px] font-black uppercase tracking-wider text-[#e7b6ff] shadow-[0_0_0_1px_#c79bff]">
               <Icon name="robot" size={10} /> Character
             </span>
           )}

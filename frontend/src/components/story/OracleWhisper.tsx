@@ -89,7 +89,7 @@ export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIn
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className="heading text-[0.95rem] leading-none">Oracle&apos;s Whisper</span>
-          <span className="rounded-full bg-sky/20 px-1.5 text-[9px] font-black uppercase leading-4 tracking-wider text-sky">{badge}</span>
+          <span className="rounded-full bg-sky/20 px-1.5 text-[10px] font-black uppercase leading-4 tracking-wider text-sky">{badge}</span>
         </span>
         <span className="block truncate text-[11px] font-bold text-cream/80">{collapsed ? summary : "Tap here to close"}</span>
       </span>
@@ -106,7 +106,7 @@ export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIn
       </section>
 
       {!collapsed && (
-        <div className="fixed inset-x-0 top-0 z-[60] mx-auto w-full max-w-md px-2 pt-[calc(env(safe-area-inset-top)+0.5rem)]">
+        <div className="fixed inset-x-0 top-0 z-(--z-float) mx-auto w-full max-w-md px-2 pt-[calc(env(safe-area-inset-top)+0.5rem)]">
           <section className="anim-pop max-h-[min(30rem,58svh)] overflow-y-auto overscroll-contain rounded-2xl bg-gradient-to-b from-[#1b2a5e] to-[#0e1433] shadow-[inset_0_1px_0_rgba(255,255,255,.12),0_0_0_1.5px_rgba(56,189,248,.55),0_18px_40px_rgba(0,0,0,.65)]" aria-label="Oracle's Whisper reading">
             <div className="sticky top-0 z-10 bg-[#1b2a5e]">{header}</div>
         <div className="px-3 pb-3">
@@ -152,7 +152,7 @@ export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIn
                       )}
                     </p>
                     <div className="mt-1 flex items-center gap-1" aria-label={`Legal fingers: ${o.legalFingers.join(", ")}`}>
-                      <span className="mr-0.5 text-[9px] font-black uppercase tracking-wider text-muted">Can lay</span>
+                      <span className="mr-0.5 text-[10px] font-black uppercase tracking-wider text-muted">Can lay</span>
                       {[0, 1, 2, 3, 4, 5].map((f) => {
                         const legal = o.legalFingers.includes(f);
                         return (
@@ -171,7 +171,7 @@ export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIn
 
               {whisper.level === "Full" && rows.length > 0 && (
                 <div className="mt-2">
-                  <div className="grid grid-cols-[1.9rem_4.4rem_1fr_3.1rem] items-end gap-x-1.5 px-1 text-[9px] font-black uppercase leading-tight tracking-wider text-muted">
+                  <div className="grid grid-cols-[1.9rem_4.4rem_1fr_3.1rem] items-end gap-x-1.5 px-1 text-[10px] font-black uppercase leading-tight tracking-wider text-muted">
                     <span>You lay</span>
                     <span>They need</span>
                     <span>Your odds{myTarget !== undefined && myTarget !== null ? ` for ${myTarget}` : ""}</span>
@@ -185,7 +185,7 @@ export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIn
                       return (
                         <li
                           key={r.myFinger}
-                          className={`grid grid-cols-[1.9rem_4.4rem_1fr_3.1rem] items-center gap-x-1.5 rounded-lg px-1 py-0.5 ${isBest ? "bg-green/20 shadow-[0_0_0_1.5px_#2ed38f]" : danger ? "bg-coral/10" : "bg-black/20"}`}
+                          className={`grid grid-cols-[1.9rem_4.4rem_1fr_3.1rem] items-center gap-x-1.5 rounded-lg px-1 py-0.5 ${isBest ? "bg-green/20 shadow-[0_0_0_1.5px_var(--color-green-glow)]" : danger ? "bg-coral/10" : "bg-black/20"}`}
                           title={danger ? `Laying ${r.myFinger} hands ${nameOf(r.handsOverTo)} their number ${pct(r.handsOverChance)} of the time` : undefined}
                         >
                           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-b from-green-glow to-green font-[family-name:var(--font-heading)] text-base text-ink shadow-[0_2px_0_#075c40]">{r.myFinger}</span>
@@ -193,7 +193,7 @@ export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIn
                             {inRange ? (
                               <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-[family-name:var(--font-heading)] text-sm ${r.neededIsLegal ? "bg-gradient-to-b from-[#ffe27a] to-yellow-deep text-ink" : "bg-coral/25 text-coral line-through decoration-2"}`}>{r.neededOpponentFinger}</span>
                             ) : null}
-                            {!r.neededIsLegal && <span className="truncate text-[9px] font-black uppercase text-coral">{inRange ? "banned" : "impossible"}</span>}
+                            {!r.neededIsLegal && <span className="truncate text-[10px] font-black uppercase text-coral">{inRange ? "banned" : "impossible"}</span>}
                           </span>
                           <span className="flex min-w-0 items-center gap-1.5">
                             <span className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-black/50">
@@ -205,7 +205,7 @@ export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIn
                             {danger ? (
                               <span className="inline-flex items-center rounded-full bg-coral px-1.5 text-[10px] font-black leading-5 text-ink">⚠ {pct(r.handsOverChance)}</span>
                             ) : isBest ? (
-                              <span className="rounded bg-green-glow px-1 text-[9px] font-black uppercase text-ink">Best</span>
+                              <span className="rounded bg-green-glow px-1 text-[10px] font-black uppercase text-ink">Best</span>
                             ) : (
                               <span className="text-[10px] font-black text-green-glow/70">safe</span>
                             )}

@@ -14,6 +14,7 @@ import { useSession } from "@/lib/session";
 import type { ChallengeView, PlayerView } from "@/lib/types";
 import { useBusy } from "@/lib/busy";
 
+import { palette } from "@/lib/palette";
 export default function ChallengePage() {
   const router = useRouter();
   const me = useSession((s) => s.player);
@@ -109,8 +110,8 @@ export default function ChallengePage() {
           <ul className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pb-2 pt-1">
             {players.map((p) => (
               <li key={p.id}>
-                <button data-sfx="select" className={`flex w-20 flex-col items-center rounded-2xl p-2 transition ${rival?.id === p.id ? "-translate-y-1 bg-green/30 shadow-[0_0_0_2px_#f6c744]" : "bg-ink-deep/50"}`} onClick={() => setRival(p)} aria-pressed={rival?.id === p.id}>
-                  <Avatar id={p.avatarId} name={p.displayName} size={52} ring={p.online ? "#2ed38f" : undefined} />
+                <button data-sfx="select" className={`flex w-20 flex-col items-center rounded-2xl p-2 transition ${rival?.id === p.id ? "-translate-y-1 bg-green/30 shadow-[0_0_0_2px_var(--color-yellow)]" : "bg-ink-deep/50"}`} onClick={() => setRival(p)} aria-pressed={rival?.id === p.id}>
+                  <Avatar id={p.avatarId} name={p.displayName} size={52} ring={p.online ? palette.greenGlow : undefined} />
                   <span className="mt-1 w-full truncate text-xs font-black">{p.displayName}</span>
                   <span className="text-[10px] text-muted">Lvl {p.level}</span>
                 </button>
@@ -138,7 +139,7 @@ export default function ChallengePage() {
             <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
               <Stat label="Wins" value={rival.wins} tone="from-green to-green-deep" />
               <Stat label="Losses" value={rival.losses} tone="from-[#2b3366] to-ink-soft" />
-              <Stat label="Streak" value={rival.winStreak} tone="from-[#8a5a16] to-[#4d2c12]" />
+              <Stat label="Streak" value={rival.winStreak} tone="from-[#8a5a16] to-wood-dark" />
             </div>
           </div>
         </section>
@@ -154,7 +155,7 @@ export default function ChallengePage() {
             [5, "Classic mode", "🥈"],
             [10, "For real ones", "🏆"],
           ].map(([n, sub, icon]) => (
-            <button key={n} data-sfx="select" className={`flex flex-col items-center rounded-2xl py-3 transition ${scoreTarget === n ? "-translate-y-1 bg-gradient-to-b from-green to-green-deep shadow-[0_0_0_3px_#f6c744,0_6px_0_#053d2b]" : "panel flat"}`} onClick={() => setScoreTarget(n as number)} aria-pressed={scoreTarget === n}>
+            <button key={n} data-sfx="select" className={`flex flex-col items-center rounded-2xl py-3 transition ${scoreTarget === n ? "-translate-y-1 bg-gradient-to-b from-green to-green-deep shadow-[0_0_0_3px_var(--color-yellow),0_6px_0_#053d2b]" : "panel flat"}`} onClick={() => setScoreTarget(n as number)} aria-pressed={scoreTarget === n}>
               <span className="text-3xl" aria-hidden>
                 {icon}
               </span>

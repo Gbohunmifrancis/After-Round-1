@@ -1,6 +1,5 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -15,7 +14,7 @@ import { StreakRewardCard } from "@/components/StreakReward";
 import { SettingsSheet, Shell, TopBar } from "@/components/Shell";
 import { UsernameCard } from "@/components/Username";
 import { api, logout, refreshBalance } from "@/lib/api";
-import { avatarSrc, skinOf } from "@/lib/assets";
+import { skinOf } from "@/lib/assets";
 import { PictureChooser } from "@/components/AvatarPicker";
 import { sfx } from "@/lib/sound";
 import { useIsGuest, useSession } from "@/lib/session";
@@ -23,6 +22,9 @@ import { useInVatar } from "@/lib/vatar";
 import type { DailyRewardStatus, LedgerEntry, MatchHistoryItem } from "@/lib/types";
 import { fmtInt } from "@/lib/format";
 
+import { Coin } from "@/components/Coin";
+import { Avatar } from "@/components/Avatar";
+import { palette } from "@/lib/palette";
 export default function ProfilePage() {
   const { player, balance, setPlayer, account } = useSession();
   const router = useRouter();
@@ -58,19 +60,32 @@ export default function ProfilePage() {
     setTimeout(() => setSaved(false), 1500);
   }
 
-  if (!player) return <Shell hud>{null}</Shell>;
+  // The same header loading and loaded, so nothing jumps when the profile arrives.
+  const header = (
+    <TopBar
+      title="Profile"
+      right={
+        <button className="icon-btn" onClick={() => setSettings(true)} aria-label="Settings" data-sfx="open">
+          <Icon name="settings" size={20} />
+        </button>
+      }
+    />
+  );
+  if (!player)
+    return (
+      <Shell>
+        {header}
+        <section className="panel flex h-32 items-center justify-center p-4" aria-busy="true">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-white/10 border-t-yellow" aria-label="Loading your profile" />
+        </section>
+        <SettingsSheet open={settings} onClose={() => setSettings(false)} />
+      </Shell>
+    );
   const progress = player.xpForNextLevel ? player.xpIntoLevel / player.xpForNextLevel : 0;
 
   return (
     <Shell>
-      <TopBar
-        title="Profile"
-        right={
-          <button className="icon-btn" onClick={() => setSettings(true)} aria-label="Settings" data-sfx="open">
-            <Icon name="settings" size={20} />
-          </button>
-        }
-      />
+      {header}
       <section className="panel relative overflow-hidden p-4">
         <div className="rays absolute -right-16 -top-16 h-56 w-56 opacity-60" aria-hidden />
         <div className="relative flex items-center gap-4">
@@ -106,7 +121,7 @@ export default function ProfilePage() {
         {[
           ["Wins", player.wins, "from-green to-green-deep"],
           ["Losses", player.losses, "from-[#2b3366] to-ink-soft"],
-          ["Streak", player.winStreak, "from-[#8a5a16] to-[#4d2c12]"],
+          ["Streak", player.winStreak, "from-[#8a5a16] to-wood-dark"],
           ["Best", player.bestWinStreak, "from-[#a83a2f] to-[#5c1a14]"],
         ].map(([l, v, tone]) => (
           <div key={l as string} className={`rounded-2xl bg-gradient-to-b p-2 shadow-[0_4px_0_rgba(0,0,0,.35)] ${tone}`}>
@@ -126,7 +141,7 @@ export default function ProfilePage() {
           <b className="heading text-xl">{fmtInt(balance?.roundPoints)}</b>
         </div>
         <div className="mt-2 flex items-center gap-3 rounded-xl bg-ink-deep/60 px-3 py-2">
-          <i className="coin" style={{ ["--s" as string]: "1.6rem" }} />
+          <Coin size="lg" />
           <span className="flex-1 text-sm font-bold">Game Coins · spendable</span>
           <b className="heading text-xl text-yellow">
             {balance?.gameCoinsAvailable ?? 0}
@@ -163,7 +178,7 @@ export default function ProfilePage() {
 
       <section className="panel mt-4 flex items-center gap-3 p-4">
         <button className="relative shrink-0" onClick={() => setChoosing(true)} aria-label="Change your picture" data-sfx="open">
-          <img src={avatarSrc(player.avatarId)} alt="" className="h-16 w-16 rounded-full object-cover shadow-[0_0_0_3px_#f6c744]" />
+          <Avatar id={player.avatarId} name="" size={64} ring={palette.yellow} />
           <span className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-yellow text-ink shadow">
             <Icon name="edit" size={14} />
           </span>

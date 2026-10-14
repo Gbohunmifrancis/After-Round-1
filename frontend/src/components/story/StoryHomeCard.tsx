@@ -28,7 +28,7 @@ export function StoryHomeCard() {
   const bg = chapter?.backgroundUrl ? mediaUrl(chapter.backgroundUrl) : current?.group?.length ? STORY_ART.council : STORY_ART.region("market-gate");
 
   return (
-    <Link href="/story" className="group relative mt-4 block overflow-hidden rounded-[1.4rem] shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_0_0_2px_#3a2a12,0_0_0_4px_#d9a441,0_0_0_5px_#6b4a17,0_14px_30px_rgba(0,0,0,.55)]" data-sfx="open" aria-label="Story: Count of the Gods">
+    <Link href="/story" className="group relative mt-4 block overflow-hidden rounded-[1.4rem] shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_0_0_2px_#3a2a12,0_0_0_4px_var(--color-gold),0_0_0_5px_#6b4a17,0_14px_30px_rgba(0,0,0,.55)]" data-sfx="open" aria-label="Story: Count of the Gods">
       <img src={bg} alt="" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" draggable={false} />
       <div className="absolute inset-0 bg-gradient-to-r from-ink-deep/95 via-ink-deep/70 to-ink-deep/10" />
       <div className="relative flex min-h-[156px] items-stretch gap-2 p-3">

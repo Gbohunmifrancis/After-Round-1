@@ -54,7 +54,7 @@ export function ClanChoice({ clans, current, canChange, busy, error, onConfirm, 
             >
               <img src={mediaUrl(c.bannerUrl)} alt="" className={`aspect-[2/3] w-full object-contain drop-shadow-[0_8px_10px_rgba(0,0,0,.5)] ${on ? "anim-float" : ""}`} draggable={false} />
               <span className="heading mt-0.5 w-full truncate text-center text-[0.8rem] leading-tight">{c.name.replace(/ Clan$/, "")}</span>
-              {current?.id === c.id && <span className="absolute right-1 top-1 rounded-full bg-green-glow px-1.5 text-[9px] font-black uppercase text-ink">Yours</span>}
+              {current?.id === c.id && <span className="absolute right-1 top-1 rounded-full bg-green-glow px-1.5 text-[10px] font-black uppercase text-ink">Yours</span>}
             </button>
           );
         })}

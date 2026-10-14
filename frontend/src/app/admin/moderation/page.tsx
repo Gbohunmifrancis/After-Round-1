@@ -1,14 +1,15 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element */
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Icon } from "@/components/Icon";
-import { avatarSrc } from "@/lib/assets";
 import { adminAccounts, type BanView, type TestAccountView, type AccountCluster, type ClusterBy, type GuardPolicy, type LinkedAccount, type ModPlayer, type ModPlayerDetail } from "@/lib/admin-accounts";
 import { useAdmin } from "../_components/AdminShell";
 import { EmptyState, ErrorNote, Label, PageHeader, SearchField, Segmented, Spinner, Toggle, Unavailable, copyText, fmtTime, timeAgo, useAdminData, useDebounced } from "../_components/ui";
 
+import { palette } from "@/lib/palette";
+import { CloseButton } from "@/components/CloseButton";
+import { Avatar } from "@/components/Avatar";
 /** /admin/moderation?player=<id> opens that player (other admin pages link here). */
 export default function ModerationPage() {
   return (
@@ -59,17 +60,17 @@ function Moderation() {
 }
 
 function StatusBadge({ p }: { p: Pick<ModPlayer, "suspended" | "role"> }) {
-  if (p.suspended) return <span className="rounded-full bg-coral px-1.5 py-px text-[9px] font-black uppercase tracking-wider text-ink">Suspended</span>;
-  if (p.role === "admin") return <span className="rounded-full bg-green px-1.5 py-px text-[9px] font-black uppercase tracking-wider text-ink">Admin</span>;
-  if (p.role === "guest") return <span className="rounded-full bg-yellow px-1.5 py-px text-[9px] font-black uppercase tracking-wider text-ink">Guest</span>;
+  if (p.suspended) return <span className="rounded-full bg-coral px-1.5 py-px text-[10px] font-black uppercase tracking-wider text-ink">Suspended</span>;
+  if (p.role === "admin") return <span className="rounded-full bg-green px-1.5 py-px text-[10px] font-black uppercase tracking-wider text-ink">Admin</span>;
+  if (p.role === "guest") return <span className="rounded-full bg-yellow px-1.5 py-px text-[10px] font-black uppercase tracking-wider text-ink">Guest</span>;
   return null;
 }
 
 function PlayerRow({ p, active, onClick }: { p: ModPlayer; active: boolean; onClick: () => void }) {
   return (
     <li>
-      <button onClick={onClick} className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition ${active ? "bg-gradient-to-b from-[#1d2558] to-ink-deep shadow-[inset_0_0_0_2px_#f6c744]" : "bg-ink-deep/60 hover:bg-ink-deep"}`}>
-        <img src={avatarSrc(p.avatarId)} alt="" className="h-10 w-10 shrink-0 rounded-full bg-ink-soft object-cover" />
+      <button onClick={onClick} className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition ${active ? "bg-gradient-to-b from-[#1d2558] to-ink-deep shadow-[inset_0_0_0_2px_var(--color-yellow)]" : "bg-ink-deep/60 hover:bg-ink-deep"}`}>
+        <Avatar id={p.avatarId} name="" size={40} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className="truncate font-black">{p.displayName}</span>
@@ -237,7 +238,7 @@ function BanList({ onSelect }: { onSelect: (id: string) => void }) {
           {list.data.map((b) => (
             <li key={b.id} className="rounded-xl bg-ink-deep/50 px-3 py-2">
               <div className="flex items-center gap-2">
-                <span className="rounded-full bg-coral px-1.5 py-px text-[9px] font-black uppercase tracking-wider text-ink">{b.kind}</span>
+                <span className="rounded-full bg-coral px-1.5 py-px text-[10px] font-black uppercase tracking-wider text-ink">{b.kind}</span>
                 <span className="min-w-0 flex-1 truncate font-mono text-xs">{b.value}</span>
                 <button className="btn3d dark sm !min-h-8 !px-2.5 !text-xs" disabled={busy === b.id} onClick={() => lift(b)}>
                   Lift
@@ -279,7 +280,7 @@ function LinkedRow({ a, onSelect }: { a: LinkedAccount; onSelect: (id: string) =
         </span>
         <span className="flex shrink-0 flex-col items-end gap-0.5">
           {a.shared.map((s) => (
-            <span key={s} className={`rounded-full px-1.5 py-px text-[9px] font-black uppercase tracking-wider ${s === "device" ? "bg-coral text-ink" : s === "fingerprint" ? "bg-yellow text-ink" : "bg-white/10 text-muted"}`}>
+            <span key={s} className={`rounded-full px-1.5 py-px text-[10px] font-black uppercase tracking-wider ${s === "device" ? "bg-coral text-ink" : s === "fingerprint" ? "bg-yellow text-ink" : "bg-white/10 text-muted"}`}>
               {SHARED_LABEL[s] ?? s}
             </span>
           ))}
@@ -343,7 +344,7 @@ function ClusterCard({ c, onSelect }: { c: AccountCluster; onSelect: (id: string
             {c.value}
           </code>
         </div>
-        {c.allowlisted && <span className="shrink-0 rounded-full bg-green px-1.5 py-px text-[9px] font-black uppercase tracking-wider text-ink">Allowed</span>}
+        {c.allowlisted && <span className="shrink-0 rounded-full bg-green px-1.5 py-px text-[10px] font-black uppercase tracking-wider text-ink">Allowed</span>}
       </div>
       <ul className="space-y-1">
         {c.players.map((a) => (
@@ -467,9 +468,9 @@ function PlayerPanel({ id, onSelect }: { id: string; onSelect: (id: string | nul
 
   return (
     <div className="space-y-4">
-      <section className={`panel relative overflow-hidden p-4 ${p.suspended ? "shadow-[inset_0_0_0_2px_#f05d4e]" : ""}`}>
+      <section className={`panel relative overflow-hidden p-4 ${p.suspended ? "shadow-[inset_0_0_0_2px_var(--color-coral)]" : ""}`}>
         <div className="flex items-start gap-3">
-          <img src={avatarSrc(p.avatarId)} alt="" className="h-16 w-16 shrink-0 rounded-full bg-ink-soft object-cover" />
+          <Avatar id={p.avatarId} name="" size={64} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="title-3d truncate text-[1.7rem] leading-tight">{p.displayName}</h2>
@@ -485,9 +486,7 @@ function PlayerPanel({ id, onSelect }: { id: string; onSelect: (id: string | nul
               </button>
             </p>
           </div>
-          <button className="icon-btn !h-9 !w-9" onClick={() => onSelect(null)} aria-label="Close">
-            <Icon name="x" size={16} />
-          </button>
+          <CloseButton onClick={() => onSelect(null)} />
         </div>
 
         {p.suspended ? (
@@ -515,7 +514,7 @@ function PlayerPanel({ id, onSelect }: { id: string; onSelect: (id: string | nul
             </div>
             <div>
               <Label>How long</Label>
-              <Segmented<string> label="Duration" value={duration} onChange={setDuration} options={DURATIONS} color={(v) => (v === "forever" ? "#f05d4e" : "#f6c744")} />
+              <Segmented<string> label="Duration" value={duration} onChange={setDuration} options={DURATIONS} color={(v) => (v === "forever" ? palette.coral : palette.yellow)} />
               {duration === "date" && <input className="field !h-11 mt-2" type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} aria-label="Suspended until" />}
             </div>
             <button className="btn3d coral w-full" disabled={!canSubmit || busy} onClick={suspend}>
@@ -713,7 +712,7 @@ function Policy() {
         <ul className="mt-3 space-y-1">
           {[...p.allowedIps.map((e) => ({ ...e, kind: "ip" as const })), ...p.allowedDevices.map((e) => ({ ...e, kind: "device" as const }))].map((e) => (
             <li key={e.kind + e.value} className="flex items-center gap-2 rounded-xl bg-ink-deep/50 px-2.5 py-2 text-xs">
-              <span className={`rounded-full px-1.5 py-px text-[9px] font-black uppercase ${e.kind === "ip" ? "bg-white/10 text-muted" : "bg-yellow text-ink"}`}>{e.kind}</span>
+              <span className={`rounded-full px-1.5 py-px text-[10px] font-black uppercase ${e.kind === "ip" ? "bg-white/10 text-muted" : "bg-yellow text-ink"}`}>{e.kind}</span>
               <span className="min-w-0 flex-1">
                 <code className="block truncate font-black text-cream">{e.value}</code>
                 <span className="block truncate text-muted">

@@ -34,7 +34,7 @@ export function SpeedPicker({ compact = false, onPicked }: { compact?: boolean; 
               setSpeed(s.id);
               onPicked?.(s.id);
             }}
-            className={`flex flex-col items-center rounded-2xl px-1.5 py-2 text-center transition ${on ? "bg-gradient-to-b from-green to-green-deep text-ink shadow-[0_0_0_2px_#f6c744,0_6px_14px_rgba(0,0,0,.4)]" : "bg-ink-deep/70 text-cream shadow-[0_0_0_1px_rgba(255,255,255,.12)]"}`}
+            className={`flex flex-col items-center rounded-2xl px-1.5 py-2 text-center transition ${on ? "bg-gradient-to-b from-green to-green-deep text-ink shadow-[0_0_0_2px_var(--color-yellow),0_6px_14px_rgba(0,0,0,.4)]" : "bg-ink-deep/70 text-cream shadow-[0_0_0_1px_rgba(255,255,255,.12)]"}`}
           >
             <span className="text-2xl" aria-hidden>
               {s.icon}

@@ -7,6 +7,7 @@ import { mediaUrl } from "@/lib/assets";
 import { JOURNEY_MAP, STORY_ART, chapterLabel, opponentName, type ChapterView, type LevelView, type StoryView } from "@/lib/story";
 import { Stars } from "./Stars";
 
+import { palette } from "@/lib/palette";
 interface Props {
   story: StoryView;
   onPick: (level: LevelView) => void;
@@ -81,16 +82,16 @@ export function JourneyMap({ story, onPick, onLocked }: Props) {
   }, [current]);
 
   return (
-    <div className="relative isolate mb-4 w-full rounded-[1.6rem] shadow-[0_0_0_3px_#3b2210,0_0_0_5px_#a3692f,0_18px_40px_rgba(0,0,0,.6)]" style={{ aspectRatio: `${JOURNEY_MAP.width} / ${JOURNEY_MAP.height}` }}>
+    <div className="relative isolate mb-4 w-full rounded-[1.6rem] shadow-[0_0_0_3px_#3b2210,0_0_0_5px_var(--color-wood-light),0_18px_40px_rgba(0,0,0,.6)]" style={{ aspectRatio: `${JOURNEY_MAP.width} / ${JOURNEY_MAP.height}` }}>
       <img src={JOURNEY_MAP.src} alt="The journey from the Market Gate to the Council of the Count" className="absolute inset-0 h-full w-full select-none rounded-[1.6rem]" draggable={false} />
 
       {labels.map((h) => (
         <div
           key={h.key}
-          className={`pointer-events-none absolute z-10 max-w-[38%] rounded-xl px-2.5 py-1 shadow-[0_4px_10px_rgba(0,0,0,.5)] ${h.state === "locked" ? "bg-ink-deep/80 text-cream/70" : "bg-gradient-to-b from-[#7b4a24] to-[#4d2c12] text-cream shadow-[0_0_0_1.5px_#d9a441,0_4px_10px_rgba(0,0,0,.5)]"} ${h.side === "right" ? "text-right" : ""}`}
+          className={`pointer-events-none absolute z-10 max-w-[38%] rounded-xl px-2.5 py-1 shadow-[0_4px_10px_rgba(0,0,0,.5)] ${h.state === "locked" ? "bg-ink-deep/80 text-cream/70" : "bg-gradient-to-b from-[#7b4a24] to-wood-dark text-cream shadow-[0_0_0_1.5px_var(--color-gold),0_4px_10px_rgba(0,0,0,.5)]"} ${h.side === "right" ? "text-right" : ""}`}
           style={{ top: `${h.y * 100}%`, ...(h.side === "left" ? { left: `${h.x * 100}%` } : { right: `${(1 - h.x) * 100}%` }) }}
         >
-          <div className={`flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.18em] text-yellow/90 ${h.side === "right" ? "justify-end" : ""}`}>
+          <div className={`flex items-center gap-1 text-[10px] font-black uppercase tracking-[0.18em] text-yellow/90 ${h.side === "right" ? "justify-end" : ""}`}>
             {h.state === "locked" && <Icon name="lock" size={10} />}
             {h.state === "done" && <Icon name="check" size={10} className="text-green-glow" />}
             {h.eyebrow}
@@ -122,7 +123,7 @@ export function JourneyMap({ story, onPick, onLocked }: Props) {
               <span
                 className={`relative block h-full w-full overflow-hidden rounded-full bg-ink-soft ${isCurrent ? "anim-pulse" : ""}`}
                 style={{
-                  boxShadow: `0 0 0 ${finale ? 4 : 3}px ${isCurrent ? "#f6c744" : god || finale ? "#d9a441" : l.status === "cleared" ? "#2ed38f" : "#f4ebd0"}, 0 0 0 ${finale ? 6 : 5}px rgba(0,0,0,.45), 0 6px 14px rgba(0,0,0,.6)${isCurrent ? ", 0 0 24px rgba(246,199,68,.75)" : ""}`,
+                  boxShadow: `0 0 0 ${finale ? 4 : 3}px ${isCurrent ? palette.yellow : god || finale ? palette.gold : l.status === "cleared" ? palette.greenGlow : palette.cream}, 0 0 0 ${finale ? 6 : 5}px rgba(0,0,0,.45), 0 6px 14px rgba(0,0,0,.6)${isCurrent ? ", 0 0 24px rgba(246,199,68,.75)" : ""}`,
                 }}
               >
                 {finale ? (

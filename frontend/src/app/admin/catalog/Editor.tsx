@@ -22,6 +22,9 @@ import { ArtField, AssetPicker } from "../_components/AssetPicker";
 import { BotBadge, DIFFICULTY_COLOR, DiabolicalBadge, Label, Segmented, Toggle, Glyph } from "../_components/ui";
 import { ID_PATTERN, THEMES, slug, tabFor } from "./categories";
 
+import { palette } from "@/lib/palette";
+import { CloseButton } from "@/components/CloseButton";
+import { Coin } from "@/components/Coin";
 interface Draft {
   id: string;
   name: string;
@@ -250,7 +253,7 @@ export function CatalogEditor({
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4" role="dialog" aria-modal="true" data-editor aria-label={isEdit ? `Edit ${item!.name}` : `New ${tab.one}`} onClick={onClose}>
       <form
-        className={`panel anim-bounce-in flex max-h-[96dvh] w-full max-w-3xl flex-col overflow-hidden !rounded-b-none sm:!rounded-b-[1.4rem] ${diabolical ? "shadow-[0_0_0_3px_#f05d4e,0_0_40px_rgba(240,93,78,.45)]" : ""}`}
+        className={`panel anim-bounce-in flex max-h-[96dvh] w-full max-w-3xl flex-col overflow-hidden !rounded-b-none sm:!rounded-b-[1.4rem] ${diabolical ? "shadow-[0_0_0_3px_var(--color-coral),0_0_40px_rgba(240,93,78,.45)]" : ""}`}
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
@@ -270,9 +273,7 @@ export function CatalogEditor({
               {!d.enabled && <span className="chip !bg-coral/20 !py-0.5 !text-coral">Disabled</span>}
             </div>
           </div>
-          <button type="button" className="icon-btn !h-9 !w-9 shrink-0" onClick={onClose} aria-label="Close">
-            <Icon name="x" size={16} />
-          </button>
+          <CloseButton onClick={onClose} />
         </div>
 
         {/* body */}
@@ -315,7 +316,7 @@ export function CatalogEditor({
                 </Field>
                 <Field label="Grants coins" htmlFor="f-grants">
                   <div className="relative">
-                    <i className="coin pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" style={{ ["--s" as string]: "18px" }} />
+                    <Coin size="sm" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
                     <input id="f-grants" className="field !h-11 !pl-10" inputMode="numeric" value={d.grants} onChange={(e) => set("grants", e.target.value.replace(/\D/g, ""))} />
                   </div>
                 </Field>
@@ -323,7 +324,7 @@ export function CatalogEditor({
             ) : (
               <Field label="Price (Game Coins)" hint={Number(d.price) === 0 ? "Free" : undefined} error={fieldErr("price")} htmlFor="f-price">
                 <div className="relative">
-                  <i className="coin pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" style={{ ["--s" as string]: "18px" }} />
+                  <Coin size="sm" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
                   <input id="f-price" className={`field !h-11 !pl-10 ${fieldErr("price") ? "invalid" : ""}`} inputMode="numeric" value={d.price} onChange={(e) => set("price", e.target.value.replace(/\D/g, ""))} />
                 </div>
               </Field>
@@ -380,8 +381,8 @@ export function CatalogEditor({
               <div className="md:col-span-2">
                 <Field label="Duel stats" hint="1.00 – 1.60 · coins only, never rank" error={fieldErr("stats")}>
                   <div className="grid gap-3 rounded-2xl bg-ink-deep/50 p-3 sm:grid-cols-2">
-                    <StatSlider label="Power" value={d.power} onChange={(v) => set("power", v)} color="#f05d4e" />
-                    <StatSlider label="Guard" value={d.guard} onChange={(v) => set("guard", v)} color="#38bdf8" />
+                    <StatSlider label="Power" value={d.power} onChange={(v) => set("power", v)} color={palette.coral} />
+                    <StatSlider label="Guard" value={d.guard} onChange={(v) => set("guard", v)} color={palette.sky} />
                   </div>
                 </Field>
               </div>
@@ -396,7 +397,7 @@ export function CatalogEditor({
                     value={d.bot}
                     onChange={(v) => set("bot", v)}
                     options={[{ value: "", label: "Not a bot" }, ...DIFFICULTIES.map((x) => ({ value: x, label: x }))]}
-                    color={(v) => (v ? DIFFICULTY_COLOR[v] : "#9aa3c7")}
+                    color={(v) => (v ? DIFFICULTY_COLOR[v] : palette.muted)}
                   />
                 </Field>
                 <p className={`mt-2 flex items-start gap-2 rounded-xl px-3 py-2 text-xs font-bold ${d.bot ? "bg-yellow/10 text-yellow" : "bg-ink-deep/50 text-muted"}`}>

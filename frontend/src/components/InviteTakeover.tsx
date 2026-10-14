@@ -11,6 +11,7 @@ import type { ChallengeView } from "@/lib/types";
 import { Avatar } from "./Avatar";
 import { useDialogFocus } from "@/lib/focus";
 
+import { palette } from "@/lib/palette";
 type RoomInvite = { from: string; fromName: string; fromAvatarId?: string | null; roomCode: string; roomName: string; players?: number };
 type Invite =
   | { kind: "challenge"; key: string; c: ChallengeView; total: number }
@@ -137,12 +138,12 @@ export function InviteTakeover() {
   const share = first.kind === "challenge" ? Math.max(0, Math.min(1, left / first.total)) : 1;
   const name = challenge ? challenge.challengerName : room!.fromName;
   const avatarId = (challenge ? challenge.challengerAvatarId : room!.fromAvatarId) ?? "avatar-1";
-  const ring = challenge ? "#f6c744" : "#2ed38f";
+  const ring = challenge ? palette.yellow : palette.greenGlow;
   const more = live.length - 1;
 
   return (
     <div
-      className="fixed inset-0 z-[95] flex items-center justify-center bg-[radial-gradient(circle_at_50%_40%,rgba(246,199,68,.18),rgba(5,8,20,.88)_60%)] p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-(--z-takeover) flex items-center justify-center bg-[radial-gradient(circle_at_50%_40%,rgba(246,199,68,.18),rgba(5,8,20,.88)_60%)] p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="invite-title"
@@ -150,7 +151,7 @@ export function InviteTakeover() {
       tabIndex={-1}
       onKeyDown={(e) => e.key === "Escape" && notNow()}
     >
-      <section key={first.key} className="anim-bounce-in relative w-full max-w-sm overflow-hidden rounded-[30px] bg-gradient-to-b from-[#1b2458] to-[#0c1130] px-5 pb-5 pt-7 text-center shadow-[0_0_0_3px_#f6c744,0_30px_60px_rgba(0,0,0,.6)]">
+      <section key={first.key} className="anim-bounce-in relative w-full max-w-sm overflow-hidden rounded-[30px] bg-gradient-to-b from-[#1b2458] to-[#0c1130] px-5 pb-5 pt-7 text-center shadow-[0_0_0_3px_var(--color-yellow),0_30px_60px_rgba(0,0,0,.6)]">
         <div className="kente-strip absolute inset-x-0 top-0" aria-hidden />
         <p className="eyebrow !tracking-[0.24em]">{challenge ? "Challenge" : "Room invite"}</p>
         <h2 id="invite-title" className="title-3d mt-2 font-display text-[2rem] leading-none text-yellow">

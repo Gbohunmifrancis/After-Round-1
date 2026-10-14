@@ -1,17 +1,18 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { Icon } from "@/components/Icon";
 import { Modal } from "@/components/Modal";
-import { admin, assetSrc, type CatalogItemView, type PresenceView } from "@/lib/admin";
+import { admin, type CatalogItemView, type PresenceView } from "@/lib/admin";
 import { adminOps, newKey, type AdminRoleName, type OwnedItemView, type PlatformFilter, type PlayerSort } from "@/lib/admin-ops";
 import { useAdmin } from "../_components/AdminShell";
 import { Art, BotBadge, Coins, EmptyState, PageHeader, SearchField, Segmented, Spinner, TierBadge, Unavailable, timeAgo, useAdminData, useDebounced } from "../_components/ui";
 
+import { palette } from "@/lib/palette";
+import { Coin } from "@/components/Coin";
 const PAGE = 50;
 const REFRESH_MS = 15_000;
 
@@ -19,25 +20,18 @@ type StatusFilter = "all" | "online" | "Online" | "InMatch" | "Spectating" | "Of
 type RoleFilter = "humans" | "player" | "guest" | "admin" | "bot" | "all";
 
 const STATUS_LABEL: Record<string, string> = { Online: "Online", InMatch: "In match", Spectating: "Spectating", Offline: "Offline" };
-const STATUS_COLOR: Record<string, string> = { Online: "#2ed38f", InMatch: "#f6c744", Spectating: "#38bdf8", Offline: "#5d6488" };
+const STATUS_COLOR: Record<string, string> = { Online: palette.greenGlow, InMatch: palette.yellow, Spectating: palette.sky, Offline: "#5d6488" };
 
 /** Exact time in the admin's own time zone (the browser's). */
 const exact = (iso?: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—");
 
 /** Bots carry their character art as avatar; people carry an avatar id. */
 function Face({ p, size = 44 }: { p: PresenceView; size?: number }) {
-  if (p.avatarId?.startsWith("/")) {
-    return (
-      <span className="relative inline-flex shrink-0 overflow-hidden rounded-full bg-ink-soft" style={{ width: size, height: size, boxShadow: "0 0 0 2px rgba(246,199,68,.6), 0 4px 10px rgba(0,0,0,.45)" }}>
-        <img src={assetSrc(p.avatarId)} alt={p.displayName} className="h-full w-full object-cover" />
-      </span>
-    );
-  }
-  return <Avatar id={p.avatarId} name={p.displayName} size={size} bot={p.isBot} />;
+  return <Avatar id={p.avatarId} name={p.displayName} size={size} bot={p.isBot} ring={p.avatarId?.startsWith("/") ? "rgba(246,199,68,.6)" : undefined} />;
 }
 
 const PLATFORM_LOOK: Record<string, { label: string; glyph: string; cls: string }> = {
-  web: { label: "Web", glyph: "🌐", cls: "bg-[#38bdf8]/15 text-[#7dd3fc] ring-[#38bdf8]/30" },
+  web: { label: "Web", glyph: "🌐", cls: "bg-sky/15 text-[#7dd3fc] ring-sky/30" },
   android: { label: "Android", glyph: "📱", cls: "bg-green/15 text-green-glow ring-green/30" },
   ios: { label: "iPhone", glyph: "📱", cls: "bg-white/10 text-soft ring-white/20" },
   lagoslife: { label: "Lagos Life", glyph: "👑", cls: "bg-[#f5c443]/15 text-[#f5c443] ring-[#f5c443]/30" },
@@ -391,7 +385,7 @@ function PlayerDetail({ id, tick, onClose, onChanged }: { id: string; tick: numb
             ].map(([k, v]) => (
               <div key={k as string} className="rounded-xl bg-ink-deep/60 py-2">
                 <dd className="title-3d digits text-xl">{(v as number).toLocaleString("en-NG")}</dd>
-                <dt className="text-[9px] font-black uppercase tracking-wider text-muted">{k}</dt>
+                <dt className="text-[10px] font-black uppercase tracking-wider text-muted">{k}</dt>
               </div>
             ))}
           </dl>
@@ -410,7 +404,7 @@ function PlayerDetail({ id, tick, onClose, onChanged }: { id: string; tick: numb
             <>
               <div className="mt-4 grid grid-cols-2 gap-2">
                 <button className="btn3d yellow sm" onClick={() => setCoins(true)}>
-                  <i className="coin" style={{ ["--s" as string]: "16px" }} /> Coins
+                  <Coin size="sm" /> Coins
                 </button>
                 <button className="btn3d sm" onClick={() => setGifting(true)}>
                   <Icon name="gift" size={16} /> Gift an item
@@ -548,8 +542,8 @@ function GiftDialog({ playerId, name, owned, onClose, onDone }: { playerId: stri
                 <span className="min-w-0">
                   <span className="block truncate text-xs font-black">{i.name}</span>
                   <span className="flex items-center gap-1">
-                    <TierBadge tier={i.tier} className="!px-1.5 !text-[8px]" />
-                    {has && <span className="text-[9px] font-black text-muted">owned</span>}
+                    <TierBadge tier={i.tier} className="!px-1.5 !text-[10px]" />
+                    {has && <span className="text-[10px] font-black text-muted">owned</span>}
                   </span>
                 </span>
               </button>
@@ -617,7 +611,7 @@ function CoinsDialog({ playerId, name, have, onClose, onDone }: { playerId: stri
               { value: "grant", label: "Grant +" },
               { value: "deduct", label: "Deduct −" },
             ]}
-            color={(v) => (v === "grant" ? "#2ed38f" : "#f05d4e")}
+            color={(v) => (v === "grant" ? palette.greenGlow : palette.coral)}
           />
           <input className="field digits !text-xl" inputMode="numeric" autoFocus value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 7))} placeholder="Amount" aria-label="Amount" />
           <input className="field" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required, goes in the audit log)" aria-label="Reason" />

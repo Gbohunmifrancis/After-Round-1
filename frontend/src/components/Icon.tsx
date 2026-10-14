@@ -1,5 +1,6 @@
 import type { SVGProps } from "react";
 
+import { palette } from "@/lib/palette";
 export type IconName =
   | "home"
   | "play"
@@ -39,9 +40,9 @@ const paths: Record<IconName, React.ReactNode> = {
   play: (
     <>
       <rect x="2" y="7" width="20" height="11" rx="5.5" />
-      <path d="M7 10.5v4M5 12.5h4" stroke="#0a0e22" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="16" cy="11" r="1.3" fill="#0a0e22" />
-      <circle cx="18.5" cy="13.5" r="1.3" fill="#0a0e22" />
+      <path d="M7 10.5v4M5 12.5h4" stroke={palette.inkDeep} strokeWidth="2" strokeLinecap="round" />
+      <circle cx="16" cy="11" r="1.3" fill={palette.inkDeep} />
+      <circle cx="18.5" cy="13.5" r="1.3" fill={palette.inkDeep} />
     </>
   ),
   trophy: <path d="M7 3h10v3h3v2a5 5 0 0 1-4.6 5 5 5 0 0 1-2.4 2.6V18h3v3H8v-3h3v-2.4A5 5 0 0 1 8.6 13 5 5 0 0 1 4 8V6h3zm0 5V8H6a3 3 0 0 0 1 2.2zm10 0v2.2A3 3 0 0 0 18 8z" />,
@@ -82,7 +83,7 @@ const paths: Record<IconName, React.ReactNode> = {
   eye: (
     <>
       <path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z" />
-      <circle cx="12" cy="12" r="3.2" fill="#0a0e22" />
+      <circle cx="12" cy="12" r="3.2" fill={palette.inkDeep} />
     </>
   ),
   "eye-off": <path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10.5 7 10.5 7a17 17 0 0 1-3.1 3.9M6.5 6.5C3.4 8.4 1.5 12 1.5 12s4 7 10.5 7a9.7 9.7 0 0 0 4.7-1.2" fill="none" strokeWidth="2.2" strokeLinecap="round" />,
@@ -110,8 +111,8 @@ const paths: Record<IconName, React.ReactNode> = {
       <rect x="4" y="7" width="16" height="12" rx="4" />
       <path d="M12 3v4" strokeWidth="2" />
       <circle cx="12" cy="3" r="1.6" />
-      <circle cx="9" cy="13" r="1.8" fill="#0a0e22" />
-      <circle cx="15" cy="13" r="1.8" fill="#0a0e22" />
+      <circle cx="9" cy="13" r="1.8" fill={palette.inkDeep} />
+      <circle cx="15" cy="13" r="1.8" fill={palette.inkDeep} />
       <path d="M2 12v3M22 12v3" strokeWidth="2" strokeLinecap="round" />
     </>
   ),

@@ -12,6 +12,7 @@ import { useSession } from "@/lib/session";
 import type { DailyClaimResult, DailyRewardStatus } from "@/lib/types";
 import { useBusy } from "@/lib/busy";
 
+import { Coin } from "@/components/Coin";
 /** Daily check-in: banner on Home + modal with the 7-day streak track. */
 export function DailyChest() {
   const player = useSession((s) => s.player);
@@ -110,10 +111,10 @@ export function DailyChest() {
           {status.track.map((d) => (
             <li
               key={d.day}
-              className={`wood-tile relative flex flex-col items-center py-2 ${d.day === 7 ? "col-span-2" : ""} ${d.today && status.canClaim ? "!shadow-[0_0_0_3px_#f6c744,0_0_22px_rgba(246,199,68,.7)]" : ""}`}
+              className={`wood-tile relative flex flex-col items-center py-2 ${d.day === 7 ? "col-span-2" : ""} ${d.today && status.canClaim ? "!shadow-[0_0_0_3px_var(--color-yellow),0_0_22px_rgba(246,199,68,.7)]" : ""}`}
             >
               <span className="text-[10px] font-black uppercase tracking-widest text-cream/70">Day {d.day}</span>
-              <span className={`my-1 flex h-8 items-center ${d.claimed ? "opacity-50 grayscale" : ""}`}>{coinless ? <span className="text-2xl">{d.day === 7 ? "🎁" : "🔥"}</span> : d.day === 7 ? <span className="text-2xl">💰</span> : <i className="coin" style={{ ["--s" as string]: "1.8rem" }} />}</span>
+              <span className={`my-1 flex h-8 items-center ${d.claimed ? "opacity-50 grayscale" : ""}`}>{coinless ? <span className="text-2xl">{d.day === 7 ? "🎁" : "🔥"}</span> : d.day === 7 ? <span className="text-2xl">💰</span> : <Coin size="xl" />}</span>
               {!coinless && <span className="heading text-yellow">{d.coins}</span>}
               {d.claimed && <span className="absolute right-1 top-1 rounded-full bg-green px-1 text-[10px] font-black">✓</span>}
             </li>
@@ -126,7 +127,7 @@ export function DailyChest() {
           </div>
         ) : null}
         {unlocked && (
-          <div className="anim-bounce-in mt-4 overflow-hidden rounded-3xl bg-gradient-to-b from-[#1f6b4f] to-[#0b2a20] p-3 text-center shadow-[0_0_0_3px_#f6c744,0_0_30px_rgba(246,199,68,.55)]">
+          <div className="anim-bounce-in mt-4 overflow-hidden rounded-3xl bg-gradient-to-b from-[#1f6b4f] to-[#0b2a20] p-3 text-center shadow-[0_0_0_3px_var(--color-yellow),0_0_30px_rgba(246,199,68,.55)]">
             <p className="eyebrow !text-cream/80">7 days in a row!</p>
             {unlocked.assetUrl && <img src={contentUrl(unlocked.assetUrl) ?? undefined} alt={unlocked.name} className="anim-float mx-auto -mb-2 h-40 w-40 object-contain" />}
             <p className="title-3d gold text-3xl leading-tight">{unlocked.name} unlocked</p>

@@ -5,6 +5,7 @@ import { admin, type ErrorIssue } from "@/lib/admin";
 import { Kpi } from "../analytics/charts";
 import { EmptyState, PageHeader, Segmented, Spinner, Toggle, Unavailable, timeAgo, useAdminData } from "../_components/ui";
 
+import { palette } from "@/lib/palette";
 type Source = "all" | "api" | "web" | "app";
 type Period = "1h" | "24h" | "7d" | "14d";
 
@@ -47,9 +48,9 @@ export default function ErrorsPage() {
       ) : (
         <>
           <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <Kpi label={`Errors · ${PERIOD_LABEL[period]}`} value={t ? t.events.toLocaleString("en-NG") : "—"} sub={t ? `across ${t.problems} open ${t.problems === 1 ? "problem" : "problems"}` : undefined} def="Error events in the window, summed over the open problems shown." tone="#f05d4e" />
+            <Kpi label={`Errors · ${PERIOD_LABEL[period]}`} value={t ? t.events.toLocaleString("en-NG") : "—"} sub={t ? `across ${t.problems} open ${t.problems === 1 ? "problem" : "problems"}` : undefined} def="Error events in the window, summed over the open problems shown." tone={palette.coral} />
             <Kpi label="Players affected" value={t ? t.players.toLocaleString("en-NG") : "—"} sub={PERIOD_LABEL[period]} def="Players who hit each problem (by a scrambled player id), summed over the problems: someone who hit two problems counts twice." />
-            <Kpi label="New" value={t ? t.newProblems.toLocaleString("en-NG") : "—"} sub={`first seen in the ${PERIOD_LABEL[period]}`} def="Open problems Sentry saw for the first time in the window." tone="#f6c744" />
+            <Kpi label="New" value={t ? t.newProblems.toLocaleString("en-NG") : "—"} sub={`first seen in the ${PERIOD_LABEL[period]}`} def="Open problems Sentry saw for the first time in the window." tone={palette.yellow} />
             <Kpi label="Lagos Life" value={t ? t.lagosLifeEvents.toLocaleString("en-NG") : "—"} sub="errors from inside Lagos Life" def="Error events from players inside Lagos Life (tagged platform: lagoslife)." tone="#2fc28a" />
           </section>
 

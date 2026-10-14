@@ -142,7 +142,7 @@ export function StoryMatchHeader({ match, level }: { match: MatchView; level: Le
         <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#ffe27a] to-[#b07f12] font-[family-name:var(--font-heading)] text-ink">{n}</span>
       )}
       <div className="min-w-0">
-        <div className="truncate text-[9px] font-black uppercase tracking-[0.14em] text-yellow/90">
+        <div className="truncate text-[10px] font-black uppercase tracking-[0.14em] text-yellow/90">
           Lv {n} · R{match.roundIndex || "–"} · {finale ? "escape" : `to ${match.scoreTarget}`}
         </div>
         <div className="heading truncate text-[1.05rem] leading-tight">{level ? shortName(opponentName(level)) : "The gods' table"}</div>

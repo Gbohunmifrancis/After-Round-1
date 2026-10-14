@@ -217,7 +217,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           {children}
         </main>
 
-        <div className="pointer-events-none fixed inset-x-0 top-3 z-[60] flex flex-col items-center gap-2 px-4" aria-live="polite">
+        <div className="pointer-events-none fixed inset-x-0 top-3 z-(--z-toast) flex flex-col items-center gap-2 px-4" aria-live="polite">
           {toasts.map((t) => (
             <p
               key={t.id}

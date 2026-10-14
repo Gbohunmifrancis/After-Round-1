@@ -103,7 +103,8 @@ function NativeGoogleButton({ mode, onCredential, disabled = false }: { mode: "c
             .then((credential) => credential && onCredential(credential))
             .catch((e: Error) => setError(e.message));
         }}
-        className={`${FACE} active:translate-y-[3px] active:shadow-[0_1px_0_#8a5529]`}
+        // Pressed: the edge shrinks but the button stays under the finger (moving it cancels the tap on phones).
+        className={`${FACE} active:shadow-[0_1px_0_#8a5529] active:brightness-95`}
       >
         <Face label={mode === "create" ? "Sign up with Google" : "Sign in with Google"} />
       </button>

@@ -7,6 +7,7 @@ import { adminOps, type AnalyticsReport } from "@/lib/admin-ops";
 import { PageHeader, Segmented, Spinner, Toggle, Unavailable, useAdminData } from "../_components/ui";
 import { ChartCard, ColumnChart, Kpi, LineChart, PairedBars, SERIES, compact, fmtInt, heat, type Series } from "./charts";
 
+import { palette } from "@/lib/palette";
 const ZONE = "Africa/Lagos";
 const dayIn = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 const addDays = (day: string, n: number) => {
@@ -326,7 +327,7 @@ function Retention({ r }: { r: AnalyticsReport }) {
     const share = size ? n / size : 0;
     return (
       <td className="px-0.5 py-0.5">
-        <span className="digits block rounded-md px-1.5 py-1 text-center text-[11px] font-black" style={{ background: heat(share), color: share > 0.55 ? "#0a0e22" : "#fff9ee" }} title={`${n} of ${size}`}>
+        <span className="digits block rounded-md px-1.5 py-1 text-center text-[11px] font-black" style={{ background: heat(share), color: share > 0.55 ? palette.inkDeep : palette.soft }} title={`${n} of ${size}`}>
           {pct(share)}
         </span>
       </td>
@@ -416,8 +417,8 @@ function TopPlayers({ r }: { r: AnalyticsReport }) {
           <span className="digits w-5 text-right font-black text-muted">{i + 1}</span>
           <Link href={`/admin/players?q=${encodeURIComponent(p.username ?? p.displayName)}`} className="min-w-0 flex-1 truncate font-black text-cream hover:text-yellow">
             {p.displayName} {p.username && <span className="font-bold text-muted">@{p.username}</span>}
-            {p.role === "guest" && <span className="ml-1 rounded-full bg-white/5 px-1.5 text-[9px] uppercase text-muted">guest</span>}
-            {p.lagosLife && <span className="ml-1 rounded-full bg-[#f5c443]/15 px-1.5 text-[9px] font-black uppercase text-[#f5c443]">Lagos Life</span>}
+            {p.role === "guest" && <span className="ml-1 rounded-full bg-white/5 px-1.5 text-[10px] uppercase text-muted">guest</span>}
+            {p.lagosLife && <span className="ml-1 rounded-full bg-[#f5c443]/15 px-1.5 text-[10px] font-black uppercase text-[#f5c443]">Lagos Life</span>}
           </Link>
           <span className="digits w-24 text-right font-bold text-soft">
             {p.matches} <span className="text-muted">m</span> · {p.wins} <span className="text-muted">w</span>

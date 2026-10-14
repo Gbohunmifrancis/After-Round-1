@@ -17,6 +17,7 @@ import { useSession } from "@/lib/session";
 import { MAX_STARS, STORY_ART, chapterLabel, opponentName, rewardHandName, type DialogueLine, type StoryScriptView, type StoryView } from "@/lib/story";
 import { loadScript, loadStory, primeStory, storyApi } from "@/lib/story-api";
 
+import { Tabs } from "@/components/Tabs";
 interface Scene {
   lines: DialogueLine[];
   background?: string | null;
@@ -192,24 +193,16 @@ export default function StoryHubPage() {
               </button>
             )}
 
-            <div className="flex gap-1 rounded-2xl bg-ink-deep/70 p-1 shadow-[inset_0_2px_6px_rgba(0,0,0,.5)] lg:hidden" role="tablist" aria-label="Story">
-              {(
-                [
-                  ["journey", "Journey"],
-                  ["board", "Clan Board"],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  role="tab"
-                  aria-selected={tab === id}
-                  onClick={() => setTab(id)}
-                  className={`min-h-10 flex-1 rounded-xl text-sm font-black transition ${tab === id ? "bg-gradient-to-b from-yellow to-yellow-deep text-ink shadow-[0_3px_0_#7a5208]" : "text-muted"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <Tabs
+              label="Story"
+              className="lg:hidden"
+              value={tab}
+              onChange={setTab}
+              items={[
+                { id: "journey", label: "Journey" },
+                { id: "board", label: "Clan Board" },
+              ]}
+            />
 
             <div className={`panel flat p-3 ${tab === "board" ? "" : "hidden lg:block"}`}>
               <ClanBoard />

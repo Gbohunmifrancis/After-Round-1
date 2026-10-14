@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { TableScene, type TableReveal, type TableSeat } from "@/three/TableScene";
 import type { TablePhase } from "@/three/TableWorld";
 
+import { palette } from "@/lib/palette";
 /** The shop's rooms: catalog id, location plate and brand theme (backend Economy/CatalogSeed.cs). */
 const ROOMS: [string, string, string][] = [
   ["room-lagos-night", "lagos-night-rooftop", "lagos-night"],
@@ -21,7 +22,7 @@ const ROOMS: [string, string, string][] = [
   ["room-benin-bronze-court", "benin-city-bronze-court", "owambe-gold"],
 ];
 const SKINS = ["hand-classic", "hand-ankara-palm", "hand-benin-bronze", "hand-gold-palm", "hand-adire-indigo", "hand-nok-terracotta"];
-const COLORS = ["#2ed38f", "#f6c744", "#f05d4e", "#38bdf8", "#c084fc", "#fb923c"];
+const COLORS = [palette.greenGlow, palette.yellow, palette.coral, palette.sky, "#c084fc", "#fb923c"];
 
 export function DevTable() {
   const [room, setRoom] = useState(0);

@@ -8,6 +8,7 @@ import { AdsGate } from "@/components/AdsGate";
 import { CookieConsent } from "@/components/CookieConsent";
 import { ServiceWorkerRegistration } from "@/components/InstallPrompt";
 
+import { palette } from "@/lib/palette";
 const luckiest = localFont({ src: "./fonts/luckiest-guy.woff2", variable: "--font-luckiest", display: "swap" });
 const lilita = localFont({ src: "./fonts/lilita-one.woff2", variable: "--font-lilita", display: "swap" });
 const nunito = localFont({ src: "./fonts/nunito.woff2", variable: "--font-nunito", weight: "500 900", display: "swap" });
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0e22",
+  themeColor: palette.inkDeep,
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

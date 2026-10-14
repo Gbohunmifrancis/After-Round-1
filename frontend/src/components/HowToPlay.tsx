@@ -12,6 +12,7 @@ import { usePrefs, useSession } from "@/lib/session";
 import type { MatchPlayerView, RuleSnapshot } from "@/lib/types";
 import { LoopVideo } from "@/components/LoopVideo";
 
+import { Coin } from "@/components/Coin";
 const SEEN_KEY = "ar1-howto-seen";
 
 /* ---------------------------------------------------------------- the demo table (real game components, scripted) */
@@ -173,7 +174,7 @@ const STEPS: { title: string; text: string; scene: () => ReactNode }[] = [
             <i className="star" style={{ ["--s" as string]: "1.6rem" }} /> Points
           </span>
           <span className="flex items-center gap-1 text-lg font-black">
-            <i className="coin" style={{ ["--s" as string]: "1.6rem" }} /> Coins
+            <Coin size="lg" /> Coins
           </span>
         </div>
       </Stage>

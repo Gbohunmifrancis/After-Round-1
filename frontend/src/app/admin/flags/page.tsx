@@ -62,7 +62,7 @@ export default function FlagsPage() {
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
                   <span className="heading text-lg leading-tight">{r.label}</span>
-                  <span className={`rounded-full px-1.5 py-px text-[9px] font-black uppercase tracking-wider ${on ? "bg-green text-ink" : "bg-coral text-ink"}`}>{on ? "On" : "Off"}</span>
+                  <span className={`rounded-full px-1.5 py-px text-[10px] font-black uppercase tracking-wider ${on ? "bg-green text-ink" : "bg-coral text-ink"}`}>{on ? "On" : "Off"}</span>
                 </span>
                 <span className="block text-xs font-semibold text-muted">{on ? r.on : r.off}</span>
               </span>

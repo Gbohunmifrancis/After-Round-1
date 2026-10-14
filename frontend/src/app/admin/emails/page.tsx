@@ -19,9 +19,10 @@ import { AssetPicker } from "../_components/AssetPicker";
 import { useAdmin } from "../_components/AdminShell";
 import { EmptyState, ErrorNote, Label, PageHeader, SearchField, Segmented, Spinner, Unavailable, fmtTime, timeAgo, useAdminData, useDebounced } from "../_components/ui";
 
+import { palette } from "@/lib/palette";
 type Tab = "templates" | "update" | "log";
 
-const STATUS_COLOR: Record<string, string> = { Sent: "#2ed38f", Pending: "#f6c744", Sending: "#5aa9ff", Failed: "#f05d4e", Cancelled: "#9aa3c7" };
+const STATUS_COLOR: Record<string, string> = { Sent: palette.greenGlow, Pending: palette.yellow, Sending: "#5aa9ff", Failed: palette.coral, Cancelled: palette.muted };
 
 export default function EmailsPage() {
   const [tab, setTab] = useState<Tab>("templates");
@@ -116,7 +117,7 @@ function Preview({ rendered, loading, error }: { rendered?: RenderedEmail | null
             title="Email preview"
             sandbox=""
             srcDoc={rendered?.html ?? ""}
-            className="block h-[720px] rounded-xl border-0 bg-[#0a0e22]"
+            className="block h-[720px] rounded-xl border-0 bg-ink-deep"
             style={{ width: width === "phone" ? 390 : "100%", maxWidth: "100%" }}
           />
         )}
@@ -158,15 +159,15 @@ function Templates() {
           <li key={t.key} className="shrink-0 xl:shrink">
             <button
               onClick={() => setSelected(t.key)}
-              className={`w-56 rounded-2xl p-3 text-left transition xl:w-full ${t.key === current.key ? "bg-gradient-to-b from-[#1d2558] to-ink-deep shadow-[inset_0_0_0_2px_#f6c744]" : "bg-ink-deep/60 hover:bg-ink-deep"}`}
+              className={`w-56 rounded-2xl p-3 text-left transition xl:w-full ${t.key === current.key ? "bg-gradient-to-b from-[#1d2558] to-ink-deep shadow-[inset_0_0_0_2px_var(--color-yellow)]" : "bg-ink-deep/60 hover:bg-ink-deep"}`}
             >
               <span className="flex items-center gap-2">
                 <span className="heading truncate text-[15px] leading-tight">{t.name}</span>
               </span>
               <span className="mt-1 flex flex-wrap gap-1">
-                <span className={`rounded-full px-1.5 py-px text-[9px] font-black uppercase tracking-wider ${t.category === "marketing" ? "bg-coral text-ink" : "bg-white/10 text-muted"}`}>{t.category}</span>
-                {t.hasCode && <span className="rounded-full bg-yellow px-1.5 py-px text-[9px] font-black uppercase tracking-wider text-ink">code</span>}
-                {t.customized && <span className="rounded-full bg-green px-1.5 py-px text-[9px] font-black uppercase tracking-wider text-ink">edited</span>}
+                <span className={`rounded-full px-1.5 py-px text-[10px] font-black uppercase tracking-wider ${t.category === "marketing" ? "bg-coral text-ink" : "bg-white/10 text-muted"}`}>{t.category}</span>
+                {t.hasCode && <span className="rounded-full bg-yellow px-1.5 py-px text-[10px] font-black uppercase tracking-wider text-ink">code</span>}
+                {t.customized && <span className="rounded-full bg-green px-1.5 py-px text-[10px] font-black uppercase tracking-wider text-ink">edited</span>}
               </span>
             </button>
           </li>
@@ -522,7 +523,7 @@ function DeliveryLog() {
             label="Status"
             value={status}
             onChange={setStatus}
-            color={(v) => STATUS_COLOR[v] ?? "#2ed38f"}
+            color={(v) => STATUS_COLOR[v] ?? palette.greenGlow}
             options={[
               { value: "", label: "All" },
               { value: "Sent", label: "Sent" },
@@ -562,7 +563,7 @@ function DeliveryLog() {
                     <div className="text-[11px] text-muted">{r.template}</div>
                   </td>
                   <td className="py-2 pr-3">
-                    <span className="rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-ink" style={{ background: STATUS_COLOR[r.status] ?? "#9aa3c7" }}>
+                    <span className="rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-ink" style={{ background: STATUS_COLOR[r.status] ?? palette.muted }}>
                       {r.status}
                     </span>
                   </td>
@@ -586,7 +587,7 @@ function DeliveryLog() {
             {open.redacted ? (
               <p className="rounded-xl bg-ink-deep/70 p-3 text-xs font-bold text-muted">This email carried a one-time code, so its body was wiped after sending.</p>
             ) : (
-              <iframe title="Sent email" sandbox="" srcDoc={open.html ?? ""} className="h-[420px] w-full rounded-xl border-0 bg-[#0a0e22]" />
+              <iframe title="Sent email" sandbox="" srcDoc={open.html ?? ""} className="h-[420px] w-full rounded-xl border-0 bg-ink-deep" />
             )}
             {(open.status === "Failed" || open.status === "Cancelled") && !open.redacted && (
               <button className="btn3d w-full" onClick={() => retry(open.id)}>

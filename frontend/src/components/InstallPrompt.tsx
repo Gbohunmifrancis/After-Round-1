@@ -136,7 +136,7 @@ export function InstallPrompt({ force = false, onDone }: { force?: boolean; onDo
   return (
     <section className={`panel flat p-3 ${force ? "" : "anim-bounce-in mt-4"}`} aria-label="Install the app">
       <div className="flex items-start gap-3">
-        <img src="/icons/icon-192.png" alt="" className="h-12 w-12 shrink-0 rounded-xl shadow-[0_0_0_2px_#f6c744]" />
+        <img src="/icons/icon-192.png" alt="" className="h-12 w-12 shrink-0 rounded-xl shadow-[0_0_0_2px_var(--color-yellow)]" />
         <div className="min-w-0 flex-1">
           <div className="heading text-base leading-tight">Install After Round 1 on your phone</div>
           <p className="mt-0.5 text-xs font-bold text-cream/80">Get notified when friends challenge you or your match starts, and play full screen from your home screen.</p>

@@ -17,7 +17,7 @@ import type { AvatarOptions, FeaturedCharacter, PlayerView } from "@/lib/types";
 
 function LockBadge({ size = 22 }: { size?: number }) {
   return (
-    <span className="absolute -bottom-0.5 -right-0.5 flex items-center justify-center rounded-full bg-ink-deep text-yellow shadow-[0_0_0_2px_#f6c744]" style={{ width: size, height: size }} aria-hidden>
+    <span className="absolute -bottom-0.5 -right-0.5 flex items-center justify-center rounded-full bg-ink-deep text-yellow shadow-[0_0_0_2px_var(--color-yellow)]" style={{ width: size, height: size }} aria-hidden>
       <Icon name="lock" size={Math.round(size * 0.55)} />
     </span>
   );
@@ -40,7 +40,7 @@ export function StarterPicker({ value, onChange, size = 64 }: { value: string; o
             onClick={() => onChange(a.id)}
             className="flex flex-col items-center gap-1"
           >
-            <span className={`relative rounded-full transition ${on ? "scale-105 shadow-[0_0_0_3px_#f6c744,0_0_18px_rgba(246,199,68,.55)]" : "opacity-80 shadow-[0_0_0_2px_rgba(255,255,255,.15)] hover:opacity-100"}`}>
+            <span className={`relative rounded-full transition ${on ? "scale-105 shadow-[0_0_0_3px_var(--color-yellow),0_0_18px_rgba(246,199,68,.55)]" : "opacity-80 shadow-[0_0_0_2px_rgba(255,255,255,.15)] hover:opacity-100"}`}>
               <img src={a.src} alt="" width={size} height={size} className="rounded-full" style={{ width: size, height: size }} />
               {on && (
                 <span className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-green-glow text-ink shadow">
@@ -142,7 +142,7 @@ export function PictureChooser({ open, onClose, onSaved }: { open: boolean; onCl
       ) : (
         <div className="space-y-4">
           <div className="flex justify-center">
-            <img src={previewSrc} alt="" className="h-24 w-24 rounded-full object-cover shadow-[0_0_0_4px_#f6c744,0_0_24px_rgba(246,199,68,.45)]" />
+            <img src={previewSrc} alt="" className="h-24 w-24 rounded-full object-cover shadow-[0_0_0_4px_var(--color-yellow),0_0_24px_rgba(246,199,68,.45)]" />
           </div>
 
           <section>
@@ -163,9 +163,9 @@ export function PictureChooser({ open, onClose, onSaved }: { open: boolean; onCl
                   const on = pick === id;
                   return (
                     <button key={c.characterId} type="button" role="radio" aria-checked={on} data-sfx="select" onClick={() => setPick(id)} className="flex w-20 flex-col items-center gap-1">
-                      <span className={`relative rounded-full ${on ? "shadow-[0_0_0_3px_#f6c744,0_0_18px_rgba(246,199,68,.55)]" : "shadow-[0_0_0_2px_#2ed38f]"}`}>
+                      <span className={`relative rounded-full ${on ? "shadow-[0_0_0_3px_var(--color-yellow),0_0_18px_rgba(246,199,68,.55)]" : "shadow-[0_0_0_2px_var(--color-green-glow)]"}`}>
                         <img src={mediaUrl(c.src)} alt="" className="h-16 w-16 rounded-full object-cover" />
-                        <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-green-glow px-1.5 text-[8px] font-black uppercase tracking-wider text-ink">Character</span>
+                        <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-green-glow px-1.5 text-[10px] font-black uppercase tracking-wider text-ink">Character</span>
                       </span>
                       <span className="line-clamp-1 text-[11px] font-black">{c.name}</span>
                     </button>

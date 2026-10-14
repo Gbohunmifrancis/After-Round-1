@@ -6,17 +6,18 @@ import { Icon, type IconName } from "@/components/Icon";
 import { SwitchKnob } from "@/components/SwitchKnob";
 import { ApiError, TIER_COLOR, assetSrc, type ItemTier } from "@/lib/admin";
 
+import { palette } from "@/lib/palette";
 /* ---------- Small icons the game's Icon set doesn't have ---------- */
 
 export type AdminGlyph = "upload" | "trash" | "copy" | "at" | "coin-stack" | "edit" | "list" | "chart" | "download" | "alert";
 const glyphs: Record<AdminGlyph, ReactNode> = {
   alert: <path d="M12 3 2 20.5h20zM11 10h2v5h-2zM11 16.5h2v2h-2z" />,
   upload: <path d="M12 3 6.5 8.5h3.6V15h3.8V8.5h3.6zM4 17h16v4H4z" />,
-  trash: <path d="M9 3h6l1 2h4v2.5H4V5h4zM5.5 9h13l-1 12h-11zM9.5 11.5v7M14.5 11.5v7" stroke="#0a0e22" strokeWidth="1.6" />,
+  trash: <path d="M9 3h6l1 2h4v2.5H4V5h4zM5.5 9h13l-1 12h-11zM9.5 11.5v7M14.5 11.5v7" stroke={palette.inkDeep} strokeWidth="1.6" />,
   copy: <path d="M8 3h11a1 1 0 0 1 1 1v12h-3V6H8zM4 8h11a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />,
   at: <path d="M12 2.5a9.5 9.5 0 1 0 5 17.6l-1.2-2.1A7 7 0 1 1 19 12v1a1.8 1.8 0 0 1-3.6 0V7.5h-2.3v.8A4.6 4.6 0 1 0 14.6 16 4.2 4.2 0 0 0 21.5 13v-1A9.5 9.5 0 0 0 12 2.5zm0 7a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z" />,
   "coin-stack": <path d="M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 9c0 1.7 3.6 3 8 3s8-1.3 8-3v3c0 1.7-3.6 3-8 3s-8-1.3-8-3zm0 6c0 1.7 3.6 3 8 3s8-1.3 8-3v3c0 1.7-3.6 3-8 3s-8-1.3-8-3z" />,
-  edit: <path d="M15.5 3.5 20.5 8.5 9 20H4v-5zM13.5 5.5l5 5" stroke="#0a0e22" strokeWidth="1.4" />,
+  edit: <path d="M15.5 3.5 20.5 8.5 9 20H4v-5zM13.5 5.5l5 5" stroke={palette.inkDeep} strokeWidth="1.4" />,
   list: <path d="M3 5h3v3H3zM8 5.5h13v2H8zM3 10.5h3v3H3zM8 11h13v2H8zM3 16h3v3H3zM8 16.5h13v2H8z" />,
   chart: <path d="M3 3h2.4v15.6H21V21H3zM7.5 13.2l3.6-4.4 3 2.6 4.8-6.2 1.9 1.5-6.3 8.1-3-2.6-2.1 2.6z" />,
   download: <path d="M10.2 3h3.6v7.6h3.7L12 16.3l-5.5-5.7h3.7zM4 18h16v3H4z" />,
@@ -141,7 +142,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, c
             aria-checked={active}
             onClick={() => onChange(o.value)}
             className={`min-h-9 flex-1 rounded-xl px-2.5 text-xs font-black transition ${active ? "text-ink shadow-[0_3px_0_rgba(0,0,0,.35)]" : "text-muted hover:text-soft"}`}
-            style={active ? { background: c ? `linear-gradient(180deg, ${c}, ${c}cc)` : "linear-gradient(180deg,#2ed38f,#0e9f6e)" } : undefined}
+            style={active ? { background: c ? `linear-gradient(180deg, ${c}, ${c}cc)` : "linear-gradient(180deg, var(--color-green-glow), var(--color-green))" } : undefined}
           >
             {o.label}
           </button>
@@ -195,10 +196,10 @@ export function DiabolicalBadge({ className = "", compact = false }: { className
   );
 }
 
-export const DIFFICULTY_COLOR: Record<string, string> = { Chill: "#2ed38f", Sharp: "#f6c744", Oga: "#f05d4e" };
+export const DIFFICULTY_COLOR: Record<string, string> = { Chill: palette.greenGlow, Sharp: palette.yellow, Oga: palette.coral };
 
 export function BotBadge({ difficulty, className = "" }: { difficulty: string; className?: string }) {
-  const c = DIFFICULTY_COLOR[difficulty] ?? "#9aa3c7";
+  const c = DIFFICULTY_COLOR[difficulty] ?? palette.muted;
   return (
     <span className={`inline-flex items-center gap-1 rounded-full bg-ink-deep/85 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${className}`} style={{ color: c, boxShadow: `inset 0 0 0 1.5px ${c}88` }}>
       <Icon name="robot" size={12} /> Bot · {difficulty}

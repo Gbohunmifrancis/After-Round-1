@@ -61,13 +61,13 @@ export function NumberPad({ snapshot, selected, locked, players, me, onPick, inA
           const blocked = t.status === "DisabledByRule" || t.status === "TemporarilyUnavailable";
           const disabled = locked || !!owner || blocked;
           const look = mine
-            ? "bg-gradient-to-b from-green-glow to-green text-ink shadow-[0_0_0_3px_#f6c744,0_0_16px_rgba(246,199,68,.6)]"
+            ? "bg-gradient-to-b from-green-glow to-green text-ink shadow-[0_0_0_3px_var(--color-yellow),0_0_16px_rgba(246,199,68,.6)]"
             : owner
               ? "bg-[#2a2a33] text-white/60"
               : blocked
                 ? "bg-[#2a2a33] text-white/30"
                 : auction
-                  ? "bg-[#3a2d12] text-yellow shadow-[inset_0_0_0_2px_#f6c744]"
+                  ? "bg-[#3a2d12] text-yellow shadow-[inset_0_0_0_2px_var(--color-yellow)]"
                   : // Lighter wood with near-black digits: at least 5.3:1 over the whole key (WCAG 1.4.3).
                     "bg-gradient-to-b from-[#e2b277] to-[#b9813f] text-[#241306] shadow-[0_3px_0_#5a3412]";
           const label = owner
