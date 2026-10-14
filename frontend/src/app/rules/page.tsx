@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Shell, TopBar } from "@/components/Shell";
+import { LoopVideo } from "@/components/LoopVideo";
 
 export const metadata: Metadata = {
   title: "How to play After Round 1: rules of the Nigerian finger-counting game",
@@ -88,11 +89,11 @@ export default function RulesPage() {
           </p>
           <div className="grid grid-cols-2 gap-2">
             <figure>
-              <video src="/assets/generated/video/realistic-slap-hit.mp4" className="aspect-video w-full rounded-xl object-cover" autoPlay muted loop playsInline preload="metadata" />
+              <LoopVideo src="/assets/generated/video/realistic-slap-hit.mp4" className="aspect-video w-full rounded-xl object-cover" />
               <figcaption className="mt-1 text-center text-[11px] font-bold text-muted">The slap lands</figcaption>
             </figure>
             <figure>
-              <video src="/assets/generated/video/realistic-slap-dodge.mp4" className="aspect-video w-full rounded-xl object-cover" autoPlay muted loop playsInline preload="metadata" />
+              <LoopVideo src="/assets/generated/video/realistic-slap-dodge.mp4" className="aspect-video w-full rounded-xl object-cover" />
               <figcaption className="mt-1 text-center text-[11px] font-bold text-muted">The loser dodges</figcaption>
             </figure>
           </div>

@@ -8,6 +8,7 @@ import { useSession } from "@/lib/session";
 import { sfx } from "@/lib/sound";
 import type { ChallengeView } from "@/lib/types";
 import { Avatar } from "./Avatar";
+import { useDialogFocus } from "@/lib/focus";
 
 type RoomInvite = { from: string; fromName: string; fromAvatarId?: string | null; roomCode: string; roomName: string; players?: number };
 type Invite =
@@ -80,6 +81,9 @@ export function InviteTakeover() {
     const t = window.setInterval(() => setNow(Date.now()), 500);
     return () => window.clearInterval(t);
   }, [showing]);
+  // Focus stays in the takeover while it's up and goes back where it was afterwards; Accept gets it first.
+  const box = useRef<HTMLDivElement>(null);
+  useDialogFocus(showing, box);
   useEffect(() => {
     acceptRef.current?.focus();
   }, [first?.key]);
@@ -131,6 +135,8 @@ export function InviteTakeover() {
       role="dialog"
       aria-modal="true"
       aria-labelledby="invite-title"
+      ref={box}
+      tabIndex={-1}
       onKeyDown={(e) => e.key === "Escape" && notNow()}
     >
       <section key={first.key} className="anim-bounce-in relative w-full max-w-sm overflow-hidden rounded-[30px] bg-gradient-to-b from-[#1b2458] to-[#0c1130] px-5 pb-5 pt-7 text-center shadow-[0_0_0_3px_#f6c744,0_30px_60px_rgba(0,0,0,.6)]">

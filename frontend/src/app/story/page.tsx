@@ -101,6 +101,7 @@ export default function StoryHubPage() {
 
   return (
     <Shell className="lg:!max-w-5xl" nav={!choosing && !!story?.clan}>
+      <h1 className="sr-only">Story</h1>
       <header className="mb-3 flex items-center justify-between gap-3 pt-1">
         <Link href="/" className="icon-btn shrink-0 !bg-gradient-to-b !from-green !to-green-deep" aria-label="Back home" data-sfx="close">
           <Icon name="back" size={18} />

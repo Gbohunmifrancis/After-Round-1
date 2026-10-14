@@ -6,7 +6,7 @@ import { OrynthBadge } from "@/components/OrynthBadge";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { inVatar } from "@/lib/vatar";
 import { useCountdown } from "@/components/AccountBits";
 import { GUEST_CARRY_OVER, GUEST_DISCLAIMER } from "@/components/Guest";
@@ -263,6 +263,7 @@ function Login() {
 
   return (
     <Shell nav={false} publicPage className="!px-0 !pt-0">
+      <h1 className="sr-only">Sign in to After Round 1</h1>
       {!lite && idle && <LobbyScene className="fixed inset-0 z-0" reducedMotion={reduced} celebrateKey={celebrate} />}
       <div className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(ellipse_at_50%_35%,transparent_30%,rgba(5,8,25,0.75)_85%)]" />
 
@@ -332,7 +333,7 @@ function Login() {
               {mode === "create" ? (
                 <form onSubmit={onCreate} className="space-y-3" noValidate>
                   <Field label="Email" hint={email && !emailValid ? "That email doesn't look right." : "You sign in with it. We never show it to other players."} hintTone={email && !emailValid ? "bad" : "muted"}>
-                    <input className={`field ${email && !emailValid ? "invalid" : ""}`} type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} />
+                    <FieldInput className={`field ${email && !emailValid ? "invalid" : ""}`} type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} />
                   </Field>
                   <Field label="Password" hint={`At least ${MIN_PASSWORD} characters. Skip the obvious ones (password123, qwerty…).`} hintTone={password && password.length < MIN_PASSWORD ? "bad" : "muted"}>
                     <PasswordInput value={password} onChange={setPassword} show={showPw} onToggle={() => setShowPw((v) => !v)} autoComplete="new-password" />
@@ -340,12 +341,12 @@ function Login() {
                   <Field label="Username" hint={hint.text} hintTone={hint.tone}>
                     <div className="relative">
                       <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-black text-muted">@</span>
-                      <input className={`field !pl-9 ${username && (!userValid || hint.tone === "bad") ? "invalid" : ""}`} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="tolu_eko" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={21} />
+                      <FieldInput className={`field !pl-9 ${username && (!userValid || hint.tone === "bad") ? "invalid" : ""}`} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="tolu_eko" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={21} />
                       {available && userValid && <Icon name="check" size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-green-glow" />}
                     </div>
                   </Field>
                   <Field label="Display name" hint={guest ? "Leave it empty to keep your guest name (a generated one becomes your username)." : "What the table calls you. You can change it later."}>
-                    <input className="field" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Tolu Adebayo" maxLength={24} autoComplete="nickname" />
+                    <FieldInput className="field" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Tolu Adebayo" maxLength={24} autoComplete="nickname" />
                   </Field>
                   <div className="space-y-3">
                     <div>
@@ -382,7 +383,7 @@ function Login() {
               ) : (
                 <form onSubmit={onLogin} className="space-y-3" noValidate>
                   <Field label="Email">
-                    <input className="field" type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} />
+                    <FieldInput className="field" type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} />
                   </Field>
                   <Field label="Password">
                     <PasswordInput value={password} onChange={setPassword} show={showPw} onToggle={() => setShowPw((v) => !v)} autoComplete="current-password" />
@@ -450,7 +451,7 @@ function Login() {
               <Field label="Username" hint={gHint.text} hintTone={gHint.tone}>
                 <div className="relative">
                   <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-black text-muted">@</span>
-                  <input className={`field !pl-9 ${gUser && gHint.tone === "bad" ? "invalid" : ""}`} value={gUser} onChange={(e) => setGUser(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={21} autoFocus />
+                  <FieldInput className={`field !pl-9 ${gUser && gHint.tone === "bad" ? "invalid" : ""}`} value={gUser} onChange={(e) => setGUser(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={21} autoFocus />
                   {gCheck?.available && <Icon name="check" size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-green-glow" />}
                 </div>
               </Field>
@@ -564,20 +565,50 @@ function Login() {
   );
 }
 
+/** Which input a Field's label and hint belong to (FieldInput / PasswordInput pick it up). */
+const FieldCtx = createContext<{ id: string; hintId?: string; invalid: boolean } | null>(null);
+
+/** id, aria-describedby (the hint) and aria-invalid for the input inside a Field. */
+function useField() {
+  const f = useContext(FieldCtx);
+  return f ? { id: f.id, "aria-describedby": f.hintId, "aria-invalid": f.invalid || undefined } : {};
+}
+
+/**
+ * A labelled field: the label names the input, the hint is linked to it (read with it, and announced when it turns into an error),
+ * and a field in error is marked invalid, not only drawn red (WCAG 1.3.1, 3.3.1, 4.1.3).
+ */
 function Field({ label, hint, hintTone = "muted", children }: { label: string; hint?: string; hintTone?: "muted" | "good" | "bad" | "gold"; children: React.ReactNode }) {
+  const id = useId();
+  const hintId = hint ? `${id}-hint` : undefined;
   return (
-    <label className="block">
-      <span className="mb-1.5 block text-sm font-extrabold text-cream/90">{label}</span>
-      {children}
-      {hint && <span className={`mt-1 block text-xs font-semibold ${hintTone === "bad" ? "text-coral" : hintTone === "good" ? "text-green-glow" : hintTone === "gold" ? "text-yellow" : "text-muted"}`}>{hint}</span>}
-    </label>
+    <div className="block">
+      <label htmlFor={id} className="mb-1.5 block text-sm font-extrabold text-cream/90">
+        {label}
+      </label>
+      <FieldCtx.Provider value={{ id, hintId, invalid: hintTone === "bad" }}>{children}</FieldCtx.Provider>
+      {hint && (
+        <span
+          id={hintId}
+          aria-live="polite"
+          className={`mt-1 block text-xs font-semibold ${hintTone === "bad" ? "text-[#ff8a7d]" : hintTone === "good" ? "text-green-glow" : hintTone === "gold" ? "text-yellow" : "text-muted"}`}
+        >
+          {hint}
+        </span>
+      )}
+    </div>
   );
+}
+
+function FieldInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
+  const field = useField();
+  return <input {...field} {...props} />;
 }
 
 function PasswordInput({ value, onChange, show, onToggle, autoComplete }: { value: string; onChange: (v: string) => void; show: boolean; onToggle: () => void; autoComplete: string }) {
   return (
     <div className="relative">
-      <input className="field !pr-12" type={show ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} autoComplete={autoComplete} />
+      <input {...useField()} className="field !pr-12" type={show ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} autoComplete={autoComplete} />
       <button type="button" onClick={onToggle} className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:text-soft" aria-label={show ? "Hide password" : "Show password"}>
         <Icon name={show ? "eye-off" : "eye"} size={20} />
       </button>
@@ -587,7 +618,7 @@ function PasswordInput({ value, onChange, show, onToggle, autoComplete }: { valu
 
 function ErrorLine({ message }: { message: string }) {
   return (
-    <p role="alert" className="flex items-center gap-2 rounded-xl bg-coral/15 px-3 py-2 text-sm font-bold text-coral">
+    <p role="alert" className="flex items-center gap-2 rounded-xl bg-coral/15 px-3 py-2 text-sm font-bold text-[#ff8a7d]">
       <Icon name="x" size={14} /> {message}
     </p>
   );

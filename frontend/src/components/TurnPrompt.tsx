@@ -72,18 +72,34 @@ export function TurnPrompt({ match, me, myTurn, watching, serverOffset, compact 
 
   if (iAmLate && compact) {
     return (
-      <div role="alert" className="anim-shake mx-auto mt-1 flex w-fit max-w-[94%] items-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-b from-coral to-[#a3291d] px-3.5 py-1 shadow-[0_0_0_2px_#ffe27a,0_6px_14px_rgba(0,0,0,.45)]">
-        <span className="title-3d text-[1.05rem] leading-none text-cream">{phase === "TargetSelection" ? "Pick now!" : "Lay your hand now!"}</span>
-        <span className="rounded-full bg-ink/40 px-2 py-0.5 text-xs font-black text-cream">{left ?? "…"}s</span>
+      <div className="anim-shake mx-auto mt-1 flex w-fit max-w-[94%] items-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-b from-coral to-[#a3291d] px-3.5 py-1 shadow-[0_0_0_2px_#ffe27a,0_6px_14px_rgba(0,0,0,.45)]">
+        {/* Announced once (the seconds below change every moment and would be read out again and again). */}
+        <span className="sr-only" role="alert">
+          {phase === "TargetSelection" ? "Pick your number now, or you forfeit this match." : "Lay your hand now, or you forfeit this match."}
+        </span>
+        <span className="title-3d text-[1.05rem] leading-none text-cream" aria-hidden>
+          {phase === "TargetSelection" ? "Pick now!" : "Lay your hand now!"}
+        </span>
+        <span className="rounded-full bg-ink/40 px-2 py-0.5 text-xs font-black text-cream" aria-hidden>
+          {left ?? "…"}s
+        </span>
       </div>
     );
   }
 
   if (iAmLate) {
     return (
-      <div role="alert" className="anim-shake mx-auto mt-2 max-w-sm rounded-2xl bg-gradient-to-b from-coral to-[#a3291d] px-4 py-2.5 text-center text-ink shadow-[0_0_0_3px_#ffe27a,0_10px_24px_rgba(0,0,0,.5)]">
-        <div className="title-3d text-2xl leading-none text-cream">{phase === "TargetSelection" ? "PICK YOUR NUMBER NOW!" : "LAY YOUR HAND NOW!"}</div>
-        <div className="mt-1 text-sm font-black text-cream/95">Everybody is waiting for you. Move in {left ?? "…"}s or you forfeit this match.</div>
+      <div className="anim-shake mx-auto mt-2 max-w-sm rounded-2xl bg-gradient-to-b from-coral to-[#a3291d] px-4 py-2.5 text-center text-ink shadow-[0_0_0_3px_#ffe27a,0_10px_24px_rgba(0,0,0,.5)]">
+        {/* Announced once; the visible countdown below isn't re-read every second. */}
+        <span className="sr-only" role="alert">
+          {phase === "TargetSelection" ? "Pick your number now." : "Lay your hand now."} Everybody is waiting for you, or you forfeit this match.
+        </span>
+        <div className="title-3d text-2xl leading-none text-cream" aria-hidden>
+          {phase === "TargetSelection" ? "PICK YOUR NUMBER NOW!" : "LAY YOUR HAND NOW!"}
+        </div>
+        <div className="mt-1 text-sm font-black text-cream/95" aria-hidden>
+          Everybody is waiting for you. Move in {left ?? "…"}s or you forfeit this match.
+        </div>
       </div>
     );
   }

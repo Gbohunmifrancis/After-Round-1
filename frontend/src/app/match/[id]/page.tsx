@@ -376,6 +376,21 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   // The 3D table reports the reveal stages; the flat board (lite mode) shows the result at once.
   const stage: RevealStage | null = lite && reveal ? "done" : revealUi.key === reveal?.key ? revealUi.stage : null;
   const iWon = !!reveal && reveal.winners.includes(myId);
+  // What a screen reader hears as the round goes on (the hands themselves are only drawn on the table): the lock-in, then every
+  // player's fingers, the total, who called it and the score.
+  const nameOf = (id: string) => (id === myId ? "You" : (match.players.find((p) => p.playerId === id)?.displayName ?? "Someone"));
+  const announce =
+    phase === "Reveal" && reveal && stage === "done"
+      ? `${Object.entries(reveal.fingers)
+          .map(([id, f]) => `${nameOf(id)} showed ${f}`)
+          .join(", ")}. Total ${reveal.transformedTotal}. ${iWon ? "You win the round." : reveal.winners.length ? `${reveal.winners.map(nameOf).join(" and ")} called it.` : "Nobody called it."} Score: ${match.players
+          .map((p) => `${p.playerId === myId ? "you" : p.displayName} ${p.score}`)
+          .join(", ")}.`
+      : phase === "TargetSelection" && targetLocked && selectedTarget != null
+        ? `Locked ${selectedTarget}. Waiting for the others.`
+        : phase === "FingerSelection" && fingerLocked && selectedFinger != null
+          ? `You laid ${selectedFinger}. Waiting for the others.`
+          : "";
   const names = Object.fromEntries(match.players.map((p) => [p.playerId, p.displayName]));
   // Story taunts: after the count lands, the opponent has something to say.
   const taunt = match.story && phase === "Reveal" && stage === "done" ? tauntFor(match, myId, storyCtx?.script, match.story.levelId) : null;
@@ -615,11 +630,14 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         </p>
       )}
       {finished && match.result ? (
-        <main className="mt-4">
+        <div className="mt-4">
           {match.result.story ? <StoryResult match={match} me={myId} story={storyCtx?.story ?? null} script={storyCtx?.script ?? null} onSettled={() => setStorySettled(match.matchId)} /> : <ResultScreen match={match} me={myId} onRematch={ctl.rematch} />}
-        </main>
+        </div>
       ) : (
-        <main className={`flex flex-1 flex-col ${vatar ? "mt-1" : "mt-3"}`}>
+        <div className={`flex flex-1 flex-col ${vatar ? "mt-1" : "mt-3"}`}>
+          <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+            {announce}
+          </p>
           {vatar ? (
             // Lagos Life: one slim line above the table (the prompt, or the round's title and result), with the GBEDE OOH! shout on
             // it: nothing sits on the board over the hands.
@@ -722,7 +740,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
               Leave match
             </button>
           )}
-        </main>
+        </div>
       )}
 
       {/* The numbers the others called, every drop: you know what you're up against. */}

@@ -203,6 +203,7 @@ export default function HomePage() {
 
   return (
     <Shell hud>
+      <h1 className="sr-only">After Round 1</h1>
       {/* Hero with live 3D backdrop */}
       <section className="relative -mx-4 h-[330px] overflow-hidden">
         {/* Lite mode: no 3D backdrop (its engine is never downloaded); otherwise it loads once the page is idle. */}
@@ -386,7 +387,11 @@ export default function HomePage() {
             autoCapitalize="characters"
             aria-label="Room code"
           />
-          {error && <p className="mt-2 text-sm font-bold text-coral">{error}</p>}
+          {error && (
+            <p role="alert" className="mt-2 text-sm font-bold text-coral">
+              {error}
+            </p>
+          )}
           <button className="btn3d mt-4 w-full" disabled={joining || code.length < 4}>
             {joining ? "Joining…" : "Abeg join room"}
           </button>

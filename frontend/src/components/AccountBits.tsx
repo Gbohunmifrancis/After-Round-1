@@ -35,7 +35,7 @@ export function CodeInput({ value, onChange, autoFocus, invalid, id }: { value: 
 
 export function ErrorLine({ message }: { message: string }) {
   return (
-    <p role="alert" className="flex items-start gap-2 rounded-xl bg-coral/15 px-3 py-2 text-sm font-bold text-coral">
+    <p role="alert" className="flex items-start gap-2 rounded-xl bg-coral/15 px-3 py-2 text-sm font-bold text-[#ff8a7d]">
       <Icon name="x" size={14} className="mt-1 shrink-0" /> <span>{message}</span>
     </p>
   );

@@ -132,7 +132,11 @@ function CreateRoom() {
           <span>Public room (shows on home)</span>
           <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} className="h-5 w-5 accent-green" />
         </label>
-        {error && <p className="mt-2 text-sm text-coral">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-2 text-sm text-coral">
+            {error}
+          </p>
+        )}
         <button className="btn3d yellow mt-4 w-full" onClick={create} disabled={creating} aria-busy={creating}>
           {creating ? "Creating…" : "Create room"}
         </button>
@@ -384,7 +388,11 @@ function RoomLobby({ code }: { code: string }) {
               </ul>
             </section>
           )}
-          {error && <p className="mt-2 text-sm text-coral">{error}</p>}
+          {error && (
+          <p role="alert" className="mt-2 text-sm text-coral">
+            {error}
+          </p>
+        )}
           {isHost ? (
             <button
               className="btn3d mt-4 w-full"

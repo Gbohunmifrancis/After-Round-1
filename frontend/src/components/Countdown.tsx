@@ -16,12 +16,16 @@ export function Countdown({ deadline, serverOffset, total, label = "seconds", si
   const c = 2 * Math.PI * r;
   const urgent = remaining <= 5;
   return (
-    <div className="relative flex items-center justify-center" style={{ width: size, height: size }} role="timer" aria-live="polite" aria-label={`${remaining} ${label} left`}>
-      <svg width={size} height={size} className="-rotate-90">
+    // A timer isn't read out every second (that drowns everything else out): screen readers hear it at 10 and at 5 seconds.
+    <div className="relative flex items-center justify-center" style={{ width: size, height: size }} role="timer">
+      <span className="sr-only" aria-live="polite">
+        {remaining <= 10 && remaining > 5 ? `10 ${label} left` : remaining <= 5 && remaining > 0 ? `5 ${label} left` : ""}
+      </span>
+      <svg width={size} height={size} className="-rotate-90" aria-hidden>
         <circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.12)" strokeWidth="6" fill="rgba(17,22,46,0.9)" />
         <circle cx={size / 2} cy={size / 2} r={r} stroke={urgent ? "#f05d4e" : "#2ed38f"} strokeWidth="6" fill="none" strokeDasharray={c} strokeDashoffset={c * (1 - fraction)} strokeLinecap="round" style={{ transition: "stroke-dashoffset 200ms linear" }} />
       </svg>
-      <div className="absolute flex flex-col items-center leading-none">
+      <div className="absolute flex flex-col items-center leading-none" aria-hidden>
         <span className={`display text-2xl ${urgent ? "text-coral" : "text-soft"}`}>{remaining}</span>
         <span className="text-[9px] uppercase tracking-widest text-muted">{label}</span>
       </div>

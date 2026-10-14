@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "./Avatar";
 import { PLAY_URL } from "./GetTheApp";
 import { Icon, type IconName } from "./Icon";
 import { CreditsModal, FeedbackModal } from "./MenuExtras";
 import { useInApp } from "@/lib/app-bridge";
+import { useDialogFocus } from "@/lib/focus";
 import { useIsGuest, useSession } from "@/lib/session";
 import { useInVatar } from "@/lib/vatar";
 
@@ -74,6 +75,10 @@ export function SideMenu({ open, onClose, onSettings, onHowTo }: { open: boolean
   const app = useInApp();
   const [feedback, setFeedback] = useState(false);
   const [credits, setCredits] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  // Focus moves into the menu, stays there while it's open, and returns to the menu button when it closes. Not while one of its
+  // own dialogs (Feedback, Credits) is up: those take focus themselves.
+  useDialogFocus(open && !feedback && !credits, panel);
 
   useEffect(() => {
     if (!open) return;
@@ -92,9 +97,12 @@ export function SideMenu({ open, onClose, onSettings, onHowTo }: { open: boolean
 
   return (
     <>
-      <div className={`fixed inset-0 z-[70] ${open ? "" : "pointer-events-none"}`} aria-hidden={!open}>
+      {/* Closed: inert, so its links are out of the Tab order and hidden from screen readers (not just slid off-screen). */}
+      <div className={`fixed inset-0 z-[70] ${open ? "" : "pointer-events-none"}`} aria-hidden={!open} inert={!open}>
         <div className={`absolute inset-0 bg-black/60 transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0"}`} onClick={onClose} />
         <aside
+          ref={panel}
+          tabIndex={-1}
           className={`absolute inset-y-0 left-0 flex w-[84%] max-w-xs flex-col bg-gradient-to-b from-[#141a3d] to-ink-deep shadow-[10px_0_30px_rgba(0,0,0,.6)] transition-transform duration-200 ${open ? "translate-x-0" : "-translate-x-full"}`}
           role="dialog"
           aria-modal="true"

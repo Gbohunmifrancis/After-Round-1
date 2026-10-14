@@ -142,18 +142,6 @@ export function TableScene(props: Props) {
     <div ref={container} className="relative mx-auto aspect-[1/0.92] w-full max-w-[760px] touch-manipulation select-none">
       {/* Feathered edges: seats and legs reaching past the box fade into the room plate instead of being cut off. */}
       <canvas ref={canvas} className="absolute inset-0 h-full w-full" style={whole ? CLOSE_FADE : TABLE_FADE} aria-hidden />
-      {/* Screen-reader / keyboard access to the 3D tokens */}
-      {phase === "targets" && interactive && (
-        <ul className="sr-only" aria-label="Target numbers">
-          {tokenStates.map((t) => (
-            <li key={t.target}>
-              <button disabled={t.state === "disabled" || t.state === "taken"} onClick={() => props.onPick(t.target)} aria-pressed={selected === t.target}>
-                Target {t.target} {t.state === "disabled" ? "(not possible)" : t.state === "taken" ? "(taken)" : ""}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }

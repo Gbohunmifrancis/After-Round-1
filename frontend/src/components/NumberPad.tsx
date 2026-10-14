@@ -68,16 +68,24 @@ export function NumberPad({ snapshot, selected, locked, players, me, onPick, inA
                 ? "bg-[#2a2a33] text-white/30"
                 : auction
                   ? "bg-[#3a2d12] text-yellow shadow-[inset_0_0_0_2px_#f6c744]"
-                  : "bg-gradient-to-b from-[#d39a5c] to-[#8a5529] text-wood-dark shadow-[0_3px_0_#5a3412]";
-          const label = owner ? `${t.target}, taken by ${owner.displayName}` : blocked ? `${t.target}, not possible this round` : `${t.target}`;
+                  : // Lighter wood with near-black digits: at least 5.3:1 over the whole key (WCAG 1.4.3).
+                    "bg-gradient-to-b from-[#e2b277] to-[#b9813f] text-[#241306] shadow-[0_3px_0_#5a3412]";
+          const label = owner
+            ? `${t.target}, taken by ${owner.displayName}`
+            : blocked
+              ? `${t.target}, not possible this round`
+              : auction
+                ? `${t.target}, in auction`
+                : `${t.target}`;
           return (
             <li key={t.target} className="relative">
               <button
                 type="button"
                 data-sfx="none"
                 className={`relative flex ${keyHeight} w-full items-center justify-center ${slim ? "rounded-lg text-lg" : "rounded-xl text-xl"} font-[family-name:var(--font-heading)] leading-none transition ${look} ${disabled ? "cursor-not-allowed" : "active:brightness-90"}`}
-                disabled={disabled}
-                onClick={() => onPick(t.target)}
+                // aria-disabled, not disabled: a key that becomes unavailable (after locking) keeps keyboard focus instead of dropping it.
+                aria-disabled={disabled}
+                onClick={() => !disabled && onPick(t.target)}
                 aria-pressed={mine}
                 aria-label={`Number ${label}`}
                 title={owner ? `Taken by ${owner.displayName}` : undefined}

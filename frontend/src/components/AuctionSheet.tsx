@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Hand } from "./Hand";
 import { Icon } from "./Icon";
+import { useDialogFocus } from "@/lib/focus";
 import { sfx } from "@/lib/sound";
 import type { ActionOutcome, AuctionView, PrivateSelectionView } from "@/lib/types";
 
@@ -66,12 +67,20 @@ export function AuctionSheet({ onClose, auctions, mine, me, available, initialTa
     }
   }
 
+  const sheet = useRef<HTMLDivElement>(null);
+  useDialogFocus(true, sheet);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   const label = (a: AuctionView) =>
     a.reasonCode === "RARE_TOTAL" ? { bg: "bg-coral", text: "text-ink" } : a.reasonCode === "HIGH_DEMAND" || a.reasonCode === "POPULAR" ? { bg: "bg-yellow", text: "text-ink" } : { bg: "bg-green-deep", text: "text-soft" };
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Reserve a target">
-      <div className="anim-bounce-in max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[1.6rem] bg-[#0f1638] p-4 shadow-[0_-10px_40px_rgba(0,0,0,.6)]">
+      <div ref={sheet} tabIndex={-1} className="anim-bounce-in max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[1.6rem] bg-[#0f1638] p-4 shadow-[0_-10px_40px_rgba(0,0,0,.6)] outline-none">
         <div className="mb-3 flex items-start justify-between gap-2">
           <div className="plank">
             <h2 className="title-3d gold text-2xl leading-none">Reserve a Target</h2>

@@ -10,6 +10,7 @@ import { NumberPad } from "./NumberPad";
 import { SpeedPicker } from "./SpeedPicker";
 import { usePrefs, useSession } from "@/lib/session";
 import type { MatchPlayerView, RuleSnapshot } from "@/lib/types";
+import { LoopVideo } from "@/components/LoopVideo";
 
 const SEEN_KEY = "ar1-howto-seen";
 
@@ -158,7 +159,7 @@ const STEPS: { title: string; text: string; scene: () => ReactNode }[] = [
     scene: () => (
       <Stage>
         {/* The real thing: a slap that lands (the duel's own hands, from the brand pack). */}
-        <video src="/assets/generated/video/realistic-slap-hit.mp4" className="aspect-video w-full rounded-xl object-cover" autoPlay muted loop playsInline preload="metadata" aria-label="A slap landing in the slap duel" />
+        <LoopVideo src="/assets/generated/video/realistic-slap-hit.mp4" className="aspect-video w-full rounded-xl object-cover" label="A slap landing in the slap duel" />
       </Stage>
     ),
   },

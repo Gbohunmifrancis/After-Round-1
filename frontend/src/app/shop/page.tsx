@@ -171,6 +171,7 @@ function Shop() {
 
   return (
     <Shell hud>
+      <h1 className="sr-only">Shop</h1>
       <Confetti fireKey={burst} count={90} />
       <section className="relative -mx-4 h-44 overflow-hidden">
         {/* Feathered all round, so the art never shows as a box behind the words. */}

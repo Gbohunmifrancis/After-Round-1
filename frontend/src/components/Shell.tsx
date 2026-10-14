@@ -40,6 +40,35 @@ const tabs: { href: string; label: string; icon: IconName }[] = [
   { href: "/profile", label: "Profile", icon: "user" },
 ];
 
+/** The browser tab's title for a route (the page's own heading, more or less). */
+function pageTitle(path: string): string | null {
+  const exact: Record<string, string> = {
+    "/": "Home",
+    "/play": "Play",
+    "/shop": "Shop",
+    "/leaderboard": "Leaderboard",
+    "/players": "Players",
+    "/profile": "Profile",
+    "/league": "Weekly League",
+    "/story": "Story",
+    "/challenge": "Challenge",
+    "/login": "Sign in",
+    "/rules": "How to play",
+    "/about": "About",
+    "/terms": "Terms",
+    "/privacy": "Privacy",
+    "/reset-password": "Reset password",
+    "/unsubscribe": "Email settings",
+    "/room/new": "Create room",
+  };
+  if (exact[path]) return exact[path];
+  if (path.startsWith("/match/")) return "Match";
+  if (path.startsWith("/room/")) return "Room";
+  if (path.startsWith("/challenge/")) return "Challenge";
+  if (path.startsWith("/checkout")) return "Checkout";
+  return null;
+}
+
 const PUBLIC_ROUTES = ["/login", "/terms", "/privacy", "/reset-password", "/unsubscribe", "/banned", "/rules", "/about"];
 
 /** Rehydrates persisted stores once per page load, then reports readiness. */
@@ -273,6 +302,12 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
 
   useSoundWiring(pathname);
 
+  // Each page says what it is in the browser tab and to screen readers (WCAG 2.4.2), not just "After Round 1".
+  useEffect(() => {
+    const name = pageTitle(pathname);
+    document.title = name ? `${name} · After Round 1` : "After Round 1";
+  }, [pathname]);
+
   useEffect(() => {
     const open = () => setMenu(true);
     window.addEventListener("ar1:menu", open);
@@ -283,6 +318,19 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
     document.documentElement.classList.toggle("reduced-motion", reducedMotion || lite);
     document.documentElement.classList.toggle("lite", lite);
   }, [reducedMotion, lite]);
+
+  // The device's own "reduce motion" setting turns the in-app one on (script-driven motion — confetti, camera moves, the typewriter —
+  // reads the in-app setting, which CSS alone can't reach). It can still be switched off in Settings for this visit.
+  useEffect(() => {
+    const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!mq) return;
+    const follow = () => {
+      if (mq.matches && !usePrefs.getState().reducedMotion) usePrefs.getState().toggleReducedMotion();
+    };
+    follow();
+    mq.addEventListener?.("change", follow);
+    return () => mq.removeEventListener?.("change", follow);
+  }, []);
 
   // Keep the access token fresh while the app is open (and follow sign-in / sign-out in other tabs).
   useEffect(() => (hydrated ? startSessionKeeper() : undefined), [hydrated]);
@@ -317,6 +365,12 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
 
   return (
     <div className="adire min-h-dvh w-full overflow-x-clip">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-xl focus:bg-yellow focus:px-4 focus:py-2 focus:font-black focus:text-ink"
+      >
+        Skip to content
+      </a>
       {backdrop && (
         <div aria-hidden className="pointer-events-none fixed inset-0">
           <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${backdrop})` }} />
@@ -344,7 +398,10 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
             {hud && <GuestChip />}
             {/* Unverified accounts: a banner on the main tabs; the code sheet opens anywhere a purchase needs a verified email. */}
             {!isPublic && <VerifyEmail banner={nav} />}
-            {children}
+            {/* The page's own content: the main landmark the skip link jumps to. */}
+            <main id="main" tabIndex={-1} className="flex flex-1 flex-col outline-none">
+              {children}
+            </main>
           </>
         )}
       </div>
@@ -393,7 +450,7 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
 
 export function TopBar({ title, back, right, eyebrow }: { title?: string; back?: string; right?: ReactNode; eyebrow?: string }) {
   return (
-    <header className="mb-3 flex items-center justify-between gap-3 pt-1">
+    <div className="mb-3 flex items-center justify-between gap-3 pt-1">
       <div className="flex min-w-0 items-center gap-3" data-back={back}>
         <div className="min-w-0">
           {eyebrow && <div className="eyebrow">{eyebrow}</div>}
@@ -401,7 +458,7 @@ export function TopBar({ title, back, right, eyebrow }: { title?: string; back?:
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">{right}</div>
-    </header>
+    </div>
   );
 }
 

@@ -165,8 +165,12 @@ export function UsernameCard() {
           <span className="sub">{coins < price ? `You have ${coins.toLocaleString()} · ${(price - coins).toLocaleString()} more needed` : "It replaces your current tag"}</span>
         </button>
       )}
-      {done && <p className="mt-2 rounded-xl bg-green/20 px-3 py-2 text-sm font-black text-green-glow">{done}</p>}
-      {error && <p className="mt-2 rounded-xl bg-coral/15 px-3 py-2 text-sm font-bold text-coral">{error}</p>}
+      {done && <p role="status" className="mt-2 rounded-xl bg-green/20 px-3 py-2 text-sm font-black text-green-glow">{done}</p>}
+      {error && (
+        <p role="alert" className="mt-2 rounded-xl bg-coral/15 px-3 py-2 text-sm font-bold text-[#ff8a7d]">
+          {error}
+        </p>
+      )}
       {premium.length > 0 && (
         <>
           <h3 className="eyebrow mt-4">Premium names for sale</h3>
