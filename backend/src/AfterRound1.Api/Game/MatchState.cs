@@ -39,6 +39,10 @@ public sealed class MatchPlayer
     public int? Placement { get; set; }
 
     public bool Abandoned { get; set; }
+
+    /// <summary>Never played a round: didn't turn up, or left before the first round was decided. Doesn't count as an opponent beaten.</summary>
+    public bool SatOut { get; set; }
+
     public string? CharacterId { get; set; }
     public decimal HandPower { get; set; } = 1m;
     public decimal HandGuard { get; set; } = 1m;

@@ -471,9 +471,9 @@ public class StoryTests : IClassFixture<StoryFactory>
         // Each god brings its own powers (Kpàtá: Shapeshift).
         Assert.Contains(round.Match.Players.Single(p => p.PlayerId == "bot_god-kpata").Powers!, p => p.Kind == "Shapeshift");
         await c.PostAsync($"/api/v1/matches/{m.MatchId}/leave", null);
-        var end = await StoryPlay.WaitFor(c, m.MatchId, "Completed", timeoutSeconds: 120);
-        Assert.Equal("Completed", end.Match.Phase);
-        Assert.False(end.Match.Result!.Story!.Won); // walking away from the Council loses; the gods play on to the end
+        var end = await StoryPlay.WaitFor(c, m.MatchId, "Abandoned", timeoutSeconds: 30);
+        Assert.Equal("Abandoned", end.Match.Phase); // nobody left but the gods: the table closes instead of bots playing bots
+        Assert.False(end.Match.Result!.Story!.Won); // walking away from the Council loses
     }
 
     [Fact]

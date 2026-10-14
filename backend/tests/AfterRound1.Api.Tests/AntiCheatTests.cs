@@ -15,6 +15,8 @@ public sealed class AntiCheatFactory : AppFactory
         ["Game:DuelGapMs"] = "50",
         ["Rewards:ComputerDailyGameCoins"] = "12",
         ["Rewards:ComputerDailyRoundPoints"] = "30",
+        ["Rewards:ComputerDailyPrizeGameCoins"] = "70",
+        ["Rewards:ComputerDailyPrizeRoundPoints"] = "150",
     };
 }
 
@@ -102,7 +104,7 @@ public class AntiCheatTests : IClassFixture<AntiCheatFactory>
     }
 
     [Fact]
-    public async Task Computer_match_extras_stop_at_the_daily_cap_but_a_win_always_pays_its_prize()
+    public async Task Computer_match_extras_and_prizes_stop_at_their_daily_caps()
     {
         var (c, _) = await _factory.PlayerAsync("Grinder");
         for (var i = 0; i < 4; i++)
@@ -118,10 +120,31 @@ public class AntiCheatTests : IClassFixture<AntiCheatFactory>
         var extras = cpu.Except(wins).ToList();
         var coins = extras.Where(e => e.GetProperty("currency").GetString() == "GameCoins").Sum(e => e.GetProperty("amount").GetInt64());
         var rp = extras.Where(e => e.GetProperty("currency").GetString() == "RoundPoints").Sum(e => e.GetProperty("amount").GetInt64());
-        // The extras (entry, round hits) stop at the cap; every win still pays its full prize (50 coins, 100 points vs one bot).
+        // The extras (entry, round hits) stop at their cap, and the prizes for beating the computer (50 coins, 100 points vs one bot)
+        // at theirs: endless scripted wins pay nothing more that day.
         Assert.InRange(coins, 1, 12);
         Assert.InRange(rp, 1, 30);
-        Assert.All(wins.Where(e => e.GetProperty("currency").GetString() == "GameCoins"), e => Assert.Equal(50, e.GetProperty("amount").GetInt64()));
+        Assert.InRange(wins.Where(e => e.GetProperty("currency").GetString() == "GameCoins").Sum(e => e.GetProperty("amount").GetInt64()), 0, 70);
+        Assert.InRange(wins.Where(e => e.GetProperty("currency").GetString() == "RoundPoints").Sum(e => e.GetProperty("amount").GetInt64()), 0, 150);
+    }
+
+    [Fact]
+    public async Task Only_one_computer_match_runs_at_a_time()
+    {
+        var (c, _) = await _factory.PlayerAsync("Parallel Farmer");
+        async Task<string> Start()
+        {
+            var start = await c.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Chill", scoreTarget = 1, useAuction = false });
+            start.EnsureSuccessStatusCode();
+            return (await start.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("match").GetProperty("matchId").GetString()!;
+        }
+
+        var first = await Start();
+        var second = await Start();
+        Assert.NotEqual(first, second);
+        var old = (await Env(c, first)).GetProperty("match").GetProperty("phase").GetString();
+        Assert.True(old is "Abandoned" or "Completed", $"the first match should be over, was {old}");
+        (await c.PostAsync($"/api/v1/matches/{second}/leave", null)).EnsureSuccessStatusCode();
     }
 
     [Fact]

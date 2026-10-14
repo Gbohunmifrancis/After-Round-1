@@ -504,7 +504,23 @@ public sealed partial class MatchOrchestrator
 
     public Task LeaveAsync(string matchId, string playerId) => WithMatch(matchId, (s, events) =>
     {
-        if (s.IsActive && s.FindPlayer(playerId) is { IsBot: false })
+        if (!s.IsActive || s.FindPlayer(playerId) is not { IsBot: false, Abandoned: false } p)
+        {
+            return 0;
+        }
+
+        if (s.Phase == MatchPhase.SlapDuel)
+        {
+            // The match is decided; only the slaps are left. Leaving now changes no result and skips no slap: a loser who walks out is
+            // still slapped (and pays, SettleDuel counts a quitter as present), and the duels carry on without the leaver.
+            p.Abandoned = true;
+            Emit(s, events, EventTypes.PlayerPresenceChanged, new { playerId, connected = false, abandoned = true });
+            EmitState(s, events);
+            return 0;
+        }
+
+        // Already out of play (escaped an elimination table, or never turned up): nothing left to forfeit.
+        if (p.Active)
         {
             Abandon(s, events, playerId);
         }
@@ -688,6 +704,7 @@ public sealed partial class MatchOrchestrator
         foreach (var p in missing)
         {
             p.Active = false;
+            p.SatOut = true;
         }
 
         var seated = s.ActivePlayers.ToList();
@@ -706,14 +723,45 @@ public sealed partial class MatchOrchestrator
         BeginRound(s, events, 1);
     }
 
-    /// <summary>Called off before a round was played: no winner, no rewards, no record against anybody.</summary>
-    private void CancelBeforeStart(MatchState s, List<GameEvent> events, string reason)
+    /// <summary>
+    /// Called off before a round was played: no winner, no rewards, no record against anybody. <paramref name="leftBy"/>: a player walked
+    /// out (the match is kept in their history as abandoned, and a story level counts as not won).
+    /// </summary>
+    private void CancelBeforeStart(MatchState s, List<GameEvent> events, string reason, string? leftBy = null)
     {
         s.CancelReason = reason;
+        // Bids still open (called off during the first round's number pick) give their coins back.
+        if (s.Round is { } round)
+        {
+            foreach (var auction in round.Auctions.Values.Where(a => a.Status == "Open"))
+            {
+                foreach (var hold in auction.HoldsByPlayer.Values.SelectMany(h => h))
+                {
+                    _economy.ReleaseHold(hold, "auction_refund_cancelled");
+                }
+
+                auction.HoldsByPlayer.Clear();
+                auction.Status = "NoBids";
+            }
+        }
+
         s.Score = s.Score with { IsComplete = true, Outcome = MatchOutcome.Drawn, Winners = Array.Empty<string>(), Standings = Array.Empty<string>() };
         s.Phase = MatchPhase.Abandoned;
         s.PhaseDeadline = null;
         s.EndedAt = _clock.UtcNow;
+        if (leftBy is not null)
+        {
+            s.AbandonedBy = leftBy;
+            FinishStory(s);
+            var left = BuildResult(s);
+            _history.Record(s, left, Array.Empty<RoundResultView>());
+            Emit(s, events, EventTypes.MatchCompleted, left);
+            EmitState(s, events);
+            CloseRoom(s);
+            NotifyEnded(s);
+            return;
+        }
+
         Emit(s, events, EventTypes.MatchCompleted, BuildResult(s));
         EmitState(s, events);
         CloseRoom(s);
@@ -1305,6 +1353,18 @@ public sealed partial class MatchOrchestrator
         }
 
         var remaining = s.ActivePlayers.ToList();
+        var played = s.Rounds.Any(r => r.Result is not null);
+        if (!played)
+        {
+            // Left before a single round was decided: they beat nobody and nobody beat them.
+            quitter.SatOut = true;
+            if (remaining.Count < 2 || remaining.All(p => p.IsBot) || s.Ruleset.Mode == GameMode.OneVsOne)
+            {
+                CancelBeforeStart(s, events, $"{quitter.DisplayName} left before the first round, so the match was called off. Nobody won or lost anything.", playerId);
+                return;
+            }
+        }
+
         if (IsElimination(s) && remaining.Count < 2)
         {
             // The quitter is the last loser; whoever is still seated escapes after the earlier escapees.
@@ -1325,7 +1385,7 @@ public sealed partial class MatchOrchestrator
             return;
         }
 
-        if (remaining.Count == 1 && s.Phase != MatchPhase.SlapDuel && s.Rounds.Any(r => r.Result is not null))
+        if (remaining.Count == 1 && played)
         {
             // Leaving early is losing: the one still seated wins and the slap duel runs as usual (a quitter used to keep their stake
             // coins by leaving before the end).
@@ -1397,7 +1457,7 @@ public sealed partial class MatchOrchestrator
     /// </summary>
     private static double RoomWeight(MatchState s, string winnerId)
     {
-        var opponents = s.Players.Where(p => p.PlayerId != winnerId).ToList();
+        var opponents = s.Players.Where(p => p.PlayerId != winnerId && !p.SatOut).ToList();
         return Math.Max(1.0, opponents.Count(p => !p.IsBot) + 0.5 * opponents.Count(p => p.IsBot));
     }
 
@@ -1611,15 +1671,27 @@ public sealed partial class MatchOrchestrator
         if (s.VsComputer && reason.StartsWith("reward_", StringComparison.Ordinal))
         {
             // Matches against the computer pay the small extras (entry, round hits, perks) up to a daily cap (coins and Round Points
-            // separately), so scripted bot matches can't farm the economy or the leaderboard. Beating the computer always pays its
-            // prize. Their ledger codes are reward_cpu_* (still counted as rewards everywhere).
+            // separately), so scripted bot matches can't farm the economy or the leaderboard. The prizes for beating the computer have
+            // their own, larger daily cap. Their ledger codes are reward_cpu_* (still counted as rewards everywhere).
             var prize = reason is "reward_match_win" or "reward_match_place";
             reason = "reward_cpu_" + reason["reward_".Length..];
-            var cap = currency == Currency.GameCoins ? _rewards.ComputerDailyGameCoins : _rewards.ComputerDailyRoundPoints;
-            if (cap > 0 && !prize)
+            var dayStart = new DateTimeOffset(_clock.UtcNow.UtcDateTime.Date, TimeSpan.Zero);
+            long cap, used;
+            if (prize)
             {
-                var dayStart = new DateTimeOffset(_clock.UtcNow.UtcDateTime.Date, TimeSpan.Zero);
-                var used = _economy.CreditedSince(playerId, currency, "reward_cpu_", dayStart);
+                cap = currency == Currency.GameCoins ? _rewards.ComputerDailyPrizeGameCoins : _rewards.ComputerDailyPrizeRoundPoints;
+                used = cap > 0
+                    ? _economy.CreditedSince(playerId, currency, "reward_cpu_match_win", dayStart) + _economy.CreditedSince(playerId, currency, "reward_cpu_match_place", dayStart)
+                    : 0;
+            }
+            else
+            {
+                cap = currency == Currency.GameCoins ? _rewards.ComputerDailyGameCoins : _rewards.ComputerDailyRoundPoints;
+                used = cap > 0 ? _economy.CreditedSince(playerId, currency, "reward_cpu_", dayStart) : 0;
+            }
+
+            if (cap > 0)
+            {
                 amount = Math.Min(amount, cap - used);
                 if (amount <= 0)
                 {

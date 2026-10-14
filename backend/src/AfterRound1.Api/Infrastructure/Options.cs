@@ -186,6 +186,13 @@ public sealed class RewardOptions
     /// <summary>Daily caps on what matches against the computer pay (0 = no cap): bots can't be farmed by script for coins or rank.</summary>
     public int ComputerDailyGameCoins { get; set; } = 300;
     public int ComputerDailyRoundPoints { get; set; } = 1500;
+
+    /// <summary>
+    /// Daily caps on the prizes for beating the computer (win and place prizes, 0 = no cap), apart from the extras' caps above: still worth
+    /// playing every day, but no endless scripted wins against an easy bot.
+    /// </summary>
+    public int ComputerDailyPrizeGameCoins { get; set; } = 500;
+    public int ComputerDailyPrizeRoundPoints { get; set; } = 2000;
     public string EconomyVersion { get; set; } = "economy-v1";
 }
 

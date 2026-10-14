@@ -108,6 +108,13 @@ public sealed class MatchmakingService
         }
 
         Leave(player.Id);
+        // One match at a time: a computer match left running (another tab, a refresh) is forfeited for the new one; a match against
+        // people has to be finished or left first. Bots can't be farmed by running many matches side by side.
+        if (_orchestrator.ActiveMatchFor(player.Id) is { VsComputer: true } previous)
+        {
+            await _orchestrator.LeaveAsync(previous.MatchId, player.Id);
+        }
+
         var ruleset = Rulesets.OneVsOne(Math.Clamp(scoreTarget, 1, 10));
         if (!auction)
         {
@@ -121,7 +128,17 @@ public sealed class MatchmakingService
         }
 
         difficulty = bot.BotDifficulty ?? difficulty;
-        var match = _orchestrator.Create(new MatchSpec(ruleset, new[] { PlayerService.ToMatchPlayer(player), PlayerService.ToMatchPlayer(bot, difficulty) }, true, difficulty, null, null, null, Pace: MatchPace.For(speed)));
+        MatchState match;
+        lock (_store.LockFor(player.Id))
+        {
+            if (_orchestrator.ActiveMatchFor(player.Id) is not null)
+            {
+                throw new ApiException("ALREADY_IN_MATCH", "Finish (or leave) your current match first.", 409);
+            }
+
+            match = _orchestrator.Create(new MatchSpec(ruleset, new[] { PlayerService.ToMatchPlayer(player), PlayerService.ToMatchPlayer(bot, difficulty) }, true, difficulty, null, null, null, Pace: MatchPace.For(speed)));
+        }
+
         await _orchestrator.StartAsync(match.MatchId);
         return match;
     }
