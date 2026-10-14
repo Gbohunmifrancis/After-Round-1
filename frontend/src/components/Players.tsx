@@ -94,8 +94,8 @@ export function PlayerRow({ p, me, onChallenge, note, busy }: { p: PresenceView;
         </Link>
       ) : (
         p.playerId !== me && (
-          <button className={`btn3d ${p.isBot ? "coral" : "yellow"} sm !min-h-9 !px-3 !text-sm`} disabled={busy} onClick={() => onChallenge(p)} data-sfx="none">
-            {busy ? "…" : p.isBot ? "Play" : "Challenge"}
+          <button className={`btn3d ${p.isBot ? "coral" : "yellow"} sm !min-h-9 !px-3 !text-sm`} disabled={busy} aria-busy={busy} onClick={() => onChallenge(p)} data-sfx="none">
+            {busy ? (p.isBot ? "Starting…" : "Sending…") : p.isBot ? "Play" : "Challenge"}
           </button>
         )
       )}

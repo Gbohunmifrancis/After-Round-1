@@ -218,6 +218,7 @@ function RoomLobby({ code }: { code: string }) {
 
   const isHost = room?.hostId === me?.id;
 
+  const [leavingNow, setLeavingNow] = useState(false);
   async function leave() {
     const ok = await confirm({
       title: "Leave the room?",
@@ -231,7 +232,9 @@ function RoomLobby({ code }: { code: string }) {
       router.dismissTo("/"); // only looking at it: nothing to leave
       return;
     }
+    if (leaving.current) return;
     leaving.current = true; // stops the poll, so a late reply can't seat them again
+    setLeavingNow(true);
     await api.leaveRoom(code).catch(() => undefined);
     router.dismissTo("/");
   }
@@ -363,7 +366,7 @@ function RoomLobby({ code }: { code: string }) {
           {error && <ErrorLine message={error} />}
           {isHost && (
             <Btn
-              label={`▶ Start match${room.players.length < 2 ? " (need 2+ players)" : ""}`}
+              label={starting ? "Starting…" : `▶ Start match${room.players.length < 2 ? " (need 2+ players)" : ""}`}
               busy={starting}
               disabled={room.players.length < 2}
               onPress={() => {
@@ -378,7 +381,7 @@ function RoomLobby({ code }: { code: string }) {
           )}
           {isHost && room.players.some((p) => !p.isBot && p.online === false) && <Text style={[s.stepLabel, { color: C.coral, textAlign: "center" }]}>Players marked away aren&apos;t in the game right now. They&apos;ll be taken off the table when you start.</Text>}
           {!isHost && <Body muted style={{ textAlign: "center" }}>Waiting for the host to start… Keep this screen open: players who are away when the match starts are left out.</Body>}
-          <Btn label="Leave room" tone="dark" onPress={() => void leave()} />
+          <Btn label={leavingNow ? "Leaving…" : "Leave room"} tone="dark" busy={leavingNow} onPress={() => void leave()} />
         </>
       ) : (
         preview ? (

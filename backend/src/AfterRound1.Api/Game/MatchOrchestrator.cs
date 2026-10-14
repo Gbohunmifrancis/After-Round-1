@@ -1865,11 +1865,34 @@ public sealed partial class MatchOrchestrator
         lock (s.Lock)
         {
             result = mutate(s, events);
+            foreach (var evt in events)
+            {
+                s.Outbox.Enqueue(evt);
+            }
         }
 
-        foreach (var evt in events)
+        if (events.Count > 0)
         {
-            await _publisher.PublishMatchAsync(s.MatchId, evt);
+            await s.PublishGate.WaitAsync();
+            try
+            {
+                while (s.Outbox.TryDequeue(out var evt))
+                {
+                    try
+                    {
+                        await _publisher.PublishMatchAsync(s.MatchId, evt);
+                    }
+                    catch (Exception e)
+                    {
+                        // One undeliverable event mustn't hold back the rest (clients resync from the snapshot).
+                        _log.LogWarning(e, "Could not publish {Type} for match {MatchId}", evt.Type, s.MatchId);
+                    }
+                }
+            }
+            finally
+            {
+                s.PublishGate.Release();
+            }
         }
 
         return result;

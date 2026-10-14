@@ -1025,10 +1025,25 @@ export class TableWorld {
     this.observers.forEach((o) => o.disconnect());
     for (const seat of this.seats.values()) seat.hand.dispose();
     this.env?.dispose();
-    this.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      m.geometry?.dispose?.();
-    });
+    // Everything the scene still holds goes back to the GPU: geometry, materials and every texture on them (the canvas-drawn
+    // tokens and labels included), so rematch after rematch doesn't pile up GPU memory.
+    disposeScene(this.scene);
     this.renderer.dispose();
+    // Hand the WebGL context back now instead of waiting for garbage collection: iOS Safari only allows a few at once.
+    this.renderer.forceContextLoss();
   }
+}
+
+function disposeScene(scene: THREE.Object3D) {
+  const textures = new Set<THREE.Texture>();
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose?.();
+    const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+    for (const mat of mats) {
+      for (const v of Object.values(mat)) if (v instanceof THREE.Texture) textures.add(v);
+      mat.dispose();
+    }
+  });
+  textures.forEach((t) => t.dispose());
 }

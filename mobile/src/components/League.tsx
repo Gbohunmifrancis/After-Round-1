@@ -325,7 +325,7 @@ const s = StyleSheet.create({
   invite: { borderRadius: 22, overflow: "hidden", borderWidth: 2, borderColor: LL.gold },
   band: { flexDirection: "row", height: 6 },
   inviteText: { fontFamily: F.bodyBlack, fontSize: 11, color: "rgba(253,243,220,0.8)", marginTop: 2 },
-  inviteBtn: { marginHorizontal: 12, marginBottom: 12, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: LL.green, borderBottomWidth: 4, borderBottomColor: "#0b6e42" },
+  inviteBtn: { marginHorizontal: 12, marginBottom: 12, minHeight: 44, paddingVertical: 6, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: LL.green, borderBottomWidth: 4, borderBottomColor: "#0b6e42" },
   inviteBtnText: { fontFamily: F.heading, fontSize: 16, color: "#fff" },
   last: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 22, padding: 12 },
   panel: { borderRadius: 22, padding: 12, borderWidth: 2, borderColor: C.yellow },

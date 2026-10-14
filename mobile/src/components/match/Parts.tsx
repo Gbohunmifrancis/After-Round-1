@@ -163,7 +163,7 @@ export const pickSound = (n: number) => sfx("select", n);
 const s = StyleSheet.create({
   tapHint: { fontFamily: F.bodyBlack, fontSize: 14, color: C.yellow, textAlign: "center" },
   pad: { flexDirection: "row", flexWrap: "wrap", gap: 6, justifyContent: "center" },
-  num: { height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  num: { minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   numWood: { borderBottomWidth: 3, borderBottomColor: "#5a3412" },
   numMine: { borderWidth: 3, borderColor: C.yellow },
   numText: { fontFamily: F.heading, fontSize: 20 },

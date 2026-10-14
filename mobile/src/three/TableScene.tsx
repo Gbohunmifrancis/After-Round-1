@@ -99,6 +99,11 @@ export function TableScene(props: Props) {
       setFailed(true);
       return;
     }
+    // The screen closed before the GL context arrived: let this world go straight away instead of leaving it running unowned.
+    if (!mounted.current) {
+      w.dispose();
+      return;
+    }
     world.current = w;
     w.setSize(size.current.w, size.current.h);
     w.init().catch((e: unknown) => {
@@ -107,9 +112,14 @@ export function TableScene(props: Props) {
     });
   }
 
-  useEffect(() => () => {
-    world.current?.dispose();
-    world.current = null;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      world.current?.dispose();
+      world.current = null;
+    };
   }, []);
 
   useEffect(() => {

@@ -268,7 +268,7 @@ export default function Profile() {
 }
 
 const s = StyleSheet.create({
-  name: { height: 44, borderRadius: 14, backgroundColor: C.inkDeep, borderWidth: 1.5, borderColor: "rgba(255,255,255,0.1)", paddingHorizontal: 12, fontFamily: F.bodyBlack, fontSize: 17, color: C.soft },
+  name: { minHeight: 44, borderRadius: 14, backgroundColor: C.inkDeep, borderWidth: 1.5, borderColor: "rgba(255,255,255,0.1)", paddingHorizontal: 12, fontFamily: F.bodyBlack, fontSize: 17, color: C.soft },
   muted: { fontFamily: F.body, fontSize: 11, color: C.muted, flexShrink: 1 },
   stat: { flex: 1, alignItems: "center", borderRadius: 18, padding: 8 },
   statLabel: { fontFamily: F.bodyBlack, fontSize: 10, letterSpacing: 1, color: "rgba(244,235,208,0.8)" },

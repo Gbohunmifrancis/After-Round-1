@@ -46,7 +46,32 @@ if (config["SENTRY_DSN"] is { Length: > 0 } sentryDsn)
         o.MinimumEventLevel = LogLevel.Error;
         o.AddExceptionFilterForType<ApiException>();
         o.AddExceptionFilterForType<OperationCanceledException>();
+        // Realtime connections carry the access token in the URL (?access_token=, browsers can't set headers on a WebSocket): it never
+        // goes into a report.
+        o.SetBeforeSend(e =>
+        {
+            if (e.Request is { } r)
+            {
+                r.QueryString = ScrubToken(r.QueryString);
+                r.Url = ScrubToken(r.Url);
+            }
+
+            return e;
+        });
+        o.SetBeforeSendTransaction(t =>
+        {
+            if (t.Request is { } r)
+            {
+                r.QueryString = ScrubToken(r.QueryString);
+                r.Url = ScrubToken(r.Url);
+            }
+
+            return t;
+        });
     });
+
+    static string? ScrubToken(string? s) => s is null ? null
+        : System.Text.RegularExpressions.Regex.Replace(s, "(access_token|token|refreshToken)=[^&#]*", "$1=[scrubbed]", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 }
 
 // Money and account writes are synchronous database calls made under per-player locks (see Persistence/Db.cs). On Linux even a
@@ -392,6 +417,25 @@ builder.Services.AddRateLimiter(o =>
     };
 });
 builder.Services.Configure<RateLimitOptions>(builder.Configuration.GetSection(RateLimitOptions.Section));
+
+// Behind Railway's edge (ASPNETCORE_FORWARDEDHEADERS_ENABLED) the client address comes from X-Forwarded-For, and rate limits, login
+// back-off and bans all key on it. Only the last hop is believed (the one the edge appends; anything a client wrote itself sits in
+// front of it), and when Network:TrustedProxies lists the proxy's addresses (CIDR, comma-separated), only those may set it at all.
+builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+    o.ForwardLimit = 1;
+    var trusted = (builder.Configuration["Network:TrustedProxies"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (trusted.Length > 0)
+    {
+        o.KnownIPNetworks.Clear();
+        o.KnownProxies.Clear();
+        foreach (var cidr in trusted)
+        {
+            o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(cidr));
+        }
+    }
+});
 
 var app = builder.Build();
 // Created up front: it listens for players coming online (friend popups).

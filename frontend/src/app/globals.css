@@ -958,3 +958,9 @@ a {
     display: none;
   }
 }
+
+/* A button waiting on the server (aria-busy): the "…" label says what it's doing; the pointer says to wait. */
+button[aria-busy="true"],
+a[aria-busy="true"] {
+  cursor: progress;
+}

@@ -1025,10 +1025,24 @@ export class TableWorld {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.observers.forEach((o) => o.disconnect());
-    this.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      m.geometry?.dispose?.();
-    });
+    for (const seat of this.seats.values()) seat.hand.dispose();
+    // Everything the scene still holds goes back to the GPU: geometry, materials and every texture on them (the canvas-drawn
+    // tokens and labels included), so rematch after rematch doesn't pile up GPU memory.
+    disposeScene(this.scene);
     this.renderer.dispose();
   }
+}
+
+function disposeScene(scene: THREE.Object3D) {
+  const textures = new Set<THREE.Texture>();
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose?.();
+    const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+    for (const mat of mats) {
+      for (const v of Object.values(mat)) if (v instanceof THREE.Texture) textures.add(v);
+      mat.dispose();
+    }
+  });
+  textures.forEach((t) => t.dispose());
 }

@@ -382,7 +382,7 @@ function FriendRow({ p, onChallenge, onRemove, note, busy }: { p: PresenceView; 
         <>
           {p.status === "Online" && (
             <button className="btn3d yellow sm !min-h-9 !px-3 !text-sm" disabled={busy} onClick={onChallenge} data-sfx="none">
-              {busy ? "…" : "Challenge"}
+              {busy ? "Sending…" : "Challenge"}
             </button>
           )}
           <button className="icon-btn !h-9 !w-9" aria-label={`Remove ${p.displayName}`} onClick={() => setConfirm(true)}>

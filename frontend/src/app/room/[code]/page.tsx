@@ -359,7 +359,7 @@ function RoomLobby({ code }: { code: string }) {
                             {c.powers.map((p) => powerLook(p.kind).icon).join("")}
                           </span>
                         )}
-                        <span className="mt-0.5 text-[10px] font-black text-green-glow">{taken ? "Seated" : seating === c.id ? "…" : "+ Seat"}</span>
+                        <span className="mt-0.5 text-[10px] font-black text-green-glow">{taken ? "Seated" : seating === c.id ? "Seating…" : "+ Seat"}</span>
                       </button>
                     </li>
                   );
@@ -410,7 +410,7 @@ function RoomLobby({ code }: { code: string }) {
                 )
               }
             >
-              ▶ Start match {room.players.length < 2 ? "(need 2+ players)" : ""}
+              {starting ? "Starting…" : <>▶ Start match {room.players.length < 2 ? "(need 2+ players)" : ""}</>}
             </button>
           ) : null}
           {isHost && room.players.some((p) => !p.isBot && p.online === false) ? (
@@ -420,6 +420,7 @@ function RoomLobby({ code }: { code: string }) {
           <button
             className="btn btn-ghost mt-2 w-full"
             disabled={leavingNow}
+            aria-busy={leavingNow}
             onClick={async () => {
               if (leaving.current) return;
               const sure = await askConfirm({
@@ -442,7 +443,7 @@ function RoomLobby({ code }: { code: string }) {
                 });
             }}
           >
-            Leave room
+            {leavingNow ? "Leaving…" : "Leave room"}
           </button>
         </>
       )}

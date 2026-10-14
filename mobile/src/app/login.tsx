@@ -791,7 +791,8 @@ const s = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
   },
   google: {
-    height: 48,
+    minHeight: 48,
+    paddingVertical: 8,
     borderRadius: 16,
     flexDirection: "row",
     alignItems: "center",

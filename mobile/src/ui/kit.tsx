@@ -146,7 +146,7 @@ export function Title({ children, size = 30, tone = "cream", style, numberOfLine
       <Text numberOfLines={numberOfLines} style={[base, { color: t.deep, position: "absolute", top: Math.max(3, size * 0.14), left: 0, right: 0 }, style, { color: t.deep }]} aria-hidden>
         {children}
       </Text>
-      <Text numberOfLines={numberOfLines} style={[base, { color: t.face, textShadowColor: t.side, textShadowOffset: { width: 0, height: Math.max(2, size * 0.07) }, textShadowRadius: 0 }, style]}>
+      <Text numberOfLines={numberOfLines} maxFontSizeMultiplier={1.4} style={[base, { color: t.face, textShadowColor: t.side, textShadowOffset: { width: 0, height: Math.max(2, size * 0.07) }, textShadowRadius: 0 }, style]}>
         {children}
       </Text>
     </View>
@@ -278,7 +278,7 @@ export function Btn({
             {(tone === "green" || tone === "yellow" || tone === "coral") && !disabled && <Shine height={h} />}
             {busy ? <ActivityIndicator color={f.ink} /> : iconEl}
             <View style={{ flexShrink: 1 }}>
-              <Text numberOfLines={1} style={{ fontFamily: F.heading, fontSize, color: f.ink, letterSpacing: 0.3, textShadowColor: "rgba(255,255,255,0.35)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 0 }}>
+              <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={{ fontFamily: F.heading, fontSize, color: f.ink, letterSpacing: 0.3, textShadowColor: "rgba(255,255,255,0.35)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 0 }}>
                 {label}
               </Text>
               {sub && <Text style={{ fontFamily: F.bodyBlack, fontSize: 11, color: f.ink, opacity: 0.8 }}>{sub}</Text>}
@@ -450,7 +450,7 @@ const s = StyleSheet.create({
   gloss: { position: "absolute", top: 3, left: 6, right: 6, height: "46%", borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
   chip: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.13)", alignSelf: "flex-start" },
   chipText: { fontFamily: F.bodyBlack, fontSize: 12, color: C.cream },
-  pill: { flexDirection: "row", alignItems: "center", gap: 6, height: 38, paddingLeft: 4, paddingRight: 8, borderRadius: 999, backgroundColor: "#0b1030", borderWidth: 1.5, borderColor: "rgba(255,255,255,0.12)" },
+  pill: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 38, paddingLeft: 4, paddingRight: 8, borderRadius: 999, backgroundColor: "#0b1030", borderWidth: 1.5, borderColor: "rgba(255,255,255,0.12)" },
   badge: { position: "absolute", top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.coral, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
   badgeText: { fontFamily: F.bodyBlack, fontSize: 10, color: C.ink },
   fieldLabel: { fontFamily: F.bodyBlack, fontSize: 14, color: "rgba(244,235,208,0.9)" },

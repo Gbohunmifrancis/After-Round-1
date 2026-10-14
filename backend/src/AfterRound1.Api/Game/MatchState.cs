@@ -191,6 +191,13 @@ public sealed class MatchState
     public int TickFailures;
     public object Lock { get; } = new();
 
+    /// <summary>
+    /// Events waiting to go out, queued under <see cref="Lock"/> so they leave in the order the match changed (two actions finishing
+    /// at once could otherwise publish their events the wrong way round). Drained by whoever holds <see cref="PublishGate"/>.
+    /// </summary>
+    public System.Collections.Concurrent.ConcurrentQueue<AfterRound1.Api.Realtime.GameEvent> Outbox { get; } = new();
+    public SemaphoreSlim PublishGate { get; } = new(1, 1);
+
     public List<DuelRecord> Duels { get; } = new();
     public int DuelIndex { get; set; } = -1;
     public DuelRecord? CurrentDuel => DuelIndex >= 0 && DuelIndex < Duels.Count ? Duels[DuelIndex] : null;

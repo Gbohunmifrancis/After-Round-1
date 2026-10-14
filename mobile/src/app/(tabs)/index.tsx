@@ -316,5 +316,5 @@ const s = StyleSheet.create({
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.greenGlow },
   link: { fontFamily: F.bodyBlack, fontSize: 12, color: C.greenGlow },
   strong: { fontFamily: F.bodyBlack, fontSize: 14, color: C.cream },
-  code: { height: 64, borderRadius: 16, backgroundColor: C.inkDeep, borderWidth: 1.5, borderColor: "rgba(255,255,255,0.1)", textAlign: "center", fontFamily: F.heading, fontSize: 30, letterSpacing: 10, color: C.soft },
+  code: { minHeight: 64, borderRadius: 16, backgroundColor: C.inkDeep, borderWidth: 1.5, borderColor: "rgba(255,255,255,0.1)", textAlign: "center", fontFamily: F.heading, fontSize: 30, letterSpacing: 10, color: C.soft },
 });
