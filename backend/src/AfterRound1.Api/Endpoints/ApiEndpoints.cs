@@ -561,9 +561,9 @@ public static class ApiEndpoints
         // Development helper: signs and delivers a webhook for an order so the full fulfilment path runs without Bachs.
         api.MapPost("/dev/bachs/simulate", async (SimulateWebhookRequest req, ClaimsPrincipal user, PaymentService payments, IOptions<BachsOptions> bachs, IHttpClientFactory http, HttpContext ctx) =>
         {
-            if (!bachs.Value.IsFake)
+            if (!bachs.Value.IsFake || !bachs.Value.FakeAllowed)
             {
-                return Results.Json(new { code = "NOT_AVAILABLE", message = "Simulation is only available with the fake Bachs client." }, statusCode: 403);
+                return Results.Json(new { code = "NOT_AVAILABLE", message = "Simulation is only available with the fake Bachs client in development." }, statusCode: 404);
             }
 
             var order = payments.Require(req.OrderId);

@@ -73,8 +73,10 @@ public sealed class PaymentService
     {
         // Guests can't pay: their coins are deleted with them if they never sign up (GuestPolicy).
         player.RequireAccount("buy coins");
-        if (!_flags.PaymentsEnabled)
+        if (!_flags.PaymentsEnabled || (_options.IsFake && !_options.FakeAllowed))
         {
+            // Without a real payment provider (no BACHS_API_KEY outside Development) nothing can be bought: a fake checkout would let
+            // anyone mark their own order as paid.
             throw new ApiException("PAYMENTS_DISABLED", "Purchases are paused right now.", 503);
         }
 

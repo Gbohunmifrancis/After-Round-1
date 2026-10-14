@@ -66,4 +66,30 @@ public class EconomyIntegrityTests : IClassFixture<ApiFactory>
         Assert.Equal("IDEMPOTENCY_KEY_REUSED",
             Assert.Throws<ApiException>(() => Economy.Transfer(b, a, 5, "slap_loss", "slap_win", "slap_duel", "d1", key, $"{key}:credit", "test")).Code);
     }
+
+    [Fact]
+    public void Outside_development_the_public_dev_webhook_secret_signs_nothing()
+    {
+        var prod = new BachsOptions { FakeAllowed = false };
+        Assert.Empty(prod.WebhookSecrets());
+        Assert.Equal(new[] { "whsec_real" }, new BachsOptions { FakeAllowed = false, WebhookSecret = "whsec_real", WebhookSecretPrevious = BachsOptions.DevWebhookSecret }.WebhookSecrets());
+        Assert.Equal(new[] { BachsOptions.DevWebhookSecret }, new BachsOptions { FakeAllowed = true }.WebhookSecrets());
+    }
+
+    [Fact]
+    public void A_stranger_failing_sign_ins_cannot_lock_the_owner_out()
+    {
+        var backoff = _factory.Services.GetRequiredService<AfterRound1.Api.Auth.LoginBackoff>();
+        var email = $"{Guid.NewGuid():N}@lockout.test";
+        backoff.Succeeded(email, "ip:owner-home"); // the owner signed in from home before
+
+        for (var i = 0; i < 40; i++)
+        {
+            backoff.Failed(email, "ip:attacker");
+        }
+
+        Assert.True(backoff.RetryAfter(email, "ip:attacker") > 60); // the guesser is slowed down hard
+        Assert.Equal(0, backoff.RetryAfter(email, "ip:owner-home")); // the owner's own address isn't
+        Assert.InRange(backoff.RetryAfter(email, "ip:owner-phone"), 0, 60); // and a new address waits a minute at most
+    }
 }

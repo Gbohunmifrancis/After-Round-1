@@ -54,6 +54,8 @@ public static class BachsSetup
 
         var services = builder.Services;
         services.Configure<BachsOptions>(builder.Configuration.GetSection(BachsOptions.Section));
+        var development = builder.Environment.IsDevelopment();
+        services.PostConfigure<BachsOptions>(o => o.FakeAllowed = development || o.AllowFakeOutsideDevelopment);
         services.AddSingleton<BachsWebhookVerifier>();
         services.AddSingleton<FakeBachsClient>();
         services.AddHttpClient<HttpBachsClient>()
@@ -84,7 +86,11 @@ public static class BachsSetup
             throw new InvalidOperationException("Invalid Bachs configuration: " + string.Join(" ", errors));
         }
 
-        if (options.IsFake)
+        if (options.IsFake && !options.FakeAllowed)
+        {
+            log.LogCritical("Bachs payments: no API key outside Development. Web coin purchases are switched off until BACHS_API_KEY is set.");
+        }
+        else if (options.IsFake)
         {
             log.LogInformation("Bachs payments: FAKE mode (no API key configured{Forced}); checkouts use the local /checkout/sandbox page", options.UseFake == true ? ", or Bachs:UseFake=true" : "");
         }

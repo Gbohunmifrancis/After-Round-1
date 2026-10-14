@@ -259,6 +259,16 @@ public sealed class BachsOptions
     public int ReconcileMinGapSeconds { get; set; } = 5;
 
     public bool IsFake => UseFake ?? string.IsNullOrWhiteSpace(ApiKey);
+
+    /// <summary>
+    /// Lets the fake client (and its /dev/bachs/simulate helper) run outside Development, for a staging copy. Never in production: with
+    /// it, anyone can mark their own order as paid.
+    /// </summary>
+    public bool AllowFakeOutsideDevelopment { get; set; }
+
+    /// <summary>Set at startup: Development, or <see cref="AllowFakeOutsideDevelopment"/>. Fake payments and the default webhook secret
+    /// are only honoured when this is true.</summary>
+    public bool FakeAllowed { get; set; }
     public bool IsLiveKey => ApiKey.StartsWith("sk_live_", StringComparison.Ordinal);
     public bool IsSandboxKey => ApiKey.StartsWith("sk_sandbox_", StringComparison.Ordinal);
 
@@ -279,7 +289,9 @@ public sealed class BachsOptions
 
     /// <summary>Every secret a webhook may be signed with: the current one first, then the previous one during a rotation.</summary>
     public IReadOnlyList<string> WebhookSecrets() =>
-        new[] { WebhookSecret, WebhookSecretPrevious }.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!.Trim()).Distinct().ToList();
+        new[] { WebhookSecret, WebhookSecretPrevious }.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!.Trim())
+            // The development secret is public (it's in the repo): outside Development a webhook signed with it is forged.
+            .Where(s => FakeAllowed || s != DevWebhookSecret).Distinct().ToList();
 
     public string[]? PaymentMethodTypeList()
     {
