@@ -75,6 +75,24 @@ public class SocialTests : IClassFixture<SocialFactory>
     }
 
     [Fact]
+    public async Task Challenging_the_same_rival_again_replaces_the_first_challenge()
+    {
+        var (a, _) = await _factory.PlayerAsync("Keen Challenger");
+        var (b, bId) = await _factory.PlayerAsync("Busy Rival");
+        for (var i = 0; i < 3; i++)
+        {
+            (await a.PostAsJsonAsync("/api/v1/challenges", new { challengedPlayerId = bId })).EnsureSuccessStatusCode();
+        }
+
+        var incoming = await b.GetFromJsonAsync<JsonElement>("/api/v1/challenges/incoming");
+        Assert.Equal(1, incoming.GetArrayLength());
+
+        var id = incoming[0].GetProperty("id").GetString();
+        (await b.PostAsync($"/api/v1/challenges/{id}/decline", null)).EnsureSuccessStatusCode();
+        Assert.Equal(0, (await b.GetFromJsonAsync<JsonElement>("/api/v1/challenges/incoming")).GetArrayLength());
+    }
+
+    [Fact]
     public async Task Guests_are_asked_to_sign_up_to_add_friends()
     {
         var (_, someone) = await _factory.PlayerAsync("Someone");

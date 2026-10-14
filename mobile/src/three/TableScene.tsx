@@ -1,7 +1,7 @@
 import * as Device from "expo-device";
 import { GLView, type ExpoWebGLRenderingContext } from "expo-gl";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import { armoryKey, skinOf } from "@/shared/assets";
 import type { TargetAvailability } from "@/shared/types";
 import { C, F } from "@/ui/theme";
@@ -46,6 +46,8 @@ interface Props {
   onStage?: (stage: RevealStage, info: { running: number; index: number; playerId?: string }) => void;
   fallback: ReactNode;
   beatMs?: number;
+  /** The screen's side padding: the board reaches past it to the screen's edges, so it is as big as the phone allows. */
+  bleed?: number;
 }
 
 /** Phones with little memory draw the table lighter (no shadows, lower resolution, no antialiasing). */
@@ -57,6 +59,8 @@ export function TableScene(props: Props) {
   const [failed, setFailed] = useState(false);
   const size = useRef({ w: 1, h: 1 });
   const cbRef = useRef({ onPick: props.onPick, onStage: props.onStage });
+  // The board takes the height it is given (at least its classic 1 : 0.78 shape): a taller view lets group tables come closer.
+  const { width: winW } = useWindowDimensions();
   const touch = useRef<{ x: number; y: number; t: number } | null>(null);
   useEffect(() => {
     cbRef.current = { onPick: props.onPick, onStage: props.onStage };
@@ -122,6 +126,7 @@ export function TableScene(props: Props) {
   });
 
   if (failed) return <>{fallback}</>;
+  const bleed = props.bleed ?? 0;
 
   // Nothing is drawn over the board (no name tags, avatars or totals): the hands and the numbers are the whole picture.
 
@@ -139,7 +144,7 @@ export function TableScene(props: Props) {
 
   return (
     <View
-      style={s.wrap}
+      style={[s.wrap, { marginHorizontal: -bleed, maxWidth: 520 + 2 * bleed, minHeight: Math.min(winW, 520) * 0.78 }]}
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout;
         size.current = { w: width, h: height };
@@ -161,7 +166,7 @@ export function TableScene(props: Props) {
 }
 
 const s = StyleSheet.create({
-  wrap: { width: "100%", aspectRatio: 1 / 0.78, alignSelf: "center", maxWidth: 520 },
+  wrap: { flexGrow: 1, alignSelf: "stretch" },
   label: { position: "absolute" },
   seat: { flexDirection: "row", alignItems: "center", gap: 4, width: 130 },
   tag: { borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, backgroundColor: "rgba(10,14,34,0.85)", maxWidth: 80 },

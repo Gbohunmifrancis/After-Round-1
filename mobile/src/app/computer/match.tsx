@@ -172,6 +172,7 @@ function Board({ m, name, avatarId, skin, onPick }: { m: MatchState; name: strin
           onPick(n);
         }}
         fallback={flat}
+        bleed={14}
       />
     </Suspense>
   );

@@ -241,7 +241,7 @@ export class TableWorld {
       getContext: () => gl,
     } as unknown as HTMLCanvasElement;
     this.renderer = createRenderer(gl, canvas, lite);
-    this.renderer.setPixelRatio(Math.min(PixelRatio.get(), lite ? 1.25 : 2));
+    this.renderer.setPixelRatio(PixelRatio.get());
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -573,6 +573,11 @@ export class TableWorld {
   private resize() {
     const { w, h } = this.size;
     if (!w || !h) return;
+    // The GL surface is the view at the screen's full density (2.6–3.5x on a Galaxy S23 Ultra), and three.js has to draw into all of
+    // it: a capped ratio (it used to be at most 2x) draws the table into the surface's lower-left corner only, which showed as a board
+    // pushed off to the left on dense screens.
+    const ratio = this.gl.drawingBufferWidth / w;
+    if (Number.isFinite(ratio) && ratio > 0) this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.labelCamera.aspect = w / h;
@@ -616,15 +621,17 @@ export class TableWorld {
     const pts: { p: THREE.Vector3; lx: number; ly: number }[] = [];
     for (let i = 0; i < 32; i++) {
       const a = (i / 32) * Math.PI * 2;
-      pts.push({ p: new THREE.Vector3(Math.sin(a) * (TABLE_R + 0.25), 0, -Math.cos(a) * (TABLE_R + 0.25)), lx: 0.96, ly: 0.92 });
+      pts.push({ p: new THREE.Vector3(Math.sin(a) * (TABLE_R + 0.25), 0, -Math.cos(a) * (TABLE_R + 0.25)), lx: 0.985, ly: 0.95 });
     }
     for (let j = 0; j < n; j++) {
       const a = seatAngle(j, n);
       const out = new THREE.Vector3(Math.sin(a), 0, -Math.cos(a));
       const side = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
       const poses: [number, number, number, number][] = [
-        [R_IDLE_NEAR, Y_IDLE + 0.15, 0.94, 0.9],
-        [R_LIFT_NEAR, Y_LIFT + 0.4, 0.99, 0.98],
+        // The board comes first: the waiting fists may touch the frame's edge and a wind-up may reach a little past it (the hands
+        // come in from beyond the frame, like the 1v1 close-up), so a full table is still big enough to read on a phone.
+        [R_IDLE_NEAR, Y_IDLE + 0.15, 1.02, 0.97],
+        [R_LIFT_NEAR, Y_LIFT + 0.4, 1.1, 1.06],
       ];
       for (const [r, y, lx, ly] of poses) {
         for (const t of [-1, 0, 1]) {

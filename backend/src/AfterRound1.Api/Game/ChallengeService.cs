@@ -55,8 +55,29 @@ public sealed class ChallengeService
             CreatedAt = _clock.UtcNow,
             ExpiresAt = _clock.UtcNow.AddMinutes(_game.ChallengeExpiryMinutes),
         };
+        // One open challenge per rival: a new one replaces what this challenger already sent them, so repeated taps don't stack cards
+        // on their home screen.
+        var replaced = challenge.ChallengedId is null ? [] : _store.Challenges.Values
+            .Where(c => c.ChallengerId == challenger.Id && c.ChallengedId == challenge.ChallengedId && c.Status == ChallengeStatus.Pending)
+            .ToList();
+        foreach (var old in replaced)
+        {
+            lock (old)
+            {
+                if (old.Status == ChallengeStatus.Pending)
+                {
+                    old.Status = ChallengeStatus.Cancelled;
+                }
+            }
+        }
+
         _store.Challenges[challenge.Id] = challenge;
         _store.ChallengeIdByToken[challenge.Token] = challenge.Id;
+        foreach (var old in replaced.Where(c => c.Status == ChallengeStatus.Cancelled))
+        {
+            await Withdrawn(old);
+        }
+
         if (challenge.ChallengedId is not null)
         {
             await _publisher.PublishToPlayerAsync(challenge.ChallengedId, "ChallengeReceived", View(challenge, includeToken: true));
@@ -136,7 +157,16 @@ public sealed class ChallengeService
         }
 
         await _publisher.PublishToPlayerAsync(challenge.ChallengerId, "ChallengeDeclined", new { challengeId = challenge.Id, status = challenge.Status.ToString() });
+        if (challenge.Status == ChallengeStatus.Cancelled)
+        {
+            await Withdrawn(challenge);
+        }
     }
+
+    /// <summary>Tells the rival a challenge is off (cancelled or replaced), so its card leaves their screen.</summary>
+    private Task Withdrawn(Challenge c) => c.ChallengedId is null
+        ? Task.CompletedTask
+        : _publisher.PublishToPlayerAsync(c.ChallengedId, "ChallengeWithdrawn", new { challengeId = c.Id });
 
     /// <summary>The challenger, or the player it was sent to. An open link challenge has no second party until someone accepts it.</summary>
     public static bool IsParty(Challenge c, string playerId) => c.ChallengerId == playerId || c.ChallengedId == playerId;

@@ -9,7 +9,11 @@ import { copy, Hand } from "./Parts";
 
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
 
+/** How long the win sting (assets/sfx/web/win.wav) plays, so the winner's song waits for it. */
+const WIN_STING_MS = 2700;
+
 /** The web's ResultScreen: your avatar and the verdict, the score, rewards, and rematch / home / challenge / share. */
+
 export function ResultScreen({ match, me, onRematch }: { match: MatchView; me: string; onRematch: () => Promise<string | null> }) {
   const result = match.result!;
   const won = result.winners.includes(me);
@@ -45,9 +49,12 @@ export function ResultScreen({ match, me, onRematch }: { match: MatchView; me: s
           ? "Nobody hit the total this time."
           : copy.betterLuck;
 
+  // One thing at a time: the table music stops, the win (or lose) sting plays on its own, and only once it has finished does the
+  // winner's song start (the duel restarts the chant as it closes, which used to play under the sting and then clash with the finale).
   useEffect(() => {
+    sound.setTrack(null);
     const t = setTimeout(() => sfx(won ? "win" : "lose"), 250);
-    const m = won ? setTimeout(() => sound.setTrack("finale"), 1200) : null;
+    const m = won ? setTimeout(() => sound.setTrack("finale"), 250 + WIN_STING_MS) : null;
     return () => {
       clearTimeout(t);
       if (m) clearTimeout(m);

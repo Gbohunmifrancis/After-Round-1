@@ -41,6 +41,14 @@ export default function Home() {
   const friends = useCached<FriendsView>(me ? `${me}:friends` : null, () => gameApi.friends(), [me], 30_000);
   const everyone = useCached<{ players: PresenceView[]; online: number }>(me ? `${me}:online:${onlinePage}` : null, () => gameApi.directory({ status: "online", take: 24 * onlinePage }), [me, onlinePage], 30_000);
 
+  // Expired challenges leave the list on their own (checked every 15 seconds).
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  const liveChallenges = (challenges.data ?? []).filter((c) => c.status === "Pending" && Date.parse(c.expiresAt) > now);
+
   const friendsOnline = friends.data?.friends.filter((p) => p.status !== "Offline") ?? null;
   const people = everyone.data?.players.filter((p) => !p.isBot && p.playerId !== me) ?? null;
 
@@ -62,8 +70,13 @@ export default function Home() {
   useLobbyEvents((type, payload) => {
     if (type === "ChallengeReceived") {
       const c = payload as ChallengeView;
-      challenges.setData((list) => [c, ...(list ?? []).filter((x) => x.id !== c.id)]);
+      // A new challenge from someone replaces their last one (the server cancels it too): one card per rival, never a pile.
+      challenges.setData((list) => [c, ...(list ?? []).filter((x) => x.id !== c.id && x.challengerId !== c.challengerId)]);
       toast(`${c.challengerName} challenged you!`, "good");
+    }
+    if (type === "ChallengeWithdrawn") {
+      const { challengeId } = payload as { challengeId: string };
+      challenges.setData((list) => (list ?? []).filter((x) => x.id !== challengeId));
     }
     if (type === "ChallengeAccepted" || type === "MatchFound") router.push(`/match/${(payload as { matchId: string }).matchId}`);
     if (type === "PresenceBatch") {
@@ -154,10 +167,10 @@ export default function Home() {
 
       <DailyChest />
 
-      {(challenges.data?.length ?? 0) > 0 && (
+      {liveChallenges.length > 0 && (
         <View style={{ gap: 8 }}>
           <Text style={s.eyebrow}>Challenges for you</Text>
-          {challenges.data!.map((c) => (
+          {liveChallenges.map((c) => (
             <Panel flat key={c.id} style={s.rowCard}>
               <Text style={{ fontSize: 30 }}>⚔️</Text>
               <View style={{ flex: 1 }}>
@@ -171,12 +184,12 @@ export default function Home() {
                 accessibilityRole="button"
                 accessibilityLabel={`Decline ${c.challengerName}'s challenge`}
                 hitSlop={8}
-                onPress={() =>
-                  api
-                    .declineChallenge(c.id)
-                    .then(() => challenges.setData((l) => (l ?? []).filter((x) => x.id !== c.id)))
-                    .catch((e: Error) => toast(e.message || "Could not decline.", "bad"))
-                }
+                onPress={() => {
+                  // Off the screen straight away (with anything else this rival sent); the server is told in the background.
+                  const theirs = (challenges.data ?? []).filter((x) => x.challengerId === c.challengerId);
+                  challenges.setData((l) => (l ?? []).filter((x) => x.challengerId !== c.challengerId));
+                  for (const x of theirs) void api.declineChallenge(x.id).catch(() => undefined);
+                }}
                 style={s.x}
               >
                 <Icon name="x" size={12} />

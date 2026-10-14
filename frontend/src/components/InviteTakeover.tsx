@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { challengesGone, useChallengesGone } from "@/lib/challenges";
 import { api } from "@/lib/api";
 import { useLobbyEvents } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
@@ -45,11 +46,18 @@ export function InviteTakeover() {
     }
   };
 
+  // Challenges declined elsewhere (the home list) or withdrawn by their sender leave the queue too.
+  const forget = useCallback((ids: string[]) => setQueue((q) => q.filter((x) => x.kind !== "challenge" || !ids.includes(x.c.id))), []);
+  useChallengesGone(forget);
+
   useLobbyEvents((type, payload) => {
     if (type === "ChallengeReceived") {
       const c = payload as ChallengeView;
+      // A new challenge from someone replaces their last one: one per rival in the queue.
+      setQueue((q) => q.filter((x) => x.kind !== "challenge" || x.c.challengerId !== c.challengerId));
       add({ kind: "challenge", key: `c:${c.id}`, c, total: Math.max(1, Date.parse(c.expiresAt) - Date.now()) });
     }
+    if (type === "ChallengeWithdrawn") challengesGone([(payload as { challengeId: string }).challengeId]);
     if (type === "RoomInvite") {
       const r = payload as RoomInvite;
       add({ kind: "room", key: `r:${r.roomCode}:${r.from}`, r });
@@ -116,7 +124,10 @@ export function InviteTakeover() {
   function notNow() {
     if (!first) return;
     // A challenge is declined so the challenger isn't left waiting; a room invite is just put away.
-    if (first.kind === "challenge") void api.declineChallenge(first.c.id).catch(() => undefined);
+    if (first.kind === "challenge") {
+      void api.declineChallenge(first.c.id).catch(() => undefined);
+      challengesGone([first.c.id]);
+    }
     drop();
   }
 

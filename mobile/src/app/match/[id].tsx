@@ -474,6 +474,7 @@ function MatchScreen() {
                     onStage={(st) => setRevealUi({ key: reveal?.key ?? null, stage: st })}
                     fallback={flat}
                     beatMs={chant.beatMs}
+                    bleed={12}
                   />
                 </Suspense>
                 <ChantStrip line={chant.line} />

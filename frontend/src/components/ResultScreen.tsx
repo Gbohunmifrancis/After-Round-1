@@ -63,9 +63,11 @@ export function ResultScreen({ match, me, onRematch }: Props) {
           : copy.betterLuck;
 
   useEffect(() => {
+    // One thing at a time: the table music stops, the win (or lose) sting plays on its own, and the champion's Owambe finale only
+    // starts once the sting (about two seconds) has rung out, instead of on top of it.
+    sound.setTrack(null);
     const t = setTimeout(() => sfx(won ? "win" : "lose"), 250);
-    // Champions get the Owambe finale under their result screen.
-    const m = won ? setTimeout(() => sound.setTrack("finale"), 1200) : null;
+    const m = won ? setTimeout(() => sound.setTrack("finale"), 2400) : null;
     return () => {
       clearTimeout(t);
       if (m) clearTimeout(m);

@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { DailyChest } from "@/components/DailyChest";
 import { GetTheApp } from "@/components/GetTheApp";
 import { DailyHunt } from "@/components/DailyHunt";
@@ -27,6 +27,7 @@ import { useAfterIdle } from "@/lib/idle";
 import { usePrefs, useSession } from "@/lib/session";
 import type { ChallengeView, PresenceView } from "@/lib/types";
 import { useBusy } from "@/lib/busy";
+import { challengesGone, useChallengesGone } from "@/lib/challenges";
 
 const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
 /** The "who's around" panel follows presence live while the home page is open. */
@@ -44,6 +45,9 @@ export default function HomePage() {
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [incoming, setIncoming] = useState<ChallengeView[]>([]);
+  // Declined here or in the invite popup, or withdrawn by the sender: gone from the list.
+  const dropIncoming = useCallback((ids: string[]) => setIncoming((l) => l.filter((x) => !ids.includes(x.id))), []);
+  useChallengesGone(dropIncoming);
   const [toast, setToast] = useState<string | null>(null);
   // Every friend (any status): the strip shows whoever is online right now, so a friend who comes online appears by themself.
   const [friends, setFriends] = useState<PresenceView[] | null>(null);
@@ -131,7 +135,9 @@ export default function HomePage() {
   useLobbyEvents((type, payload) => {
     if (type === "ChallengeReceived") {
       sfx("notify");
-      setIncoming((list) => [payload as ChallengeView, ...list.filter((c) => c.id !== (payload as ChallengeView).id)]);
+      const c = payload as ChallengeView;
+      // A new challenge from someone replaces their last one (the server cancels it too): one card per rival, never a pile.
+      setIncoming((list) => [c, ...list.filter((x) => x.id !== c.id && x.challengerId !== c.challengerId)]);
     }
     if (type === "ChallengeAccepted" || type === "MatchFound") router.push(`/match/${(payload as { matchId: string }).matchId}`);
     if (type === "PresenceBatch") {
@@ -269,7 +275,12 @@ export default function HomePage() {
               <button className="btn3d sm" onClick={() => accept(c)} disabled={accepting} aria-busy={accepting}>
                 Accept
               </button>
-              <button className="icon-btn !h-9 !w-9" aria-label="Decline" onClick={() => api.declineChallenge(c.id).then(() => setIncoming((l) => l.filter((x) => x.id !== c.id)))}>
+              <button className="icon-btn !h-9 !w-9" aria-label="Decline" onClick={() => {
+                  // Off every screen straight away (with anything else this rival sent); the server is told in the background.
+                  const ids = incoming.filter((x) => x.challengerId === c.challengerId).map((x) => x.id);
+                  challengesGone(ids);
+                  for (const id of ids) void api.declineChallenge(id).catch(() => undefined);
+                }}>
                 <Icon name="x" size={14} />
               </button>
             </div>
