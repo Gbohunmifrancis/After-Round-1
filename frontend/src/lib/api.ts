@@ -1,6 +1,6 @@
 "use client";
 
-import { API_URL, ApiError, authFetch, errorFrom, logout, parseJson } from "./http";
+import { API_URL, ApiError, COOKIE_SESSION, adoptSession, authCookieInit, authFetch, errorFrom, logout, parseJson } from "./http";
 import { deviceHeaders } from "./device";
 import { isGuestSession, useSession, type AccountInfo, type AuthResult } from "./session";
 import type {
@@ -29,7 +29,10 @@ export type PaymentOrderState = "processing" | "fulfilled" | "failed" | "expired
 export type PaymentOrderView = OrderView & { state?: PaymentOrderState; refundStatus?: string | null };
 
 async function request<T>(path: string, init: RequestInit = {}, auth = true): Promise<T> {
-  const headers: Record<string, string> = { "content-type": "application/json", ...(init.headers as Record<string, string> | undefined) };
+  // Sign-in calls also receive the refresh cookie (lib/http.ts adoptSession).
+  const cookie = path.startsWith("/auth/") ? authCookieInit() : { headers: {} };
+  if (cookie.credentials) init = { ...init, credentials: cookie.credentials };
+  const headers: Record<string, string> = { "content-type": "application/json", ...cookie.headers, ...(init.headers as Record<string, string> | undefined) };
   const url = `${API_URL}/api/v1${path}`;
   let res: Response;
   try {
@@ -55,7 +58,7 @@ export interface RegisterBody {
 /** Starts a guest session (no account): same token pair as sign-in, so it survives reloads on this device. */
 export async function playAsGuest(displayName?: string): Promise<AuthResult> {
   const r = await request<AuthResult>("/auth/guest", { method: "POST", body: JSON.stringify({ displayName }), headers: await deviceHeaders() }, false);
-  useSession.getState().setSession(r);
+  await adoptSession(r);
   return r;
 }
 
@@ -66,7 +69,7 @@ export async function playAsGuest(displayName?: string): Promise<AuthResult> {
 export async function register(body: RegisterBody): Promise<AuthResult> {
   const fromGuest = isGuestSession(useSession.getState());
   const r = await request<AuthResult>("/auth/register", { method: "POST", body: JSON.stringify(body), headers: await deviceHeaders() }, fromGuest);
-  useSession.getState().setSession(r);
+  await adoptSession(r);
   return r;
 }
 
@@ -78,8 +81,9 @@ export async function login(email: string, password: string): Promise<AuthResult
   const before = useSession.getState();
   const guest = isGuestSession(before) ? { token: before.token, refreshToken: before.refreshToken } : null;
   const r = await request<AuthResult>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }), headers: await deviceHeaders() }, false);
-  useSession.getState().setSession(r);
-  if (guest?.token && guest.refreshToken) {
+  await adoptSession(r);
+  // A guest whose token lives in the cookie can't be signed out separately (the cookie now holds the new session): it expires.
+  if (guest?.token && guest.refreshToken && guest.refreshToken !== COOKIE_SESSION) {
     fetch(`${API_URL}/api/v1/auth/logout`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${guest.token}` },
@@ -108,8 +112,8 @@ export async function googleSignIn(body: { credential: string; username?: string
   const before = useSession.getState();
   const guest = isGuestSession(before) ? { id: before.player?.id, token: before.token, refreshToken: before.refreshToken } : null;
   const r = await request<AuthResult>("/auth/google", { method: "POST", body: JSON.stringify(body), headers: await deviceHeaders() }, !!guest);
-  useSession.getState().setSession(r);
-  if (guest?.token && guest.refreshToken && r.player.id !== guest.id) {
+  await adoptSession(r);
+  if (guest?.token && guest.refreshToken && guest.refreshToken !== COOKIE_SESSION && r.player.id !== guest.id) {
     fetch(`${API_URL}/api/v1/auth/logout`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${guest.token}` },
@@ -122,7 +126,7 @@ export async function googleSignIn(body: { credential: string; username?: string
 /** Inside Lagos Life: the Vatar SDK's session token signs in (or first creates) the player's account. Stores the session. */
 export async function vatarSignIn(session: string): Promise<AuthResult> {
   const r = await request<AuthResult>("/auth/vatar", { method: "POST", body: JSON.stringify({ session }), headers: await deviceHeaders() }, false);
-  useSession.getState().setSession(r);
+  await adoptSession(r);
   return r;
 }
 
@@ -137,7 +141,7 @@ export interface VatarProduct {
 /** After unusual activity: email + password again, plus the answer to the secret question. Starts a session when right. */
 export async function identityCheck(email: string, password: string, answer: string): Promise<AuthResult> {
   const r = await request<AuthResult>("/auth/identity-check", { method: "POST", body: JSON.stringify({ email, password, answer }), headers: await deviceHeaders() }, false);
-  useSession.getState().setSession(r);
+  await adoptSession(r);
   return r;
 }
 

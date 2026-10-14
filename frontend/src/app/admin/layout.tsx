@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { connection } from "next/server";
 import { AdminShell } from "./_components/AdminShell";
 
 export const metadata: Metadata = {
@@ -9,6 +10,8 @@ export const metadata: Metadata = {
 };
 
 /** The admin area has its own chrome (no player nav or HUD); pages here never use Shell. */
-export default function AdminLayout({ children }: { children: ReactNode }) {
+export default async function AdminLayout({ children }: { children: ReactNode }) {
+  // Rendered per request, so each page carries the nonce of its strict script policy (src/proxy.ts).
+  await connection();
   return <AdminShell>{children}</AdminShell>;
 }

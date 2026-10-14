@@ -54,12 +54,13 @@ public static class ApiEndpoints
         lagosLifeId = p.IsVatar ? p.VatarId : null,
     };
 
-    internal static object Session(Player p, TokenPair t, PlayerService players, EconomyService economy) => new
+    internal static object Session(HttpContext http, Player p, TokenPair t, PlayerService players, EconomyService economy) => new
     {
         tokenType = "Bearer",
         accessToken = t.AccessToken,
         accessTokenExpiresAt = t.AccessTokenExpiresAt,
-        refreshToken = t.RefreshToken,
+        // The web app may keep it in an HttpOnly cookie instead (Auth/RefreshCookie.cs).
+        refreshToken = RefreshCookie.Issue(http, t.RefreshToken, t.RefreshTokenExpiresAt),
         refreshTokenExpiresAt = t.RefreshTokenExpiresAt,
         player = players.View(p),
         balance = economy.GetBalance(p.Id),
@@ -99,7 +100,7 @@ public static class ApiEndpoints
         api.MapPost("/auth/guest", (GuestRequest? req, HttpContext http, AccountService accounts, PlayerService players, TokenService tokens, EconomyService economy) =>
         {
             var player = accounts.CreateGuest(req, ClientInfo.From(http));
-            return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
+            return Results.Ok(Session(http, player, tokens.IssuePair(player, UserAgent(http)), players, economy));
         }).AllowAnonymous().RequireRateLimiting("auth");
 
         // Sent with a guest's access token, sign-up upgrades that guest in place (same player id, coins, ledger, inventory, story) and
@@ -120,13 +121,13 @@ public static class ApiEndpoints
                 tokens.RevokeAllFor(player.Id, "signed_up");
             }
 
-            return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
+            return Results.Ok(Session(http, player, tokens.IssuePair(player, UserAgent(http)), players, economy));
         }).AllowAnonymous().RequireRateLimiting("auth");
 
         api.MapPost("/auth/login", (LoginRequest req, HttpContext http, AccountService accounts, PlayerService players, TokenService tokens, EconomyService economy) =>
         {
             var player = accounts.Login(req, ClientInfo.From(http));
-            return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
+            return Results.Ok(Session(http, player, tokens.IssuePair(player, UserAgent(http)), players, economy));
         }).AllowAnonymous().RequireRateLimiting("auth");
 
         // Sign in with Google (web button and Android app): a Google ID token; a new Google account also sends a username and the terms.
@@ -148,7 +149,7 @@ public static class ApiEndpoints
                 tokens.RevokeAllFor(player.Id, "signed_up");
             }
 
-            return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
+            return Results.Ok(Session(http, player, tokens.IssuePair(player, UserAgent(http)), players, economy));
         }).AllowAnonymous().RequireRateLimiting("auth");
 
         // Inside Lagos Life's Games app: the session token from the Vatar SDK, checked with Vatar, signs in (or first creates) the player's
@@ -163,7 +164,7 @@ public static class ApiEndpoints
 
             var identity = await vatar.VerifySessionAsync(req.Session ?? "", http.RequestAborted);
             var player = accounts.VatarSignIn(identity, ClientInfo.From(http));
-            return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
+            return Results.Ok(Session(http, player, tokens.IssuePair(player, UserAgent(http)), players, economy));
         }).AllowAnonymous().RequireRateLimiting("vatar");
 
         // Which sign-in methods are on, for the login screens (the web client id is public by design).
@@ -176,7 +177,7 @@ public static class ApiEndpoints
         {
             var player = accounts.Login(new LoginRequest(req.Email, req.Password), ClientInfo.From(http), identityCheck: false);
             fraud.Answer(player, req.Answer);
-            return Results.Ok(Session(player, tokens.IssuePair(player, UserAgent(http)), players, economy));
+            return Results.Ok(Session(http, player, tokens.IssuePair(player, UserAgent(http)), players, economy));
         }).AllowAnonymous().RequireRateLimiting("auth");
 
         // Set or change the secret question (the current password is required on accounts that have one).
@@ -187,21 +188,27 @@ public static class ApiEndpoints
             return Results.Ok(new { account = Account(p) });
         }).RequireAuthorization().RequireRateLimiting("auth");
 
-        api.MapPost("/auth/refresh", (RefreshRequest req, HttpContext http, PlayerService players, TokenService tokens, EconomyService economy) =>
+        api.MapPost("/auth/refresh", (RefreshRequest? req, HttpContext http, PlayerService players, TokenService tokens, EconomyService economy) =>
         {
-            var (player, pair) = tokens.Refresh(req.RefreshToken, UserAgent(http));
+            var (player, pair) = tokens.Refresh(RefreshCookie.Resolve(http, req?.RefreshToken), UserAgent(http));
             // Coming back counts as activity (the guest sweeper removes guests nobody has used for a while).
             players.Touch(player.Id);
-            return Results.Ok(Session(player, pair, players, economy));
+            return Results.Ok(Session(http, player, pair, players, economy));
         }).AllowAnonymous().RequireRateLimiting("auth");
 
         // Signing out works with the refresh token alone (holding it is proof enough), so a session whose access token has run out
         // can still be ended; with a valid access token only that player's own sessions can be ended.
-        api.MapPost("/auth/logout", (RefreshRequest? req, ClaimsPrincipal user, TokenService tokens) =>
+        api.MapPost("/auth/logout", (RefreshRequest? req, HttpContext http, ClaimsPrincipal user, TokenService tokens) =>
         {
-            tokens.Logout(req?.RefreshToken, user.Identity?.IsAuthenticated == true ? user.PlayerId() : null);
+            tokens.Logout(RefreshCookie.Resolve(http, req?.RefreshToken), user.Identity?.IsAuthenticated == true ? user.PlayerId() : null);
+            RefreshCookie.Clear(http);
             return Results.NoContent();
         }).AllowAnonymous().RequireRateLimiting("auth");
+
+        // The web app's check, right after signing in, that its browser kept the refresh cookie (Auth/RefreshCookie.cs). Says nothing
+        // about any token but the one sent, and only to the game's own origins (the opt-in header needs a CORS preflight).
+        api.MapPost("/auth/cookie-check", (RefreshRequest? req, HttpContext http) =>
+            Results.Ok(new { ok = RefreshCookie.Holds(http, req?.RefreshToken) })).AllowAnonymous().RequireRateLimiting("auth");
 
         api.MapGet("/auth/username-available", (string? username, AccountService accounts) =>
             Results.Ok(new { username = AccountService.NormalizeUsername(username), available = accounts.IsAvailable(username) })).AllowAnonymous();

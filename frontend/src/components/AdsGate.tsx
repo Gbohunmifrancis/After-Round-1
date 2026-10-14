@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useConsent } from "@/lib/consent";
 import { inApp } from "@/lib/app-bridge";
 import { inVatar } from "@/lib/vatar";
+import { useSession } from "@/lib/session";
 
 export const ADSENSE_CLIENT = "ca-pub-4167159170101513";
 
@@ -32,7 +33,15 @@ function queue(): AdsQueue {
 export function AdsGate() {
   const pathname = usePathname();
   const consent = useConsent((s) => s.consent);
-  const allowed = adsAllowedOn(pathname);
+  // Never for an admin: a third-party script on the page could reach their session.
+  const admin = useSession((s) => !!s.account?.isAdmin);
+  const allowed = adsAllowedOn(pathname) && !admin;
+
+  // AdSense stays in the page across in-app navigation once loaded: entering the admin area, or signing in as an admin, with it loaded
+  // reloads the page so it is gone.
+  useEffect(() => {
+    if ((admin || pathname.startsWith("/admin")) && document.getElementById("adsbygoogle-js")) window.location.reload();
+  }, [admin, pathname]);
 
   useEffect(() => {
     const q = queue();

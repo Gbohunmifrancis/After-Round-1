@@ -153,6 +153,57 @@ public class AccountTests : IClassFixture<AccountFactory>
     }
 
     [Fact]
+    public async Task The_web_app_can_keep_its_refresh_token_in_an_http_only_cookie()
+    {
+        var username = Unique("cookie");
+        await _factory.RegisterAsync("Cookie Keeper", username);
+        // Cookies by hand: the test server is plain http, where a client wouldn't send a Secure cookie back.
+        var web = _factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { HandleCookies = false });
+        HttpRequestMessage Post(string path, object? body, string? cookie, bool optIn = true)
+        {
+            var m = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body ?? new { }) };
+            if (optIn) m.Headers.Add("X-Session-Cookie", "1");
+            if (cookie is not null) m.Headers.Add("Cookie", cookie);
+            return m;
+        }
+
+        static string CookieFrom(HttpResponseMessage res)
+        {
+            var set = res.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("ar1_rt=", StringComparison.Ordinal));
+            Assert.Contains("httponly", set, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("secure", set, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("samesite=none", set, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("partitioned", set, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("path=/api/v1/auth", set, StringComparison.OrdinalIgnoreCase);
+            return set.Split(';')[0];
+        }
+
+        // Signing in with the opt-in sets the cookie and still hands over the token once, for the check.
+        var login = await web.SendAsync(Post("/api/v1/auth/login", new { email = $"{username}@test.local", password = AppFactory.Password }, null));
+        login.EnsureSuccessStatusCode();
+        var cookie = CookieFrom(login);
+        var token = (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
+        Assert.Equal($"ar1_rt={token}", cookie);
+        Assert.True((await (await web.SendAsync(Post("/api/v1/auth/cookie-check", new { refreshToken = token }, cookie))).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("ok").GetBoolean());
+        Assert.False((await (await web.SendAsync(Post("/api/v1/auth/cookie-check", new { refreshToken = token }, null))).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("ok").GetBoolean());
+
+        // Without the opt-in header the cookie is ignored (another site can't use it); with it, a refresh needs no token at all and the
+        // rotated token only goes into the cookie.
+        Assert.False((await web.SendAsync(Post("/api/v1/auth/refresh", new { }, cookie, optIn: false))).IsSuccessStatusCode);
+        var refreshed = await web.SendAsync(Post("/api/v1/auth/refresh", new { refreshToken = "cookie" }, cookie));
+        refreshed.EnsureSuccessStatusCode();
+        Assert.Equal("cookie", (await refreshed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString());
+        var next = CookieFrom(refreshed);
+        Assert.NotEqual(cookie, next);
+
+        // Signing out ends that session and clears the cookie.
+        var bye = await web.SendAsync(Post("/api/v1/auth/logout", new { }, next));
+        Assert.Equal(HttpStatusCode.NoContent, bye.StatusCode);
+        Assert.Contains(bye.Headers.GetValues("Set-Cookie"), c => c.StartsWith("ar1_rt=;", StringComparison.Ordinal));
+        Assert.False((await web.SendAsync(Post("/api/v1/auth/refresh", new { }, next))).IsSuccessStatusCode);
+    }
+
+    [Fact]
     public async Task A_refresh_whose_reply_was_lost_can_be_retried_once()
     {
         var (_, session) = await _factory.RegisterAsync("Flaky Network");

@@ -126,7 +126,7 @@ public static class AccountEndpoints
             fraud.Clear(p, "reset the password by email");
 
             guard.RecordLogin(p, ClientInfo.From(http));
-            return Results.Ok(ApiEndpoints.Session(p, tokens.IssuePair(p, ApiEndpoints.UserAgent(http)), players, economy));
+            return Results.Ok(ApiEndpoints.Session(http, p, tokens.IssuePair(p, ApiEndpoints.UserAgent(http)), players, economy));
         })).AllowAnonymous().RequireRateLimiting("auth");
 
         // ---- Email preferences and unsubscribe ------------------------------------------------------------------------------

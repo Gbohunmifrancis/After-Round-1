@@ -1,7 +1,7 @@
 "use client";
 
 import { deviceHeaders } from "./device";
-import { API_URL, ApiError, authFetch, errorFrom, parseJson } from "./http";
+import { API_URL, ApiError, adoptSession, authCookieInit, authFetch, errorFrom, parseJson } from "./http";
 import { useSession, type AccountInfo, type AuthResult } from "./session";
 
 /** Email verification, forgot / reset password and email preferences (backend: Endpoints/AccountEndpoints.cs). */
@@ -16,7 +16,10 @@ export interface CodeSent {
 }
 
 async function call<T>(path: string, init: RequestInit = {}, auth = true): Promise<T> {
-  const headers: Record<string, string> = { "content-type": "application/json", ...(init.headers as Record<string, string> | undefined) };
+  // Sign-in calls also receive the refresh cookie (lib/http.ts adoptSession).
+  const cookie = path.startsWith("/auth/") ? authCookieInit() : { headers: {} };
+  if (cookie.credentials) init = { ...init, credentials: cookie.credentials };
+  const headers: Record<string, string> = { "content-type": "application/json", ...cookie.headers, ...(init.headers as Record<string, string> | undefined) };
   const url = `${API_URL}/api/v1${path}`;
   let res: Response;
   try {
@@ -45,7 +48,7 @@ export async function forgotPassword(email: string): Promise<CodeSent> {
 /** Sets the new password with the emailed code; every other session is signed out and this one is signed in fresh. */
 export async function resetPassword(email: string, code: string, newPassword: string): Promise<AuthResult> {
   const r = await call<AuthResult>("/auth/password/reset", { ...post({ email, code, newPassword }), headers: await deviceHeaders() }, false);
-  useSession.getState().setSession(r);
+  await adoptSession(r);
   return r;
 }
 

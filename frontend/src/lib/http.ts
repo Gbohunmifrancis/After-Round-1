@@ -32,6 +32,43 @@ export class ApiError extends Error {
 /** Set when a refresh finds the account suspended; the login page shows it once. */
 export const SUSPENDED_NOTICE_KEY = "ar1-suspended";
 
+/**
+ * The refresh token in an HttpOnly cookie (backend Auth/RefreshCookie.cs) instead of in storage scripts can read: what the session
+ * stores in its place. Only on the web app's own pages: inside Lagos Life's frame the cookie would be a third-party one, and the
+ * session is kept in memory only (each launch signs in again through Vatar).
+ */
+export const COOKIE_SESSION = "cookie";
+
+export const cookieSessions = () => typeof window !== "undefined" && window.self === window.top;
+
+/** What a call to /auth/* adds to use (and receive) the refresh cookie. */
+export function authCookieInit(): { headers: Record<string, string>; credentials?: RequestCredentials } {
+  return cookieSessions() ? { headers: { "x-session-cookie": "1" }, credentials: "include" } : { headers: {} };
+}
+
+/**
+ * Stores a new session. When it came with the token itself (a sign-in, or a refresh from storage) and the browser kept the cookie,
+ * the stored token is swapped for the placeholder: from then on it lives only in the HttpOnly cookie. A browser that blocks the cookie
+ * (strict tracking protection) keeps the token as before, so nobody is signed out by this.
+ */
+export async function adoptSession(r: AuthResult): Promise<void> {
+  useSession.getState().setSession(r);
+  if (!cookieSessions() || !r.refreshToken || r.refreshToken === COOKIE_SESSION) return;
+  try {
+    const cookie = authCookieInit();
+    const res = await fetch(`${API_URL}/api/v1/auth/cookie-check`, {
+      method: "POST",
+      credentials: cookie.credentials,
+      headers: { "content-type": "application/json", ...cookie.headers },
+      body: JSON.stringify({ refreshToken: r.refreshToken }),
+    });
+    const ok = res.ok && ((await res.json()) as { ok?: boolean }).ok === true;
+    if (ok && useSession.getState().refreshToken === r.refreshToken) useSession.setState({ refreshToken: COOKIE_SESSION });
+  } catch {
+    /* offline: the token stays stored; the next refresh tries again */
+  }
+}
+
 /** Refresh this long before the access token expires. */
 const REFRESH_EARLY_MS = 90_000;
 
@@ -76,9 +113,11 @@ async function callRefresh(rejected?: string | null): Promise<boolean> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), REFRESH_TIMEOUT_MS);
   try {
+    const cookie = authCookieInit();
     res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      credentials: cookie.credentials,
+      headers: { "content-type": "application/json", ...cookie.headers },
       body: JSON.stringify({ refreshToken }),
       signal: ctrl.signal,
     });
@@ -97,7 +136,8 @@ async function callRefresh(rejected?: string | null): Promise<boolean> {
     if (res.status === 401 || res.status === 400) useSession.getState().clear();
     return false;
   }
-  useSession.getState().setSession((await res.json()) as AuthResult);
+  // A session still keeping its token in storage moves it to the cookie here (existing sign-ins switch over on their next refresh).
+  await adoptSession((await res.json()) as AuthResult);
   return true;
 }
 
@@ -187,7 +227,13 @@ export async function logout(): Promise<void> {
   const refreshToken = useSession.getState().refreshToken;
   try {
     if (refreshToken) {
-      await authFetch(`${API_URL}/api/v1/auth/logout`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ refreshToken }) });
+      const cookie = authCookieInit();
+      await authFetch(`${API_URL}/api/v1/auth/logout`, {
+        method: "POST",
+        credentials: cookie.credentials,
+        headers: { "content-type": "application/json", ...cookie.headers },
+        body: JSON.stringify({ refreshToken }),
+      });
     }
   } catch {
     /* offline: the token expires on its own */

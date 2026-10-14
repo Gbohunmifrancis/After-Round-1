@@ -68,7 +68,23 @@ export const useSession = create<SessionState>()(
       clear: () => set(signedOut),
     }),
     // v2: email + password sessions with refresh tokens (v1 guest/username sessions are dropped).
-    { name: "ar1-session", version: 2, migrate: () => signedOut as unknown as SessionState, skipHydration: true },
+    {
+      name: "ar1-session",
+      version: 2,
+      migrate: () => signedOut as unknown as SessionState,
+      skipHydration: true,
+      // What a script on the page could read from storage is kept to a minimum (lib/http.ts adoptSession):
+      // - the refresh token in the HttpOnly cookie: only its placeholder is stored, and the access token stays in memory (a reload
+      //   refreshes through the cookie);
+      // - inside Lagos Life's frame: no tokens at all (each launch signs in again through Vatar, and the partner's SDK runs on this page).
+      // Left-out keys (not nulls), so re-reading storage in another tab's refresh keeps this tab's in-memory tokens.
+      partialize: ({ token, accessTokenExpiresAt, refreshToken, player, balance, account }) => {
+        const framed = typeof window !== "undefined" && window.self !== window.top;
+        if (framed) return { player, balance, account };
+        if (refreshToken === "cookie") return { refreshToken, player, balance, account };
+        return { token, accessTokenExpiresAt, refreshToken, player, balance, account };
+      },
+    },
   ),
 );
 
