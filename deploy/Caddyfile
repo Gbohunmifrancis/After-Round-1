@@ -5,4 +5,7 @@
 	encode zstd gzip
 	# REST, SignalR WebSockets (/hubs/*), uploads and the Bachs webhook all go to the API.
 	reverse_proxy api:8080
+	# No access log on purpose: realtime connections carry the player's access token in the URL (?access_token=, browsers can't set
+	# headers on a WebSocket). If you turn one on, drop it from the logged URI:
+	#   log { format filter { request>uri query { delete access_token } } }
 }

@@ -27,8 +27,9 @@ function queue(): AdsQueue {
 }
 
 /**
- * Loads Google AdSense only once a visitor is on a content page, asks for non-personalised ads unless they opted in to personalised
- * ones, and pauses ad requests on every other screen (a match, sign-in, checkout…), so Auto ads are never placed there.
+ * Loads Google AdSense only once a visitor is on a content page and has answered the cookie banner, asks for non-personalised ads
+ * unless they opted in to personalised ones, and pauses ad requests on every other screen (a match, sign-in, checkout…), so Auto ads
+ * are never placed there.
  */
 export function AdsGate() {
   const pathname = usePathname();
@@ -49,15 +50,18 @@ export function AdsGate() {
     q.requestNonPersonalizedAds = consent?.ads ? 0 : 1;
     // Never inside the Android app (AdSense isn't allowed in app WebViews) or Lagos Life's frame (no ads in Vatar games).
     const hosted = inApp() || inVatar();
-    q.pauseAdRequests = allowed && !hosted ? 0 : 1;
-    if (!allowed || hosted || document.getElementById("adsbygoogle-js")) return;
+    // Nothing from Google until the visitor has answered the cookie banner: even non-personalised ads set cookies (frequency
+    // capping, fraud checks). After "Essential only" the ads are non-personalised; personalised only with an explicit yes.
+    const decided = !!consent;
+    q.pauseAdRequests = allowed && !hosted && decided ? 0 : 1;
+    if (!allowed || hosted || !decided || document.getElementById("adsbygoogle-js")) return;
     const s = document.createElement("script");
     s.id = "adsbygoogle-js";
     s.async = true;
     s.crossOrigin = "anonymous";
     s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`;
     document.head.appendChild(s);
-  }, [allowed, consent?.ads]);
+  }, [allowed, consent]);
 
   return null;
 }

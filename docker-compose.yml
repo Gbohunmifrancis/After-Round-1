@@ -114,6 +114,9 @@ services:
         # Compiled into the browser bundle: the API address as the browser sees it.
         NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost}
     restart: unless-stopped
+    environment:
+      # The fake checkout page (only when the API has no Bachs key and runs payments in fake mode).
+      SANDBOX_CHECKOUT: ${SANDBOX_CHECKOUT:-0}
     depends_on:
       - api
     ports:

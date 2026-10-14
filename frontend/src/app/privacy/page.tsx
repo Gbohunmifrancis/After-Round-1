@@ -96,6 +96,7 @@ export default function PrivacyPage() {
               Unless you turn on <b>Personalised ads</b> in your cookie choices, we ask Google for non-personalised ads only, which are chosen from the page and your general location rather than
               your browsing history. Google may still use cookies to limit how often you see an ad and to fight fraud.
             </li>
+            <li>No ad code loads until you have made your cookie choice. Inside the Android app and Lagos Life there are no ads at all.</li>
             <li>
               You can opt out of personalised advertising at{" "}
               <a href="https://adssettings.google.com" className="font-bold text-green-glow underline" target="_blank" rel="noreferrer">
