@@ -253,6 +253,12 @@ public class AccountSecurityTests : IClassFixture<AccountSecurityFactory>
         // Unknown email, wrong code, weak password: no hint about which emails exist.
         Assert.Equal("INVALID_CODE", await TestAuth.CodeOf(await anon.PostAsJsonAsync("/api/v1/auth/password/reset", new { email = "ghost@test.local", code, newPassword = "brand-new-pass" })));
         Assert.Equal("INVALID_CODE", await TestAuth.CodeOf(await anon.PostAsJsonAsync("/api/v1/auth/password/reset", new { email, code = code == "000000" ? "999999" : "000000", newPassword = "brand-new-pass" })));
+        // A wrong code says the same thing for a registered email and an unknown one (no attempts count to tell them apart).
+        async Task<JsonElement> Wrong(string who) => await Body(await anon.PostAsJsonAsync("/api/v1/auth/password/reset", new { email = who, code = "1", newPassword = "brand-new-pass" }));
+        var knownWrong = await Wrong(email);
+        var unknownWrong = await Wrong("ghost@test.local");
+        Assert.Equal(unknownWrong.GetRawText(), knownWrong.GetRawText());
+        Assert.False(knownWrong.TryGetProperty("attemptsLeft", out _));
         Assert.Equal("WEAK_PASSWORD", await TestAuth.CodeOf(await anon.PostAsJsonAsync("/api/v1/auth/password/reset", new { email, code, newPassword = "short" })));
 
         var ok = await anon.PostAsJsonAsync("/api/v1/auth/password/reset", new { email, code, newPassword = "brand-new-pass" });

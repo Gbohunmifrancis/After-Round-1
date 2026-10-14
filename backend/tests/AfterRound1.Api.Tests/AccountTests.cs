@@ -150,6 +150,26 @@ public class AccountTests : IClassFixture<AccountFactory>
     }
 
     [Fact]
+    public async Task A_refresh_whose_reply_was_lost_can_be_retried_once()
+    {
+        var (_, session) = await _factory.RegisterAsync("Flaky Network");
+        var anonymous = _factory.CreateClient();
+        var token = session.GetProperty("refreshToken").GetString()!;
+
+        // The server rotated the token, but the reply never reached the phone, so it retries with the same token: still signed in.
+        Assert.Equal(HttpStatusCode.OK, (await anonymous.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = token })).StatusCode);
+        var retry = await anonymous.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = token });
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        var kept = (await retry.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString()!;
+        var next = await anonymous.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = kept });
+        Assert.Equal(HttpStatusCode.OK, next.StatusCode);
+
+        // Once the newer token has been used, the old one is a replay again: the family is signed out.
+        var replay = await anonymous.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = token });
+        Assert.Equal("REFRESH_TOKEN_REUSED", await TestAuth.CodeOf(replay));
+    }
+
+    [Fact]
     public async Task Logout_revokes_the_session_family_only()
     {
         var username = Unique("leaver");
@@ -204,7 +224,12 @@ public class AccountTests : IClassFixture<AccountFactory>
         var who = await Bearer(admin.GetProperty("accessToken").GetString()!).GetFromJsonAsync<JsonElement>("/api/v1/admin/whoami");
         Assert.Equal("@admin", who.GetProperty("actor").GetString());
 
-        var (_, promoted) = await _factory.RegisterAsync("Promoted", "promoted", "promoted@test.local");
+        // A listed admin address is not admin on sign-up (anyone can type an address); it is once its owner proves it.
+        var (_, signedUp) = await _factory.RegisterAsync("Promoted", "promoted", "promoted@test.local");
+        Assert.Equal("player", signedUp.GetProperty("account").GetProperty("role").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Bearer(signedUp.GetProperty("accessToken").GetString()!).GetAsync("/api/v1/admin/flags")).StatusCode);
+        _factory.ProveEmail(signedUp.GetProperty("player").GetProperty("id").GetString()!);
+        var promoted = await _factory.LoginAsync("promoted@test.local", AppFactory.Password);
         Assert.Equal("admin", promoted.GetProperty("account").GetProperty("role").GetString());
         Assert.Equal(HttpStatusCode.OK, (await Bearer(promoted.GetProperty("accessToken").GetString()!).GetAsync("/api/v1/admin/flags")).StatusCode);
     }
@@ -216,6 +241,9 @@ public class AccountTests : IClassFixture<AccountFactory>
         var adminId = (await admin.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("player").GetProperty("id").GetString()!;
         var (player, playerId) = await _factory.PlayerAsync("Rising Star");
 
+        // Only an account with a proven email can be an admin.
+        Assert.Equal("EMAIL_NOT_VERIFIED", await TestAuth.CodeOf(await admin.PostAsJsonAsync($"/api/v1/admin/players/{playerId}/role", new { role = "admin", reason = "Too soon" })));
+        _factory.ProveEmail(playerId);
         var promote = await admin.PostAsJsonAsync($"/api/v1/admin/players/{playerId}/role", new { role = "admin", reason = "Helps run tournaments" });
         promote.EnsureSuccessStatusCode();
         var list = await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/players?role=admin");

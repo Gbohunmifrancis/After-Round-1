@@ -96,6 +96,31 @@ public sealed class LoginBackoff
 
     private static string PairKey(string email, string? ipKey) => $"login:ia:{AuthThrottles.Hash((ipKey ?? "unknown") + "|" + email)}";
 
+    /// <summary>An address this account has signed in from before.</summary>
+    private static string TrustedKey(string email, string? ipKey) => $"login:ok:{AuthThrottles.Hash((ipKey ?? "unknown") + "|" + email)}";
+
+    private static readonly TimeSpan TrustedWindow = TimeSpan.FromDays(90);
+
+    /// <summary>
+    /// The account-wide delay: short (a stranger's failures can't lock the owner out for long), and none at all from an address the owner
+    /// has signed in from before. Guessing from many addresses is still slowed by each address's own delay.
+    /// </summary>
+    private double AccountDelay(int failures, string email, string? ipKey) =>
+        _throttles.Get(TrustedKey(email, ipKey), TrustedWindow) is not null
+            ? 0
+            : Math.Min(AuthThrottles.Delay(failures, _o.AccountFreeFailures, _o.BaseSeconds, _o.MaxSeconds), Math.Max(0, _o.AccountMaxSeconds));
+
+    private double AccountSecondsLeft(AuthThrottle? row, string email, string? ipKey)
+    {
+        if (row is null)
+        {
+            return 0;
+        }
+
+        var wait = AccountDelay(row.Count, email, ipKey);
+        return wait <= 0 ? 0 : (row.LastAt.AddSeconds(wait) - _clock.UtcNow).TotalSeconds;
+    }
+
     private double SecondsLeft(AuthThrottle? row, int free)
     {
         if (row is null)
@@ -116,7 +141,7 @@ public sealed class LoginBackoff
         }
 
         var left = Math.Max(SecondsLeft(_throttles.Get(PairKey(email, ipKey), Window), _o.FreeFailures),
-            SecondsLeft(_throttles.Get(AccountKey(email), Window), _o.AccountFreeFailures));
+            AccountSecondsLeft(_throttles.Get(AccountKey(email), Window), email, ipKey));
         return left <= 0 ? 0 : (int)Math.Ceiling(left);
     }
 
@@ -140,11 +165,15 @@ public sealed class LoginBackoff
 
         var pair = _throttles.Hit(PairKey(email, ipKey), Window);
         var account = _throttles.Hit(AccountKey(email), Window);
-        var wait = Math.Max(AuthThrottles.Delay(pair, _o.FreeFailures, _o.BaseSeconds, _o.MaxSeconds), AuthThrottles.Delay(account, _o.AccountFreeFailures, _o.BaseSeconds, _o.MaxSeconds));
+        var wait = Math.Max(AuthThrottles.Delay(pair, _o.FreeFailures, _o.BaseSeconds, _o.MaxSeconds), AccountDelay(account, email, ipKey));
         return ((int)Math.Ceiling(wait), account);
     }
 
-    public void Succeeded(string email, string? ipKey) => _throttles.Clear(PairKey(email, ipKey), AccountKey(email));
+    public void Succeeded(string email, string? ipKey)
+    {
+        _throttles.Clear(PairKey(email, ipKey), AccountKey(email));
+        _throttles.Hit(TrustedKey(email, ipKey), TrustedWindow);
+    }
 
     /// <summary>A password reset starts the account's counters again.</summary>
     public void Reset(string email) => _throttles.Clear(AccountKey(email));

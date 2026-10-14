@@ -122,7 +122,9 @@ public sealed class OtpService
     /// Checks a code typed by the player and uses it up. Wrong tries are counted (committed even though the call then fails); the fifth
     /// wrong try invalidates the code. Throws 400 <c>INVALID_CODE</c>, <c>CODE_EXPIRED</c> or <c>CODE_ATTEMPTS</c>.
     /// </summary>
-    public void Consume(string? playerId, string purpose, string? code)
+    /// <param name="uniform">For callers who aren't signed in (password reset): every failure gets the same answer, so it can't tell
+    /// a registered email from an unknown one.</param>
+    public void Consume(string? playerId, string purpose, string? code, bool uniform = false)
     {
         var typed = new string((code ?? "").Where(char.IsDigit).ToArray());
         var now = _clock.UtcNow;
@@ -164,6 +166,11 @@ public sealed class OtpService
                 ctx.OneTimeCodes.Update(row);
                 return (row.Attempts >= maxAttempts ? Outcome.TooManyAttempts : Outcome.Wrong, maxAttempts - row.Attempts);
             });
+
+        if (uniform && outcome != Outcome.Ok)
+        {
+            throw new ApiException("INVALID_CODE", "That code isn't right or has expired. Check the latest email, or ask for a new one.");
+        }
 
         switch (outcome)
         {

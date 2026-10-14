@@ -359,7 +359,10 @@ public class GameFeatureTests : IClassFixture<FastFactory>
     [Fact]
     public async Task Admin_accounts_can_use_the_dashboard_api()
     {
-        var (boss, _) = await AccountAsync("boss_lady");
+        var (_, bossId) = await AccountAsync("boss_lady");
+        _factory.ProveEmail(bossId); // a listed admin address becomes admin once it is proved
+        var boss = _factory.CreateClient();
+        boss.DefaultRequestHeaders.Authorization = new("Bearer", (await _factory.LoginAsync("boss_lady@test.local", AppFactory.Password)).GetProperty("accessToken").GetString());
         var who = await boss.GetFromJsonAsync<JsonElement>("/api/v1/admin/whoami");
         Assert.Equal("@boss_lady", who.GetProperty("actor").GetString());
         Assert.Equal(HttpStatusCode.OK, (await boss.GetAsync("/api/v1/admin/orders")).StatusCode);
@@ -367,12 +370,19 @@ public class GameFeatureTests : IClassFixture<FastFactory>
         (await boss.PutAsJsonAsync("/api/v1/admin/feature-flags", new { auctionEnabled = true, reason = "audit check" })).EnsureSuccessStatusCode();
         var audit = await boss.GetFromJsonAsync<JsonElement>("/api/v1/admin/audit");
         Assert.Contains(audit.EnumerateArray(), a => a.GetProperty("action").GetString() == "flags.update" && a.GetProperty("actor").GetString() == "@boss_lady");
-        // A non-admin probing the dashboard is refused; probing again brings an identity check and its session stops working.
+        // A non-admin opening the dashboard is only refused (a link can't get anyone suspended)...
         var (notBoss, _) = await AccountAsync("not_the_boss");
-        var probe = await notBoss.GetAsync("/api/v1/admin/whoami");
+        for (var i = 0; i < 4; i++)
+        {
+            var look = await notBoss.GetAsync("/api/v1/admin/whoami");
+            Assert.Equal(HttpStatusCode.Forbidden, look.StatusCode);
+            Assert.Equal("ADMIN_REQUIRED", await Code(look));
+        }
+
+        // ...but trying to change things there again and again brings an identity check, and its session stops working.
+        var probe = await notBoss.PutAsJsonAsync("/api/v1/admin/feature-flags", new { auctionEnabled = false, reason = "probe" });
         Assert.Equal(HttpStatusCode.Forbidden, probe.StatusCode);
-        Assert.Equal("ADMIN_REQUIRED", await Code(probe));
-        await notBoss.GetAsync("/api/v1/admin/whoami");
+        await notBoss.PutAsJsonAsync("/api/v1/admin/feature-flags", new { auctionEnabled = false, reason = "probe" });
         Assert.Equal(HttpStatusCode.Unauthorized, (await notBoss.GetAsync("/api/v1/admin/orders")).StatusCode);
     }
 

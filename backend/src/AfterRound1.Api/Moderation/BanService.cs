@@ -171,12 +171,14 @@ public sealed class BanService
     /// Bans the address and device of a request (never trusted ones). Used once an account's fraud score reaches the suspension line
     /// (Moderation/FraudService); a single admin-area probe no longer bans anybody by itself.
     /// </summary>
-    public int BanClient(HttpContext http, string? playerId, string reason)
+    /// <param name="includeIp">Also ban the IP address. The automatic fraud suspension doesn't: mobile carriers put many players behind one
+    /// address, so an automatic IP ban would lock out bystanders. Admins can still ban an address by hand.</param>
+    public int BanClient(HttpContext http, string? playerId, string reason, bool includeIp = true)
     {
         var client = ClientInfo.From(http);
         reason += $" ({http.Request.Method} {http.Request.Path})";
         var added = 0;
-        if (client.Ip is { } ip)
+        if (includeIp && client.Ip is { } ip)
         {
             added += Add("ip", ip, reason, playerId, "system") ? 1 : 0;
         }

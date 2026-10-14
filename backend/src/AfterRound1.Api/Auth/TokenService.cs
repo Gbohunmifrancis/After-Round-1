@@ -97,6 +97,9 @@ public sealed class TokenService
         return new TokenPair(access, accessExpires, refresh, refreshExpires);
     });
 
+    /// <summary>How long after a rotation the old refresh token may be retried (a lost reply) before a replay counts as theft.</summary>
+    private static readonly TimeSpan RetryGrace = TimeSpan.FromSeconds(45);
+
     /// <summary>Exchanges a refresh token for a new pair (rotation). Throws 401 for unknown, expired, revoked or reused tokens.</summary>
     public (Player Player, TokenPair Tokens) Refresh(string? refreshToken, string? userAgent)
     {
@@ -126,6 +129,22 @@ public sealed class TokenService
 
             if (row.UsedAt is not null)
             {
+                // Exchanged moments ago and its successor never used: the reply to that refresh was most likely lost on a flaky
+                // connection, and the app is retrying with the token it still has. Rotate again from the successor (which the app never
+                // received) instead of signing everyone out; a guest would otherwise lose the account for good.
+                if (now - row.UsedAt.Value <= RetryGrace && row.ReplacedById is { } nextId && row.RevokedAt is null
+                    && ctx.RefreshTokens.FromSql($"SELECT * FROM refresh_tokens WHERE id = {nextId} FOR UPDATE").AsNoTracking().AsEnumerable().SingleOrDefault() is
+                    { UsedAt: null, RevokedAt: null } next && next.ExpiresAt > now
+                    && _store.Players.TryGetValue(next.PlayerId, out var retrying) && !retrying.IsBot)
+                {
+                    var (again, againExpires) = NewRefreshToken(ctx, retrying.Id, next.FamilyId, userAgent, out var againId);
+                    next.UsedAt = now;
+                    next.ReplacedById = againId;
+                    ctx.RefreshTokens.Update(next);
+                    var (retryAccess, retryAccessExpires) = IssueAccessToken(retrying);
+                    return (retrying, new TokenPair(retryAccess, retryAccessExpires, again, againExpires));
+                }
+
                 // Already exchanged once: someone is replaying it. Treat as theft.
                 reusedFamily = row.FamilyId;
                 return null;

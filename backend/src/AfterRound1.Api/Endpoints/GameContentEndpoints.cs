@@ -43,7 +43,7 @@ public static class GameContentEndpoints
         }
 
         var store = http.RequestServices.GetRequiredService<InMemoryStore>();
-        return store.Players.TryGetValue(id, out var p) && p.IsAdmin ? $"@{p.Username ?? p.Id}" : null;
+        return store.Players.TryGetValue(id, out var p) && p.IsAdmin && p.EmailVerified ? $"@{p.Username ?? p.Id}" : null;
     }
 
     /// <summary>Endpoint filter for both admin route groups: 401 without a valid token, 403 for a token without the admin role.</summary>
@@ -63,10 +63,17 @@ public static class GameContentEndpoints
             return Results.Json(new { code = "ADMIN_REQUIRED", message = "This account is not an admin any more." }, statusCode: 403);
         }
 
+        if (actor is null && (HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method)))
+        {
+            // Opening an admin page (or a link to one) only reads: refused, never scored. A link someone sends must not be able to get a
+            // player suspended for visiting it.
+            return Results.Json(new { code = "ADMIN_REQUIRED", message = "This area is for After Round 1 admins only." }, statusCode: 403);
+        }
+
         if (actor is null)
         {
-            // A signed-in player or guest probing the admin area: points on their fraud score (a curious tap is forgiven; repeated probes
-            // bring an identity check, then a suspension and a ban). Moderation/FraudService.
+            // A signed-in player or guest trying to change something in the admin area: points on their fraud score (a curious tap is
+            // forgiven; repeated attempts bring an identity check, then a suspension). Moderation/FraudService.
             var score = http.RequestServices.GetRequiredService<AfterRound1.Api.Moderation.FraudService>()
                 .Flag(AuthClaims.PlayerId(http.User), AfterRound1.Api.Moderation.FraudService.AdminProbe, "admin_probe", $"{http.Request.Method} {http.Request.Path}", http);
             return score >= AfterRound1.Api.Moderation.FraudService.SuspendAt

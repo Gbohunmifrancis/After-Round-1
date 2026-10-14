@@ -94,7 +94,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     let live = true;
-    const check: Promise<Auth> = useSession.getState().refreshToken
+    // Only an admin account asks the server: a player who opens /admin just gets the sign-in form.
+    const { refreshToken, account } = useSession.getState();
+    const check: Promise<Auth> = refreshToken && account?.isAdmin
       ? admin.whoami().then(
           (r) => ({ status: "in", actor: r.actor, playerId: r.player.id, email: r.account.email }),
           (error) => ({ status: "out", error: error instanceof ApiError && error.status === 401 ? undefined : error }),
@@ -109,7 +111,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (email: string, password: string) => {
     try {
       await login(email, password);
-      // The server decides: a non-admin account that reaches the admin API is banned (and is sent to the banned page).
+      // The server decides (role=admin on the account); a non-admin is only told this area isn't for them.
       const r = await admin.whoami();
       setAuth({ status: "in", actor: r.actor, playerId: r.player.id, email: r.account.email });
     } catch (error) {

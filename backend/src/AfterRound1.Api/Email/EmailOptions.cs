@@ -123,5 +123,11 @@ public sealed class LoginBackoffOptions
     public int AccountFreeFailures { get; set; } = 5;
     public double BaseSeconds { get; set; } = 1;
     public int MaxSeconds { get; set; } = 900;
+
+    /// <summary>
+    /// Cap on the account-wide delay. Anyone can type an email and a wrong password, so a long account-wide delay would let a stranger
+    /// lock the owner out; the per-address delay (up to <see cref="MaxSeconds"/>) is what slows a guesser down.
+    /// </summary>
+    public int AccountMaxSeconds { get; set; } = 60;
     public int ResetAfterMinutes { get; set; } = 1440;
 }

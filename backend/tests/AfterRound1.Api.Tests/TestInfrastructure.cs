@@ -5,6 +5,7 @@ using AfterRound1.Api.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using StackExchange.Redis;
 
@@ -186,6 +187,15 @@ public static class TestAuth
         var doc = await res.Content.ReadFromJsonAsync<JsonElement>();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", doc.GetProperty("accessToken").GetString());
         return (client, doc);
+    }
+
+    /// <summary>Marks the player's email as proved (what a verify code does) and promotes it if it is a listed admin address.</summary>
+    public static void ProveEmail(this WebApplicationFactory<Program> factory, string playerId)
+    {
+        var services = factory.Services;
+        var p = services.GetRequiredService<AfterRound1.Api.Game.PlayerService>().Require(playerId);
+        services.GetRequiredService<AfterRound1.Api.Persistence.PlayerRepository>().Update(p, x => x.EmailVerifiedAt ??= DateTimeOffset.UtcNow);
+        services.GetRequiredService<AfterRound1.Api.Auth.AccountSecurity>().PromoteIfListedAdmin(p);
     }
 
     public static async Task<JsonElement> LoginAsync(this WebApplicationFactory<Program> factory, string email, string password)

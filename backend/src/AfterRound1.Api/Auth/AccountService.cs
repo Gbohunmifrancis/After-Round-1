@@ -212,7 +212,8 @@ public sealed partial class AccountService
             GoogleSub = googleSub,
             EmailVerifiedAt = googleSub is null ? null : now,
             TermsAcceptedAt = now,
-            Role = _admin.IsAdminEmail(email) ? Roles.Admin : Roles.Player,
+            // Never admin at sign-up, even for an address in ADMIN_EMAILS: AccountSecurity.PromoteIfListedAdmin, once it's proved.
+            Role = Roles.Player,
         };
 
         try
@@ -250,7 +251,7 @@ public sealed partial class AccountService
     private Player UpgradeGuest(Player guest, RegisterRequest req, string email, string username, ClientInfo client, string? googleSub = null)
     {
         var now = _clock.UtcNow;
-        var role = _admin.IsAdminEmail(email) ? Roles.Admin : Roles.Player;
+        var role = Roles.Player; // admin only once the address is proved (AccountSecurity.PromoteIfListedAdmin)
         try
         {
             _db.Tx(ctx =>
@@ -431,6 +432,11 @@ public sealed partial class AccountService
             throw new ApiException("GUEST_ROLE", "Guests have no account yet. They get a role by signing up.", 409);
         }
 
+        if (role == Roles.Admin && !target.EmailVerified)
+        {
+            throw new ApiException("EMAIL_NOT_VERIFIED", "That account hasn't verified its email yet. Admins must have a proven address.", 409);
+        }
+
         if (target.Id == actor.Id && role != Roles.Admin)
         {
             throw new ApiException("CANNOT_DEMOTE_SELF", "You can't remove your own admin role. Ask another admin.", 409);
@@ -450,8 +456,15 @@ public sealed partial class AccountService
         {
             if (_store.PlayerIdByEmail.TryGetValue(email, out var id) && _store.Players.TryGetValue(id, out var p) && !p.IsAdmin)
             {
+                if (!p.EmailVerified)
+                {
+                    // Anyone could have signed up with that address: it becomes admin when its owner verifies it.
+                    _log.LogWarning("An ADMIN_EMAILS address has an unverified account; it is promoted once the email is verified");
+                    continue;
+                }
+
                 _players.Update(p, x => x.Role = Roles.Admin);
-                _log.LogWarning("Promoted {Email} to admin (ADMIN_EMAILS)", email);
+                _log.LogWarning("Promoted an ADMIN_EMAILS account to admin");
             }
         }
 
@@ -463,16 +476,29 @@ public sealed partial class AccountService
 
         if (_store.PlayerIdByEmail.TryGetValue(bootEmail, out var existingId) && _store.Players.TryGetValue(existingId, out var existing))
         {
+            if (!existing.EmailVerified)
+            {
+                // Someone signed up with the bootstrap address but never proved it. Only the server's own ADMIN_PASSWORD can claim it:
+                // the stranger's password is replaced and their sessions end. Without ADMIN_PASSWORD it stays an ordinary account.
+                if (string.IsNullOrEmpty(_admin.Password) || _admin.Password.Length < MinPasswordLength)
+                {
+                    _log.LogWarning("ADMIN_EMAIL has an unverified account and ADMIN_PASSWORD is not set; it was not made admin.");
+                    return;
+                }
+
+                var hash = PasswordHasher.Hash(_admin.Password);
+                _players.Update(existing, x =>
+                {
+                    x.PasswordHash = hash;
+                    x.EmailVerifiedAt = _clock.UtcNow;
+                });
+                _security.EndAllSessions(existing.Id, "bootstrap_admin_claimed");
+            }
+
             if (!existing.IsAdmin)
             {
                 _players.Update(existing, x => x.Role = Roles.Admin);
-                _log.LogWarning("Promoted bootstrap admin {Email}", bootEmail);
-            }
-
-            if (!existing.EmailVerified)
-            {
-                // The bootstrap admin's address comes from the server's own configuration.
-                _players.Update(existing, x => x.EmailVerifiedAt = _clock.UtcNow);
+                _log.LogWarning("Promoted the bootstrap admin (ADMIN_EMAIL)");
             }
 
             return;

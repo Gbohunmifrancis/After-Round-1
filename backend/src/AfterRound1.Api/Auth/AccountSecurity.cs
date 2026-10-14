@@ -32,10 +32,12 @@ public sealed class AccountSecurity
     private readonly LoginBackoff _backoff;
     private readonly TokenService _tokens;
     private readonly AccountOptions _o;
+    private readonly AdminOptions _admin;
 
     public AccountSecurity(InMemoryStore store, PlayerRepository players, Db db, ISystemClock clock, OtpService otp, EmailService email, LoginBackoff backoff,
-        TokenService tokens, IOptions<AccountOptions> options)
+        TokenService tokens, IOptions<AccountOptions> options, IOptions<AdminOptions> admin)
     {
+        _admin = admin.Value;
         _store = store;
         _players = players;
         _db = db;
@@ -91,6 +93,7 @@ public sealed class AccountSecurity
 
         _otp.Consume(p.Id, OtpService.VerifyEmail, code);
         _players.Update(p, x => x.EmailVerifiedAt = _clock.UtcNow);
+        PromoteIfListedAdmin(p);
         return p;
     }
 
@@ -136,7 +139,7 @@ public sealed class AccountSecurity
             PasswordHasher.Verify(Guid.NewGuid().ToString("N"), DummyHash);
         }
 
-        _otp.Consume(p?.Id, OtpService.ResetPassword, code);
+        _otp.Consume(p?.Id, OtpService.ResetPassword, code, uniform: true);
         var now = _clock.UtcNow;
         var hash = PasswordHasher.Hash(newPassword!);
         _db.Tx(_ =>
@@ -152,7 +155,23 @@ public sealed class AccountSecurity
         });
         _tokens.RevokeAllFor(p!.Id, "password_reset");
         _backoff.Reset(email);
+        PromoteIfListedAdmin(p);
         return p;
+    }
+
+    /// <summary>Ends every signed-in session of the account (all refresh tokens); access tokens run out on their own.</summary>
+    public void EndAllSessions(string playerId, string reason) => _tokens.RevokeAllFor(playerId, reason);
+
+    /// <summary>
+    /// An address listed in ADMIN_EMAILS / ADMIN_EMAIL becomes admin only once its owner has proved it (a verify or reset code, so the
+    /// email reached them). Signing up with the address alone is never enough: anyone can type it.
+    /// </summary>
+    public void PromoteIfListedAdmin(Player p)
+    {
+        if (!p.IsAdmin && !p.IsGuest && !p.IsBot && p.EmailVerified && p.EmailNormalized is { Length: > 0 } email && _admin.IsAdminEmail(email))
+        {
+            _players.Update(p, x => x.Role = Roles.Admin);
+        }
     }
 
     /// <summary>Throws 403 <c>EMAIL_NOT_VERIFIED</c> (guests: <c>ACCOUNT_REQUIRED</c>) unless the account's email is verified.</summary>

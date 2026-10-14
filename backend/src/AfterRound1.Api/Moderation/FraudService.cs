@@ -142,7 +142,7 @@ public sealed partial class FraudService
             _services.GetRequiredService<ModerationService>().SuspendBySystem(p, reason);
             if (http is not null)
             {
-                _services.GetRequiredService<BanService>().BanClient(http, p.Id, reason);
+                _services.GetRequiredService<BanService>().BanClient(http, p.Id, reason, includeIp: false);
             }
         }
         catch (Exception ex)

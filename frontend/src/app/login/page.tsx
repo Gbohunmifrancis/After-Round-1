@@ -45,12 +45,28 @@ export default function LoginPage() {
 
 type Mode = "create" | "login";
 
+/**
+ * Where to go after signing in: only a page on this site. The value is resolved like the browser will resolve it ("/\t/evil.com"
+ * and "//evil.com" leave the site once tabs and newlines are dropped), and anything that lands on another origin is refused, so a
+ * phishing link can't use the real sign-in page to send people elsewhere.
+ */
+function safeNext(raw: string | null): string {
+  if (!raw || !raw.startsWith("/") || /[\u0000-\u001f\u007f\\]/.test(raw)) return "/";
+  const base = "https://after-round-1.invalid";
+  let url: URL;
+  try {
+    url = new URL(raw, base);
+  } catch {
+    return "/";
+  }
+  if (url.origin !== base || url.pathname.startsWith("/login")) return "/";
+  return url.pathname + url.search + url.hash;
+}
+
 function Login() {
   const router = useRouter();
   const params = useSearchParams();
-  // Only paths on this site: "//host" and "/\\host" would leave the site (an open redirect a phishing link could use).
-  const rawNext = params.get("next");
-  const next = rawNext && /^\/(?![\/\\])/.test(rawNext) && !rawNext.startsWith("/login") ? rawNext : "/";
+  const next = safeNext(params.get("next"));
   const session = useSession();
   // No sign-in screens inside Lagos Life (Vatar's rule): its own sign-in takes over.
   useEffect(() => {

@@ -80,8 +80,11 @@ public class GoogleSignInTests : IClassFixture<GoogleFactory>
         Assert.Equal(HttpStatusCode.OK, linked.StatusCode);
         Assert.Equal(session.GetProperty("player").GetProperty("id").GetString(),
             (await linked.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("player").GetProperty("id").GetString());
-        // The password still works.
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = AppFactory.Password })).StatusCode);
+        // Nobody had proved that address was theirs: whoever set the password (it could be someone who signed up with the victim's
+        // email first) loses it, and their sessions end.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = AppFactory.Password })).StatusCode);
+        var oldRefresh = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = session.GetProperty("refreshToken").GetString() });
+        Assert.Equal(HttpStatusCode.Unauthorized, oldRefresh.StatusCode);
 
         var bad = await client.PostAsJsonAsync("/api/v1/auth/google", new { credential = "forged" });
         Assert.Equal("GOOGLE_TOKEN_INVALID", await TestAuth.CodeOf(bad));

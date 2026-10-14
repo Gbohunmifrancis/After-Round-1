@@ -163,8 +163,22 @@ public sealed partial class AccountService
         }
 
         _fraud?.RequireCheckPassed(player);
+        // An email account nobody ever proved was theirs: Google has just proved the address belongs to this person, so whoever set
+        // the password (possibly someone who signed up with their address first) loses it, and every session they hold ends. The
+        // owner can set a password again with "Forgot password".
+        var unproven = player.GoogleSub is null && !player.EmailVerified;
+        if (unproven)
+        {
+            _security.EndAllSessions(player.Id, "google_claimed_unverified_email");
+        }
+
         _players.Update(player, p =>
         {
+            if (unproven)
+            {
+                p.PasswordHash = null;
+            }
+
             p.GoogleSub = google.Sub;
             // Google has checked the address, so it counts as verified here too.
             p.EmailVerifiedAt ??= now;
