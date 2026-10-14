@@ -36,7 +36,7 @@ function useWidth<T extends HTMLElement>() {
   return [ref, w] as const;
 }
 
-export const fmtInt = (n: number) => Math.round(n).toLocaleString();
+export const fmtInt = (n: number) => Math.round(n).toLocaleString("en-NG");
 export const compact = (n: number) =>
   Math.abs(n) >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M` : Math.abs(n) >= 10_000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}K` : fmtInt(n);
 
@@ -288,13 +288,13 @@ export function PairedBars({ rows, a, b }: { rows: { label: string; a: number; b
       <Legend series={[{ key: "a", ...a }, { key: "b", ...b }]} kind="bar" />
       <ul className="space-y-1.5">
         {rows.map((r) => (
-          <li key={r.label} className="grid grid-cols-[minmax(0,9rem)_1fr] items-center gap-2" title={`${r.label}: ${r.a.toLocaleString()} ${a.label.toLowerCase()}, ${r.b.toLocaleString()} ${b.label.toLowerCase()}`}>
+          <li key={r.label} className="grid grid-cols-[minmax(0,9rem)_1fr] items-center gap-2" title={`${r.label}: ${r.a.toLocaleString("en-NG")} ${a.label.toLowerCase()}, ${r.b.toLocaleString("en-NG")} ${b.label.toLowerCase()}`}>
             <span className="truncate text-[11px] font-bold text-cream/80">{r.label}</span>
             <span className="space-y-[2px]">
               {[{ v: r.a, c: a.color }, { v: r.b, c: b.color }].map((z, k) => (
                 <span key={k} className="flex items-center gap-1.5">
                   <span className="h-2.5 rounded-r-[4px]" style={{ width: `${Math.max(z.v > 0 ? 1.5 : 0, (z.v / max) * 85)}%`, background: z.c }} />
-                  <span className="digits text-[10px] font-black text-cream/80">{z.v.toLocaleString()}</span>
+                  <span className="digits text-[10px] font-black text-cream/80">{z.v.toLocaleString("en-NG")}</span>
                 </span>
               ))}
             </span>
@@ -367,7 +367,7 @@ export function DataTable({ rows, caption }: { rows: Record<string, unknown>[]; 
             <tr key={i} className="border-t border-white/5">
               {cols.map((c) => (
                 <td key={c} className={`whitespace-nowrap px-2 py-1 font-bold ${typeof r[c] === "number" ? "digits text-right text-soft" : "text-cream/85"}`}>
-                  {typeof r[c] === "number" ? (r[c] as number).toLocaleString() : String(r[c] ?? "—")}
+                  {typeof r[c] === "number" ? (r[c] as number).toLocaleString("en-NG") : String(r[c] ?? "—")}
                 </td>
               ))}
             </tr>

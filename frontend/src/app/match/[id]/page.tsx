@@ -38,6 +38,7 @@ import { useIsGuest, usePrefs, useSession } from "@/lib/session";
 import type { GameEvent, MatchPlayerView, MatchView, PowerUseView } from "@/lib/types";
 import type { TableReveal, TableSeat } from "@/three/TableScene";
 import type { RevealStage, TablePhase } from "@/three/TableWorld";
+import { useConfirm } from "@/components/ConfirmSheet";
 
 const TableScene = dynamic(() => import("@/three/TableScene").then((m) => m.TableScene), {
   ssr: false,
@@ -185,8 +186,16 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const vatar = useInVatar();
   const ctl = useMatch(me ? id : null);
   const { match, mine } = ctl;
+  const [confirmSheet, askConfirm] = useConfirm();
   const leaveMatch = async () => {
-    if (confirm("Leave the match? You will forfeit it.")) {
+    const sure = await askConfirm({
+      title: "Leave the match?",
+      message: "You'll forfeit it: it counts as a loss.",
+      confirm: "Leave match",
+      cancel: "Keep playing",
+      destructive: true,
+    });
+    if (sure) {
       try {
         await ctl.leave();
         router.push("/");
@@ -532,6 +541,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 
   return (
     <Shell nav={false} className="!px-3 md:!max-w-xl" backdrop={backdrop} deferCelebrations={!finished || (!!match.result?.story && storySettled !== match.matchId)}>
+      {confirmSheet}
       {/* Match HUD */}
       <header className="flex items-center justify-between gap-2">
         {match.story ? (
@@ -552,7 +562,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             <div className="heading text-lg leading-tight">
               Round {match.roundIndex || "–"}
               {match.maxRounds && !elimination ? <span className="text-cream/60"> of {match.maxRounds}</span> : null}
-              <span className="text-cream/60"> · {boardMin}–{boardMax}</span>
+              <span className="whitespace-nowrap text-cream/60"> · {boardMin}–{boardMax}</span>
             </div>
           </div>
           )
@@ -570,14 +580,17 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
               <SoundToggles compact />
               {!watching && !finished && (
                 <button className="icon-btn" onClick={leaveMatch} aria-label="Leave match" title="Leave match">
-                  <Icon name="x" size={18} />
+                  <Icon name="logout" size={18} />
                 </button>
               )}
             </>
           ) : (
             <>
               <SoundToggles />
-              <RefreshButton />
+              {/* Hidden on the narrowest phones, where it pushed past the screen edge (the match refreshes by itself). */}
+              <span className="hidden min-[360px]:contents">
+                <RefreshButton />
+              </span>
             </>
           )}
         </div>

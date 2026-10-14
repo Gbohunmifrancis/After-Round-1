@@ -81,7 +81,7 @@ export function CharacterTeaser() {
               <LockBadge />
             </span>
             <span className="mt-1 line-clamp-1 text-[11px] font-black">{c.name}</span>
-            <span className="text-[10px] font-bold text-yellow">{c.priceGameCoins.toLocaleString()} coins</span>
+            <span className="text-[10px] font-bold text-yellow">{c.priceGameCoins.toLocaleString("en-NG")} coins</span>
           </li>
         ))}
       </ul>
@@ -181,7 +181,7 @@ export function PictureChooser({ open, onClose, onSaved }: { open: boolean; onCl
               <p className="mb-2 text-[11px] text-muted">Unlock in the Shop to use their picture</p>
               <ul className="flex flex-wrap gap-2">
                 {locked.map((c) => (
-                  <li key={c.characterId} title={`${c.name}: ${c.unlock ? "earned, not sold" : `${c.priceGameCoins.toLocaleString()} coins`}`} className="relative">
+                  <li key={c.characterId} title={`${c.name}: ${c.unlock ? "earned, not sold" : `${c.priceGameCoins.toLocaleString("en-NG")} coins`}`} className="relative">
                     <img src={mediaUrl(c.src)} alt={c.name} className="h-12 w-12 rounded-full object-cover opacity-55 grayscale" />
                     <LockBadge size={18} />
                   </li>

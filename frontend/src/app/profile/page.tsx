@@ -21,6 +21,7 @@ import { sfx } from "@/lib/sound";
 import { useIsGuest, useSession } from "@/lib/session";
 import { useInVatar } from "@/lib/vatar";
 import type { DailyRewardStatus, LedgerEntry, MatchHistoryItem } from "@/lib/types";
+import { fmtInt } from "@/lib/format";
 
 export default function ProfilePage() {
   const { player, balance, setPlayer, account } = useSession();
@@ -76,7 +77,7 @@ export default function ProfilePage() {
           <LevelRing size={96} progress={progress} level={player.level} avatarId={player.avatarId} name={player.displayName} />
           <div className="min-w-0 flex-1">
             <input value={name} onChange={(e) => playerId && setDraft({ forId: playerId, value: e.target.value })} onBlur={() => save()} maxLength={24} className="field !h-11 !text-lg" aria-label="Display name" />
-            <div className="mt-1 text-xs font-bold text-muted">
+            <div className="mt-1 truncate text-xs font-bold text-muted">
               {player.username ? `@${player.username}` : guest ? "Guest · no account yet" : ""} {saved && <span className="text-green-glow">· saved</span>}
             </div>
             <div className="xpbar mt-2">
@@ -122,7 +123,7 @@ export default function ProfilePage() {
         <div className="mt-2 flex items-center gap-3 rounded-xl bg-ink-deep/60 px-3 py-2">
           <i className="star" style={{ ["--s" as string]: "1.6rem" }} />
           <span className="flex-1 text-sm font-bold">Round Points · rank, never sold</span>
-          <b className="heading text-xl">{balance?.roundPoints ?? 0}</b>
+          <b className="heading text-xl">{fmtInt(balance?.roundPoints)}</b>
         </div>
         <div className="mt-2 flex items-center gap-3 rounded-xl bg-ink-deep/60 px-3 py-2">
           <i className="coin" style={{ ["--s" as string]: "1.6rem" }} />
@@ -211,7 +212,7 @@ export default function ProfilePage() {
                 </span>
                 <b className={plus ? "text-green-glow" : "text-coral"}>
                   {plus ? "+" : "−"}
-                  {e.amount} {e.currency === "RoundPoints" ? "RP" : "coins"}
+                  {fmtInt(e.amount)} {e.currency === "RoundPoints" ? "RP" : "coins"}
                 </b>
               </li>
             );
@@ -244,7 +245,7 @@ export default function ProfilePage() {
       )}
       <Modal open={confirmLeave} onClose={() => setConfirmLeave(false)} title={<h2 className="title-3d coral text-3xl">Leave as guest?</h2>}>
         <p className="text-sm font-bold text-cream/90">{GUEST_DISCLAIMER}</p>
-        <p className="mt-2 text-sm font-bold text-coral">Leaving now loses your {balance?.gameCoinsAvailable?.toLocaleString() ?? 0} coins and your progress for good.</p>
+        <p className="mt-2 text-sm font-bold text-coral">Leaving now loses your {balance?.gameCoinsAvailable?.toLocaleString("en-NG") ?? 0} coins and your progress for good.</p>
         <button className="btn3d mt-4 w-full" onClick={() => router.push("/login?mode=create&next=/profile")}>
           <Icon name="user" size={20} /> Sign up and keep them
         </button>

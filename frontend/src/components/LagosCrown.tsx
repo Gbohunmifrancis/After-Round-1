@@ -78,8 +78,8 @@ export function LagosCrownCard({ preview }: { preview?: LagosCrownView } = {}) {
         </div>
         <div className="heading truncate text-lg leading-tight">{crown.prize.owned ? `Defend your crown` : `Win ${crown.prize.name} free`}</div>
         <div className="truncate text-[11px] font-bold text-muted">
-          {me ? `You're #${me.rank} with ${me.roundPoints.toLocaleString()} RP` : "Beat real players to get on the board"}
-          {crown.top[0] && crown.top[0].playerId !== me?.playerId ? ` · #1 has ${crown.top[0].roundPoints.toLocaleString()}` : ""}
+          {me ? `You're #${me.rank} with ${me.roundPoints.toLocaleString("en-NG")} RP` : "Beat real players to get on the board"}
+          {crown.top[0] && crown.top[0].playerId !== me?.playerId ? ` · #1 has ${crown.top[0].roundPoints.toLocaleString("en-NG")}` : ""}
         </div>
       </div>
       <span className="heading text-2xl" style={{ color: LL.gold }} aria-hidden>
@@ -108,7 +108,7 @@ export function LagosCrownBanner({ crown }: { crown: LagosCrownView | null }) {
           <div className="eyebrow" style={{ color: LL.gold }}>This week&apos;s prize</div>
           <div className="title-3d gold truncate text-2xl leading-none">{prize.name}</div>
           <div className="mt-1 text-[11px] font-bold text-cream/80">
-            Lagos Life exclusive · <i className="coin" style={{ ["--s" as string]: "0.85rem" }} aria-hidden /> {prize.priceGameCoins.toLocaleString()} in the shop
+            Lagos Life exclusive · <i className="coin" style={{ ["--s" as string]: "0.85rem" }} aria-hidden /> {prize.priceGameCoins.toLocaleString("en-NG")} in the shop
           </div>
           <div className="mt-1 flex flex-wrap gap-1">
             {prize.powers.map((p) => (
@@ -128,14 +128,14 @@ export function LagosCrownBanner({ crown }: { crown: LagosCrownView | null }) {
         </div>
         <div className="rounded-2xl p-2" style={{ background: "rgba(0,0,0,.35)" }}>
           <div className="heading text-xl" style={{ color: LL.mint }}>{me ? `#${me.rank}` : "—"}</div>
-          <div className="text-[10px] font-bold uppercase tracking-wider text-muted">{me ? `${me.roundPoints.toLocaleString()} RP` : "not on the board yet"}</div>
+          <div className="text-[10px] font-bold uppercase tracking-wider text-muted">{me ? `${me.roundPoints.toLocaleString("en-NG")} RP` : "not on the board yet"}</div>
         </div>
       </div>
 
       <p className="mt-3 text-[11px] font-bold leading-snug text-cream/80">
         Be number one on the Lagos Life board when the week ends and {prize.name} is yours free
-        {prize.owned ? ` (you have them already, so the crown pays ${crown.repeatWinnerCoins.toLocaleString()} coins)` : ""}. Only Round Points from matches
-        against real players count, at least {crown.minScore.toLocaleString()} to win. Bots don&apos;t count.
+        {prize.owned ? ` (you have them already, so the crown pays ${crown.repeatWinnerCoins.toLocaleString("en-NG")} coins)` : ""}. Only Round Points from matches
+        against real players count, at least {crown.minScore.toLocaleString("en-NG")} to win. Bots don&apos;t count.
       </p>
 
       {crown.winners.length > 0 && (
@@ -148,7 +148,7 @@ export function LagosCrownBanner({ crown }: { crown: LagosCrownView | null }) {
                 <Avatar id={w.avatarId} name={w.displayName} size={22} />
                 <span className="min-w-0 flex-1 truncate font-black">{w.displayName}</span>
                 <span className="text-muted">
-                  {w.week} · {w.score.toLocaleString()} RP
+                  {w.week} · {w.score.toLocaleString("en-NG")} RP
                 </span>
               </li>
             ))}

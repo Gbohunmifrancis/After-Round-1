@@ -188,7 +188,7 @@ function Num({ label, v, color }: { label: string; v: number; color?: string }) 
   return (
     <div>
       <div className="title-3d digits text-xl leading-none" style={color ? { color } : undefined}>
-        {v.toLocaleString()}
+        {v.toLocaleString("en-NG")}
       </div>
       <div className="mt-0.5 text-[9px] font-black uppercase tracking-wider text-muted">{label}</div>
     </div>

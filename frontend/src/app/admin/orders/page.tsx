@@ -60,7 +60,7 @@ export default function OrdersPage() {
       title: `Refund ${money(o)}?`,
       body: (
         <>
-          Asks Bachs to return the money for order <code className="text-[11px]">{o.id}</code>. The {o.coinsGranted.toLocaleString()} coins it granted are reversed when the refund webhook arrives. This can&apos;t be undone.
+          Asks Bachs to return the money for order <code className="text-[11px]">{o.id}</code>. The {o.coinsGranted.toLocaleString("en-NG")} coins it granted are reversed when the refund webhook arrives. This can&apos;t be undone.
         </>
       ),
       confirmLabel: "Request refund",
@@ -127,7 +127,7 @@ export default function OrdersPage() {
               </div>
               <div className="mt-1.5 grid gap-x-4 gap-y-0.5 text-[11px] font-bold text-muted sm:grid-cols-3">
                 <span className="truncate">
-                  {o.productId} · <span className="text-soft">{o.coinsGranted.toLocaleString()}</span> coins granted
+                  {o.productId} · <span className="text-soft">{o.coinsGranted.toLocaleString("en-NG")}</span> coins granted
                 </span>
                 <span className="truncate font-mono" title={o.playerId}>
                   player {o.playerId}

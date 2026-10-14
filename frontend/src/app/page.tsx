@@ -205,7 +205,8 @@ export default function HomePage() {
     <Shell hud>
       <h1 className="sr-only">After Round 1</h1>
       {/* Hero with live 3D backdrop */}
-      <section className="relative -mx-4 h-[330px] overflow-hidden">
+      {/* Shorter on short screens and inside Lagos Life's frame, so Play Now is always above the bottom bar on first view. */}
+      <section className={`relative -mx-4 overflow-hidden ${vatar ? "h-[104px]" : "h-[min(330px,36dvh)]"}`}>
         {/* Lite mode: no 3D backdrop (its engine is never downloaded); otherwise it loads once the page is idle. */}
         {!lite && idle && <LobbyScene className="absolute inset-0" reducedMotion={reduced} board={false} hands={4} />}
         <Spotlight />
@@ -222,7 +223,7 @@ export default function HomePage() {
           </svg>
         </span>
         <span>
-          <span className="label-shadow block leading-none">Play Now</span>
+          <span className="label-shadow block leading-none">Play now</span>
           <span className="sub">Jump into a game</span>
         </span>
         <span className="ml-auto mr-1 text-3xl" aria-hidden>
@@ -233,12 +234,12 @@ export default function HomePage() {
       <div className="mt-4 grid grid-cols-2 gap-3">
         <Link href="/room/new" className="btn3d yellow !h-auto flex-col !items-start !py-3 text-left">
           <Icon name="users" size={26} />
-          <span className="block leading-none">Create Room</span>
+          <span className="block leading-none">Create a room</span>
           <span className="sub">Host a game</span>
         </Link>
         <button className="btn3d blue !h-auto flex-col !items-start !py-3 text-left" data-sfx="open" onClick={() => setJoinOpen(true)}>
           <Icon name="grid" size={26} />
-          <span className="block leading-none">Join with Code</span>
+          <span className="block leading-none">Join with a code</span>
           <span className="sub">Enter a room code</span>
         </button>
       </div>
@@ -375,7 +376,7 @@ export default function HomePage() {
 
       <GetTheApp className="mt-6" />
 
-      <Modal open={joinOpen} onClose={() => setJoinOpen(false)} title={<h2 className="title-3d text-3xl">Join with Code</h2>}>
+      <Modal open={joinOpen} onClose={() => setJoinOpen(false)} title={<h2 className="title-3d text-3xl">Join with a code</h2>}>
         <form onSubmit={join}>
           <p className="mb-3 text-sm text-muted">Abeg enter the 6-letter room code your friend shared.</p>
           <input

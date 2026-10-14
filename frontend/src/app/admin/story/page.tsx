@@ -82,7 +82,7 @@ function Stat({ label, value, color }: { label: string; value: number | string; 
   return (
     <div className="rounded-2xl bg-ink-deep/60 px-3 py-2 text-center">
       <div className="title-3d digits text-2xl leading-none" style={color ? { color } : undefined}>
-        {typeof value === "number" ? value.toLocaleString() : value}
+        {typeof value === "number" ? value.toLocaleString("en-NG") : value}
       </div>
       <div className="mt-0.5 text-[9px] font-black uppercase tracking-wider text-muted">{label}</div>
     </div>
@@ -181,7 +181,7 @@ function Num({ label, v, color }: { label: string; v: number | string; color?: s
   return (
     <div>
       <div className="title-3d digits text-lg leading-none" style={color ? { color } : undefined}>
-        {typeof v === "number" ? v.toLocaleString() : v}
+        {typeof v === "number" ? v.toLocaleString("en-NG") : v}
       </div>
       <div className="mt-0.5 text-[9px] font-black uppercase tracking-wider text-muted">{label}</div>
     </div>

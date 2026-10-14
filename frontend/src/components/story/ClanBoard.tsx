@@ -98,12 +98,12 @@ export function ClanBoard() {
                   {r.isMine && <span className="ml-1.5 rounded-full bg-green-glow px-1.5 align-middle text-[9px] font-black uppercase text-ink">Yours</span>}
                 </div>
                 <div className="flex items-center gap-1 text-[11px] font-bold text-muted">
-                  <Icon name="users" size={12} /> {r.members.toLocaleString()} champion{r.members === 1 ? "" : "s"}
+                  <Icon name="users" size={12} /> {r.members.toLocaleString("en-NG")} champion{r.members === 1 ? "" : "s"}
                 </div>
               </div>
               <div className="relative flex items-center gap-1">
                 <img src="/assets/story/ui/star.webp" alt="" className="h-5 w-5" draggable={false} />
-                <b className="title-3d digits gold text-2xl leading-none">{r.score.toLocaleString()}</b>
+                <b className="title-3d digits gold text-2xl leading-none">{r.score.toLocaleString("en-NG")}</b>
               </div>
             </li>
           ))}

@@ -14,6 +14,7 @@ import { useIsGuest, useSession } from "@/lib/session";
 import type { LeaderboardRow, LeaderboardView } from "@/lib/types";
 import { useInVatar } from "@/lib/vatar";
 import { LoadError } from "@/components/LoadError";
+import { fmtInt } from "@/lib/format";
 
 /** Scopes as the server names them (the "leaderboard:{scope}" topics push "weekly", "season" and "all-time"). */
 const SCOPES = [
@@ -142,7 +143,7 @@ function Leaderboard() {
               <div className="heading truncate">You · guest</div>
               <div className="text-[11px] font-bold text-muted">{board?.me ? `You'd be #${board.me.rank} this period. Sign up and your points come with you.` : "Win rounds to earn Round Points. Guests aren't on the board."}</div>
             </div>
-            <div className="heading text-lg text-yellow">{board?.me?.roundPoints ?? balance?.roundPoints ?? 0} RP</div>
+            <div className="heading text-lg text-yellow">{fmtInt(board?.me?.roundPoints ?? balance?.roundPoints)} RP</div>
           </div>
           <Link href="/login?mode=create&next=/leaderboard" className="btn3d sm mt-2 w-full" data-sfx="none">
             Sign up to claim your spot
@@ -152,17 +153,17 @@ function Leaderboard() {
 
       {!guest && board?.me && board.me.rank > (board?.rows.length ?? 0) && (
         <div className="panel flat mt-4 flex items-center gap-3 p-3 !shadow-[0_0_0_2px_#2ed38f]">
-          <span className="heading w-10 text-center text-xl text-yellow">#{board.me.rank}</span>
+          <span className="heading min-w-10 text-center text-xl tabular-nums text-yellow">#{fmtInt(board.me.rank)}</span>
           <Avatar id={board.me.avatarId} name={board.me.displayName} size={38} bot={board.me.isBot} />
           <div className="heading flex-1">You</div>
-          <div className="heading text-lg text-yellow">{board.me.roundPoints} RP</div>
+          <div className="heading text-lg text-yellow">{fmtInt(board.me.roundPoints)} RP</div>
         </div>
       )}
 
       <ol className="stagger mt-3 space-y-2">
         {rest.map((r) => (
           <li key={r.playerId} className={`panel flat flex items-center gap-3 p-3 ${r.playerId === player?.id ? "!shadow-[0_0_0_2px_#2ed38f]" : ""}`}>
-            <span className="heading w-10 text-center text-lg text-cream/70">#{r.rank}</span>
+            <span className="heading min-w-10 text-center text-lg tabular-nums text-cream/70">#{fmtInt(r.rank)}</span>
             <Avatar id={r.avatarId} name={r.displayName} size={38} bot={r.isBot} ring={r.isBot ? "#c79bff" : undefined} />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
@@ -177,7 +178,7 @@ function Leaderboard() {
               </div>
             </div>
             <div className="heading flex items-center gap-1 text-lg text-yellow">
-              <i className="star" style={{ ["--s" as string]: "1rem" }} /> {r.roundPoints}
+              <i className="star" style={{ ["--s" as string]: "1rem" }} /> {fmtInt(r.roundPoints)}
             </div>
           </li>
         ))}
@@ -208,7 +209,7 @@ function Podium({ row, place, me }: { row: LeaderboardRow; place: number; me: bo
       <Avatar id={row.avatarId} name={row.displayName} size={place === 1 ? 70 : 56} bot={row.isBot} ring={me ? "#2ed38f" : row.isBot ? "#c79bff" : place === 1 ? "#f6c744" : "#fff9ee"} />
       <span className="mt-1 w-full truncate text-center text-xs font-black">{me ? "You" : row.displayName}</span>
       {row.isBot && <BotChip />}
-      <span className="heading text-sm text-yellow">{row.roundPoints} RP</span>
+      <span className="heading text-sm text-yellow">{fmtInt(row.roundPoints)} RP</span>
       <div className={`relative mt-1 flex w-full ${h} items-start justify-center rounded-t-2xl bg-gradient-to-b ${tone} pt-2 shadow-[inset_0_2px_0_rgba(255,255,255,.5),0_8px_20px_rgba(0,0,0,.5)]`} style={{ transform: "perspective(400px) rotateX(8deg)" }}>
         <span className="title-3d digits text-5xl">{place}</span>
       </div>

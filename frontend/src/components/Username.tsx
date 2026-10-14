@@ -48,8 +48,8 @@ export function usernameHint(raw: string, check: UsernameCheck | null, opts: { s
   if (check.code === "USERNAME_PREMIUM")
     return {
       text: opts.signup
-        ? `Premium name · ${check.priceGameCoins?.toLocaleString() ?? "?"} coins. Sign up with another name, then buy @${name} from your profile.`
-        : `Premium name · ${check.priceGameCoins?.toLocaleString() ?? "?"} coins.`,
+        ? `Premium name · ${check.priceGameCoins?.toLocaleString("en-NG") ?? "?"} coins. Sign up with another name, then buy @${name} from your profile.`
+        : `Premium name · ${check.priceGameCoins?.toLocaleString("en-NG") ?? "?"} coins.`,
       tone: "gold",
     };
   if (check.code === "USERNAME_RESERVED") return { text: "That name is reserved. Try another one.", tone: "bad" };
@@ -128,7 +128,7 @@ export function UsernameCard() {
     <section className="panel mt-4 p-4" aria-label="Username">
       <div className="flex items-center justify-between">
         <h2 className="eyebrow">Username</h2>
-        <span className="heading text-lg">{player.username ? `@${player.username}` : <span className="text-muted">no tag yet</span>}</span>
+        <span className="heading ml-2 min-w-0 truncate text-lg">{player.username ? `@${player.username}` : <span className="text-muted">no tag yet</span>}</span>
       </div>
       <p className="mt-1 text-[11px] font-bold text-muted">
         {guest ? "Guests don't have a username yet: pick one when you sign up. Premium names (game words, famous names) are bought with Game Coins once you have an account." : "Usernames are unique. Change to any free name, or buy a premium one (game words, famous names) with Game Coins."}
@@ -160,9 +160,9 @@ export function UsernameCard() {
       {price !== null && (
         <button className="btn3d yellow mt-3 w-full !h-auto flex-col !py-2.5" onClick={buy} disabled={busy || (!guest && coins < price)} data-sfx="none">
           <span className="flex items-center gap-2">
-            <i className="coin" style={{ ["--s" as string]: "1.3rem" }} /> {busy ? "Buying…" : `Buy @${check!.username} for ${price.toLocaleString()} coins`}
+            <i className="coin" style={{ ["--s" as string]: "1.3rem" }} /> {busy ? "Buying…" : `Buy @${check!.username} for ${price.toLocaleString("en-NG")} coins`}
           </span>
-          <span className="sub">{coins < price ? `You have ${coins.toLocaleString()} · ${(price - coins).toLocaleString()} more needed` : "It replaces your current tag"}</span>
+          <span className="sub">{coins < price ? `You have ${coins.toLocaleString("en-NG")} · ${(price - coins).toLocaleString("en-NG")} more needed` : "It replaces your current tag"}</span>
         </button>
       )}
       {done && <p role="status" className="mt-2 rounded-xl bg-green/20 px-3 py-2 text-sm font-black text-green-glow">{done}</p>}
@@ -181,7 +181,7 @@ export function UsernameCard() {
                   <span className="font-black">@{n.name}</span>
                   <span className="flex items-center gap-0.5 text-yellow">
                     <i className="coin" style={{ ["--s" as string]: "0.85rem" }} />
-                    {n.priceGameCoins.toLocaleString()}
+                    {n.priceGameCoins.toLocaleString("en-NG")}
                   </span>
                 </button>
               </li>

@@ -131,7 +131,7 @@ export default function UsernamesPage() {
               <div className="flex items-center gap-3">
                 <div className="relative flex-1">
                   <i className="coin pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" style={{ ["--s" as string]: "18px" }} />
-                  <input className="field !h-11 !pl-10" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} placeholder={CLASS_INFO[newCls].price.toLocaleString()} aria-label="Price in Game Coins" />
+                  <input className="field !h-11 !pl-10" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} placeholder={CLASS_INFO[newCls].price.toLocaleString("en-NG")} aria-label="Price in Game Coins" />
                 </div>
                 <label className="flex items-center gap-2 text-xs font-black">
                   For sale <Toggle on={forSale} onChange={setForSale} label="For sale" />
@@ -188,7 +188,7 @@ export default function UsernamesPage() {
               </div>
               <ul className="space-y-1.5">
                 {shown.slice(0, limit).map((r) => (
-                  <Row key={r.name} r={r} busy={busy === r.name} onSale={(v) => toggleSale(r, v)} onRelease={() => release(r)} onPrice={(p) => save({ name: r.name, class: r.class, priceGameCoins: p, forSale: r.forSale }, "@{name} now costs " + p.toLocaleString() + " coins.").catch(() => undefined)} />
+                  <Row key={r.name} r={r} busy={busy === r.name} onSale={(v) => toggleSale(r, v)} onRelease={() => release(r)} onPrice={(p) => save({ name: r.name, class: r.class, priceGameCoins: p, forSale: r.forSale }, "@{name} now costs " + p.toLocaleString("en-NG") + " coins.").catch(() => undefined)} />
                 ))}
               </ul>
               {shown.length > limit && (

@@ -8,7 +8,7 @@ export function BackButton() {
   const router = useRouter();
   return (
     <button
-      className="icon-btn !bg-gradient-to-b !from-green !to-green-deep"
+      className="icon-btn shrink-0 !bg-gradient-to-b !from-green !to-green-deep"
       aria-label="Back"
       data-sfx="close"
       onClick={() => (window.history.length > 1 ? router.back() : router.push("/"))}

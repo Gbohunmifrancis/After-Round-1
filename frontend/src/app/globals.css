@@ -952,3 +952,9 @@ a {
     display: none;
   }
 }
+/* The smallest phones (320 px): the points pill gives way so the coins and their "+" stay on screen (points are on the profile). */
+@media (max-width: 359px) {
+  .hud .hud-rp {
+    display: none;
+  }
+}

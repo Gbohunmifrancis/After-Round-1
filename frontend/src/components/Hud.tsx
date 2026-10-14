@@ -73,7 +73,7 @@ export function Hud({ onMenu, back = false }: { onMenu?: () => void; back?: bool
   const progress = player && player.xpForNextLevel > 0 ? player.xpIntoLevel / player.xpForNextLevel : 0;
 
   return (
-    <header className="hud sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-2 bg-gradient-to-b from-ink-deep/95 via-ink-deep/80 to-transparent px-4 pb-3 pt-2">
+    <header className="hud @container sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-2 bg-gradient-to-b from-ink-deep/95 via-ink-deep/80 to-transparent px-4 pb-3 pt-2">
       {back && <BackButton />}
       {onMenu && (
         <button className="icon-btn shrink-0" onClick={onMenu} aria-label="Open menu" data-sfx="open">
@@ -82,7 +82,8 @@ export function Hud({ onMenu, back = false }: { onMenu?: () => void; back?: bool
       )}
       <Link href="/profile" className="flex min-w-[50px] flex-1 items-center gap-2" aria-label="Your profile">
         <LevelRing size={50} progress={progress} level={player?.level ?? 1} avatarId={player?.avatarId ?? "avatar-1"} name={player?.displayName ?? "You"} />
-        <span className="hidden min-w-0 min-[380px]:block">
+        {/* The name and XP only when the header itself has room for them (not squeezed to "O." beside a back button). */}
+        <span className={`hidden min-w-0 ${back ? "" : "@[25rem]:block"}`}>
           <span className="heading block truncate text-[1.05rem] leading-tight">{player?.displayName ?? "…"}</span>
           <span className="xpbar mt-1 block w-full max-w-24">
             <span style={{ width: `${Math.round(progress * 100)}%` }} />
@@ -92,7 +93,7 @@ export function Hud({ onMenu, back = false }: { onMenu?: () => void; back?: bool
           </span>
         </span>
       </Link>
-      <span className="pill" title="Round Points rank you on the leaderboard. Never sold." aria-label={`${balance?.roundPoints ?? 0} Round Points`}>
+      <span className="pill hud-rp" title="Round Points rank you on the leaderboard. Never sold." aria-label={`${balance?.roundPoints ?? 0} Round Points`}>
         <i className="star" style={{ ["--s" as string]: "1.35rem" }} />
         <span className="min-w-6 pr-1 text-[0.95rem]">{short(rp)}</span>
       </span>

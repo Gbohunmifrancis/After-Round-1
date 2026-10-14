@@ -321,7 +321,7 @@ function FeatureUpdate() {
   async function send() {
     const n = audience.data?.recipients ?? 0;
     const ok = await confirm({
-      title: `Send to ${n.toLocaleString()} player${n === 1 ? "" : "s"}?`,
+      title: `Send to ${n.toLocaleString("en-NG")} player${n === 1 ? "" : "s"}?`,
       body: (
         <span>
           <b className="text-yellow">{c.title}</b> goes to {audience.data?.description.toLowerCase()} It can&apos;t be unsent. Every email carries an unsubscribe link.
@@ -334,7 +334,7 @@ function FeatureUpdate() {
     setBusy(true);
     try {
       const sent = await adminAccounts.sendCampaign(forServer);
-      toast(`Queued for ${sent.recipients.toLocaleString()} player(s).`);
+      toast(`Queued for ${sent.recipients.toLocaleString("en-NG")} player(s).`);
       history.setData((h) => [sent, ...(h ?? [])]);
       setC(EMPTY);
     } catch (e) {
@@ -409,7 +409,7 @@ function FeatureUpdate() {
             <p className="mt-2 rounded-xl bg-ink-deep/60 px-3 py-2 text-sm font-bold">
               {audience.data ? (
                 <>
-                  <span className="digits text-lg text-yellow">{audience.data.recipients.toLocaleString()}</span> recipient{audience.data.recipients === 1 ? "" : "s"} · <span className="text-muted">{audience.data.description}</span>
+                  <span className="digits text-lg text-yellow">{audience.data.recipients.toLocaleString("en-NG")}</span> recipient{audience.data.recipients === 1 ? "" : "s"} · <span className="text-muted">{audience.data.description}</span>
                 </>
               ) : audience.error ? (
                 <span className="text-coral">{audience.error instanceof Error ? audience.error.message : "Check the audience."}</span>
@@ -424,7 +424,7 @@ function FeatureUpdate() {
               <Icon name="send" size={16} /> Send test to me
             </button>
             <button className="btn3d sm" disabled={!ready || busy || !audience.data?.recipients} onClick={send}>
-              <Icon name="send" size={16} /> {busy ? "Sending…" : `Send to ${(audience.data?.recipients ?? 0).toLocaleString()}`}
+              <Icon name="send" size={16} /> {busy ? "Sending…" : `Send to ${(audience.data?.recipients ?? 0).toLocaleString("en-NG")}`}
             </button>
           </div>
         </section>

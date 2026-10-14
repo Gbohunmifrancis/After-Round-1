@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Shell, TopBar } from "@/components/Shell";
 import { api } from "@/lib/api";
+import { fmtMoney } from "@/lib/format";
 
 /** Local stand-in for the Bachs hosted checkout page. Only reachable when the API runs with the fake Bachs client. */
 export default function SandboxCheckoutPage() {
@@ -54,7 +55,7 @@ function SandboxCheckout() {
           <div className="flex justify-between">
             <span>Amount</span>
             <b>
-              {currency} {amount}
+              {fmtMoney(amount, currency)}
             </b>
           </div>
         </div>

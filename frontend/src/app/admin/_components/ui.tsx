@@ -44,7 +44,7 @@ export function PageHeader({ eyebrow, title, sub, right }: { eyebrow?: string; t
     <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
         {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-        <h1 className="title-3d text-[2rem] leading-tight sm:text-[2.4rem]">{title}</h1>
+        <h1 className="title-3d text-[2rem] leading-tight [overflow-wrap:anywhere] sm:text-[2.4rem]">{title}</h1>
         {sub && <p className="mt-1 max-w-2xl text-sm font-semibold text-muted">{sub}</p>}
       </div>
       {right && <div className="flex flex-wrap items-center gap-2">{right}</div>}
@@ -210,7 +210,7 @@ export function Coins({ value, size = 16, className = "" }: { value: number; siz
   return (
     <span className={`digits inline-flex items-center gap-1 ${className}`}>
       <i className="coin" style={{ ["--s" as string]: `${size}px` }} />
-      {value.toLocaleString()}
+      {value.toLocaleString("en-NG")}
     </span>
   );
 }

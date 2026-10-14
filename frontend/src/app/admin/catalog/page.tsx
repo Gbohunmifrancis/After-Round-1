@@ -206,7 +206,7 @@ function ItemCard({ item, events, busy, onEdit, onToggle }: { item: CatalogItemV
                   <i key={i} className="coin" style={{ ["--s" as string]: "2.6rem", animationDelay: `${i * 0.2}s` }} />
                 ))}
               </div>
-              <span className="title-3d gold mt-1 text-xl">{item.grantsGameCoins.toLocaleString()}</span>
+              <span className="title-3d gold mt-1 text-xl">{item.grantsGameCoins.toLocaleString("en-NG")}</span>
             </div>
           ) : item.category === "Sound" ? (
             <div className="flex flex-col items-center gap-1 text-yellow">
@@ -251,7 +251,7 @@ function ItemCard({ item, events, busy, onEdit, onToggle }: { item: CatalogItemV
               {item.category === "CoinPack" ? (
                 <span className="digits text-yellow">
                   {item.moneyCurrency === "NGN" || !item.moneyCurrency ? "₦" : `${item.moneyCurrency} `}
-                  {Number(item.priceMoney ?? 0).toLocaleString()}
+                  {Number(item.priceMoney ?? 0).toLocaleString("en-NG")}
                 </span>
               ) : item.defaultOwned ? (
                 <span className="text-xs font-black text-green-glow">Starter</span>

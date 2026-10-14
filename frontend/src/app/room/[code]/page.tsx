@@ -12,6 +12,7 @@ import { gameApi, loadCharacters } from "@/lib/game-api";
 import { useBusy } from "@/lib/busy";
 import { useSession } from "@/lib/session";
 import type { CatalogItemView, PresenceView, RoomView } from "@/lib/types";
+import { useConfirm } from "@/components/ConfirmSheet";
 
 type SlapMode = "Off" | "Practice" | "Stakes";
 
@@ -196,6 +197,7 @@ function RoomLobby({ code }: { code: string }) {
   const [joining, runJoin] = useBusy();
   const [starting, runStart] = useBusy();
   const [leavingNow, setLeavingNow] = useState(false);
+  const [confirmSheet, askConfirm] = useConfirm();
 
   useEffect(() => {
     if (!me) return;
@@ -286,6 +288,7 @@ function RoomLobby({ code }: { code: string }) {
 
   return (
     <Shell hud>
+      {confirmSheet}
       <TopBar title={room?.name ?? "Room"} back="/" />
       {room && (
         <>
@@ -417,8 +420,16 @@ function RoomLobby({ code }: { code: string }) {
           <button
             className="btn btn-ghost mt-2 w-full"
             disabled={leavingNow}
-            onClick={() => {
+            onClick={async () => {
               if (leaving.current) return;
+              const sure = await askConfirm({
+                title: "Leave the room?",
+                message: "You can join again with the room code while it's open. The room closes when the last player leaves.",
+                confirm: "Leave room",
+                cancel: "Stay",
+                destructive: true,
+              });
+              if (!sure || leaving.current) return;
               leaving.current = true; // stops the poll, so a late reply can't seat them again
               setLeavingNow(true);
               api

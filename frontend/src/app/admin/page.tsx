@@ -51,7 +51,7 @@ export default function AdminOverview() {
   const count = (c: CatalogCategory) => catalog.data?.filter((i) => i.category === c).length ?? 0;
   const diabolical = catalog.data?.filter((i) => i.diabolical).length ?? 0;
   const a = analytics.data;
-  const dash = (v: number | undefined) => (v === undefined ? "—" : v.toLocaleString());
+  const dash = (v: number | undefined) => (v === undefined ? "—" : v.toLocaleString("en-NG"));
 
   return (
     <div className="stagger">
@@ -59,7 +59,7 @@ export default function AdminOverview() {
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
         <Stat label="Live matches" value={live.data ? live.data.length : "…"} icon={{ icon: "play" }} tone="#4cf0a8" sub="refreshes every 10s" />
-        <Stat label="Players" value={players.data ? players.data.total.toLocaleString() : "…"} sub={players.data ? `${players.data.online} online now` : undefined} icon={{ icon: "users" }} href="/admin/players" />
+        <Stat label="Players" value={players.data ? players.data.total.toLocaleString("en-NG") : "…"} sub={players.data ? `${players.data.online} online now` : undefined} icon={{ icon: "users" }} href="/admin/players" />
         <Stat label="Catalog" value={catalog.data ? catalog.data.length : "…"} sub={`${diabolical} diabolical`} icon={{ icon: "bag" }} tone="#ffd34d" href="/admin/catalog" />
         <Stat label="Bots" value={bots.data ? bots.data.length : "…"} sub="characters with a difficulty" icon={{ icon: "robot" }} href="/admin/bots" />
         <Stat label="Uploads" value={assets.data ? assets.data.length : "…"} sub={assets.data ? `${assets.data.filter((x) => x.kind === "audio").length} sounds` : undefined} icon={{ glyph: "upload" }} href="/admin/uploads" />
@@ -163,7 +163,7 @@ export default function AdminOverview() {
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat label="Matches played" value={dash(a.matches?.total)} sub={a.matches?.completionRate !== undefined ? `${Math.round(a.matches.completionRate * 100)}% completed` : undefined} icon={{ icon: "trophy" }} />
             <Stat label="Rounds" value={dash(a.matches?.roundsPlayed)} sub={a.matches ? `${a.matches.withBots ?? 0} matches had bots` : undefined} icon={{ icon: "target" }} />
-            <Stat label="Coins in wallets" value={dash(a.economy?.gameCoinsOutstanding)} sub={a.economy ? `${(a.economy.gameCoinsIssued ?? 0).toLocaleString()} issued · ${(a.economy.gameCoinsSpent ?? 0).toLocaleString()} spent` : undefined} icon={{ coin: true }} tone="#ffd34d" />
+            <Stat label="Coins in wallets" value={dash(a.economy?.gameCoinsOutstanding)} sub={a.economy ? `${(a.economy.gameCoinsIssued ?? 0).toLocaleString("en-NG")} issued · ${(a.economy.gameCoinsSpent ?? 0).toLocaleString("en-NG")} spent` : undefined} icon={{ coin: true }} tone="#ffd34d" />
             <Stat label="Orders" value={dash(a.payments?.orders)} sub={a.payments?.checkoutToSuccessRate !== undefined ? `${Math.round(a.payments.checkoutToSuccessRate * 100)}% paid through` : undefined} icon={{ glyph: "coin-stack" }} href="/admin/orders" />
           </div>
         )}

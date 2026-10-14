@@ -12,6 +12,7 @@ import { copy } from "@/lib/copy";
 import { sfx, sound } from "@/lib/sound";
 import type { DuelView, MatchView } from "@/lib/types";
 import { useInVatar } from "@/lib/vatar";
+import { fmtInt } from "@/lib/format";
 
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 
@@ -134,8 +135,8 @@ export function ResultScreen({ match, me, onRematch }: Props) {
 
       {rewards && (
         <section className="mt-3 grid grid-cols-3 gap-2 text-center" aria-label="Your rewards">
-          <Stat label="Points" value={`${rewards.roundPoints >= 0 ? "+" : ""}${rewards.roundPoints}`} icon={<i className="star" style={{ ["--s" as string]: "1.1rem" }} />} />
-          <Stat label="Coins" value={`${coins >= 0 ? "+" : "−"}${Math.abs(coins)}`} icon={<i className="coin" style={{ ["--s" as string]: "1.1rem" }} />} bad={coins < 0} />
+          <Stat label="Round Points" value={`${rewards.roundPoints >= 0 ? "+" : ""}${fmtInt(rewards.roundPoints)}`} icon={<i className="star" style={{ ["--s" as string]: "1.1rem" }} />} />
+          <Stat label="Coins" value={`${coins >= 0 ? "+" : "−"}${fmtInt(Math.abs(coins))}`} icon={<i className="coin" style={{ ["--s" as string]: "1.1rem" }} />} bad={coins < 0} />
           <Stat label="Streak" value={`${rewards.winStreak}`} icon={<span aria-hidden>🔥</span>} />
         </section>
       )}
@@ -147,7 +148,7 @@ export function ResultScreen({ match, me, onRematch }: Props) {
                 ✓
               </span>
               <span className="min-w-0 flex-1 truncate text-[13px] font-black text-white">{l.label.slice("Mission: ".length)}</span>
-              <span className="rounded-full bg-black/25 px-2 py-0.5 text-[11px] font-black text-[#f5c443]">+{l.amount} RP</span>
+              <span className="rounded-full bg-black/25 px-2 py-0.5 text-[11px] font-black text-[#f5c443]">+{fmtInt(l.amount)} RP</span>
             </div>
           ))}
         </section>
@@ -160,7 +161,7 @@ export function ResultScreen({ match, me, onRematch }: Props) {
               <li key={i} className="flex items-center justify-between gap-2 text-xs font-bold">
                 <span className="text-cream/85">{l.label}</span>
                 <span className={l.amount < 0 ? "text-coral" : "text-yellow"}>
-                  {l.amount < 0 ? `−${Math.abs(l.amount)}` : `+${l.amount}`} {l.currency === "RoundPoints" ? "pts" : "coins"}
+                  {l.amount < 0 ? `−${fmtInt(Math.abs(l.amount))}` : `+${fmtInt(l.amount)}`} {l.currency === "RoundPoints" ? "RP" : "coins"}
                 </span>
               </li>
             ))}

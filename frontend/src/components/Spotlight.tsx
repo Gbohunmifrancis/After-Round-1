@@ -67,7 +67,7 @@ export function Spotlight() {
         action={
           open && (
             <Link href="/shop?tab=Character" className="btn3d w-full">
-              {open.owned ? "Equip in the shop" : open.unlock ? "How to earn them" : `Get ${open.name} · ${open.priceGameCoins.toLocaleString()} coins`}
+              {open.owned ? "Equip in the shop" : open.unlock ? "How to earn them" : `Get ${open.name} · ${open.priceGameCoins.toLocaleString("en-NG")} coins`}
             </Link>
           )
         }

@@ -47,10 +47,10 @@ export default function ErrorsPage() {
       ) : (
         <>
           <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <Kpi label={`Errors · ${PERIOD_LABEL[period]}`} value={t ? t.events.toLocaleString() : "—"} sub={t ? `across ${t.problems} open ${t.problems === 1 ? "problem" : "problems"}` : undefined} def="Error events in the window, summed over the open problems shown." tone="#f05d4e" />
-            <Kpi label="Players affected" value={t ? t.players.toLocaleString() : "—"} sub={PERIOD_LABEL[period]} def="Players who hit each problem (by a scrambled player id), summed over the problems: someone who hit two problems counts twice." />
-            <Kpi label="New" value={t ? t.newProblems.toLocaleString() : "—"} sub={`first seen in the ${PERIOD_LABEL[period]}`} def="Open problems Sentry saw for the first time in the window." tone="#f6c744" />
-            <Kpi label="Lagos Life" value={t ? t.lagosLifeEvents.toLocaleString() : "—"} sub="errors from inside Lagos Life" def="Error events from players inside Lagos Life (tagged platform: lagoslife)." tone="#2fc28a" />
+            <Kpi label={`Errors · ${PERIOD_LABEL[period]}`} value={t ? t.events.toLocaleString("en-NG") : "—"} sub={t ? `across ${t.problems} open ${t.problems === 1 ? "problem" : "problems"}` : undefined} def="Error events in the window, summed over the open problems shown." tone="#f05d4e" />
+            <Kpi label="Players affected" value={t ? t.players.toLocaleString("en-NG") : "—"} sub={PERIOD_LABEL[period]} def="Players who hit each problem (by a scrambled player id), summed over the problems: someone who hit two problems counts twice." />
+            <Kpi label="New" value={t ? t.newProblems.toLocaleString("en-NG") : "—"} sub={`first seen in the ${PERIOD_LABEL[period]}`} def="Open problems Sentry saw for the first time in the window." tone="#f6c744" />
+            <Kpi label="Lagos Life" value={t ? t.lagosLifeEvents.toLocaleString("en-NG") : "—"} sub="errors from inside Lagos Life" def="Error events from players inside Lagos Life (tagged platform: lagoslife)." tone="#2fc28a" />
           </section>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -95,8 +95,8 @@ export default function ErrorsPage() {
                         <span className={`mr-1 rounded-full px-2 py-0.5 text-[10px] font-black ${SOURCE_TONE[i.source]}`}>{SOURCE_LABEL[i.source]}</span>
                         {i.lagosLife && <span className="rounded-full bg-[#109a5c]/25 px-2 py-0.5 text-[10px] font-black text-[#2fc28a]">Lagos Life</span>}
                       </td>
-                      <td className="digits px-3 py-2.5 text-right font-black">{i.events.toLocaleString()}</td>
-                      <td className="digits px-3 py-2.5 text-right font-black">{i.players ? i.players.toLocaleString() : "—"}</td>
+                      <td className="digits px-3 py-2.5 text-right font-black">{i.events.toLocaleString("en-NG")}</td>
+                      <td className="digits px-3 py-2.5 text-right font-black">{i.players ? i.players.toLocaleString("en-NG") : "—"}</td>
                       <td className="whitespace-nowrap px-3 py-2.5 font-bold">{timeAgo(i.lastSeen)}</td>
                       <td className="px-3 py-2.5">
                         {i.permalink && (

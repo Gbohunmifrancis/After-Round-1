@@ -129,7 +129,7 @@ export function SideMenu({ open, onClose, onSettings, onHowTo }: { open: boolean
             <div className="mt-4 flex items-center justify-between rounded-2xl bg-yellow/10 py-2 pl-3 pr-2 shadow-[inset_0_0_0_1.5px_rgba(246,199,68,.35)]">
               <span className="flex items-center gap-2 font-[family-name:var(--font-heading)] text-xl text-yellow">
                 <i className="coin shrink-0" style={{ ["--s" as string]: "1.35rem" }} aria-hidden />
-                {(coins ?? 0).toLocaleString()}
+                {(coins ?? 0).toLocaleString("en-NG")}
                 <span className="sr-only">Game Coins</span>
               </span>
               <Link href="/shop?tab=CoinPack" onClick={onClose} className="rounded-xl bg-gradient-to-b from-[#ffe27a] to-yellow-deep px-3 py-1.5 text-xs font-black text-ink shadow-[0_3px_0_#7a5208] active:translate-y-px">

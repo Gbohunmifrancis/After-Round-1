@@ -138,7 +138,7 @@ function Report({ r, dim }: { r: AnalyticsReport; dim: boolean }) {
   return (
     <div className={`transition-opacity ${dim ? "opacity-60" : ""}`}>
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        <Kpi label="Active people" value={fmtInt(k.activeUsers)} sub={`avg ${k.avgDau.toLocaleString()} a day`} def="Distinct people (player ids) who used the app on at least one day in the range. Several sessions, tabs or devices on one day still count once." />
+        <Kpi label="Active people" value={fmtInt(k.activeUsers)} sub={`avg ${k.avgDau.toLocaleString("en-NG")} a day`} def="Distinct people (player ids) who used the app on at least one day in the range. Several sessions, tabs or devices on one day still count once." />
         <Kpi label="DAU · WAU · MAU" value={`${compact(k.dau)} · ${compact(k.wau)} · ${compact(k.mau)}`} sub={`on ${r.to}`} def="Distinct people active on the last day of the range, in the 7 days ending then, and in the 30 days ending then." tone="#86b6ef" />
         <Kpi label="Stickiness" value={pct(k.stickiness)} sub="average DAU ÷ MAU" def="For each day, people active that day divided by people active in the 30 days ending that day; averaged over the range. Higher means people come back more often." />
         <Kpi label="New people" value={fmtInt(k.newGuests + k.newAccounts)} sub={`${fmtInt(k.newAccounts)} accounts · ${fmtInt(k.newGuests)} guests`} def="People who first arrived in the range: as a guest, or straight into an account. A guest who later signs up is still counted once here (as a guest)." tone="#4cf0a8" />
@@ -304,7 +304,7 @@ function Report({ r, dim }: { r: AnalyticsReport; dim: boolean }) {
                 <span className={`w-4 text-center font-black ${x.direction === "Credit" ? "text-green-glow" : "text-coral"}`}>{x.direction === "Credit" ? "+" : "−"}</span>
                 <span className="min-w-0 flex-1 truncate font-bold text-cream/90">{x.reason.replaceAll("_", " ")}</span>
                 <span className="rounded-full bg-white/5 px-1.5 text-[10px] font-black uppercase tracking-wider text-muted">{x.category.replaceAll("_", " ")}</span>
-                <span className="digits w-20 text-right font-black text-soft">{x.coins.toLocaleString()}</span>
+                <span className="digits w-20 text-right font-black text-soft">{x.coins.toLocaleString("en-NG")}</span>
               </li>
             ))}
           </ul>
@@ -312,7 +312,7 @@ function Report({ r, dim }: { r: AnalyticsReport; dim: boolean }) {
       </div>
 
       <p className="mt-4 text-[11px] font-bold text-muted">
-        Generated {new Date(r.generatedAt).toLocaleString()} · cached for a minute · definitions in docs/analytics.md
+        Generated {new Date(r.generatedAt).toLocaleString("en-NG")} · cached for a minute · definitions in docs/analytics.md
       </p>
     </div>
   );
@@ -348,7 +348,7 @@ function Retention({ r }: { r: AnalyticsReport }) {
           {rows.map((c) => (
             <tr key={c.day}>
               <td className="whitespace-nowrap px-1 font-bold text-cream/85">{c.day}</td>
-              <td className="digits px-1 text-right font-black text-soft">{c.size.toLocaleString()}</td>
+              <td className="digits px-1 text-right font-black text-soft">{c.size.toLocaleString("en-NG")}</td>
               {cell(c.d1, c.size)}
               {cell(c.d7, c.size)}
               {cell(c.d30, c.size)}

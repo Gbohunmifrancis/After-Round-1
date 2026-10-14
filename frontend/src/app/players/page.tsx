@@ -184,7 +184,15 @@ function Players() {
           <p className="mb-2 flex items-center justify-center gap-2 text-xs font-bold text-muted">
             <span className="h-2.5 w-2.5 rounded-full bg-green-glow shadow-[0_0_8px_#2ed38f]" aria-hidden /> {online ? `${online.online} online now` : "Looking around…"}
           </p>
-          {onlineFriends.length > 0 && (
+          {/* Both lists appear together once the friends are known, so "Playing now" doesn't jump down when they arrive. */}
+          {friends === null && !onlineFailed && (
+            <div aria-hidden className="space-y-2">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-16 animate-pulse rounded-2xl bg-white/5" />
+              ))}
+            </div>
+          )}
+          {friends !== null && onlineFriends.length > 0 && (
             <>
               <h2 className="eyebrow mb-2">Friends online</h2>
               <ul className="stagger mb-4 space-y-2">
@@ -194,14 +202,18 @@ function Players() {
               </ul>
             </>
           )}
-          <h2 className="eyebrow mb-2">Playing now</h2>
-          <ul className="stagger space-y-2">
-            {online?.players
-              .filter((p) => !friendIds.has(p.playerId))
-              .map((p) => (
-                <PlayerRow key={p.playerId} p={p} me={me?.id} onChallenge={challenge} note={sent[p.playerId]} busy={busy === p.playerId} />
-              ))}
-          </ul>
+          {friends !== null && (
+            <>
+              <h2 className="eyebrow mb-2">Playing now</h2>
+              <ul className="stagger space-y-2">
+                {online?.players
+                  .filter((p) => !friendIds.has(p.playerId))
+                  .map((p) => (
+                    <PlayerRow key={p.playerId} p={p} me={me?.id} onChallenge={challenge} note={sent[p.playerId]} busy={busy === p.playerId} />
+                  ))}
+              </ul>
+            </>
+          )}
           {onlineFailed && !online && <LoadError what="who's online" onRetry={loadOnline} className="mt-3" />}
           {online && online.players.filter((p) => !friendIds.has(p.playerId)).length === 0 && (
             <div className="panel mt-2 p-5 text-center">

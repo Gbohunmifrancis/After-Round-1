@@ -22,6 +22,7 @@ import { useIsGuest, useSession } from "@/lib/session";
 import type { ShopItemView } from "@/lib/types";
 import { buyVatarPack, useInVatar } from "@/lib/vatar";
 import { LoadError } from "@/components/LoadError";
+import { fmtMoney } from "@/lib/format";
 
 const tabs: { key: ShopItemView["category"]; label: string; icon: IconName | "coin"; title: string; tagline: string }[] = [
   { key: "CoinPack", label: "Coins", icon: "coin", title: "Game Coins", tagline: "Top up through secure hosted checkout." },
@@ -100,7 +101,7 @@ function Shop() {
         if (got === null) return;
         sfx("purchase");
         setBurst((b) => (b ?? 0) + 1);
-        setMsg({ ok: true, text: `${got.toLocaleString()} Game Coins added. Enjoy!` });
+        setMsg({ ok: true, text: `${got.toLocaleString("en-NG")} Game Coins added. Enjoy!` });
         return;
       }
       if (item.category === "CoinPack") {
@@ -156,16 +157,22 @@ function Shop() {
 
   const actionFor = (item: ShopItemView) =>
     item.equipped ? (
-      <span className="btn3d sm dark w-full !cursor-default opacity-80">In use</span>
+      <span className="btn3d sm dark w-full !cursor-default opacity-80">Equipped</span>
     ) : item.owned ? (
-      <button className="btn3d sm blue w-full" data-sfx="none" disabled={busy === item.id} onClick={() => equip(item)}>
+      <button className="btn3d sm blue w-full" data-sfx="none" disabled={busy === item.id} aria-label={`Equip ${item.name}`} onClick={() => equip(item)}>
         Equip
       </button>
     ) : item.unlock ? (
       <p className="rounded-xl bg-ink-soft px-2 py-1.5 text-center text-[10px] font-black leading-tight text-yellow">{item.unlockHint ?? "Earn it in the game"}</p>
     ) : (
-      <button className={`btn3d sm w-full ${coins !== null && !guest && coins < item.priceGameCoins ? "dark" : ""}`} data-sfx="none" disabled={busy === item.id} onClick={() => buy(item)}>
-        <i className="coin" style={{ ["--s" as string]: "1.1rem" }} /> {busy === item.id ? "Buying…" : item.priceGameCoins.toLocaleString()}
+      <button
+        className={`btn3d sm w-full ${coins !== null && !guest && coins < item.priceGameCoins ? "dark" : ""}`}
+        data-sfx="none"
+        disabled={busy === item.id}
+        aria-label={`Buy ${item.name} for ${item.priceGameCoins.toLocaleString("en-NG")} coins`}
+        onClick={() => buy(item)}
+      >
+        <i className="coin" style={{ ["--s" as string]: "1.1rem" }} /> {busy === item.id ? "Buying…" : item.priceGameCoins.toLocaleString("en-NG")}
       </button>
     );
 
@@ -173,7 +180,8 @@ function Shop() {
     <Shell hud>
       <h1 className="sr-only">Shop</h1>
       <Confetti fireKey={burst} count={90} />
-      <section className="relative -mx-4 h-44 overflow-hidden">
+      {/* The art is skipped inside Lagos Life's short frame (the items come first there) and kept small on short screens. */}
+      <section className={`relative -mx-4 overflow-hidden ${vatar ? "hidden" : "h-[min(11rem,22dvh)]"}`}>
         {/* Feathered all round, so the art never shows as a box behind the words. */}
         <img
           src={kechi.art}
@@ -201,19 +209,19 @@ function Shop() {
       <div className="mb-3 flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-yellow/20 to-yellow/5 py-2.5 pl-3.5 pr-2.5 shadow-[inset_0_0_0_1.5px_rgba(246,199,68,.45)]">
         <i className="coin shrink-0" style={{ ["--s" as string]: "1.9rem" }} aria-hidden />
         <div className="min-w-0">
-          <div className="font-[family-name:var(--font-heading)] text-2xl leading-none text-yellow">{(coins ?? 0).toLocaleString()}</div>
+          <div className="font-[family-name:var(--font-heading)] text-2xl leading-none text-yellow">{(coins ?? 0).toLocaleString("en-NG")}</div>
           <div className="text-[11px] font-bold text-cream/80">Game Coins</div>
         </div>
         {!app && (
           <button
-            className="ml-auto rounded-xl bg-gradient-to-b from-[#ffe27a] to-yellow-deep px-3.5 py-2 text-[13px] font-black text-ink shadow-[0_4px_0_#7a5208] active:translate-y-0.5"
+            className="btn3d yellow sm ml-auto"
             data-sfx="open"
             onClick={() => {
               setTab("CoinPack");
               setMsg(null);
             }}
           >
-            + Top up
+            + Buy coins
           </button>
         )}
       </div>
@@ -269,7 +277,7 @@ function Shop() {
                         <i key={i} className="coin" style={{ ["--s" as string]: "2.6rem", animationDelay: `${i * 0.2}s` }} />
                       ))}
                     </div>
-                    <span className="title-3d gold mt-1 text-xl">{item.grantsGameCoins.toLocaleString()}</span>
+                    <span className="title-3d gold mt-1 text-xl">{item.grantsGameCoins.toLocaleString("en-NG")}</span>
                   </div>
                   {/* Info */}
                   <div className="min-w-0 flex-1">
@@ -290,7 +298,7 @@ function Shop() {
                   <button className="btn3d sm yellow shrink-0" data-sfx="none" disabled={busy === item.id} onClick={() => buy(item)}>
                     {busy === item.id
                       ? "Opening…"
-                      : `${item.moneyCurrency === "NGN" ? "₦" : item.moneyCurrency} ${Number(item.priceMoney).toLocaleString()}`}
+                      : fmtMoney(item.priceMoney, item.moneyCurrency)}
                   </button>
                 </div>
               </li>
@@ -386,10 +394,10 @@ function Shop() {
               <i className="coin" style={{ ["--s" as string]: "2.6rem" }} />
             </div>
             <p className="heading mt-2 text-lg">
-              {short.item.name} costs {short.item.priceGameCoins.toLocaleString()} coins
+              {short.item.name} costs {short.item.priceGameCoins.toLocaleString("en-NG")} coins
             </p>
             <p className="text-sm font-bold text-cream/80">
-              You have {(coins ?? 0).toLocaleString()}. You need <span className="text-yellow">{short.need.toLocaleString()} more</span>.
+              You have {(coins ?? 0).toLocaleString("en-NG")}. You need <span className="text-yellow">{short.need.toLocaleString("en-NG")} more</span>.
             </p>
             <div className="mt-4 grid gap-2">
               <button

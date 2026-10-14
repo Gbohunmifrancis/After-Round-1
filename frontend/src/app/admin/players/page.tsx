@@ -153,7 +153,7 @@ function Players() {
             <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: STATUS_COLOR[s] }} />
             <span className="min-w-0 flex-1">
               <span className="block text-[10px] font-black uppercase tracking-wider text-muted">{STATUS_LABEL[s]}</span>
-              <span className="title-3d digits text-xl leading-none">{data.data ? (by[s] ?? 0).toLocaleString() : "…"}</span>
+              <span className="title-3d digits text-xl leading-none">{data.data ? (by[s] ?? 0).toLocaleString("en-NG") : "…"}</span>
             </span>
           </button>
         ))}
@@ -225,8 +225,8 @@ function Players() {
 
       {data.data && (
         <p className="mb-2 text-xs font-bold text-muted">
-          {data.data.total.toLocaleString()} found · {humans.toLocaleString()} accounts · {data.data.online.toLocaleString()} around now
-          {role !== "guest" && !!data.data.guests && ` · ${data.data.guests.toLocaleString()} guests hidden`} · as of{" "}
+          {data.data.total.toLocaleString("en-NG")} found · {humans.toLocaleString("en-NG")} accounts · {data.data.online.toLocaleString("en-NG")} around now
+          {role !== "guest" && !!data.data.guests && ` · ${data.data.guests.toLocaleString("en-NG")} guests hidden`} · as of{" "}
           {new Date(data.data.asOf).toLocaleTimeString()} {data.loading && "· updating…"}
         </p>
       )}
@@ -390,7 +390,7 @@ function PlayerDetail({ id, tick, onClose, onChanged }: { id: string; tick: numb
               ["Streak", d.dailyStreak],
             ].map(([k, v]) => (
               <div key={k as string} className="rounded-xl bg-ink-deep/60 py-2">
-                <dd className="title-3d digits text-xl">{(v as number).toLocaleString()}</dd>
+                <dd className="title-3d digits text-xl">{(v as number).toLocaleString("en-NG")}</dd>
                 <dt className="text-[9px] font-black uppercase tracking-wider text-muted">{k}</dt>
               </div>
             ))}
@@ -402,7 +402,7 @@ function PlayerDetail({ id, tick, onClose, onChanged }: { id: string; tick: numb
             <Meta k="Last seen" v={`${timeAgo(d.player.lastSeenAt)} · ${exact(d.player.lastSeenAt)}`} />
             {d.lastLoginAt && <Meta k="Last sign-in" v={exact(d.lastLoginAt)} />}
             {!d.player.isBot && <Meta k="Joined" v={exact(d.createdAt)} />}
-            <Meta k="Round Points" v={d.balance.roundPoints.toLocaleString()} />
+            <Meta k="Round Points" v={d.balance.roundPoints.toLocaleString("en-NG")} />
             {d.player.matchId && <Meta k="Match" v={d.player.matchId} mono />}
           </dl>
 
@@ -584,7 +584,7 @@ function CoinsDialog({ playerId, name, have, onClose, onDone }: { playerId: stri
     setError(null);
     try {
       await adminOps.adjustCoins(playerId, mode === "grant" ? n : -n, reason.trim(), `${key}:${mode}:${n}`);
-      toast(`${mode === "grant" ? "Granted" : "Deducted"} ${n.toLocaleString()} coins ${mode === "grant" ? "to" : "from"} ${name}.`);
+      toast(`${mode === "grant" ? "Granted" : "Deducted"} ${n.toLocaleString("en-NG")} coins ${mode === "grant" ? "to" : "from"} ${name}.`);
       onDone();
       onClose();
     } catch (e) {
@@ -621,7 +621,7 @@ function CoinsDialog({ playerId, name, have, onClose, onDone }: { playerId: stri
           />
           <input className="field digits !text-xl" inputMode="numeric" autoFocus value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 7))} placeholder="Amount" aria-label="Amount" />
           <input className="field" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required, goes in the audit log)" aria-label="Reason" />
-          {mode === "deduct" && n > have && <p className="text-xs font-bold text-coral">They only have {have.toLocaleString()} coins.</p>}
+          {mode === "deduct" && n > have && <p className="text-xs font-bold text-coral">They only have {have.toLocaleString("en-NG")} coins.</p>}
           {error && <p className="rounded-xl bg-coral/15 px-3 py-2 text-sm font-bold text-coral">{error}</p>}
           <button className={`btn3d w-full ${mode === "deduct" ? "coral" : ""}`} disabled={!valid}>
             Continue
@@ -630,8 +630,8 @@ function CoinsDialog({ playerId, name, have, onClose, onDone }: { playerId: stri
       ) : (
         <div>
           <p className="text-sm font-semibold text-cream/90">
-            {mode === "grant" ? "Grant" : "Deduct"} <span className="digits text-yellow">{n.toLocaleString()}</span> Game Coins. Balance goes from <span className="digits">{have.toLocaleString()}</span> to{" "}
-            <span className={`digits ${mode === "grant" ? "text-green-glow" : "text-coral"}`}>{after.toLocaleString()}</span>.
+            {mode === "grant" ? "Grant" : "Deduct"} <span className="digits text-yellow">{n.toLocaleString("en-NG")}</span> Game Coins. Balance goes from <span className="digits">{have.toLocaleString("en-NG")}</span> to{" "}
+            <span className={`digits ${mode === "grant" ? "text-green-glow" : "text-coral"}`}>{after.toLocaleString("en-NG")}</span>.
           </p>
           <p className="mt-2 rounded-xl bg-ink-deep/60 px-3 py-2 text-xs font-bold text-muted">Reason: {reason}</p>
           <div className="mt-4 grid grid-cols-2 gap-3">
@@ -651,8 +651,8 @@ function CoinsDialog({ playerId, name, have, onClose, onDone }: { playerId: stri
 /** Web vs mobile at a glance (signed-up players, last 30 days); each tile also filters the list. */
 function AppSplit({ apps, value, onChange }: { apps?: { web: number; mobile: number; both: number; webOnly: number; mobileOnly: number; lagosLife?: number; windowDays: number }; value: PlatformFilter; onChange: (v: PlatformFilter) => void }) {
   const tiles: { id: PlatformFilter; label: string; glyph: string; n?: number; hint: string }[] = [
-    { id: "web", label: "Web", glyph: "🌐", n: apps?.web, hint: apps ? `${apps.webOnly.toLocaleString()} web only` : "" },
-    { id: "mobile", label: "Mobile app", glyph: "📱", n: apps?.mobile, hint: apps ? `${apps.mobileOnly.toLocaleString()} app only` : "" },
+    { id: "web", label: "Web", glyph: "🌐", n: apps?.web, hint: apps ? `${apps.webOnly.toLocaleString("en-NG")} web only` : "" },
+    { id: "mobile", label: "Mobile app", glyph: "📱", n: apps?.mobile, hint: apps ? `${apps.mobileOnly.toLocaleString("en-NG")} app only` : "" },
     { id: "both", label: "Both", glyph: "🔁", n: apps?.both, hint: "web and app" },
     { id: "lagoslife", label: "Lagos Life", glyph: "👑", n: apps?.lagosLife, hint: "plays inside Lagos Life" },
   ];
@@ -672,7 +672,7 @@ function AppSplit({ apps, value, onChange }: { apps?: { web: number; mobile: num
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-[10px] font-black uppercase tracking-wider text-muted">{t.label}</span>
-              <span className="title-3d digits text-xl leading-none">{t.n === undefined ? "…" : t.n.toLocaleString()}</span>
+              <span className="title-3d digits text-xl leading-none">{t.n === undefined ? "…" : t.n.toLocaleString("en-NG")}</span>
               <span className="block truncate text-[10px] font-bold text-muted">{t.hint}</span>
             </span>
           </button>

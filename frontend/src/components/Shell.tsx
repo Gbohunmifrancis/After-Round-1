@@ -116,7 +116,10 @@ function useSoundWiring(pathname: string) {
       if (name === "none") return;
       sfx((name as SfxName) || (el.getAttribute("role") === "tab" ? "tab" : "tap"));
     };
-    const onKey = () => sound.unlock();
+    // Sound starts on a real activation (Enter / Space), not the first Tab: a screen-reader user moving around shouldn't get music.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") sound.unlock();
+    };
     window.addEventListener("pointerdown", onDown, { capture: true });
     window.addEventListener("keydown", onKey, { capture: true });
     return () => {

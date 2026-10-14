@@ -382,7 +382,7 @@ function PlayerPanel({ id, onSelect }: { id: string; onSelect: (id: string | nul
   async function suspend() {
     const indefinite = duration === "forever";
     const input = duration === "date" ? { reason: reason.trim(), until: new Date(until).toISOString() } : indefinite ? { reason: reason.trim(), indefinite: true } : { reason: reason.trim(), days: Number(duration) };
-    const label = indefinite ? "indefinitely" : duration === "date" ? `until ${new Date(until).toLocaleString()}` : `for ${DURATIONS.find((d) => d.value === duration)?.label}`;
+    const label = indefinite ? "indefinitely" : duration === "date" ? `until ${new Date(until).toLocaleString("en-NG")}` : `for ${DURATIONS.find((d) => d.value === duration)?.label}`;
     const ok = await confirm({
       title: `Suspend ${p.displayName}?`,
       body: (

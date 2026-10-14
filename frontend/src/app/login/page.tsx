@@ -281,7 +281,7 @@ function Login() {
         <div ref={cardRef} className="panel anim-bounce-in mt-7 p-4">
           {hasAccount ? (
             <div className="py-2 text-center">
-              <p className="heading text-xl">Welcome back, {session.player?.displayName}!</p>
+              <p className="heading text-xl [overflow-wrap:anywhere]">Welcome back, {session.player?.displayName}!</p>
               <p className="text-sm text-muted">You are signed in as @{session.player?.username}.</p>
               <button className="btn3d xl mt-4 w-full" onClick={() => router.replace(next)}>
                 <Icon name="play" size={26} /> Let&apos;s play
@@ -310,7 +310,7 @@ function Login() {
                     <span className="truncate">You&apos;re playing as {session.player?.displayName}</span>
                   </p>
                   <p className="mt-1 text-xs font-bold text-green-glow">
-                    Sign up to keep your {session.balance?.gameCoinsAvailable?.toLocaleString() ?? ""} coins. {GUEST_CARRY_OVER}
+                    Sign up to keep your {session.balance?.gameCoinsAvailable?.toLocaleString("en-NG") ?? ""} coins. {GUEST_CARRY_OVER}
                   </p>
                 </div>
               )}

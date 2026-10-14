@@ -151,7 +151,7 @@ export function LagosLeagueCard({ preview }: { preview?: LagosLeagueView } = {})
                 ? `#${me.rank} of ${size} · in the promotion zone!`
                 : me.zone === "down"
                   ? `#${me.rank} of ${size} · danger zone, climb out`
-                  : `#${me.rank} of ${size} · ${me.points.toLocaleString()} RP`
+                  : `#${me.rank} of ${size} · ${me.points.toLocaleString("en-NG")} RP`
               : !view.canJoin
                 ? "Create a free account to play in the leagues"
                 : lagos
@@ -208,7 +208,7 @@ function Row({ r, tier, lagos }: { r: LagosLeagueRow; tier: number; lagos: boole
         </span>
       )}
       <span className="w-16 text-right text-[12px] font-black tabular-nums" style={{ color: LL.gold }}>
-        {r.points.toLocaleString()}
+        {r.points.toLocaleString("en-NG")}
       </span>
     </li>
   );
@@ -236,10 +236,10 @@ export function LagosLeagueBoard({ view }: { view: LagosLeagueView | null }) {
               {view.last.outcome === "up" ? `Promoted to ${view.last.newLeague}!` : view.last.outcome === "down" ? `Down to ${view.last.newLeague}` : `You stayed in ${view.last.league}`}
             </div>
             Last week: #{view.last.rank} of {view.last.size} in {view.last.league}
-            {view.last.prizeCoins > 0 ? ` · +${view.last.prizeCoins.toLocaleString()} coins` : ""}
+            {view.last.prizeCoins > 0 ? ` · +${view.last.prizeCoins.toLocaleString("en-NG")} coins` : ""}
             {view.last.missedPrizeCoins > 0 && (
               <span className="mt-0.5 flex items-center gap-1 text-[11px]" style={{ color: LL.gold }}>
-                <LagosLifeMark size={13} /> From Lagos Life that finish wins {view.last.missedPrizeCoins.toLocaleString()} coins
+                <LagosLifeMark size={13} /> From Lagos Life that finish wins {view.last.missedPrizeCoins.toLocaleString("en-NG")} coins
               </span>
             )}
           </div>
@@ -280,7 +280,7 @@ export function LagosLeagueBoard({ view }: { view: LagosLeagueView | null }) {
               <div className="text-[9px] font-bold uppercase tracking-wider text-muted">{view.me ? `of ${group.length}` : "not in yet"}</div>
             </div>
             <div className="rounded-2xl p-2" style={{ background: "rgba(0,0,0,.35)" }}>
-              <div className="heading text-lg" style={{ color: LL.mint }}>{(view.me?.points ?? 0).toLocaleString()}</div>
+              <div className="heading text-lg" style={{ color: LL.mint }}>{(view.me?.points ?? 0).toLocaleString("en-NG")}</div>
               <div className="text-[9px] font-bold uppercase tracking-wider text-muted">RP this week</div>
             </div>
           </div>
@@ -290,7 +290,7 @@ export function LagosLeagueBoard({ view }: { view: LagosLeagueView | null }) {
               <span key={i} className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-black" style={{ background: "rgba(245,196,67,.14)", color: LL.gold }}>
                 <span aria-hidden>{["🥇", "🥈", "🥉"][i]}</span>
                 <i className="coin" style={{ ["--s" as string]: "0.9rem" }} aria-hidden />
-                {coins.toLocaleString()}
+                {coins.toLocaleString("en-NG")}
               </span>
             ))}
           </div>
@@ -370,7 +370,7 @@ export function LagosLifeInvite({ url, top, compact = false }: { url: string; to
             Want the coins? Play from Lagos Life
           </div>
           <p className="mt-0.5 text-[11px] font-bold leading-snug text-cream/80">
-            The top 3 of every group win up to {top.toLocaleString()} coins when they play the league from Lagos Life&apos;s Games app.
+            The top 3 of every group win up to {top.toLocaleString("en-NG")} coins when they play the league from Lagos Life&apos;s Games app.
           </p>
         </div>
       </div>

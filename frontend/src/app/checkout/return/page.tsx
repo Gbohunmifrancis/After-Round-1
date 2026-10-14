@@ -8,6 +8,7 @@ import { Confetti } from "@/components/Confetti";
 import { Shell, TopBar } from "@/components/Shell";
 import { api, refreshBalance, type PaymentOrderState, type PaymentOrderView } from "@/lib/api";
 import { sound, sfx } from "@/lib/sound";
+import { fmtMoney } from "@/lib/format";
 
 const MAX_POLLS = 40;
 
@@ -140,7 +141,7 @@ function CheckoutReturn() {
         <p className="text-sm text-muted">{body}</p>
         {order && (
           <p className="mt-2 font-mono text-xs text-muted">
-            {order.currency} {order.amount} · {order.id}
+            {fmtMoney(order.amount, order.currency)} · {order.id}
           </p>
         )}
         {state === "fulfilled" ? (

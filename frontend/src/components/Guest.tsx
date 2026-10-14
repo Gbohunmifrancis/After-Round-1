@@ -73,7 +73,7 @@ export function SignUpPrompt() {
           It&apos;s free and takes a minute. <span className="text-green-glow">{GUEST_CARRY_OVER}</span>
         </p>
         <p className="relative mt-3 flex items-center gap-2 rounded-xl bg-ink-deep/70 px-3 py-2 text-xs font-bold text-muted">
-          <i className="coin" style={{ ["--s" as string]: "1.1rem" }} /> {coins.toLocaleString()} coins waiting to be saved
+          <i className="coin" style={{ ["--s" as string]: "1.1rem" }} /> {coins.toLocaleString("en-NG")} coins waiting to be saved
         </p>
         <button
           className="btn3d relative mt-4 w-full"
@@ -126,13 +126,13 @@ export function GuestCard() {
       <div className="mt-3 grid grid-cols-2 gap-2 text-center">
         <div className="rounded-xl bg-ink-deep/70 px-2 py-2">
           <div className="heading flex items-center justify-center gap-1 text-xl text-yellow">
-            <i className="coin" style={{ ["--s" as string]: "1.2rem" }} /> {(balance?.gameCoinsAvailable ?? 0).toLocaleString()}
+            <i className="coin" style={{ ["--s" as string]: "1.2rem" }} /> {(balance?.gameCoinsAvailable ?? 0).toLocaleString("en-NG")}
           </div>
           <div className="text-[10px] font-black uppercase tracking-wider text-muted">Coins to keep</div>
         </div>
         <div className="rounded-xl bg-ink-deep/70 px-2 py-2">
           <div className="heading flex items-center justify-center gap-1 text-xl">
-            <i className="star" style={{ ["--s" as string]: "1.1rem" }} /> {(balance?.roundPoints ?? 0).toLocaleString()}
+            <i className="star" style={{ ["--s" as string]: "1.1rem" }} /> {(balance?.roundPoints ?? 0).toLocaleString("en-NG")}
           </div>
           <div className="text-[10px] font-black uppercase tracking-wider text-muted">Round Points</div>
         </div>
