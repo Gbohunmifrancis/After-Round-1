@@ -197,6 +197,36 @@ function wire(sdk: VatarSdk) {
 }
 
 const claiming = new Map<string, Promise<number>>();
+/** Paid but not credited yet (Vatar still confirming, or our server unreachable): tried again until it goes through. */
+const owed = new Set<string>();
+let owedTimer: ReturnType<typeof setInterval> | null = null;
+
+/** Worth trying again: Vatar still confirming, Vatar or our server unreachable, or a server error. */
+const retryable = (e: unknown) => {
+  const code = vatarCode(e);
+  const status = (e as { status?: number } | null)?.status ?? 0;
+  return code === "PURCHASE_NOT_PAID" || code === "VATAR_UNAVAILABLE" || code === "NETWORK" || status >= 500;
+};
+
+function retryOwed() {
+  for (const id of owed) void claim(id).catch(() => undefined);
+}
+
+function keepTrying(purchaseId: string) {
+  owed.add(purchaseId);
+  if (owedTimer || typeof window === "undefined") return;
+  owedTimer = setInterval(() => {
+    if (owed.size === 0 && owedTimer) {
+      clearInterval(owedTimer);
+      owedTimer = null;
+      return;
+    }
+    retryOwed();
+  }, 30_000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") retryOwed();
+  });
+}
 
 /** Credits a purchase (the server checks it with Vatar; repeats are harmless). Retries while Vatar is still confirming. Returns the coins. */
 function claim(purchaseId: string): Promise<number> {
@@ -208,13 +238,19 @@ function claim(purchaseId: string): Promise<number> {
       if (wait) await new Promise((r) => setTimeout(r, wait));
       try {
         const r = await api.vatarClaim(purchaseId);
+        owed.delete(purchaseId);
         useSession.getState().setBalance(r.balance);
         return r.coins;
       } catch (e) {
-        if (vatarCode(e) !== "PURCHASE_NOT_PAID" && vatarCode(e) !== "VATAR_UNAVAILABLE") throw e;
+        if (!retryable(e)) {
+          owed.delete(purchaseId);
+          throw e;
+        }
       }
     }
-    throw new Error("Lagos Life is still confirming your payment. Your coins will appear as soon as it does.");
+    // Paid, but not credited yet: keep trying in the background (every 30 s and when the game comes back to the front).
+    keepTrying(purchaseId);
+    throw new Error("Payment received. Your coins are on their way and will appear in a moment. No need to pay again.");
   })().finally(() => claiming.delete(purchaseId));
   claiming.set(purchaseId, job);
   return job;

@@ -187,8 +187,12 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const { match, mine } = ctl;
   const leaveMatch = async () => {
     if (confirm("Leave the match? You will forfeit it.")) {
-      await ctl.leave();
-      router.push("/");
+      try {
+        await ctl.leave();
+        router.push("/");
+      } catch (e) {
+        setToast(e instanceof Error ? e.message : "Couldn't leave the match. Check your connection and try again.");
+      }
     }
   };
   const [toast, setToast] = useState<string | null>(null);
@@ -285,32 +289,45 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   }, [match?.lastResult, match?.phase]);
 
   // One tap picks and locks: rounds are short, so there is no separate lock step.
-  async function pickTarget(t: number) {
-    if (targetLocked || watching) return;
-    sfx("select", t);
-    patch({ target: t });
-    const r = await ctl.selectTarget(t);
-    if (!r.ok) {
-      sfx("error");
-      patch({ target: null });
-      setToast(r.message ?? "That number is not available.");
-      return;
+  // A pick (select + lock) in flight ignores further taps: a quick second tap must not send a second select and lock.
+  const picking = useRef(false);
+  async function guardPick(go: () => Promise<void>) {
+    if (picking.current) return;
+    picking.current = true;
+    try {
+      await go();
+    } finally {
+      picking.current = false;
     }
-    await lock();
   }
-  async function pickFinger(v: number) {
-    if (fingerLocked || watching) return;
-    sfx("select", v + 3);
-    patch({ finger: v });
-    const r = await ctl.selectFinger(v);
-    if (!r.ok) {
-      sfx("error");
-      patch({ finger: null });
-      setToast(r.message ?? copy.noRepeat);
-      return;
-    }
-    await lock();
-  }
+  const pickTarget = (t: number) =>
+    guardPick(async () => {
+      if (targetLocked || watching) return;
+      sfx("select", t);
+      patch({ target: t });
+      const r = await ctl.selectTarget(t);
+      if (!r.ok) {
+        sfx("error");
+        patch({ target: null });
+        setToast(r.message ?? "That number is not available.");
+        return;
+      }
+      await lock();
+    });
+  const pickFinger = (v: number) =>
+    guardPick(async () => {
+      if (fingerLocked || watching) return;
+      sfx("select", v + 3);
+      patch({ finger: v });
+      const r = await ctl.selectFinger(v);
+      if (!r.ok) {
+        sfx("error");
+        patch({ finger: null });
+        setToast(r.message ?? copy.noRepeat);
+        return;
+      }
+      await lock();
+    });
   async function lock() {
     const r = await ctl.lock();
     if (r.ok) sfx("lock");

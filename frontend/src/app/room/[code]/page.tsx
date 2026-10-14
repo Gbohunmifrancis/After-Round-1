@@ -2,13 +2,14 @@
 
 /* eslint-disable @next/next/no-img-element */
 import { useRouter } from "next/navigation";
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { powerLook } from "@/components/Powers";
 import { Shell, TopBar } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { avatarSrc } from "@/lib/assets";
 import { gameApi, loadCharacters } from "@/lib/game-api";
+import { useBusy } from "@/lib/busy";
 import { useSession } from "@/lib/session";
 import type { CatalogItemView, PresenceView, RoomView } from "@/lib/types";
 
@@ -32,8 +33,10 @@ function CreateRoom() {
   const [slapDuel, setSlapDuel] = useState<SlapMode>("Stakes");
   const [powers, setPowers] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [creating, runCreate] = useBusy();
 
-  async function create() {
+  const create = () =>
+    runCreate(async () => {
     try {
       const room = await gameApi.createRoom({
         name: name || undefined,
@@ -51,7 +54,7 @@ function CreateRoom() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not create the room.");
     }
-  }
+    });
 
   return (
     <Shell hud>
@@ -130,8 +133,8 @@ function CreateRoom() {
           <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} className="h-5 w-5 accent-green" />
         </label>
         {error && <p className="mt-2 text-sm text-coral">{error}</p>}
-        <button className="btn3d yellow mt-4 w-full" onClick={create}>
-          Create room
+        <button className="btn3d yellow mt-4 w-full" onClick={create} disabled={creating} aria-busy={creating}>
+          {creating ? "Creating…" : "Create room"}
         </button>
       </section>
     </Shell>
@@ -182,22 +185,36 @@ function RoomLobby({ code }: { code: string }) {
   const [room, setRoom] = useState<RoomView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // A room this player isn't in yet: shown first, joined only with an explicit tap (a link someone sends must not seat them at a
+  // stakes table), and never re-joined by the poll after they leave.
+  const [preview, setPreview] = useState<RoomView | null>(null);
+  const leaving = useRef(false);
+  const [joining, runJoin] = useBusy();
+  const [starting, runStart] = useBusy();
+  const [leavingNow, setLeavingNow] = useState(false);
 
   useEffect(() => {
     if (!me) return;
     let active = true;
+    let loading = false;
     const load = async () => {
+      if (loading || leaving.current) return;
+      loading = true;
       try {
         const r = await api.room(code);
-        if (!active) return;
-        if (!r.players.some((p) => p.playerId === me.id) && r.status === "Open") {
-          setRoom(await api.joinRoom(code));
+        if (!active || leaving.current) return;
+        if (!r.players.some((p) => p.playerId === me.id)) {
+          setRoom(null);
+          setPreview(r);
           return;
         }
+        setPreview(null);
         setRoom(r);
         if (r.matchId && r.status === "InMatch") router.replace(`/match/${r.matchId}`);
       } catch (e) {
         if (active) setError(e instanceof Error ? e.message : "Room not found.");
+      } finally {
+        loading = false;
       }
     };
     load();
@@ -369,7 +386,19 @@ function RoomLobby({ code }: { code: string }) {
           )}
           {error && <p className="mt-2 text-sm text-coral">{error}</p>}
           {isHost ? (
-            <button className="btn3d mt-4 w-full" disabled={room.players.length < 2} onClick={() => api.startRoom(code).then((env) => router.replace(`/match/${env.match.matchId}`)).catch((e) => setError(e.message))}>
+            <button
+              className="btn3d mt-4 w-full"
+              disabled={room.players.length < 2 || starting}
+              aria-busy={starting}
+              onClick={() =>
+                runStart(() =>
+                  api
+                    .startRoom(code)
+                    .then((env) => router.replace(`/match/${env.match.matchId}`))
+                    .catch((e) => setError(e.message)),
+                )
+              }
+            >
               ▶ Start match {room.players.length < 2 ? "(need 2+ players)" : ""}
             </button>
           ) : null}
@@ -377,12 +406,67 @@ function RoomLobby({ code }: { code: string }) {
             <p className="mt-2 text-center text-xs font-bold text-coral">Players marked away aren&apos;t in the game right now. They&apos;ll be taken off the table when you start.</p>
           ) : null}
           {!isHost && <p className="mt-4 text-center text-sm text-muted">Waiting for the host to start… Keep this screen open: players who are away when the match starts are left out.</p>}
-          <button className="btn btn-ghost mt-2 w-full" onClick={() => api.leaveRoom(code).then(() => router.push("/"))}>
+          <button
+            className="btn btn-ghost mt-2 w-full"
+            disabled={leavingNow}
+            onClick={() => {
+              if (leaving.current) return;
+              leaving.current = true; // stops the poll, so a late reply can't seat them again
+              setLeavingNow(true);
+              api
+                .leaveRoom(code)
+                .then(() => router.push("/"))
+                .catch((e) => {
+                  leaving.current = false;
+                  setLeavingNow(false);
+                  setError(e instanceof Error ? e.message : "Could not leave the room.");
+                });
+            }}
+          >
             Leave room
           </button>
         </>
       )}
-      {!room && <p className="text-sm text-muted">{error ?? "Loading room…"}</p>}
+      {!room && preview && (
+        <section className="card p-4">
+          <h2 className="text-lg font-extrabold">{preview.name}</h2>
+          <p className="mt-1 text-sm text-muted">
+            {preview.mode === "OneVsOne" ? "1 v 1" : `Up to ${preview.maxPlayers} players`} · {preview.players.length} seated
+            {preview.slapDuel === "Stakes" ? " · Slap duel for coins" : ""}
+          </p>
+          {preview.ruleChips.length > 0 && <p className="mt-2 text-xs text-muted">{preview.ruleChips.join(" · ")}</p>}
+          {error && (
+            <p role="alert" className="mt-2 text-sm text-coral">
+              {error}
+            </p>
+          )}
+          {preview.status === "Open" ? (
+            <button
+              className="btn3d yellow mt-4 w-full"
+              disabled={joining}
+              aria-busy={joining}
+              onClick={() =>
+                runJoin(async () => {
+                  try {
+                    setRoom(await api.joinRoom(code));
+                    setPreview(null);
+                  } catch (e) {
+                    setError(e instanceof Error ? e.message : "Could not join the room.");
+                  }
+                })
+              }
+            >
+              {joining ? "Joining…" : "Join room"}
+            </button>
+          ) : (
+            <p className="mt-3 text-sm text-muted">This room isn&apos;t taking players right now.</p>
+          )}
+          <button className="btn btn-ghost mt-2 w-full" onClick={() => router.push("/")}>
+            Not now
+          </button>
+        </section>
+      )}
+      {!room && !preview && <p className="text-sm text-muted">{error ?? "Loading room…"}</p>}
     </Shell>
   );
 }

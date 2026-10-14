@@ -13,6 +13,7 @@ import { useLobbyEvents, type LobbyTopic } from "@/lib/realtime";
 import { useIsGuest, useSession } from "@/lib/session";
 import type { LeaderboardRow, LeaderboardView } from "@/lib/types";
 import { useInVatar } from "@/lib/vatar";
+import { LoadError } from "@/components/LoadError";
 
 /** Scopes as the server names them (the "leaderboard:{scope}" topics push "weekly", "season" and "all-time"). */
 const SCOPES = [
@@ -45,6 +46,8 @@ function Leaderboard() {
   const [boards, setBoards] = useState<Record<string, LeaderboardView>>({});
   const [pulse, setPulse] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const board = boards[scope] ?? null;
 
   // The board comes 50 at a time; ranks are global, so the next page starts after the last rank shown.
@@ -69,9 +72,12 @@ function Leaderboard() {
   useEffect(() => {
     if (!player) return;
     (scope === LAGOS ? gameApi.leaderboard("weekly", 0, LAGOS) : gameApi.leaderboard(scope))
-      .then((b) => setBoards((all) => ({ ...all, [scope]: b })))
-      .catch(() => undefined);
-  }, [scope, player]);
+      .then((b) => {
+        setFailed(null);
+        setBoards((all) => ({ ...all, [scope]: b }));
+      })
+      .catch(() => setFailed(scope));
+  }, [scope, player, attempt]);
 
   // Live: while a tab is open the server pushes that board when it changes after matches (bots included). Pushed boards carry no "me" row.
   const topics = useMemo<LobbyTopic[]>(() => (scope === LAGOS ? [] : [`leaderboard:${scope as "weekly" | "season" | "all-time"}`]), [scope]);
@@ -118,6 +124,8 @@ function Leaderboard() {
         </span>
       </p>
       )}
+
+      {!board && failed === scope && <LoadError what="the leaderboard" onRetry={() => setAttempt((n) => n + 1)} className="mt-6" />}
 
       {top.length > 0 && (
         <section className="mt-6 flex items-end justify-center gap-2" aria-label="Top three">

@@ -39,11 +39,14 @@ export default function ProfilePage() {
   const playerId = player?.id;
   const name = draft && draft.forId === playerId ? draft.value : (player?.displayName ?? "");
 
+  // A failed load says so instead of "No finished matches yet" / "No activity yet".
+  const [ledgerFailed, setLedgerFailed] = useState(false);
+  const [historyFailed, setHistoryFailed] = useState(false);
   useEffect(() => {
     if (!playerId) return;
     refreshBalance().catch(() => undefined);
-    api.ledger().then(setLedger).catch(() => undefined);
-    api.matchHistory(10).then(setHistory).catch(() => setHistory([]));
+    api.ledger().then(setLedger).catch(() => setLedgerFailed(true));
+    api.matchHistory(10).then(setHistory).catch(() => setHistoryFailed(true));
     api.daily().then(setDaily).catch(() => undefined);
   }, [playerId]);
 
@@ -190,6 +193,7 @@ export default function ProfilePage() {
               </li>
             );
           })}
+          {historyFailed && !history && <li className="py-2 text-coral">Couldn&apos;t load your matches. Check your connection and open this page again.</li>}
           {history?.length === 0 && <li className="py-2 text-muted">No finished matches yet.</li>}
           {history === null && <li className="py-2 text-muted">Loading…</li>}
         </ul>
@@ -212,7 +216,8 @@ export default function ProfilePage() {
               </li>
             );
           })}
-          {ledger.length === 0 && <li className="py-2 text-muted">No activity yet.</li>}
+          {ledgerFailed && ledger.length === 0 && <li className="py-2 text-coral">Couldn&apos;t load your activity. Check your connection and open this page again.</li>}
+          {!ledgerFailed && ledger.length === 0 && <li className="py-2 text-muted">No activity yet.</li>}
         </ul>
       </section>
 

@@ -50,7 +50,10 @@ export function LiveAlerts() {
       setChallenge(c);
     } else if (type === "ChallengeAccepted" || type === "MatchFound") {
       const id = (payload as { matchId: string }).matchId;
-      if (!pathname.startsWith(`/match/${id}`)) router.push(`/match/${id}`);
+      // Never pulled out of a match that is still being played: they get a note instead.
+      if (pathname.startsWith(`/match/${id}`)) return;
+      if (pathname.startsWith("/match/")) setNote("Another match is ready for you. Open it from Home when this one is over.");
+      else router.push(`/match/${id}`);
     } else if (type === "ChallengeDeclined") {
       const status = (payload as { status?: string }).status;
       if (status === "Declined") setNote("Your challenge was declined. Try someone else!");

@@ -12,6 +12,7 @@ import { useLobbyEvents } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
 import type { ChallengeView, PlayerView } from "@/lib/types";
+import { useBusy } from "@/lib/busy";
 
 export default function ChallengePage() {
   const router = useRouter();
@@ -58,7 +59,9 @@ export default function ChallengePage() {
     return () => clearInterval(id);
   }, [challenge, router]);
 
-  async function send(withLinkOnly = false) {
+  const [sending, runSend] = useBusy();
+  const send = (withLinkOnly = false) =>
+    runSend(async () => {
     setError(null);
     try {
       const c = await api.createChallenge({ challengedPlayerId: withLinkOnly ? undefined : rival?.id, scoreTarget, ranked, useAuction: ranked ? false : useAuction });
@@ -69,7 +72,7 @@ export default function ChallengePage() {
       sfx("error");
       setError(e instanceof Error ? e.message : "Could not send challenge.");
     }
-  }
+    });
 
   async function copyLink(c: ChallengeView) {
     const url = `${window.location.origin}/challenge/${c.token}`;
@@ -205,7 +208,7 @@ export default function ChallengePage() {
       )}
       {error && <p className="mt-2 text-center text-sm font-bold text-coral">{error}</p>}
 
-      <button className="btn3d xl mt-4 w-full" onClick={() => send(false)} disabled={!rival}>
+      <button className="btn3d xl mt-4 w-full" onClick={() => send(false)} disabled={!rival || sending} aria-busy={sending}>
         <Icon name="send" size={24} /> Send Challenge <span className="ml-auto">›</span>
       </button>
       <button className="btn3d dark mt-3 w-full" onClick={() => (challenge ? copyLink(challenge) : send(true))}>

@@ -82,10 +82,18 @@ export function ResultScreen({ match, me, onRematch }: Props) {
     }
   }
 
+  const [rematchError, setRematchError] = useState<string | null>(null);
   async function rematch() {
     setWaiting(true);
-    const id = await onRematch();
-    if (id) router.push(`/match/${id}`);
+    setRematchError(null);
+    try {
+      const id = await onRematch();
+      if (id) router.push(`/match/${id}`);
+    } catch (e) {
+      // The opponent left, or the connection dropped: say so and let them try again instead of waiting forever.
+      setWaiting(false);
+      setRematchError(e instanceof Error ? e.message : "Couldn't ask for a rematch. Try again.");
+    }
   }
 
   const rematchId = match.rematchMatchId;
@@ -181,6 +189,11 @@ export function ResultScreen({ match, me, onRematch }: Props) {
           <button className="btn3d yellow xl w-full" onClick={rematch} disabled={waiting}>
             <Icon name="refresh" size={22} /> {waiting ? "Waiting for opponent…" : "Rematch"}
           </button>
+        )}
+        {rematchError && (
+          <p role="alert" className="text-center text-sm font-bold text-coral">
+            {rematchError}
+          </p>
         )}
         <div className="grid grid-cols-3 gap-2">
           <Link href="/" className="btn3d blue sm">

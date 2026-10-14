@@ -10,6 +10,7 @@ import { contentUrl } from "@/lib/game-api";
 import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
 import type { DailyClaimResult, DailyRewardStatus } from "@/lib/types";
+import { useBusy } from "@/lib/busy";
 
 /** Daily check-in: banner on Home + modal with the 7-day streak track. */
 export function DailyChest() {
@@ -28,7 +29,9 @@ export function DailyChest() {
     api.daily().then(setStatus).catch(() => undefined);
   }, [player]);
 
-  async function claim() {
+  const [claiming, runClaim] = useBusy();
+  const claim = () =>
+    runClaim(async () => {
     setError(null);
     try {
       const r = await api.claimDaily();
@@ -49,7 +52,7 @@ export function DailyChest() {
       sfx("error");
       setError(e instanceof Error ? e.message : "Could not claim.");
     }
-  }
+    });
 
   if (!status) return null;
   const today = status.track[status.todayIndex];
@@ -146,7 +149,7 @@ export function DailyChest() {
           </div>
         )}
         {error && <p className="mt-3 text-sm font-bold text-coral">{error}</p>}
-        <button className="btn3d yellow mt-4 w-full" disabled={!status.canClaim} data-sfx="none" onClick={claim}>
+        <button className="btn3d yellow mt-4 w-full" disabled={!status.canClaim || claiming} aria-busy={claiming} data-sfx="none" onClick={claim}>
           {status.canClaim ? (coinless ? "Check in" : `Collect ${today.coins} coins`) : coinless ? "Checked in today" : "Collected today"}
         </button>
       </Modal>

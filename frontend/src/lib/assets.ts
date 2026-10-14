@@ -48,7 +48,8 @@ export function mediaUrl(url: string): string {
 
 /** Avatar ids are preset keys ("avatar-3") or, for characters and uploads, URLs starting with "/". */
 export function avatarSrc(id: string | null | undefined, isBot = false): string {
-  if (id && id.startsWith("/")) return mediaUrl(id);
+  // Only paths on our own hosts: "//other.host/…" would be fetched from anywhere.
+  if (id && id.startsWith("/") && !id.startsWith("//") && !id.includes("\\")) return mediaUrl(id);
   if (isBot || id === "avatar-bot") return botAvatar;
   return avatars.find((a) => a.id === id)?.src ?? avatars[0].src;
 }

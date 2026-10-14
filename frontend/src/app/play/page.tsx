@@ -12,6 +12,7 @@ import { useLobbyEvents } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
 import { useInVatar } from "@/lib/vatar";
+import { useBusy } from "@/lib/busy";
 
 const difficulties = [
   { id: "Chill", face: "🙂", title: "Chill", sub: "A relaxed game", cls: "from-[#1fa874] to-[#0b5b3f] border-green-glow" },
@@ -90,7 +91,9 @@ export default function PlayPage() {
     }
   }
 
-  async function playComputer() {
+  const [startingCpu, runPlay] = useBusy();
+  const playComputer = () =>
+    runPlay(async () => {
     setError(null);
     try {
       // No auction in Lagos Life: its matches are friendly and the Play page there doesn't offer the toggle.
@@ -101,7 +104,7 @@ export default function PlayPage() {
       sfx("error");
       setError(e instanceof Error ? e.message : "Could not start a computer match.");
     }
-  }
+    });
 
   if (vatar)
     return (
@@ -231,7 +234,7 @@ export default function PlayPage() {
             </span>
             <input type="checkbox" checked={auction} onChange={(e) => setAuction(e.target.checked)} className="h-5 w-5 shrink-0 accent-green" />
           </label>
-          <button className="btn3d yellow xl mt-4 w-full !justify-start" onClick={playComputer} data-sfx="none">
+          <button className="btn3d yellow xl mt-4 w-full !justify-start" onClick={playComputer} disabled={startingCpu} aria-busy={startingCpu} data-sfx="none">
             <svg viewBox="0 0 24 24" width="30" height="30" fill="#0b5b3f" aria-hidden>
               <path d="M7 4.5v15l12-7.5z" />
             </svg>

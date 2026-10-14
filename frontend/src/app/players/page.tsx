@@ -12,6 +12,7 @@ import { useLobbyEvents, type LobbyTopic, type PresenceBatch } from "@/lib/realt
 import { sfx } from "@/lib/sound";
 import { useIsGuest, useSession } from "@/lib/session";
 import type { PresenceView } from "@/lib/types";
+import { LoadError } from "@/components/LoadError";
 
 type Tab = "online" | "friends" | "find";
 const TABS: { id: Tab; label: string }[] = [
@@ -48,11 +49,16 @@ function Players() {
   const [toast, setToast] = useState<string | null>(null);
   const { challenge, sent, busy } = useChallenge();
 
+  // A failed load is said as such (not "nobody online"), with a retry.
+  const [onlineFailed, setOnlineFailed] = useState(false);
   const loadOnline = useCallback(() => {
     gameApi
       .directory({ take: ONLINE_TAKE })
-      .then((d) => setOnline({ players: d.players.filter((p) => !p.isBot), online: d.online }))
-      .catch(() => setOnline({ players: [], online: 0 }));
+      .then((d) => {
+        setOnlineFailed(false);
+        setOnline({ players: d.players.filter((p) => !p.isBot), online: d.online });
+      })
+      .catch(() => setOnlineFailed(true));
   }, []);
   const loadFriends = useCallback(() => {
     gameApi.friends().then(setFriends).catch(() => setFriends({ friends: [], incoming: [], outgoing: [] }));
@@ -196,6 +202,7 @@ function Players() {
                 <PlayerRow key={p.playerId} p={p} me={me?.id} onChallenge={challenge} note={sent[p.playerId]} busy={busy === p.playerId} />
               ))}
           </ul>
+          {onlineFailed && !online && <LoadError what="who's online" onRetry={loadOnline} className="mt-3" />}
           {online && online.players.filter((p) => !friendIds.has(p.playerId)).length === 0 && (
             <div className="panel mt-2 p-5 text-center">
               <div className="text-4xl" aria-hidden>

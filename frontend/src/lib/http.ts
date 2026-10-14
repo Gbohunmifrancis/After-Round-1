@@ -53,6 +53,18 @@ async function syncFromStorage() {
   }
 }
 
+const REFRESH_TIMEOUT_MS = 15_000;
+
+/** Signed out because the account is suspended: the login page shows why. */
+function suspendedSignOut(detail?: string) {
+  try {
+    sessionStorage.setItem(SUSPENDED_NOTICE_KEY, detail ?? "Your account is suspended.");
+  } catch {
+    /* storage blocked */
+  }
+  useSession.getState().clear();
+}
+
 async function callRefresh(rejected?: string | null): Promise<boolean> {
   await syncFromStorage();
   // Another caller or tab already refreshed (and, after a 401, it isn't the token the server just rejected).
@@ -60,24 +72,27 @@ async function callRefresh(rejected?: string | null): Promise<boolean> {
   const refreshToken = useSession.getState().refreshToken;
   if (!refreshToken) return false;
   let res: Response;
+  // A stalled connection must not hold every request (in every tab, through the shared lock) until the browser gives up.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), REFRESH_TIMEOUT_MS);
   try {
-    res = await fetch(`${API_URL}/api/v1/auth/refresh`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ refreshToken }) });
+    res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+      signal: ctrl.signal,
+    });
   } catch {
-    // Offline: keep the session, the next call retries.
+    // Offline or timed out: keep the session, the next call retries.
     return !!useSession.getState().token;
+  } finally {
+    clearTimeout(timer);
   }
   if (!res.ok) {
     if (res.status === 403) {
       // Suspended: sign out here and tell the player why (with the end date) on the login page.
       const body = parseJson(await res.text().catch(() => "")) as { code?: string; detail?: string } | null;
-      if (body?.code === "ACCOUNT_SUSPENDED") {
-        try {
-          sessionStorage.setItem(SUSPENDED_NOTICE_KEY, body.detail ?? "Your account is suspended.");
-        } catch {
-          /* storage blocked */
-        }
-        useSession.getState().clear();
-      }
+      if (body?.code === "ACCOUNT_SUSPENDED") suspendedSignOut(body.detail);
     }
     if (res.status === 401 || res.status === 400) useSession.getState().clear();
     return false;
@@ -148,6 +163,11 @@ export function errorFrom(status: number, body: unknown, fallback = "Something w
   const err = new ApiError(b.code ?? b.title ?? `HTTP_${status}`, b.detail ?? b.message ?? fallback, status, b);
   // "Verify your email to …": the verify-email sheet (components/VerifyEmail.tsx) opens wherever the action was tried.
   if (err.code === "EMAIL_NOT_VERIFIED" && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("ar1:verify-email"));
+  // Suspended while signed in (the server refuses the session at once): sign out, the login page says why.
+  if (err.code === "ACCOUNT_SUSPENDED" && status === 403 && typeof window !== "undefined" && useSession.getState().token) {
+    suspendedSignOut(err.message);
+    if (!window.location.pathname.startsWith("/login")) window.location.replace("/login");
+  }
   // Banned address or device (admin-area probe): nothing else will work, so show the banned page.
   if (err.code === "BANNED" && typeof window !== "undefined" && !window.location.pathname.startsWith("/banned")) window.location.replace("/banned");
   return err;

@@ -26,6 +26,7 @@ import { useLite } from "@/lib/lite";
 import { useAfterIdle } from "@/lib/idle";
 import { usePrefs, useSession } from "@/lib/session";
 import type { ChallengeView, PresenceView } from "@/lib/types";
+import { useBusy } from "@/lib/busy";
 
 const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
 /** The "who's around" panel follows presence live while the home page is open. */
@@ -188,14 +189,16 @@ export default function HomePage() {
     }
   }
 
-  async function accept(c: ChallengeView) {
+  const [accepting, runAccept] = useBusy();
+  const accept = (c: ChallengeView) =>
+    runAccept(async () => {
     try {
       const env = await api.acceptChallenge(c.id);
       router.push(`/match/${env.match.matchId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not accept.");
     }
-  }
+    });
 
 
   return (
@@ -261,7 +264,7 @@ export default function HomePage() {
                   First to {c.scoreTarget} · {c.useAuction ? "auction on" : "no auction"}
                 </div>
               </div>
-              <button className="btn3d sm" onClick={() => accept(c)}>
+              <button className="btn3d sm" onClick={() => accept(c)} disabled={accepting} aria-busy={accepting}>
                 Accept
               </button>
               <button className="icon-btn !h-9 !w-9" aria-label="Decline" onClick={() => api.declineChallenge(c.id).then(() => setIncoming((l) => l.filter((x) => x.id !== c.id)))}>

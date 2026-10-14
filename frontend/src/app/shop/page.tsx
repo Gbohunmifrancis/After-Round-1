@@ -21,6 +21,7 @@ import { sfx } from "@/lib/sound";
 import { useIsGuest, useSession } from "@/lib/session";
 import type { ShopItemView } from "@/lib/types";
 import { buyVatarPack, useInVatar } from "@/lib/vatar";
+import { LoadError } from "@/components/LoadError";
 
 const tabs: { key: ShopItemView["category"]; label: string; icon: IconName | "coin"; title: string; tagline: string }[] = [
   { key: "CoinPack", label: "Coins", icon: "coin", title: "Game Coins", tagline: "Top up through secure hosted checkout." },
@@ -68,8 +69,14 @@ function Shop() {
     return () => clearTimeout(t);
   }, [msg]);
 
+  const [loadFailed, setLoadFailed] = useState(false);
   const load = () =>
-    (vatar ? Promise.all([api.catalog(), api.vatarProducts()]).then(([catalog, packs]) => lagosPacks(catalog, packs)) : api.catalog()).then(setItems).catch(() => undefined);
+    (vatar ? Promise.all([api.catalog(), api.vatarProducts()]).then(([catalog, packs]) => lagosPacks(catalog, packs)) : api.catalog())
+      .then((list) => {
+        setLoadFailed(false);
+        setItems(list);
+      })
+      .catch(() => setLoadFailed(true));
   useEffect(() => {
     if (player) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -239,6 +246,8 @@ function Shop() {
             <Icon name="lock" size={14} className="shrink-0" /> Guests can look around and equip what they own. Sign up to buy; your coins come with you.
           </p>
         )}
+
+        {loadFailed && items.length === 0 && <LoadError what="the shop" onRetry={load} className="mt-3" />}
 
         {/* Coin packs: single-column horizontal cards for clear price/value visibility on all screen sizes */}
         {tab === "CoinPack" ? (

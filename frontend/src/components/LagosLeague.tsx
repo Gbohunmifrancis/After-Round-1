@@ -40,15 +40,26 @@ function Panel({ lagos, className = "", children, label }: { lagos: boolean; cla
 
 /** This week's league (GET /leagues, everyone with an account): loaded on mount and when the page comes back into view. */
 export function useLagosLeague(enabled: boolean): LagosLeagueView | null {
+  return useLagosLeagueState(enabled).view;
+}
+
+/** The league with its load state: `failed` once a load failed and nothing was ever loaded (the page offers a retry). */
+export function useLagosLeagueState(enabled: boolean): { view: LagosLeagueView | null; failed: boolean; retry: () => void } {
   const [view, setView] = useState<LagosLeagueView | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
     const load = () =>
       gameApi
         .leagues()
-        .then((v) => live && setView(v))
-        .catch(() => undefined);
+        .then((v) => {
+          if (!live) return;
+          setFailed(false);
+          setView(v);
+        })
+        .catch(() => live && setFailed(true));
     load();
     const t = setInterval(load, 60_000);
     const onVisible = () => document.visibilityState === "visible" && load();
@@ -58,8 +69,8 @@ export function useLagosLeague(enabled: boolean): LagosLeagueView | null {
       clearInterval(t);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [enabled]);
-  return view;
+  }, [enabled, attempt]);
+  return { view, failed: failed && !view, retry: () => setAttempt((n) => n + 1) };
 }
 
 /** A league's shield: its metal, the green-white-green band across it, and Lagos Life's crown on the Crown League. */
