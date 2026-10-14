@@ -563,8 +563,8 @@ public sealed partial class MatchOrchestrator
 
     /// <summary>
     /// One pass over every live match: bot turns, slap-duel bots, reconnect grace and phase deadlines. Matches are advanced in parallel
-    /// (<c>Game:TickParallelism</c>, default one per core) so one match waiting on the database (rewards at a round's end) never holds up
-    /// the others. Finished matches are dropped from memory after <c>Game:FinishedMatchRetentionMinutes</c>.
+    /// (<c>Game:TickParallelism</c>, default one per core), and a pass waits for them only briefly: a match waiting on the database
+    /// carries on in the background while the next passes keep everyone else's deadlines. Finished matches are dropped from memory after <c>Game:FinishedMatchRetentionMinutes</c>.
     /// </summary>
     public async Task TickAsync(DateTimeOffset now)
     {
@@ -578,17 +578,24 @@ public sealed partial class MatchOrchestrator
             }
         }
 
-        var parallelism = _game.TickParallelism > 0 ? _game.TickParallelism : Environment.ProcessorCount;
-        if (live.Count <= 1 || parallelism <= 1)
+        // Every match not already being advanced gets this pass. The pass waits for them only up to a budget: a match stuck on a slow
+        // database write finishes in the background (and is skipped by the next passes until it has), so it can't make every other
+        // match miss its deadlines.
+        var ticks = new List<Task>();
+        foreach (var s in live)
         {
-            foreach (var s in live)
+            if (Interlocked.CompareExchange(ref s.Ticking, 1, 0) != 0)
             {
-                await TickOne(s, now);
+                continue;
             }
+
+            ticks.Add(TickGated(s, now));
         }
-        else
+
+        if (ticks.Count > 0)
         {
-            await Parallel.ForEachAsync(live, new ParallelOptions { MaxDegreeOfParallelism = parallelism }, async (s, _) => await TickOne(s, now));
+            var all = Task.WhenAll(ticks);
+            await Task.WhenAny(all, Task.Delay(TickBudget));
         }
 
         if (now - _lastEviction > TimeSpan.FromSeconds(30))
@@ -598,6 +605,27 @@ public sealed partial class MatchOrchestrator
         }
 
         _stats.Tick(System.Diagnostics.Stopwatch.GetElapsedTime(started));
+    }
+
+    /// <summary>How long one ticker pass waits for its matches before moving on (slow ones carry on in the background).</summary>
+    private static readonly TimeSpan TickBudget = TimeSpan.FromMilliseconds(200);
+
+    private SemaphoreSlim? _tickSlots;
+
+    /// <summary>Advances one match, at most <c>Game:TickParallelism</c> at a time (default one per core).</summary>
+    private async Task TickGated(MatchState s, DateTimeOffset now)
+    {
+        var slots = LazyInitializer.EnsureInitialized(ref _tickSlots, () => new SemaphoreSlim(Math.Max(1, _game.TickParallelism > 0 ? _game.TickParallelism : Environment.ProcessorCount)));
+        await slots.WaitAsync();
+        try
+        {
+            await TickOne(s, now);
+        }
+        finally
+        {
+            slots.Release();
+            Volatile.Write(ref s.Ticking, 0);
+        }
     }
 
     private async Task TickOne(MatchState s, DateTimeOffset now)
@@ -822,13 +850,7 @@ public sealed partial class MatchOrchestrator
         if (leftBy is not null)
         {
             s.AbandonedBy = leftBy;
-            FinishStory(s);
-            var left = BuildResult(s);
-            _history.Record(s, left, Array.Empty<RoundResultView>());
-            Emit(s, events, EventTypes.MatchCompleted, left);
-            EmitState(s, events);
-            CloseRoom(s);
-            NotifyEnded(s);
+            Finish(s, rewards: false, missions: false);
             return;
         }
 
@@ -1236,17 +1258,22 @@ public sealed partial class MatchOrchestrator
             foreach (var (playerId, holds) in auction.HoldsByPlayer)
             {
                 var won = playerId == resolution.WinnerPlayerId;
-                foreach (var holdId in holds)
+                var settle = holds.ToList();
+                var auctionId = auction.AuctionId;
+                Defer(s, () =>
                 {
-                    if (won)
+                    foreach (var holdId in settle)
                     {
-                        _economy.CaptureHold(holdId, "auction_charge", "auction", auction.AuctionId);
+                        if (won)
+                        {
+                            _economy.CaptureHold(holdId, "auction_charge", "auction", auctionId);
+                        }
+                        else
+                        {
+                            _economy.ReleaseHold(holdId, "auction_refund");
+                        }
                     }
-                    else
-                    {
-                        _economy.ReleaseHold(holdId, "auction_refund");
-                    }
-                }
+                });
 
                 var amount = auction.Bids.Concat(Enumerable.Empty<BidRecord>()).Where(b => b.PlayerId == playerId).Sum(b => b.Amount);
                 var current = s.AuctionLedger.GetValueOrDefault(playerId);
@@ -1383,11 +1410,8 @@ public sealed partial class MatchOrchestrator
 
         foreach (var auction in round.Auctions.Values.Where(a => a.Status == "Open"))
         {
-            foreach (var hold in auction.HoldsByPlayer.Values.SelectMany(h => h))
-            {
-                _economy.ReleaseHold(hold, reasonCode);
-            }
-
+            var holds = auction.HoldsByPlayer.Values.SelectMany(h => h).ToList();
+            Defer(s, () => holds.ForEach(h => _economy.ReleaseHold(h, reasonCode)));
             auction.HoldsByPlayer.Clear();
             auction.Status = "NoBids";
         }
@@ -1399,16 +1423,53 @@ public sealed partial class MatchOrchestrator
         s.Phase = MatchPhase.Completed;
         s.PhaseDeadline = null;
         s.EndedAt = _clock.UtcNow;
-        ApplyMatchEndRewardsAndStats(s);
-        FinishStory(s);
-        FinishMissions(s);
-        var result = BuildResult(s);
-        _history.Record(s, result, s.Rounds.Where(r => r.Result is not null).Select(r => ToResultView(r.Result!)).ToList());
-        Emit(s, events, EventTypes.MatchCompleted, result);
-        EmitState(s, events);
-        CloseRoom(s);
-        NotifyEnded(s);
+        Finish(s, rewards: true);
     }
+
+    /// <summary>
+    /// The end of a match, in two steps. Under the lock (here): the match is over at once (nobody can act in it any more, its players are
+    /// free for another, the room reopens). Just after the lock: rewards and stats, the story and missions, then the result goes out,
+    /// then the history is written. Each player's rewards are their own transaction, so this used to hold the match lock for several
+    /// database round trips.
+    /// </summary>
+    private void Finish(MatchState s, bool rewards, bool missions = true)
+    {
+        AssignPlacements(s);
+        s.Finalizing = true;
+        CloseRoom(s);
+        Defer(s, () =>
+        {
+            if (rewards)
+            {
+                ApplyMatchEndRewardsAndStats(s);
+            }
+
+            FinishStory(s);
+            if (missions)
+            {
+                FinishMissions(s);
+            }
+
+            MatchResultView result;
+            List<RoundResultView> rounds;
+            lock (s.Lock)
+            {
+                s.Finalizing = false;
+                result = BuildResult(s);
+                rounds = s.Rounds.Where(r => r.Result is not null).Select(r => ToResultView(r.Result!)).ToList();
+                var events = new List<GameEvent>();
+                Emit(s, events, EventTypes.MatchCompleted, result);
+                EmitState(s, events);
+                events.ForEach(s.Outbox.Enqueue);
+            }
+
+            _history.Record(s, result, rounds);
+            NotifyEnded(s);
+        });
+    }
+
+    /// <summary>Queues database work to run just after the match lock is released (see <see cref="MatchState.Effects"/>).</summary>
+    private static void Defer(MatchState s, Action effect) => s.Effects.Enqueue(effect);
 
     private void NotifyEnded(MatchState s)
     {
@@ -1436,14 +1497,17 @@ public sealed partial class MatchOrchestrator
         quitter.Abandoned = true;
         if (_store.Players.TryGetValue(playerId, out var record))
         {
-            try
+            Defer(s, () =>
             {
-                _players.Update(record, r => r.Abandonments++);
-            }
-            catch (Exception ex)
-            {
-                _log.LogError(ex, "Could not record the abandonment of {PlayerId} in {MatchId}", playerId, s.MatchId);
-            }
+                try
+                {
+                    _players.Update(record, r => r.Abandonments++);
+                }
+                catch (Exception ex)
+                {
+                    _log.LogError(ex, "Could not record the abandonment of {PlayerId} in {MatchId}", playerId, s.MatchId);
+                }
+            });
         }
 
         // Release any open auction holds for the quitter so credits are never stranded.
@@ -1453,7 +1517,7 @@ public sealed partial class MatchOrchestrator
             {
                 if (auction.HoldsByPlayer.Remove(playerId, out var holds))
                 {
-                    holds.ForEach(h => _economy.ReleaseHold(h, "auction_refund_abandon"));
+                    Defer(s, () => holds.ForEach(h => _economy.ReleaseHold(h, "auction_refund_abandon")));
                     auction.Bids.RemoveAll(b => b.PlayerId == playerId);
                 }
             }
@@ -1525,15 +1589,7 @@ public sealed partial class MatchOrchestrator
             s.Phase = MatchPhase.Abandoned;
             s.PhaseDeadline = null;
             s.EndedAt = _clock.UtcNow;
-            ApplyMatchEndRewardsAndStats(s);
-            FinishStory(s);
-            FinishMissions(s);
-            var result = BuildResult(s);
-            _history.Record(s, result, s.Rounds.Where(r => r.Result is not null).Select(r => ToResultView(r.Result!)).ToList());
-            Emit(s, events, EventTypes.MatchCompleted, result);
-            EmitState(s, events);
-            CloseRoom(s);
-            NotifyEnded(s);
+            Finish(s, rewards: true);
             return;
         }
 
@@ -1571,7 +1627,6 @@ public sealed partial class MatchOrchestrator
 
     private void ApplyMatchEndRewardsAndStats(MatchState s)
     {
-        AssignPlacements(s);
         foreach (var p in s.Players)
         {
             if (!_store.Players.TryGetValue(p.PlayerId, out var record))
@@ -1822,8 +1877,11 @@ public sealed partial class MatchOrchestrator
         // Shown in the result only once it is durable.
         _db.AfterCommit(() =>
         {
-            s.Rewards.TryAdd(playerId, new List<RewardLine>());
-            s.Rewards[playerId].Add(new RewardLine(label, currency.ToString(), amount));
+            lock (s.Lock)
+            {
+                s.Rewards.TryAdd(playerId, new List<RewardLine>());
+                s.Rewards[playerId].Add(new RewardLine(label, currency.ToString(), amount));
+            }
         });
     }
 
@@ -1871,11 +1929,24 @@ public sealed partial class MatchOrchestrator
             }
         }
 
-        if (events.Count > 0)
+        if (events.Count > 0 || !s.Effects.IsEmpty)
         {
             await s.PublishGate.WaitAsync();
             try
             {
+                // The change's database work first (outside the match lock), then its events, both in the order they were queued.
+                while (s.Effects.TryDequeue(out var effect))
+                {
+                    try
+                    {
+                        effect();
+                    }
+                    catch (Exception e)
+                    {
+                        _log.LogError(e, "Deferred work for match {MatchId} failed", s.MatchId);
+                    }
+                }
+
                 while (s.Outbox.TryDequeue(out var evt))
                 {
                     try
@@ -1923,7 +1994,9 @@ public sealed partial class MatchOrchestrator
             s.Ruleset.ScoreTarget == int.MaxValue ? 0 : s.Ruleset.ScoreTarget,
             s.Ruleset.MaxRounds,
             s.Ruleset.Ranked,
-            s.Phase.ToString(),
+            // Until its result is written, a finished match still shows the phase it ended from: it is over the moment the result
+            // arrives with it, as before.
+            (s.Finalizing ? s.PreviousPhase : s.Phase).ToString(),
             s.RoundIndex,
             round is null ? null : s.RoundId,
             s.PhaseDeadline,
@@ -1942,7 +2015,7 @@ public sealed partial class MatchOrchestrator
             round?.FingerLocked.ToList() ?? new List<string>(),
             round?.Result is null ? null : ToResultView(round.Result),
             s.Rounds.Where(r => r.Result is not null).Select(r => ToResultView(r.Result!)).ToList(),
-            s.Phase is MatchPhase.Completed or MatchPhase.Abandoned ? BuildResult(s) : null,
+            (s.Phase is MatchPhase.Completed or MatchPhase.Abandoned) && !s.Finalizing ? BuildResult(s) : null,
             round?.Auctions.Values.OrderBy(a => a.Target).Select(a => BuildAuctionView(s, a)).ToList() ?? new List<AuctionView>(),
             s.AuctionEnabled && _flags.AuctionEnabled,
             s.PriorMatchId,

@@ -94,13 +94,16 @@ public sealed partial class MatchOrchestrator
         {
             foreach (var (playerId, done) in record(s, SlapModeFor(s) == SlapDuelMode.Stakes))
             {
-                s.Rewards.TryAdd(playerId, new List<RewardLine>());
-                foreach (var m in done)
+                lock (s.Lock)
                 {
-                    s.Rewards[playerId].Add(new RewardLine($"Mission: {m.Title}", "RoundPoints", m.RoundPoints));
-                    if (m.AllDone && m.BonusCoins > 0)
+                    s.Rewards.TryAdd(playerId, new List<RewardLine>());
+                    foreach (var m in done)
                     {
-                        s.Rewards[playerId].Add(new RewardLine("All 3 daily missions", "GameCoins", m.BonusCoins));
+                        s.Rewards[playerId].Add(new RewardLine($"Mission: {m.Title}", "RoundPoints", m.RoundPoints));
+                        if (m.AllDone && m.BonusCoins > 0)
+                        {
+                            s.Rewards[playerId].Add(new RewardLine("All 3 daily missions", "GameCoins", m.BonusCoins));
+                        }
                     }
                 }
             }

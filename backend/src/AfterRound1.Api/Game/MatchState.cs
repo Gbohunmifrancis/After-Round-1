@@ -163,7 +163,20 @@ public sealed class MatchState
     public string? PriorMatchId { get; init; }
     public string? RematchMatchId { get; set; }
     public HashSet<string> RematchRequestedBy { get; } = new();
-    public MatchPhase Phase { get; set; } = MatchPhase.Lobby;
+    public MatchPhase Phase
+    {
+        get => _phase;
+        set
+        {
+            PreviousPhase = _phase;
+            _phase = value;
+        }
+    }
+
+    private MatchPhase _phase = MatchPhase.Lobby;
+
+    /// <summary>The phase before the last change: shown instead of the end while the match is <see cref="Finalizing"/>.</summary>
+    public MatchPhase PreviousPhase { get; private set; } = MatchPhase.Lobby;
     public int RoundIndex { get; set; }
     public RoundState? Round { get; set; }
     public List<RoundState> Rounds { get; } = new();
@@ -197,6 +210,18 @@ public sealed class MatchState
     /// </summary>
     public System.Collections.Concurrent.ConcurrentQueue<AfterRound1.Api.Realtime.GameEvent> Outbox { get; } = new();
     public SemaphoreSlim PublishGate { get; } = new(1, 1);
+
+    /// <summary>
+    /// Database work a change needs (rewards, history, refunds) queued under <see cref="Lock"/> and run just after it is released, in
+    /// order, before the change's events go out: a slow write then never holds the match lock (and every action waiting on it).
+    /// </summary>
+    public System.Collections.Concurrent.ConcurrentQueue<Action> Effects { get; } = new();
+
+    /// <summary>The match is over but its rewards and history are still being written: its result isn't shown until they are.</summary>
+    public volatile bool Finalizing;
+
+    /// <summary>1 while the ticker is advancing this match (a slow one is skipped by the next pass instead of holding it up).</summary>
+    public int Ticking;
 
     public List<DuelRecord> Duels { get; } = new();
     public int DuelIndex { get; set; } = -1;
