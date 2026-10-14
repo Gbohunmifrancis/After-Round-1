@@ -88,6 +88,20 @@ public class PushTests : IClassFixture<PushFactory>
     }
 
     [Fact]
+    public async Task Signing_an_account_out_everywhere_forgets_its_phones()
+    {
+        var (player, playerId) = await _factory.PlayerAsync("Reset Everywhere");
+        var token = Token();
+        (await player.PostAsJsonAsync("/api/v1/me/push-devices", new { token })).EnsureSuccessStatusCode();
+        var db = _factory.Services.GetRequiredService<AfterRound1.Api.Persistence.Db>();
+        Assert.Equal(1, db.Read(ctx => ctx.PushDevices.Count(d => d.Token == token)));
+
+        _factory.Services.GetRequiredService<AfterRound1.Api.Auth.TokenService>().RevokeAllFor(playerId, "test");
+
+        Assert.Equal(0, db.Read(ctx => ctx.PushDevices.Count(d => d.Token == token)));
+    }
+
+    [Fact]
     public async Task Admins_can_send_news_to_players_who_allow_it()
     {
         var (fan, fanId) = await _factory.PlayerAsync("News Fan");

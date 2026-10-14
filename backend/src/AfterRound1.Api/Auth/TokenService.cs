@@ -210,11 +210,20 @@ public sealed class TokenService
             .ExecuteUpdate(s => s.SetProperty(t => t.RevokedAt, now).SetProperty(t => t.RevokedReason, reason)));
     }
 
+    /// <summary>
+    /// Signs the account out everywhere (password reset, suspension, "sign out of all devices"). Its phones stop getting its pushes too:
+    /// a phone signed out this way never gets to unregister itself, and would otherwise keep showing that account's challenges.
+    /// Each phone registers again the next time the account signs in on it.
+    /// </summary>
     public int RevokeAllFor(string playerId, string reason)
     {
         var now = _clock.UtcNow;
-        return _db.Tx(ctx => ctx.RefreshTokens.Where(t => t.PlayerId == playerId && t.RevokedAt == null)
-            .ExecuteUpdate(s => s.SetProperty(t => t.RevokedAt, now).SetProperty(t => t.RevokedReason, reason)));
+        return _db.Tx(ctx =>
+        {
+            ctx.PushDevices.Where(d => d.PlayerId == playerId).ExecuteDelete();
+            return ctx.RefreshTokens.Where(t => t.PlayerId == playerId && t.RevokedAt == null)
+                .ExecuteUpdate(s => s.SetProperty(t => t.RevokedAt, now).SetProperty(t => t.RevokedReason, reason));
+        });
     }
 
     public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
