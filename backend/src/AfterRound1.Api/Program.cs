@@ -256,6 +256,10 @@ builder.Services.AddOptions<AfterRound1.Api.Social.PushOptions>().Configure<ICon
 builder.Services.AddHttpClient("expo-push", c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSingleton<AfterRound1.Api.Social.PushService>();
 builder.Services.AddHostedService<MatchTickerService>();
+// Bots play each other between real matches, so all of them move on the leaderboard (Game/BotLeague.cs).
+builder.Services.Configure<BotLeagueOptions>(builder.Configuration.GetSection(BotLeagueOptions.Section));
+builder.Services.AddSingleton<BotLeague>();
+builder.Services.AddHostedService<BotLeagueWorker>();
 builder.Services.AddHttpClient("self");
 // The admin Errors page reads open problems from Sentry (Infrastructure/SentryIssues.cs).
 builder.Services.AddHttpClient("sentry", c => c.Timeout = TimeSpan.FromSeconds(10));

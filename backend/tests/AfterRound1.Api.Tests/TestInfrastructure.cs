@@ -118,6 +118,8 @@ public class AppFactory : WebApplicationFactory<Program>
                 ["Accounts:RequireVerifiedForPurchases"] = "false",
                 ["Accounts:MinResponseMs"] = "0",
                 ["Email:Smtp:Host"] = "",
+                // Bot games on a timer would move the leaderboards under the tests (BotLeagueTests plays them on demand).
+                ["BotLeague:Enabled"] = "false",
             };
             foreach (var (k, v) in Settings())
             {

@@ -407,9 +407,12 @@ public sealed partial class ContentService
     public Player BotFor(BotDifficulty difficulty, int seatIndex, ISet<string>? exclude = null)
     {
         // Story characters (gods, heralds) only ever play in Story Mode.
+        // A random bot of that difficulty (any bot when none is left), never one already at the table: always handing out the same
+        // first bot kept a few bots playing (and climbing the leaderboard) while the rest never moved.
         var candidates = Items(CatalogCategory.Character).Where(c => c.BotDifficulty is not null && !c.StoryOnly && (exclude is null || !exclude.Contains(c.Id))).ToList();
-        var pick = candidates.Where(c => c.BotDifficulty == difficulty).Skip(seatIndex % Math.Max(1, candidates.Count(c => c.BotDifficulty == difficulty))).FirstOrDefault()
-                   ?? candidates.Skip(seatIndex % Math.Max(1, candidates.Count)).FirstOrDefault();
+        var level = candidates.Where(c => c.BotDifficulty == difficulty).ToList();
+        var pool = level.Count > 0 ? level : candidates;
+        var pick = pool.Count > 0 ? pool[Random.Shared.Next(pool.Count)] : null;
         if (pick is null)
         {
             // No bot characters configured: a nameless house bot.
@@ -418,6 +421,10 @@ public sealed partial class ContentService
 
         return EnsureBot(pick, difficulty);
     }
+
+    /// <summary>Every bot that plays outside Story Mode (one player per bot character), created on first use.</summary>
+    public IReadOnlyList<Player> AllBots() =>
+        Items(CatalogCategory.Character).Where(c => c.BotDifficulty is not null && !c.StoryOnly).Select(c => EnsureBot(c, c.BotDifficulty!.Value)).ToList();
 
     private Player EnsureBot(CatalogItem pick, BotDifficulty difficulty)
     {
