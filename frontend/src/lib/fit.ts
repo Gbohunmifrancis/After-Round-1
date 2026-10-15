@@ -12,7 +12,11 @@ import { useEffect, useState, type RefObject } from "react";
  * seen so far: the table settles at one size for the match instead of shrinking for every number pick and growing back for every drop.
  * That reservation starts over only when the screen itself changes size (rotation, the keyboard, a resized window).
  */
-export function useFitWidth(table: RefObject<HTMLElement | null>, below: RefObject<HTMLElement | null>, aspect: number, bottomGap = 28): number | null {
+/** On a desktop (a wide window not driven by touch) the table never shrinks below this: a short, wide window scrolls a little instead. */
+const DESKTOP_FLOOR = 600;
+const isDesktop = () => window.innerWidth >= 1024 && !window.matchMedia("(pointer: coarse)").matches;
+
+export function useFitWidth(table: RefObject<HTMLElement | null>, below: RefObject<HTMLElement | null>, aspect: number, bottomGap = 28, desktopFloor = true): number | null {
   const [width, setWidth] = useState<number | null>(null);
   useEffect(() => {
     let tallestUnder = 0;
@@ -28,7 +32,9 @@ export function useFitWidth(table: RefObject<HTMLElement | null>, below: RefObje
       }
       const top = t.getBoundingClientRect().top + window.scrollY;
       tallestUnder = Math.max(tallestUnder, below.current?.offsetHeight ?? 0);
-      const next = Math.max(200, Math.floor((viewport - top - tallestUnder - bottomGap) / aspect));
+      const fit = Math.floor((viewport - top - tallestUnder - bottomGap) / aspect);
+      // Phones fit everything on one screen; a desktop window that is wide but short would make that a tiny table.
+      const next = Math.max(desktopFloor && isDesktop() ? Math.min(DESKTOP_FLOOR, t.clientWidth) : 200, fit);
       setWidth((cur) => (cur === next ? cur : next));
     };
     const frame = requestAnimationFrame(measure);
@@ -44,6 +50,6 @@ export function useFitWidth(table: RefObject<HTMLElement | null>, below: RefObje
       window.removeEventListener("resize", measure);
       window.visualViewport?.removeEventListener("resize", measure);
     };
-  }, [table, below, aspect, bottomGap]);
+  }, [table, below, aspect, bottomGap, desktopFloor]);
   return width;
 }

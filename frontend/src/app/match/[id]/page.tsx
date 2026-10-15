@@ -233,7 +233,8 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const tableBox = useRef<HTMLDivElement>(null);
   const belowBox = useRef<HTMLDivElement>(null);
   // Lagos Life's frame is short: the controls come up as sheets (below), so the table only needs a sliver of room under it.
-  const fitWidth = useFitWidth(tableBox, belowBox, 0.92, vatar ? 10 : 28);
+  // Inside Lagos Life's frame everything stays on one screen; on a desktop the table keeps a readable size (lib/fit.ts).
+  const fitWidth = useFitWidth(tableBox, belowBox, 0.92, vatar ? 10 : 28, !vatar);
   const duelState = duel.matchId === (match?.matchId ?? null) ? duel : { matchId: match?.matchId ?? null, seen: false, done: false };
   if (match?.phase === "SlapDuel" && !duelState.seen) setDuel({ ...duelState, seen: true });
 
@@ -682,7 +683,8 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 
           {elimination && (escaped || (match.escapeOrder?.length ?? 0) > 0) && <Standings match={match} me={myId} escaped={escaped} />}
 
-          <div ref={tableBox} className="relative -mx-3 mt-1">
+          {/* On wide screens the table reaches past the narrow column (the controls keep their width). */}
+          <div ref={tableBox} className={`relative -mx-3 mt-1 ${vatar ? "" : "lg:-mx-24"}`}>
             <div className="mx-auto" style={{ width: fitWidth ? `min(100%, ${fitWidth}px)` : `min(100%, max(200px, calc((100svh - ${tableReserve}px) / 0.92)))`, minWidth: "200px" }}>
             {/* Lite mode (or no WebGL): the flat 2D board, and the 3D engine is never downloaded. */}
             {lite ? (
