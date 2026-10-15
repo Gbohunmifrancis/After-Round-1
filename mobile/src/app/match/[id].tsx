@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AuctionSheet } from "@/components/match/AuctionSheet";
 import { copy, Countdown, FingerPicker, NumberPad, speedInfo } from "@/components/match/Parts";
 import { ResultScreen, RevealBoard } from "@/components/match/Result";
+import { OracleToggle, OracleWhisper, useOracle, whisperNotes } from "@/components/match/Oracle";
 import { SlapDuel } from "@/components/match/SlapDuel";
 import { ChantStrip, GbedeBurst, LoopOffer, PowerBadges, ThirdEyePanel, TurnPrompt, powerLook, useChant } from "@/components/match/Table";
 import { useCached } from "@/lib/cache";
@@ -91,6 +92,8 @@ function MatchScreen() {
   const reducedMotion = usePrefs((p) => p.reducedMotion);
   const ctl = useMatch(me ? (id ?? null) : null);
   const { match, mine } = ctl;
+  // The Oracle's Whisper: story levels at their hint level, and an on/off switch in normal non-ranked matches.
+  const oracle = useOracle(match, mine, ctl.refresh, (m) => toast(m, "bad"));
   const [pending, setPending] = useState<{ key: string; target?: number | null; finger?: number | null; auctionOpen?: boolean; auctionTarget?: number | null }>({ key: "" });
   const [revealUi, setRevealUi] = useState<{ key: string | null; stage: RevealStage | null }>({ key: null, stage: null });
   const [peekBusy, setPeekBusy] = useState(false);
@@ -344,9 +347,11 @@ function MatchScreen() {
 
   const flat = phase === "Reveal" && match.lastResult ? <RevealBoard result={match.lastResult} players={match.players} me={myId} /> : <Text style={s.waitText}>Waiting for the table…</Text>;
 
+  const names = Object.fromEntries(match.players.map((p) => [p.playerId, p.displayName]));
   const targetPanel = match.snapshot ? (
         <View style={{ gap: 6 }}>
           {!(padSheet && targetLocked) && <NumberPad dense={padSheet} snapshot={match.snapshot} selected={selectedTarget} locked={targetLocked} players={match.players} me={myId} onPick={(t) => void pickTarget(t)} inAuction={inAuction} />}
+          {oracle.hints && <OracleWhisper oracle={oracle} phase="TargetSelection" roundIndex={match.roundIndex} myTarget={selectedTarget} names={names} />}
           <View style={{ flexDirection: "row", justifyContent: "center", gap: 8 }}>
             {targetLocked && (
               <Chip>
@@ -418,6 +423,11 @@ function MatchScreen() {
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 6 }}>
             <Eyebrow>Your powers</Eyebrow>
             <PowerBadges powers={myPowers} />
+          </View>
+        )}
+        {oracle.optional && !finished && !watching && (
+          <View style={{ alignItems: "center", marginTop: 6 }}>
+            <OracleToggle on={oracle.on} onToggle={oracle.toggle} />
           </View>
         )}
         {match.vsComputer && !finished && (
@@ -495,7 +505,8 @@ function MatchScreen() {
 
               {phase === "FingerSelection" && match.snapshot && myPlayer && !watching && (
                 <View style={{ gap: 6 }}>
-                  <FingerPicker feasibility={match.snapshot.playerFingers[myId]} selected={selectedFinger} locked={fingerLocked} skin={myPlayer.handSkin} onPick={(v) => void pickFinger(v)} />
+                  <FingerPicker feasibility={match.snapshot.playerFingers[myId]} selected={selectedFinger} locked={fingerLocked} skin={myPlayer.handSkin} onPick={(v) => void pickFinger(v)} notes={whisperNotes(oracle.whisper)} />
+                  {oracle.hints && <OracleWhisper oracle={oracle} phase="FingerSelection" roundIndex={match.roundIndex} myTarget={mine?.target ?? null} names={names} />}
                   {fingerLocked && (
                     <Text style={s.dropped}>
                       Dropped · {match.fingerLocked.length}/{activeCount} hands in
