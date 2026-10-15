@@ -2,7 +2,7 @@
   "expo": {
     "name": "After Round 1",
     "slug": "after-round-1",
-    "version": "1.1.4",
+    "version": "1.1.5",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "afterround1",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.afterround1.com",
-      "versionCode": 6,
+      "versionCode": 7,
       "adaptiveIcon": {
         "backgroundColor": "#161e4a",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -87,7 +87,8 @@
             ]
           }
         }
-      ]
+      ],
+      "expo-nearby-connections"
     ],
     "experiments": {
       "typedRoutes": true,

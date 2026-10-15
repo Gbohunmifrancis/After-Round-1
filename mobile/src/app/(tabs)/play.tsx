@@ -2,7 +2,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useCharacter } from "@/lib/character";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View, Platform } from "react-native";
 import { useNet } from "@/lib/net";
 import { useLocal } from "@/lib/session";
 import { api } from "@/shared/api";
@@ -210,6 +210,9 @@ export default function Play() {
           <Btn label="Play Computer" sub={online ? `Start a game with ${baba.name}` : "Offline · on this phone"} tone="yellow" size="xl" align="left" busy={busy} icon="play" onPress={() => void playComputer()} style={{ marginTop: 14 }} />
         </View>
       </Panel>
+      {Platform.OS === "android" && (
+        <Btn label="Play nearby" sub="Challenge a friend next to you · no internet" icon="users" tone="blue" size="xl" align="left" onPress={() => router.push("/nearby")} />
+      )}
       {error && <ErrorLine message={error} />}
       <Marker style={{ textAlign: "center" }}>Naija plays together</Marker>
     </Page>
