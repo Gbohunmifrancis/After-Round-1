@@ -44,6 +44,7 @@ class SoundEngine {
   private chantBpm = 96;
   private ready = false;
   private active = true;
+  private held = false;
 
   constructor() {
     AppState.addEventListener("change", (s) => {
@@ -120,28 +121,47 @@ class SoundEngine {
     this.startMusic(track);
   }
 
+  /**
+   * One music player for the whole app, whose song is swapped in place (replace) instead of a new player per track. Swapping players
+   * relied on remove() stopping the old one, which Android doesn't promise: the winner's song could keep playing under the lobby
+   * music (or the chant under the winner's song). With a single player two songs can never play at once.
+   */
+  /** Pauses the music while something else plays its own song (a character's theme), and brings it back after. */
+  holdMusic(on: boolean) {
+    this.held = on;
+    if (on) this.music?.pause();
+    else if (this.wanted) this.startMusic(this.wanted, true);
+  }
+
   private startMusic(track: Track, force = false) {
     const prefs = usePrefs.getState();
-    if (!prefs.music || !this.active) return;
-    if (this.track === track && this.music && !force) return;
+    if (!prefs.music || !this.active || this.held) return;
+    if (this.track === track && this.music?.playing && !force) return;
     this.init();
-    this.stopMusic();
     try {
-      const p = createAudioPlayer(MUSIC[track]);
+      if (this.track !== track || !this.music) {
+        if (this.music) {
+          this.music.pause();
+          this.music.replace(MUSIC[track]);
+        } else {
+          this.music = createAudioPlayer(MUSIC[track]);
+        }
+        this.track = track;
+      }
+      const p = this.music;
       p.loop = true;
       p.volume = MASTER * MUSIC_LEVEL * prefs.volume * 2;
-      if (track === "chant") p.setPlaybackRate(this.chantBpm / 96);
+      // The chant follows the table's tempo; every other song plays at its own speed.
+      p.setPlaybackRate(track === "chant" ? this.chantBpm / 96 : 1);
       p.play();
-      this.music = p;
-      this.track = track;
     } catch {
-      this.music = null;
+      this.track = null;
     }
   }
 
+  /** Silence: the player is kept (paused) for the next song. */
   stopMusic() {
-    this.music?.remove();
-    this.music = null;
+    this.music?.pause();
     this.track = null;
   }
 
@@ -149,7 +169,10 @@ class SoundEngine {
   release() {
     this.players.forEach((p) => p.remove());
     this.players.clear();
-    this.stopMusic();
+    this.music?.pause();
+    this.music?.remove();
+    this.music = null;
+    this.track = null;
   }
 }
 

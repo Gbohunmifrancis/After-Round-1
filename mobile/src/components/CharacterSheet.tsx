@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { img } from "@/shared/assets";
 import { contentUrl } from "@/shared/game-api";
+import { sound as engine } from "@/lib/sound";
 import { usePrefs } from "@/shared/session";
 import type { CharacterKitView, ShopItemView } from "@/shared/types";
 import { Body, Eyebrow, Heading, Img, Title } from "@/ui/kit";
@@ -66,9 +67,12 @@ export function CharacterSheet({ item, open, onClose, action }: { item: ShopItem
   // The theme stops when the sheet closes or shows someone else.
   useEffect(
     () => () => {
+      // Paused before it's released (release alone doesn't promise silence on Android), and the game's music comes back.
+      player.current?.pause();
       player.current?.remove();
       player.current = null;
       setPlaying(false);
+      engine.holdMusic(false);
     },
     [open, item?.id],
   );
@@ -78,12 +82,15 @@ export function CharacterSheet({ item, open, onClose, action }: { item: ShopItem
     if (playing) {
       player.current?.pause();
       setPlaying(false);
+      engine.holdMusic(false);
       return;
     }
     try {
       player.current ??= createAudioPlayer(theme as never);
       player.current.volume = Math.min(1, volume * 0.6);
       player.current.loop = true;
+      // One song at a time: the game's music waits while the theme plays.
+      engine.holdMusic(true);
       player.current.play();
       setPlaying(true);
     } catch {
