@@ -40,6 +40,7 @@ public sealed partial class MatchOrchestrator
     private readonly PlayerRepository _players;
     private readonly MatchHistoryService _history;
     private readonly StoryOptions _story;
+    private readonly LagosLifeOptions _lagos;
     private readonly RuntimeStats _stats;
 
     public MatchOrchestrator(
@@ -58,8 +59,10 @@ public sealed partial class MatchOrchestrator
         PlayerRepository players,
         MatchHistoryService history,
         IOptions<StoryOptions> story,
-        RuntimeStats stats)
+        RuntimeStats stats,
+        IOptions<LagosLifeOptions> lagos)
     {
+        _lagos = lagos.Value;
         _stats = stats;
         _story = story.Value;
         _content = content;
@@ -1067,6 +1070,14 @@ public sealed partial class MatchOrchestrator
             var roster = s.ActivePlayers.Select(ToRoundState).ToList();
             if (action.Phase == MatchPhase.TargetSelection && !round.TargetLocked.Contains(bot.PlayerId))
             {
+                // A welcome game: the bot calls after the player has (so they get first pick of the numbers). If they never call, the
+                // pick clock moves the bot as usual.
+                if (s.Welcome && s.ActivePlayers.Any(p => !p.IsBot && !round.TargetLocked.Contains(p.PlayerId)))
+                {
+                    s.BotActions.Add(new BotAction { PlayerId = bot.PlayerId, Phase = s.Phase, RoundIndex = s.RoundIndex, DueAt = now.AddMilliseconds(400) });
+                    continue;
+                }
+
                 RefreshSnapshot(s, round);
                 int target;
                 if (MindFor(s, bot) is { } mind)
@@ -1759,6 +1770,11 @@ public sealed partial class MatchOrchestrator
             }
         });
 
+        if (record.IsVatar && !p.Abandoned)
+        {
+            LagosWelcomeRewards(s, p, record, won, drawn);
+        }
+
         // Coins earned along the way (entry, round hits) are paid now, and only to players who stayed to the end.
         if (!p.IsBot && !p.Abandoned && s.PendingCoins.TryGetValue(p.PlayerId, out var held))
         {
@@ -1814,6 +1830,28 @@ public sealed partial class MatchOrchestrator
         if (record.WinStreak > 0 && record.WinStreak % _rewards.StreakLength == 0)
         {
             Reward(s, p.PlayerId, $"{record.WinStreak}-win streak", Currency.RoundPoints, _rewards.StreakBonusRoundPoints, "reward_streak", $"{s.MatchId}:streak:rp:{p.PlayerId}");
+        }
+    }
+
+    /// <summary>
+    /// Lagos Life: a player's first match win pays a one-time bonus (coins too, even against the computer, where Lagos Life matches pay
+    /// none); losing a 1v1 by one point in one of the welcome games pays a small "good game". Neither counts on the Lagos Life board.
+    /// </summary>
+    private void LagosWelcomeRewards(MatchState s, MatchPlayer p, Player record, bool won, bool drawn)
+    {
+        if (won && record.Wins == 1)
+        {
+            Reward(s, p.PlayerId, "First win bonus!", Currency.RoundPoints, _lagos.FirstWinRoundPoints, "welcome_first_win", $"welcome:first-win:rp:{p.PlayerId}");
+            Reward(s, p.PlayerId, "First win bonus!", Currency.GameCoins, _lagos.FirstWinGameCoins, "welcome_first_win", $"welcome:first-win:gc:{p.PlayerId}", faucet: false);
+            return;
+        }
+
+        var mine = s.Score.Scores.GetValueOrDefault(p.PlayerId);
+        var best = s.Score.Scores.Where(kv => kv.Key != p.PlayerId).Select(kv => kv.Value).DefaultIfEmpty(0).Max();
+        if (!won && !drawn && s.Ruleset.Mode == GameMode.OneVsOne && record.MatchesPlayed <= _lagos.WelcomeGames && best - mine == 1)
+        {
+            Reward(s, p.PlayerId, "Good game: so close!", Currency.RoundPoints, _lagos.GoodGameRoundPoints, "welcome_good_game", $"{s.MatchId}:good-game:rp:{p.PlayerId}");
+            Reward(s, p.PlayerId, "Good game: so close!", Currency.GameCoins, _lagos.GoodGameGameCoins, "welcome_good_game", $"{s.MatchId}:good-game:gc:{p.PlayerId}", faucet: false);
         }
     }
 
@@ -1919,9 +1957,10 @@ public sealed partial class MatchOrchestrator
     /// <summary>Set at startup: whether two accounts share a device or browser (stakes between them move no coins).</summary>
     public Func<string, string, bool>? AccountsLinked { get; set; }
 
-    private void Reward(MatchState s, string playerId, string label, Currency currency, long amount, string reason, string idempotencyKey)
+    /// <param name="faucet">False for the Lagos Life welcome rewards: their coins are paid in full, even against the computer.</param>
+    private void Reward(MatchState s, string playerId, string label, Currency currency, long amount, string reason, string idempotencyKey, bool faucet = true)
     {
-        if (currency == Currency.GameCoins)
+        if (currency == Currency.GameCoins && faucet)
         {
             // Lagos Life players: half coins against people, none from the computer (Economy/LagosLife.cs).
             amount = _economy.FaucetCoins(playerId, s.VsComputer ? LagosFaucet.ComputerMatch : LagosFaucet.HumanMatch, amount);
@@ -2141,7 +2180,8 @@ public sealed partial class MatchOrchestrator
             s.MissStreak,
             s.FreshNumberVotes.ToList(),
             s.LagosStake is { } stake ? new LagosStakeView(stake.Stake, stake.Pot, stake.WinnerTakes, stake.Mode) : null,
-            s.EndsAt);
+            s.EndsAt,
+            s.Welcome);
     }
 
     private PrivateSelectionView BuildPrivate(MatchState s, string playerId)

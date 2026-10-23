@@ -33,6 +33,9 @@ export function ResultScreen({ match, me, onRematch }: Props) {
   const vatar = useInVatar();
   // Lagos Life daily missions finished by this match (the server adds them to the reward lines).
   const missionsDone = rewards?.lines.filter((l) => l.label.startsWith("Mission: ")) ?? [];
+  // Lagos Life welcome rewards: the first match win ever, or a one-point loss in a welcome game.
+  const firstWin = rewards?.lines.some((l) => l.label.startsWith("First win bonus")) ?? false;
+  const goodGame = rewards?.lines.some((l) => l.label.startsWith("Good game")) ?? false;
   const self = match.players.find((p) => p.playerId === me);
   const others = match.players.filter((p) => p.playerId !== me);
   const [waiting, setWaiting] = useState(false);
@@ -152,6 +155,19 @@ export function ResultScreen({ match, me, onRematch }: Props) {
           <Stat label="Round Points" value={`${rewards.roundPoints >= 0 ? "+" : ""}${fmtInt(rewards.roundPoints)}`} icon={<i className="star" style={{ ["--s" as string]: "1.1rem" }} />} />
           <Stat label="Coins" value={`${coins >= 0 ? "+" : "−"}${fmtInt(Math.abs(coins))}`} icon={<Coin size="sm" />} bad={coins < 0} />
           <Stat label="Streak" value={`${rewards.winStreak}`} icon={<span aria-hidden>🔥</span>} />
+        </section>
+      )}
+      {(firstWin || goodGame) && (
+        <section
+          className={`anim-bounce-in mt-3 rounded-3xl px-4 py-3 text-center ${firstWin ? "bg-gradient-to-r from-[#f5c443] to-[#ff8a5c] text-ink" : "bg-ink-deep/70 text-cream"}`}
+          aria-label={firstWin ? "First win" : "Good game"}
+        >
+          <p className="heading text-xl">{firstWin ? "🎉 Your first win!" : "💪 So close!"}</p>
+          <p className="text-xs font-bold">
+            {firstWin
+              ? `A first win bonus of ${fmtInt(rewards!.lines.filter((l) => l.label.startsWith("First win bonus") && l.currency === "GameCoins").reduce((n, l) => n + l.amount, 0))} coins is yours. Keep it going!`
+              : "One point in it. Here's a little something for a good game: go again!"}
+          </p>
         </section>
       )}
       {missionsDone.length > 0 && (

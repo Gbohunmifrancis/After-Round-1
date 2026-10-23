@@ -34,9 +34,12 @@ public sealed class MatchmakingService
     private readonly FeatureFlags _flags;
     private readonly ISystemClock _clock;
     private readonly GameOptions _game;
+    private readonly AfterRound1.Api.Economy.LagosLifeOptions _lagos;
 
-    public MatchmakingService(InMemoryStore store, PlayerService players, MatchOrchestrator orchestrator, IGameEventPublisher publisher, FeatureFlags flags, ISystemClock clock, IOptions<GameOptions> game)
+    public MatchmakingService(InMemoryStore store, PlayerService players, MatchOrchestrator orchestrator, IGameEventPublisher publisher, FeatureFlags flags, ISystemClock clock, IOptions<GameOptions> game,
+        IOptions<AfterRound1.Api.Economy.LagosLifeOptions> lagos)
     {
+        _lagos = lagos.Value;
         _store = store;
         _players = players;
         _orchestrator = orchestrator;
@@ -172,6 +175,13 @@ public sealed class MatchmakingService
         }
 
         difficulty = picked?.BotDifficulty ?? difficulty;
+        // A new Lagos Life player's first games: an easy bot that waits for their call (MatchOrchestrator.RunBots).
+        var welcome = player.IsVatar && player.MatchesPlayed < _lagos.WelcomeGames;
+        if (welcome)
+        {
+            difficulty = BotDifficulty.Chill;
+        }
+
         MatchState match;
         lock (_store.LockFor(player.Id))
         {
@@ -181,6 +191,7 @@ public sealed class MatchmakingService
             }
 
             match = _orchestrator.Create(new MatchSpec(ruleset, new[] { PlayerService.ToMatchPlayer(player), PlayerService.ToMatchPlayer(bot, difficulty) }, true, difficulty, null, null, null, Pace: MatchPace.For(speed)));
+            match.Welcome = welcome;
         }
 
         await _orchestrator.StartAsync(match.MatchId);

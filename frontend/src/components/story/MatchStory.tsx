@@ -26,11 +26,13 @@ export function useStoryContext(levelId: string | null | undefined) {
 }
 
 const PREF_KEY = "ar1-oracle";
-function readPref(): boolean {
+/** The player's Oracle choice: on, off, or never made (null: off, except in Lagos Life welcome games). */
+function readPref(): boolean | null {
   try {
-    return localStorage.getItem(PREF_KEY) === "1";
+    const v = localStorage.getItem(PREF_KEY);
+    return v === "1" ? true : v === "0" ? false : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -55,7 +57,9 @@ export interface OracleState {
 export function useOracle(match: MatchView | null, mine: PrivateSelectionView | null, refresh: () => Promise<void>, onError: (msg: string) => void): OracleState {
   const info = match?.story ?? null;
   const optional = !!match && !match.ranked && !info;
-  const [pref, setPref] = useState(readPref);
+  const [stored, setPref] = useState(readPref);
+  // Welcome games start with the Oracle on, unless the player has switched it off before.
+  const pref = stored ?? !!match?.welcome;
   const [busy, setBusy] = useState(false);
   const [spent, setSpent] = useState<{ key: string; view: WhisperView } | null>(null);
   const sent = useRef<string | null>(null);

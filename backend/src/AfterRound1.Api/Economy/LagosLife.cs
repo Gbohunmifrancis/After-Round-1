@@ -39,6 +39,22 @@ public sealed class LagosLifeOptions
 
     /// <summary>A winner who already owns the crown character gets these coins instead.</summary>
     public long CrownRepeatWinnerCoins { get; set; } = 10_000;
+
+    /// <summary>
+    /// Welcome games: a new Lagos Life player's first matches against the computer are against an easy bot (Chill) that calls its
+    /// number after the player has called theirs, with the Oracle's Whisper on. So a first match is winnable, not a lesson in losing.
+    /// </summary>
+    public int WelcomeGames { get; set; } = 3;
+
+    /// <summary>A Lagos Life player's first match win (against anyone), paid once ever; the coins are paid even against the computer.</summary>
+    public long FirstWinGameCoins { get; set; } = 50;
+
+    public long FirstWinRoundPoints { get; set; } = 100;
+
+    /// <summary>"Good game": losing a 1v1 by a single point in one of the welcome games.</summary>
+    public long GoodGameGameCoins { get; set; } = 10;
+
+    public long GoodGameRoundPoints { get; set; } = 25;
 }
 
 public enum LagosFaucet

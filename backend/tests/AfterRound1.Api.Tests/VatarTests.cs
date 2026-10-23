@@ -380,12 +380,14 @@ public class VatarTests : IClassFixture<VatarFactory>
             await PlayOut(c, id, TimeSpan.FromSeconds(90), duels);
         }
 
-        // Round Points still come (for levels), but not one coin from the computer, the match or the slap duel, either way.
+        // Round Points still come (for levels), but not one coin from the computer, the match or the slap duel, either way. The only
+        // coins are the welcome rewards (a first win, once ever; a one-point loss in a welcome game), paid on purpose.
         var ledger = (await c.GetFromJsonAsync<JsonElement>("/api/v1/me/ledger")).EnumerateArray().ToList();
-        Assert.DoesNotContain(ledger, e => e.GetProperty("currency").GetString() == "GameCoins" && e.GetProperty("reasonCode").GetString() is not ("starter_grant"));
+        Assert.DoesNotContain(ledger, e => e.GetProperty("currency").GetString() == "GameCoins" && e.GetProperty("reasonCode").GetString() is not ("starter_grant" or "welcome_first_win" or "welcome_good_game"));
         Assert.Contains(ledger, e => e.GetProperty("currency").GetString() == "RoundPoints");
         Assert.All(duels, stakes => Assert.False(stakes));
-        Assert.Equal(before, await Coins(c));
+        var welcome = ledger.Where(e => e.GetProperty("currency").GetString() == "GameCoins" && e.GetProperty("reasonCode").GetString()!.StartsWith("welcome_")).Sum(e => e.GetProperty("amount").GetInt64());
+        Assert.Equal(before + welcome, await Coins(c));
 
         // Computer points never count on the Lagos Life board.
         var me = await c.GetFromJsonAsync<JsonElement>("/api/v1/leaderboards?scope=weekly&board=lagos");

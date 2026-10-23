@@ -41,6 +41,14 @@ export default function PlayPage() {
   const announced = useRef(false);
   // Lagos Life's frame is short: one screen, the computer first (see QuickComputer below).
   const vatar = useInVatar();
+  // A new Lagos Life player's first games are welcome games against an easy bot (the server plays them at Chill): the picker says so.
+  const newcomer = vatar && !!player && player.matchesPlayed < 3;
+  const easedIn = useRef(false);
+  useEffect(() => {
+    if (!newcomer || easedIn.current) return;
+    easedIn.current = true;
+    queueMicrotask(() => setDifficulty("Chill"));
+  }, [newcomer]);
   // The match is opened once, whichever arrives first (the lobby event or the status poll), and the search stops there.
   const opened = useRef<string | null>(null);
   const openMatch = (matchId: string) => {

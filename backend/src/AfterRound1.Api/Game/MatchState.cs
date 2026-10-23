@@ -266,6 +266,9 @@ public sealed class MatchState
     /// <summary>Time ran out with these players level at the top: a draw, the win prize split equally between them, no slap duel.</summary>
     public IReadOnlyList<string> SharedDraw { get; set; } = Array.Empty<string>();
 
+    /// <summary>A Lagos Life welcome game (LagosLifeOptions.WelcomeGames): an easy bot that calls its number after the player has.</summary>
+    public bool Welcome { get; set; }
+
     /// <summary>Players who turned the Oracle's Whisper on (non-ranked, non-story matches).</summary>
     public HashSet<string> WhisperOn { get; } = new();
 

@@ -254,6 +254,8 @@ export interface MatchView {
   lagosStake?: { stake: number; pot: number; winnerTakes: number; mode: string } | null;
   /** Room games: the match clock runs out at this time (from the first round). Ahead then wins; level is a shared draw. */
   endsAt?: string | null;
+  /** Lagos Life welcome game (a new player's first computer matches): an easy bot that calls after you, the Oracle on by default. */
+  welcome?: boolean;
 }
 
 export interface BidView {
