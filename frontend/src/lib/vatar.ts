@@ -269,6 +269,10 @@ export async function buyVatarPack(productId: string): Promise<number | null> {
     if (vatarCode(e) === "cancelled") return null;
     if (vatarCode(e) === "payment_failed") throw new Error("The payment didn't go through. You weren't charged.");
     if (vatarCode(e) === "busy") throw new Error("A payment is already open. Finish or close it first.");
+    // The pack isn't on sale in Lagos Life (not created, still in review, or switched off in the developer dashboard).
+    if (vatarCode(e) === "not_for_sale") throw new Error("This coin pack isn't on sale in Lagos Life yet. Try again later.");
+    if (vatarCode(e) === "owned") throw new Error("You already own this.");
+    if (vatarCode(e) === "off") throw new Error("Payments for this game are switched off in Lagos Life right now.");
     throw new Error(message(e, "Couldn't open the Lagos Life payment."));
   }
   return claim(paid.purchaseId);
