@@ -38,7 +38,15 @@ public sealed class VatarOptions
     /// <summary>"vtr_whsec_live_…" (also VATAR_LIVE_WEBHOOK_SECRET).</summary>
     public string? LiveWebhookSecret { get; set; }
 
+    /// <summary>Signs staked-match results in the sandbox (also VATAR_TEST_RESULTS_SECRET).</summary>
+    public string? TestResultsSecret { get; set; }
+
+    /// <summary>Signs live staked-match results (also VATAR_RESULTS_SECRET, the name Vatar's docs use).</summary>
+    public string? LiveResultsSecret { get; set; }
+
     public bool Enabled => !string.IsNullOrWhiteSpace(TestSecret) || !string.IsNullOrWhiteSpace(LiveSecret);
+
+    public string? ResultsSecretFor(string mode) => mode == VatarMode.Live ? Clean(LiveResultsSecret) : mode == VatarMode.Test ? Clean(TestResultsSecret) : null;
 
     public string? SecretFor(string mode) => mode == VatarMode.Live ? Clean(LiveSecret) : mode == VatarMode.Test ? Clean(TestSecret) : null;
 

@@ -42,6 +42,7 @@ import { useConfirm } from "@/components/ConfirmSheet";
 
 import { palette } from "@/lib/palette";
 import { Coin } from "@/components/Coin";
+import { fmtMoney } from "@/lib/format";
 const TableScene = dynamic(() => import("@/three/TableScene").then((m) => m.TableScene), {
   ssr: false,
   loading: () => <div className="mx-auto aspect-[1/0.78] w-full max-w-[520px] animate-pulse rounded-full bg-wood/20" />,
@@ -622,6 +623,11 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
           <span className="eyebrow !tracking-[0.16em]">Your powers</span>
           <PowerBadges powers={myPowers} />
         </div>
+      )}
+      {match.lagosStake && (
+        <p className="mt-2 text-center text-[11px] font-black uppercase tracking-[0.15em] text-yellow">
+          🪙 Staked: {fmtMoney(match.lagosStake.stake)} each · winner takes {fmtMoney(match.lagosStake.winnerTakes)}
+        </p>
       )}
       {match.vsComputer && !finished && !vatar && (
         <p className="mt-2 flex items-center justify-center gap-1 text-[10px] font-black uppercase tracking-[0.2em] text-muted">

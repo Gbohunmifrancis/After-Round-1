@@ -14,6 +14,7 @@ import { useSession } from "@/lib/session";
 import { useInVatar } from "@/lib/vatar";
 import { useBusy } from "@/lib/busy";
 
+import { LagosStakes } from "@/components/LagosStakes";
 const difficulties = [
   { id: "Chill", face: "🙂", title: "Chill", sub: "A relaxed game", cls: "from-[#1fa874] to-[#0b5b3f] border-green-glow" },
   { id: "Sharp", face: "😐", title: "Sharp", sub: "A good challenge", cls: "from-[#b88a1c] to-[#6b4a0c] border-yellow" },
@@ -145,6 +146,7 @@ export default function PlayPage() {
           canSearch={!!player}
         />
         {error && <p className="mt-2 text-center text-sm font-bold text-coral">{error}</p>}
+        <LagosStakes />
       </Shell>
     );
 

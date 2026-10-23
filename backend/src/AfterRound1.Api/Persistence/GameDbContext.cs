@@ -46,6 +46,7 @@ public sealed class GameDbContext : DbContext
     public DbSet<MatchPlatform> MatchPlatforms => Set<MatchPlatform>();
     public DbSet<GooglePlayPurchase> GooglePlayPurchases => Set<GooglePlayPurchase>();
     public DbSet<CoinReversalRow> CoinReversals => Set<CoinReversalRow>();
+    public DbSet<VatarMatchRow> VatarMatches => Set<VatarMatchRow>();
     public DbSet<ItemGrant> ItemGrants => Set<ItemGrant>();
     public DbSet<PlayerNotice> Notices => Set<PlayerNotice>();
 
@@ -407,6 +408,21 @@ public sealed class GameDbContext : DbContext
             b.Property(x => x.Source).HasMaxLength(32);
             b.Property(x => x.Reference).HasMaxLength(128);
             b.HasIndex(x => x.PlayerId);
+        });
+        m.Entity<VatarMatchRow>(b =>
+        {
+            b.ToTable("vatar_matches");
+            b.HasKey(x => x.VatarMatchId);
+            b.Property(x => x.VatarMatchId).HasMaxLength(64);
+            b.Property(x => x.Mode).HasMaxLength(8);
+            b.Property(x => x.MatchId).HasMaxLength(64);
+            b.Property(x => x.Nonce).HasMaxLength(256);
+            b.Property(x => x.PlayersJson).HasColumnType("jsonb");
+            b.Property(x => x.Status).HasMaxLength(16);
+            b.Property(x => x.Winner).HasMaxLength(96);
+            b.Property(x => x.LastError).HasMaxLength(500);
+            b.HasIndex(x => x.Status);
+            b.HasIndex(x => x.MatchId);
         });
     }
 

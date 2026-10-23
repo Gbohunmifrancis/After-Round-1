@@ -2723,6 +2723,92 @@ namespace AfterRound1.Api.Persistence.Migrations
                     b.ToTable("story_players", (string)null);
                 });
 
+            modelBuilder.Entity("AfterRound1.Api.Persistence.VatarMatchRow", b =>
+                {
+                    b.Property<string>("VatarMatchId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("vatar_match_id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("last_error");
+
+                    b.Property<string>("MatchId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("match_id");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("mode");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<string>("Nonce")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("nonce");
+
+                    b.Property<string>("PlayersJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("players_json");
+
+                    b.Property<long>("Pot")
+                        .HasColumnType("bigint")
+                        .HasColumnName("pot");
+
+                    b.Property<DateTimeOffset?>("ResultAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("result_at");
+
+                    b.Property<DateTimeOffset?>("SettledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("settled_at");
+
+                    b.Property<long>("Stake")
+                        .HasColumnType("bigint")
+                        .HasColumnName("stake");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Winner")
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)")
+                        .HasColumnName("winner");
+
+                    b.HasKey("VatarMatchId")
+                        .HasName("pk_vatar_matches");
+
+                    b.HasIndex("MatchId")
+                        .HasDatabaseName("ix_vatar_matches_match_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_vatar_matches_status");
+
+                    b.ToTable("vatar_matches", (string)null);
+                });
+
             modelBuilder.Entity("AfterRound1.Api.Persistence.VatarPurchase", b =>
                 {
                     b.Property<string>("PurchaseId")

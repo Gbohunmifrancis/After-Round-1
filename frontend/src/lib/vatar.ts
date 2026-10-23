@@ -33,6 +33,62 @@ interface VatarSdk {
   submitScore(n: number): Promise<{ best: number; accepted: boolean }>;
   onPause(fn: () => void): () => void;
   onResume(fn: () => void): () => void;
+  /** Staked matches (missing on an SDK without them). */
+  match?: VatarMatchApi;
+}
+
+/** A Lagos Life match (Vatar.match): the world holds the stakes; our server plays it and posts the result. */
+export interface VatarMatch {
+  id: string;
+  code: string;
+  status: "open" | "playing" | "done" | "cancelled" | "void";
+  stake: number;
+  seats: number;
+  players: { id: string; name: string }[];
+  me?: string;
+  winner?: string | null;
+  mode?: "test" | "live";
+}
+
+interface VatarMatchApi {
+  create(o: { stake: number; seats: number }): Promise<VatarMatch>;
+  join(code: string): Promise<VatarMatch>;
+  quick(o: { stake: number }): Promise<VatarMatch>;
+  current(): Promise<VatarMatch | null>;
+  leave(): Promise<unknown>;
+  onUpdate(fn: (m: VatarMatch) => void): () => void;
+}
+
+/** Vatar.match, or a not_available error when this world's SDK has no matches. */
+export async function vatarMatches(): Promise<VatarMatchApi> {
+  const sdk = await loadSdk();
+  if (!sdk.match) throw Object.assign(new Error("Staked matches aren't available here yet."), { code: "not_available" });
+  return sdk.match;
+}
+
+/** Plain words for Vatar.match's error codes. */
+export function matchErrorMessage(e: unknown): string | null {
+  switch (vatarCode(e)) {
+    case "cancelled":
+      return null;
+    case "not_available":
+    case "not_multiplayer":
+      return "Staked matches aren't switched on for this game yet.";
+    case "friendly_only":
+      return "Only friendly matches for now: stakes aren't switched on yet.";
+    case "limit":
+      return "That's over a stake or daily limit. Try a smaller stake, or another opponent.";
+    case "not_found":
+      return "No open match with that code.";
+    case "not_open":
+      return "That match is full, has started or is over.";
+    case "busy":
+      return "Finish what's open in Lagos Life first.";
+    case "rate_limited":
+      return "Too fast. Wait a few seconds and try again.";
+    default:
+      return e instanceof Error && e.message ? e.message : "Lagos Life couldn't start the match. Try again.";
+  }
 }
 
 /** An SDK error: Vatar puts a code on it (cancelled, payment_failed, not_framed, too_soon, …). */

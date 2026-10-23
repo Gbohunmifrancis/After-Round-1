@@ -214,6 +214,10 @@ export const api = {
   leaderboard: (scope: string, skip = 0) => request<LeaderboardView>(`/leaderboards?scope=${scope}&skip=${skip}`),
 
   vatarProducts: () => request<VatarProduct[]>("/vatar/products"),
+  /** Lagos Life staked matches: on for this player? The stakes and table sizes offered. */
+  vatarStakes: () => request<{ enabled: boolean; stakes: number[]; seats: number[] }>("/vatar/stakes"),
+  /** Our match for a Vatar match that is playing (the same one for every seated player). */
+  playVatarMatch: (vatarMatchId: string) => request<{ matchId: string }>(`/vatar/matches/${encodeURIComponent(vatarMatchId)}/play`, { method: "POST" }),
   /** Credits a Lagos Life purchase once Vatar confirms it (safe to repeat: credited once). */
   vatarClaim: (purchaseId: string) =>
     request<{ status: "credited" | "already_credited"; coins: number; balance: Balance }>(`/vatar/purchases/${encodeURIComponent(purchaseId)}/claim`, { method: "POST" }),

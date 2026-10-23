@@ -223,11 +223,17 @@ builder.Services.AddOptions<AfterRound1.Api.Payments.VatarOptions>().Configure<I
     o.LiveSecret = cfg["VATAR_LIVE_SECRET"] is { Length: > 0 } ls ? ls : o.LiveSecret;
     o.TestWebhookSecret = cfg["VATAR_TEST_WEBHOOK_SECRET"] is { Length: > 0 } tw ? tw : o.TestWebhookSecret;
     o.LiveWebhookSecret = cfg["VATAR_LIVE_WEBHOOK_SECRET"] is { Length: > 0 } lw ? lw : o.LiveWebhookSecret;
+    o.TestResultsSecret = cfg["VATAR_TEST_RESULTS_SECRET"] is { Length: > 0 } tr ? tr : o.TestResultsSecret;
+    o.LiveResultsSecret = cfg["VATAR_RESULTS_SECRET"] is { Length: > 0 } lr ? lr : o.LiveResultsSecret;
 });
 builder.Services.AddHttpClient("vatar", c => c.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton<AfterRound1.Api.Payments.IVatarClient, AfterRound1.Api.Payments.VatarClient>();
 builder.Services.AddSingleton<AfterRound1.Api.Payments.VatarWebhookVerifier>();
 builder.Services.AddSingleton<AfterRound1.Api.Payments.VatarBilling>();
+// Lagos Life staked matches: Vatar holds the stakes, we play the match and post its signed result (Payments/VatarMatches.cs).
+builder.Services.AddSingleton<AfterRound1.Api.Payments.IVatarMatchApi, AfterRound1.Api.Payments.VatarMatchClient>();
+builder.Services.AddSingleton<AfterRound1.Api.Payments.LagosStakedMatches>();
+builder.Services.AddHostedService<AfterRound1.Api.Payments.LagosStakedMatchWorker>();
 // Lagos Life players' economy (smaller free-coin faucets) and the weekly crown (Economy/LagosLife.cs).
 builder.Services.Configure<AfterRound1.Api.Economy.LagosLifeOptions>(builder.Configuration.GetSection(AfterRound1.Api.Economy.LagosLifeOptions.Section));
 builder.Services.AddSingleton<AfterRound1.Api.Economy.LagosLifeEconomy>();
@@ -477,6 +483,7 @@ AfterRound1.Api.Analytics.AdminOpsSetup.StartAdminOps(app.Services);
     // Story Mode: a finished story match records the level result (progress, rewards, unlocks, clan board) before its result is built.
     var story = app.Services.GetRequiredService<AfterRound1.Api.Story.StoryService>();
     orchestrator.StoryFinished = story.OnMatchFinished;
+    orchestrator.LagosStakeEnded = app.Services.GetRequiredService<AfterRound1.Api.Payments.LagosStakedMatches>().Ended;
     // Lagos Life daily missions: progress from every finished match against people.
     orchestrator.MissionsFinished = app.Services.GetRequiredService<AfterRound1.Api.Economy.MissionService>().OnMatchFinished;
     orchestrator.MatchEnded = ids =>

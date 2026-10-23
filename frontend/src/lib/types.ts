@@ -246,6 +246,8 @@ export interface MatchView {
   /** Drops in a row nobody hit; from 3 the players are offered fresh numbers (freshNumberVotes = who agreed). */
   missStreak?: number;
   freshNumberVotes?: string[] | null;
+  /** A Lagos Life staked match: the world holds the stakes and pays the winner (the pot less its cut). */
+  lagosStake?: { stake: number; pot: number; winnerTakes: number; mode: string } | null;
 }
 
 export interface BidView {

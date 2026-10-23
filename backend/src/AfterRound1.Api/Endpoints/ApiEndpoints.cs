@@ -431,6 +431,13 @@ public static class ApiEndpoints
         api.MapGet("/vatar/products", () => Results.Ok(AfterRound1.Api.Payments.VatarBilling.Products
             .Select(p => new { productId = p.ProductId, name = p.Name, coins = p.Coins, priceNaira = p.PriceNaira }))).RequireAuthorization();
 
+        // Lagos Life staked matches (Payments/LagosStakedMatches.cs): whether they're on for this player, and the game of ours that plays
+        // a Vatar match once Vatar says it's playing (every seated player's game asks; all get the same one).
+        api.MapGet("/vatar/stakes", (ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Payments.LagosStakedMatches staked) =>
+            Results.Ok(new { enabled = staked.EnabledFor(players.Require(user.PlayerId())), stakes = new[] { 100, 500, 1_000, 5_000 }, seats = new[] { 2, 3, 4 } })).RequireAuthorization();
+        api.MapPost("/vatar/matches/{vatarMatchId}/play", async (string vatarMatchId, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Payments.LagosStakedMatches staked, HttpContext http) =>
+            Results.Ok(await staked.PlayAsync(players.Require(user.PlayerId()), vatarMatchId, http.RequestAborted))).RequireAuthorization().RequireRateLimiting("create");
+
         // A coin pack paid through Lagos Life's pay sheet (Vatar.purchase / onPurchase / purchases() recovery): checked with Vatar, credited once.
         api.MapPost("/vatar/purchases/{purchaseId}/claim", async (string purchaseId, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Payments.VatarBilling billing, HttpContext http) =>
             Results.Ok(await billing.ClaimAsync(players.Require(user.PlayerId()), purchaseId, http.RequestAborted))).RequireAuthorization().RequireRateLimiting("create");

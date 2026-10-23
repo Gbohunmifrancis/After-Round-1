@@ -186,7 +186,17 @@ export function ResultScreen({ match, me, onRematch }: Props) {
       )}
 
       <div className="mt-5 space-y-2">
-        {rematchId ? (
+        {match.lagosStake ? (
+          // A staked match is one game: Lagos Life pays the pot; a new stake starts from the Play page.
+          <div className="space-y-2 text-center">
+            <p className="text-sm font-bold text-cream/90">
+              {match.result?.winners.length === 1 ? "Lagos Life pays the winner the pot." : "A draw: Lagos Life gives every stake back."}
+            </p>
+            <Link href="/play" className="btn3d yellow xl w-full">
+              🪙 Stake another match
+            </Link>
+          </div>
+        ) : rematchId ? (
           <Link href={`/match/${rematchId}`} className="btn3d yellow xl w-full">
             <Icon name="refresh" size={22} /> Rematch ready: jump in
           </Link>

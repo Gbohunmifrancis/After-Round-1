@@ -465,6 +465,11 @@ public sealed partial class MatchOrchestrator
                 return new RematchOutcome(false, RuleErrorCodes.PlayerNotInRound, "You are not part of this match.", null);
             }
 
+            if (s.LagosStake is not null)
+            {
+                return new RematchOutcome(false, "LAGOS_STAKE_NO_REMATCH", "A staked match is one game: start a new one from the Lagos Life staked matches.", null);
+            }
+
             if (s.RematchMatchId is not null)
             {
                 return new RematchOutcome(true, null, null, s.RematchMatchId);
@@ -1471,8 +1476,23 @@ public sealed partial class MatchOrchestrator
     /// <summary>Queues database work to run just after the match lock is released (see <see cref="MatchState.Effects"/>).</summary>
     private static void Defer(MatchState s, Action effect) => s.Effects.Enqueue(effect);
 
+    /// <summary>Set at startup: a Lagos Life staked match is over; its result goes to Vatar (Payments/LagosStakedMatches.cs).</summary>
+    public Action<MatchState>? LagosStakeEnded { get; set; }
+
     private void NotifyEnded(MatchState s)
     {
+        if (s.LagosStake is not null && LagosStakeEnded is { } settle)
+        {
+            try
+            {
+                settle(s);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Settling Lagos Life match for {MatchId} failed", s.MatchId);
+            }
+        }
+
         if (MatchEnded is { } handler)
         {
             var ids = s.Players.Select(p => p.PlayerId).ToList();
@@ -2038,7 +2058,8 @@ public sealed partial class MatchOrchestrator
             WaitingFor(s).Select(p => p.PlayerId).ToList(),
             s.CancelReason,
             s.MissStreak,
-            s.FreshNumberVotes.ToList());
+            s.FreshNumberVotes.ToList(),
+            s.LagosStake is { } stake ? new LagosStakeView(stake.Stake, stake.Pot, stake.WinnerTakes, stake.Mode) : null);
     }
 
     private PrivateSelectionView BuildPrivate(MatchState s, string playerId)

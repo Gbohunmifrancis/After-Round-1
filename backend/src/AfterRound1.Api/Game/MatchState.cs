@@ -233,6 +233,12 @@ public sealed class MatchState
     /// <summary>Story Mode: the level this match plays and the minds behind its bot seats (null for every other match).</summary>
     public StoryMatch? Story { get; init; }
 
+    /// <summary>
+    /// A Lagos Life staked match (Payments/LagosStakedMatches.cs): set once, before the match starts. Its result goes to Vatar, which
+    /// pays the pot; no auction or coin slap runs alongside.
+    /// </summary>
+    public LagosStakedMatch? LagosStake { get; set; }
+
     /// <summary>How fast this table plays (soft clocks, reveal time, the chant's tempo on the clients).</summary>
     public MatchPace Pace { get; init; } = MatchPace.Normal;
 
@@ -258,6 +264,13 @@ public sealed class MatchState
     public string RoundId => $"{MatchId}:{RoundIndex}";
     public MatchPlayer? FindPlayer(string playerId) => Players.FirstOrDefault(p => p.PlayerId == playerId);
     public IEnumerable<MatchPlayer> ActivePlayers => Players.Where(p => p.Active);
+}
+
+/// <param name="VatarIdByPlayer">Our player id → the per-game Vatar player id the result names.</param>
+public sealed record LagosStakedMatch(string VatarMatchId, string Mode, long Stake, long Pot, IReadOnlyDictionary<string, string> VatarIdByPlayer)
+{
+    /// <summary>Vatar keeps 5% of the pot.</summary>
+    public long WinnerTakes => Pot - (long)Math.Floor(Pot * 0.05);
 }
 
 public sealed record MatchSpec(
