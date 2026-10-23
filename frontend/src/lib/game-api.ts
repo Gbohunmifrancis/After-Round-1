@@ -123,6 +123,7 @@ export const gameApi = {
     format?: "elimination" | "rounds";
     slapDuel?: "Off" | "Practice" | "Stakes";
     powers?: boolean;
+    timeLimitMinutes?: 3 | 5 | 10;
   }) => call<RoomView>("/rooms", { method: "POST", body: JSON.stringify(body) }),
 
   characters: () => call<CatalogItemView[]>("/content/characters"),

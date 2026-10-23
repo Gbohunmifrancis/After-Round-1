@@ -50,6 +50,9 @@ export function useLagosMissions(enabled: boolean): LagosMissionsView | null {
 
 const SEEN = "ar1-missions-seen";
 
+/** How long a card with all three just finished stays on the home page before it goes for the day. */
+const CELEBRATE_MS = 6_000;
+
 /** The missions finished since this browser last showed them (a stamp and confetti for those, once). */
 function useFreshlyDone(view: LagosMissionsView | null): Set<string> {
   const [fresh, setFresh] = useState<Set<string>>(new Set());
@@ -121,14 +124,23 @@ function MissionRow({ m, fresh }: { m: LagosMission; fresh: boolean }) {
 
 /**
  * Today's three missions in Lagos Life's colours (Lagos Life players only): each pays Round Points that push you up your league; all
- * three pay a few coins. `play` adds a button to go and play when something is left to do.
+ * three pay a few coins. `play` adds a button to go and play when something is left to do. `hideWhenDone` (the home page): gone once
+ * all three are done, after a moment to celebrate when they're finished in front of you; tomorrow's missions bring it back.
  */
-export function LagosMissionsCard({ preview, play = true }: { preview?: LagosMissionsView; play?: boolean } = {}) {
+export function LagosMissionsCard({ preview, play = true, hideWhenDone = false }: { preview?: LagosMissionsView; play?: boolean; hideWhenDone?: boolean } = {}) {
   const loaded = useLagosMissions(!preview);
   const view = preview ?? loaded;
   const now = useNow();
   const fresh = useFreshlyDone(preview ? null : view);
+  const [celebrated, setCelebrated] = useState(false);
+  const allDone = !!view?.allDone;
+  useEffect(() => {
+    if (!hideWhenDone || !allDone || !fresh.size) return;
+    const t = setTimeout(() => setCelebrated(true), CELEBRATE_MS);
+    return () => clearTimeout(t);
+  }, [hideWhenDone, allDone, fresh.size]);
   if (!view) return null;
+  if (hideWhenDone && view.allDone && (!fresh.size || celebrated)) return null;
   const doneCount = view.missions.filter((m) => m.done).length;
   return (
     <section className="relative mt-4 overflow-hidden rounded-3xl" style={LL_PANEL} aria-label="Daily missions">

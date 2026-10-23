@@ -168,7 +168,7 @@ namespace AfterRound1.Api.Payments
                     ? Rulesets.OneVsOne(OneVsOneTarget)
                     : Rulesets.Group(seated.Count, format: GroupFormat.Elimination);
                 // The pot is the stake: no coin auction, and the slap duel moves no coins.
-                ruleset = ruleset with { Reservation = ReservationPolicy.Disabled, SlapDuel = SlapDuelMode.Practice };
+                ruleset = ruleset with { Reservation = ReservationPolicy.Disabled, SlapDuel = SlapDuelMode.Practice, TimeLimitSeconds = RoomService.DefaultTimeLimitMinutes * 60 };
                 var state = _orchestrator.Create(new MatchSpec(ruleset, seated.Select(p => PlayerService.ToMatchPlayer(p)).ToList(), false, null, null, null, null));
                 var byPlayer = seated.Zip(match.Players).ToDictionary(x => x.First.Id, x => x.Second.PlayerId);
                 state.LagosStake = new LagosStakedMatch(vatarMatchId, mode, match.Stake, match.Pot, byPlayer);

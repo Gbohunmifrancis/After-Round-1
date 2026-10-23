@@ -647,6 +647,13 @@ public sealed partial class MatchOrchestrator
                 RunBots(state, events, now);
                 RunDuelBots(state, events, now);
                 CheckAbandonment(state, events, now);
+                // The match clock ran out mid-pick: the match ends here (a reveal on screen is let finish first, see OnDeadline).
+                if (state.IsActive && state.Phase is MatchPhase.TargetSelection or MatchPhase.FingerSelection && ClockOut(state, now))
+                {
+                    EndOnTime(state, events);
+                    return 0;
+                }
+
                 if (state.IsActive && state.PhaseDeadline is { } deadline && now >= deadline)
                 {
                     OnDeadline(state, events);
@@ -780,6 +787,10 @@ public sealed partial class MatchOrchestrator
                 {
                     BeginSlapPhaseOrComplete(s, events);
                 }
+                else if (ClockOut(s, _clock.UtcNow))
+                {
+                    EndOnTime(s, events);
+                }
                 else if (!TryBeginRedrop(s, events))
                 {
                     BeginRound(s, events, s.RoundIndex + 1);
@@ -790,6 +801,57 @@ public sealed partial class MatchOrchestrator
                 OnDuelDeadline(s, events);
                 break;
         }
+    }
+
+    private static bool ClockOut(MatchState s, DateTimeOffset now) => s.EndsAt is { } end && now >= end;
+
+    /// <summary>
+    /// The match clock ran out. Elimination: the first to escape is the champion (as when the round cap is reached); nobody escaped is a
+    /// draw between everyone still seated. Score formats: a single leader wins; players level at the top draw and share the win prize
+    /// equally (<see cref="MatchState.SharedDraw"/>). A draw has no slap duel; a win runs the room's slap duel as usual. The unfinished
+    /// round is dropped (open bids are given back). Out of time before any round was decided: called off, nobody wins or loses.
+    /// </summary>
+    private void EndOnTime(MatchState s, List<GameEvent> events)
+    {
+        s.TimeUp = true;
+        if (!s.Rounds.Any(r => r.Result is not null))
+        {
+            CancelBeforeStart(s, events, "Time ran out before a round was decided, so the match was called off. Nobody won or lost anything.");
+            return;
+        }
+
+        var seated = s.ActivePlayers.Select(p => p.PlayerId).ToList();
+        var gone = s.Players.Where(p => !p.Active && !p.Escaped).Select(p => p.PlayerId).ToList();
+        if (IsElimination(s))
+        {
+            var escaped = s.Score.EscapeOrder.ToList();
+            var remaining = seated.Where(id => !escaped.Contains(id)).ToList();
+            var standings = escaped.Concat(remaining).Concat(gone.Where(id => !escaped.Contains(id) && !remaining.Contains(id))).ToList();
+            s.Score = escaped.Count == 0
+                ? s.Score with { IsComplete = true, Outcome = MatchOutcome.Drawn, Winners = Array.Empty<string>(), Standings = standings }
+                : s.Score with { IsComplete = true, Outcome = MatchOutcome.Won, Winners = new[] { escaped[0] }, LastLoser = remaining.Count == 1 ? remaining[0] : null, Standings = standings };
+            if (escaped.Count == 0)
+            {
+                s.SharedDraw = remaining;
+            }
+        }
+        else
+        {
+            var top = seated.Select(id => s.Score.Scores.GetValueOrDefault(id)).DefaultIfEmpty(0).Max();
+            var leaders = seated.Where(id => s.Score.Scores.GetValueOrDefault(id) == top).OrderBy(id => id, StringComparer.Ordinal).ToList();
+            var standings = seated.OrderByDescending(id => s.Score.Scores.GetValueOrDefault(id)).ThenBy(id => id, StringComparer.Ordinal).Concat(gone).ToList();
+            if (leaders.Count == 1)
+            {
+                s.Score = s.Score with { IsComplete = true, Outcome = MatchOutcome.Won, Winners = leaders, Standings = standings };
+            }
+            else
+            {
+                s.Score = s.Score with { IsComplete = true, Outcome = MatchOutcome.Drawn, Winners = Array.Empty<string>(), Standings = standings };
+                s.SharedDraw = leaders;
+            }
+        }
+
+        BeginSlapPhaseOrComplete(s, events);
     }
 
     /// <summary>The people who haven't made this phase's move yet (the lobby: who hasn't opened the table).</summary>
@@ -1105,6 +1167,11 @@ public sealed partial class MatchOrchestrator
         s.MissStreak = 0;
         s.FreshNumberVotes.Clear();
         s.PhaseDeadline = now.AddSeconds(s.Ruleset.TargetSelectionSeconds);
+        if (s.EndsAt is null && s.Ruleset.TimeLimitSeconds is { } limit)
+        {
+            s.EndsAt = now.AddSeconds(limit);
+        }
+
         RefreshSnapshot(s, round);
         if (s.AuctionEnabled && _flags.AuctionEnabled)
         {
@@ -1701,6 +1768,20 @@ public sealed partial class MatchOrchestrator
             }
         }
 
+        if (!won && s.SharedDraw.Contains(p.PlayerId))
+        {
+            // Level at the top when the clock ran out: the win prize is shared equally between them (no streak, no Coin Boost).
+            var share = 1.0 / s.SharedDraw.Count;
+            var roomWeight = RoomWeight(s, p.PlayerId);
+            Reward(s, p.PlayerId, "Draw on time (shared win)", Currency.RoundPoints, (long)Math.Round(_rewards.MatchWinRoundPoints * roomWeight * share), "reward_match_draw", $"{s.MatchId}:draw:rp:{p.PlayerId}");
+            if (!p.IsBot && !p.Abandoned)
+            {
+                Reward(s, p.PlayerId, "Draw on time (shared win)", Currency.GameCoins, (long)Math.Round(_rewards.MatchWinGameCoins * roomWeight * share), "reward_match_draw", $"{s.MatchId}:draw:gc:{p.PlayerId}");
+            }
+
+            return;
+        }
+
         if (!won)
         {
             // Group games pay the places too: 2nd half the win prize, 3rd a quarter (people who stayed, not bots).
@@ -2059,7 +2140,8 @@ public sealed partial class MatchOrchestrator
             s.CancelReason,
             s.MissStreak,
             s.FreshNumberVotes.ToList(),
-            s.LagosStake is { } stake ? new LagosStakeView(stake.Stake, stake.Pot, stake.WinnerTakes, stake.Mode) : null);
+            s.LagosStake is { } stake ? new LagosStakeView(stake.Stake, stake.Pot, stake.WinnerTakes, stake.Mode) : null,
+            s.EndsAt);
     }
 
     private PrivateSelectionView BuildPrivate(MatchState s, string playerId)
@@ -2133,7 +2215,8 @@ public sealed partial class MatchOrchestrator
         });
 
         return new MatchResultView(s.Score.Outcome.ToString(), s.Score.Winners, s.Score.Scores, rewards, s.AbandonedBy,
-            s.Score.Standings, s.Score.LastLoser, s.Duels.Where(d => d.Status == "Resolved").Select(d => BuildDuelView(s, d)).ToList(), s.Story?.Result);
+            s.Score.Standings, s.Score.LastLoser, s.Duels.Where(d => d.Status == "Resolved").Select(d => BuildDuelView(s, d)).ToList(), s.Story?.Result,
+            s.TimeUp, s.SharedDraw);
     }
 
     private static RoundResultView ToResultView(RoundResult r) => new(r.RoundIndex, r.RawTotal, r.TransformedTotal, r.Winners, r.Players, r.Exceptions, r.ResultHash);

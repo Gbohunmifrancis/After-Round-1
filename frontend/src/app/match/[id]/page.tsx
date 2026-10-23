@@ -176,6 +176,30 @@ function useCountdownTicks(deadline: string | null | undefined, serverOffset: nu
   }, [deadline, serverOffset, active]);
 }
 
+/** Room games: the whole-match clock, counting down to the end (ahead then wins; level is a draw that shares the prize, no slaps). */
+function MatchClock({ endsAt, serverOffset }: { endsAt: string; serverOffset: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const left = Math.max(0, Math.ceil((Date.parse(endsAt) - (now + serverOffset)) / 1000));
+  const urgent = left <= 30;
+  return (
+    <p
+      className={`mt-2 flex items-center justify-center gap-1.5 text-[11px] font-black uppercase tracking-[0.15em] ${urgent ? "text-coral" : "text-cream/80"}`}
+      role="timer"
+      aria-label={`${Math.floor(left / 60)} minutes ${left % 60} seconds left in the match`}
+    >
+      <span aria-hidden>⏱</span>
+      <span className={`digits tabular-nums ${urgent && left > 0 ? "anim-pop" : ""}`} key={urgent ? left : undefined}>
+        {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+      </span>
+      <span>{left > 0 ? "left · ahead wins, level shares" : "time's up"}</span>
+    </p>
+  );
+}
+
 export default function MatchPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
@@ -624,6 +648,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
           <PowerBadges powers={myPowers} />
         </div>
       )}
+      {match.endsAt && !finished && phase !== "Lobby" && phase !== "SlapDuel" && <MatchClock endsAt={match.endsAt} serverOffset={ctl.serverOffset} />}
       {match.lagosStake && (
         <p className="mt-2 text-center text-[11px] font-black uppercase tracking-[0.15em] text-yellow">
           🪙 Staked: {fmtMoney(match.lagosStake.stake)} each · winner takes {fmtMoney(match.lagosStake.winnerTakes)}

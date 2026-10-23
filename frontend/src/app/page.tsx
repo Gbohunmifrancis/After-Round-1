@@ -253,7 +253,7 @@ export default function HomePage() {
 
       {!vatar && <InstallPrompt />}
       {/* Lagos Life: today's missions and the Crown of Lagos race; the weekly league is for everyone. */}
-      {vatar && <LagosMissionsCard />}
+      {vatar && <LagosMissionsCard hideWhenDone />}
       <LagosLeagueCard />
       {vatar && <LagosCrownCard />}
 

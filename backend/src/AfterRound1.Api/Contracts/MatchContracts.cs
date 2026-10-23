@@ -30,7 +30,8 @@ public sealed record RewardLine(string Label, string Currency, long Amount);
 public sealed record RewardSummary(IReadOnlyList<RewardLine> Lines, long RoundPoints, long GameCoins, long AuctionSpent, long AuctionRefunded, int WinStreak);
 
 public sealed record MatchResultView(string Outcome, IReadOnlyList<string> Winners, IReadOnlyDictionary<string, int> FinalScores, IReadOnlyDictionary<string, RewardSummary> Rewards, string? AbandonedBy,
-    IReadOnlyList<string>? Standings = null, string? LastLoser = null, IReadOnlyList<DuelView>? Duels = null, StoryResultView? Story = null);
+    IReadOnlyList<string>? Standings = null, string? LastLoser = null, IReadOnlyList<DuelView>? Duels = null, StoryResultView? Story = null,
+    bool TimeUp = false, IReadOnlyList<string>? SharedDraw = null);
 
 public sealed record AuctionView(string AuctionId, int Target, long OpeningPrice, long CurrentBid, string? LeadingPlayerId, long MinNextBid, int BidCount, string DemandLabel, string ReasonCode, string Explanation, string Status, string? WinnerPlayerId, long WinningAmount, DateTimeOffset ClosesAt, bool LossBidsRefunded);
 
@@ -82,7 +83,8 @@ public sealed record MatchView(
     string? CancelReason = null,
     int MissStreak = 0,
     IReadOnlyList<string>? FreshNumberVotes = null,
-    LagosStakeView? LagosStake = null);
+    LagosStakeView? LagosStake = null,
+    DateTimeOffset? EndsAt = null);
 
 /// <summary>A Lagos Life staked match: Vatar holds the stakes (the world's game money) and pays the winner the pot less its cut.</summary>
 public sealed record LagosStakeView(long Stake, long Pot, long WinnerTakes, string Mode);

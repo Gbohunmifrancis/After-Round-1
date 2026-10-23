@@ -90,6 +90,12 @@ public sealed record Ruleset(
     /// <summary>Whether characters and skins with special powers may use them (casual rooms only; never in ranked).</summary>
     public bool PowersEnabled { get; init; } = true;
 
+    /// <summary>
+    /// The whole-match clock (rooms and Lagos Life staked matches), from the first round: when it runs out the match ends. A single
+    /// leader wins; players level at the top draw and share the win prize equally, with no slap duel. Null: no clock.
+    /// </summary>
+    public int? TimeLimitSeconds { get; init; }
+
     /// <summary>Lowest finger value a player may lay under this ruleset.</summary>
     public int EffectiveFingerMin => ZeroAllowed ? FingerMin : Math.Max(FingerMin, 1);
 

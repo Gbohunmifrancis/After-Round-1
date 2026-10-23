@@ -43,11 +43,21 @@ export function ResultScreen({ match, me, onRematch }: Props) {
   const myPlace = standings.indexOf(me) + 1;
   const lastPlace = elim && myPlace === standings.length;
   const myDuel = result.duels?.find((d) => d.defenderId === me);
+  // The match clock ran out: ahead won; level at the top drew and shared the win prize (no slaps).
+  const sharedDraw = drawn && (result.sharedDraw ?? []).includes(me);
   const title = won ? copy.youWin : drawn ? copy.draw : elim && !lastPlace && myPlace > 0 ? `${ordinal(myPlace)} place` : copy.youLose;
   const subtitle = result.abandonedBy
     ? result.abandonedBy === me
       ? "You left the match."
       : "Your opponent left the match."
+    : result.timeUp && drawn
+      ? sharedDraw
+        ? "Time's up, level! The win prize is shared. No slaps."
+        : "Time's up. The leaders share the win prize."
+    : result.timeUp && !elim
+      ? won
+        ? "Time's up, and you were ahead!"
+        : "Time's up. They were ahead."
     : elim
       ? won
         ? `First out of ${standings.length}. The slaps were yours to give.`

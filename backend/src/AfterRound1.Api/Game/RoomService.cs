@@ -6,14 +6,18 @@ using Microsoft.Extensions.Options;
 
 namespace AfterRound1.Api.Game;
 
-public sealed record CreateRoomRequest(string? Name, string? Mode, int? MaxPlayers, int? Rounds, int? ScoreTarget, bool? Auction, bool? Ranked, bool? IsPublic, string? Format = null, string? SlapDuel = null, bool? Powers = null);
+public sealed record CreateRoomRequest(string? Name, string? Mode, int? MaxPlayers, int? Rounds, int? ScoreTarget, bool? Auction, bool? Ranked, bool? IsPublic, string? Format = null, string? SlapDuel = null, bool? Powers = null, int? TimeLimitMinutes = null);
 /// <summary><paramref name="Online"/>: has the game open right now (always true for bots); only online people are seated when the match starts.</summary>
 public sealed record RoomPlayerView(string PlayerId, string DisplayName, string AvatarId, bool IsBot, string? Difficulty, bool IsHost, string? CharacterId = null, bool Online = true);
 public sealed record RoomView(string Id, string Code, string Name, string HostId, string Mode, int MaxPlayers, int? Rounds, int ScoreTarget, bool AuctionEnabled, bool Ranked, bool IsPublic, string Status, string? MatchId, IReadOnlyList<RoomPlayerView> Players, DateTimeOffset ExpiresAt, IReadOnlyList<string> RuleChips,
-    string Format = "Elimination", string SlapDuel = "Stakes", bool Powers = true, int TargetMin = 0, int TargetMax = 10, string Speed = "Normal");
+    string Format = "Elimination", string SlapDuel = "Stakes", bool Powers = true, int TargetMin = 0, int TargetMax = 10, string Speed = "Normal", int TimeLimitMinutes = RoomService.DefaultTimeLimitMinutes);
 
 public sealed class RoomService
 {
+    /// <summary>Every room game runs on a match clock: the host picks one of these lengths (minutes).</summary>
+    public static readonly int[] TimeLimitMinutesOptions = [3, 5, 10];
+    public const int DefaultTimeLimitMinutes = 5;
+
     private readonly InMemoryStore _store;
     private readonly PlayerService _players;
     private readonly MatchOrchestrator _orchestrator;
@@ -50,6 +54,9 @@ public sealed class RoomService
             ruleset = ruleset with { SlapDuel = slapMode };
         }
 
+
+        var minutes = req.TimeLimitMinutes is { } m && TimeLimitMinutesOptions.Contains(m) ? m : DefaultTimeLimitMinutes;
+        ruleset = ruleset with { TimeLimitSeconds = minutes * 60 };
 
         if (req.Powers == false || ranked)
         {
@@ -249,9 +256,11 @@ public sealed class RoomService
             r.Ruleset.NoRepeatFingers ? "No repeat fingers" : "Repeats allowed",
             "Unique targets",
             "Server timed",
+            $"{(r.Ruleset.TimeLimitSeconds ?? DefaultTimeLimitMinutes * 60) / 60}-minute clock",
         },
         r.Ruleset.Mode == GameMode.Group ? r.Ruleset.GroupFormat.ToString() : "FirstTo", r.Ruleset.SlapDuel.ToString(), r.Ruleset.PowersEnabled,
-        r.Ruleset.ZeroAllowed ? 0 : Math.Max(1, r.PlayerIds.Count), 5 * Math.Max(1, r.PlayerIds.Count), r.Speed.ToString());
+        r.Ruleset.ZeroAllowed ? 0 : Math.Max(1, r.PlayerIds.Count), 5 * Math.Max(1, r.PlayerIds.Count), r.Speed.ToString(),
+        (r.Ruleset.TimeLimitSeconds ?? DefaultTimeLimitMinutes * 60) / 60);
 
     private string UniqueCode()
     {

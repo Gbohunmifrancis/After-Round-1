@@ -110,6 +110,10 @@ export interface MatchResultView {
   duels?: DuelView[] | null;
   /** Story levels: stars, first-clear rewards, unlocks and what comes next. */
   story?: StoryResultView | null;
+  /** The match clock ran out (room games): the leader won, or `sharedDraw` drew and shared the win prize. */
+  timeUp?: boolean;
+  /** Level at the top when time ran out: a draw, the win prize split equally between them, no slap duel. */
+  sharedDraw?: string[] | null;
 }
 
 export type DuelRating = "Frozen" | "Weak" | "Good" | "Great" | "Perfect";
@@ -248,6 +252,8 @@ export interface MatchView {
   freshNumberVotes?: string[] | null;
   /** A Lagos Life staked match: the world holds the stakes and pays the winner (the pot less its cut). */
   lagosStake?: { stake: number; pot: number; winnerTakes: number; mode: string } | null;
+  /** Room games: the match clock runs out at this time (from the first round). Ahead then wins; level is a shared draw. */
+  endsAt?: string | null;
 }
 
 export interface BidView {
@@ -366,6 +372,8 @@ export interface RoomView {
   powers?: boolean;
   targetMin?: number;
   targetMax?: number;
+  /** Every room game has a match clock: 3, 5 or 10 minutes. */
+  timeLimitMinutes?: number;
 }
 
 export interface QueueStatus {

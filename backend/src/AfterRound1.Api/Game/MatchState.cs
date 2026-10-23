@@ -257,6 +257,15 @@ public sealed class MatchState
     /// <summary>Set when the match was called off before it started (somebody never showed up). Nobody wins or loses anything.</summary>
     public string? CancelReason { get; set; }
 
+    /// <summary>The match clock runs out at this time (set when the first round starts, for a ruleset with a time limit).</summary>
+    public DateTimeOffset? EndsAt { get; set; }
+
+    /// <summary>The match clock ran out: the leader won, or <see cref="SharedDraw"/> drew and shared the win prize.</summary>
+    public bool TimeUp { get; set; }
+
+    /// <summary>Time ran out with these players level at the top: a draw, the win prize split equally between them, no slap duel.</summary>
+    public IReadOnlyList<string> SharedDraw { get; set; } = Array.Empty<string>();
+
     /// <summary>Players who turned the Oracle's Whisper on (non-ranked, non-story matches).</summary>
     public HashSet<string> WhisperOn { get; } = new();
 

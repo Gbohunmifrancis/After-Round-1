@@ -33,6 +33,7 @@ function CreateRoom() {
   const [format, setFormat] = useState<"elimination" | "rounds">("elimination");
   const [slapDuel, setSlapDuel] = useState<SlapMode>("Stakes");
   const [powers, setPowers] = useState(true);
+  const [clock, setClock] = useState<"3" | "5" | "10">("5");
   const [error, setError] = useState<string | null>(null);
   const [creating, runCreate] = useBusy();
 
@@ -50,6 +51,7 @@ function CreateRoom() {
         format: mode === "group" ? format : undefined,
         slapDuel,
         powers,
+        timeLimitMinutes: Number(clock) as 3 | 5 | 10,
       });
       router.replace(`/room/${room.code}`);
     } catch (e) {
@@ -106,6 +108,19 @@ function CreateRoom() {
             <Stepper label="First to" value={scoreTarget} min={1} max={10} onChange={setScoreTarget} />
           </div>
         )}
+        <div className="mt-3">
+          <span className="eyebrow">Match clock</span>
+          <Segmented
+            value={clock}
+            onChange={setClock}
+            options={[
+              ["3", "3 min", "Quick"],
+              ["5", "5 min", "Standard"],
+              ["10", "10 min", "Long"],
+            ]}
+          />
+          <p className="mt-1 px-1 text-[11px] text-muted">When time runs out, whoever is ahead wins. Level at the top is a draw: the win prize is shared equally and nobody gets slapped.</p>
+        </div>
         <div className="mt-3">
           <span className="eyebrow">Slap duel at the end</span>
           <Segmented
@@ -300,6 +315,7 @@ function RoomLobby({ code }: { code: string }) {
               {room.maxPlayers}
               {room.slapDuel && room.slapDuel !== "Off" ? ` · slap duel ${room.slapDuel.toLowerCase()}` : ""}
               {room.powers ? " · powers on" : ""}
+              {room.timeLimitMinutes ? ` · ${room.timeLimitMinutes}-min clock` : ""}
             </p>
             <div className="mt-2 flex flex-wrap justify-center gap-1">
               {room.ruleChips.map((c) => (
