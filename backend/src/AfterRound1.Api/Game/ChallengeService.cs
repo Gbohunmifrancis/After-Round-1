@@ -125,7 +125,8 @@ public sealed class ChallengeService
             }
 
             var challenger = _players.Require(challenge.ChallengerId);
-            var ruleset = Rulesets.OneVsOne(challenge.ScoreTarget, challenge.Ranked);
+            // Games against people run on the match clock, as room games do (ahead when it runs out wins; level shares the prize).
+            var ruleset = Rulesets.OneVsOne(challenge.ScoreTarget, challenge.Ranked) with { TimeLimitSeconds = RoomService.DefaultTimeLimitMinutes * 60 };
             if (!challenge.UseAuction)
             {
                 ruleset = ruleset with { Reservation = ReservationPolicy.Disabled };

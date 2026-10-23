@@ -91,7 +91,7 @@ public sealed record Ruleset(
     public bool PowersEnabled { get; init; } = true;
 
     /// <summary>
-    /// The whole-match clock (rooms and Lagos Life staked matches), from the first round: when it runs out the match ends. A single
+    /// The whole-match clock (games against people: rooms, quick matches, challenges, Lagos Life staked matches), from the first round: when it runs out the match ends. A single
     /// leader wins; players level at the top draw and share the win prize equally, with no slap duel. Null: no clock.
     /// </summary>
     public int? TimeLimitSeconds { get; init; }

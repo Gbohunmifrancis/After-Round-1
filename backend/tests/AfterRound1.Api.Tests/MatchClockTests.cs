@@ -18,7 +18,7 @@ public sealed class MatchClockFactory : AppFactory
 }
 
 /// <summary>
-/// Every room game runs on a match clock (RoomService, MatchOrchestrator.EndOnTime): when it runs out the leader wins; level at the top
+/// Every game against people (rooms, quick matches, challenges) runs on a match clock (RoomService, MatchOrchestrator.EndOnTime): when it runs out the leader wins; level at the top
 /// is a draw that shares the win prize equally, with no slap duel.
 /// </summary>
 public class MatchClockTests : IClassFixture<MatchClockFactory>
@@ -93,6 +93,36 @@ public class MatchClockTests : IClassFixture<MatchClockFactory>
         var endsAt = (await Env(a, matchId)).Match.EndsAt;
         Assert.NotNull(endsAt);
         Assert.InRange((endsAt!.Value - DateTimeOffset.UtcNow).TotalSeconds, 170, 181);
+    }
+
+    [Fact]
+    public async Task Quick_matches_and_challenges_against_people_run_on_the_clock_computer_games_dont()
+    {
+        async Task<double?> SecondsLeft(HttpClient a, HttpClient b, string matchId)
+        {
+            (await b.GetAsync($"/api/v1/matches/{matchId}")).EnsureSuccessStatusCode();
+            await WaitPhase(a, matchId, "TargetSelection");
+            var endsAt = (await Env(a, matchId)).Match.EndsAt;
+            await a.PostAsync($"/api/v1/matches/{matchId}/leave", null);
+            return endsAt is { } e ? (e - DateTimeOffset.UtcNow).TotalSeconds : null;
+        }
+
+        var (q1, _) = await _factory.PlayerAsync("Quick One");
+        var (q2, _) = await _factory.PlayerAsync("Quick Two");
+        await q1.PostAsJsonAsync("/api/v1/matchmaking/queue", new { scoreTarget = 9 });
+        var paired = await (await q2.PostAsJsonAsync("/api/v1/matchmaking/queue", new { scoreTarget = 9 })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.InRange((await SecondsLeft(q1, q2, paired.GetProperty("matchId").GetString()!))!.Value, 290, 301);
+
+        var (c1, _) = await _factory.PlayerAsync("Challenger");
+        var (c2, c2Id) = await _factory.PlayerAsync("Challenged");
+        var ch = await (await c1.PostAsJsonAsync("/api/v1/challenges", new { challengedPlayerId = c2Id, scoreTarget = 3, useAuction = false })).Content.ReadFromJsonAsync<JsonElement>();
+        var accepted = await (await c2.PostAsync($"/api/v1/challenges/{ch.GetProperty("id").GetString()}/accept", null)).Content.ReadFromJsonAsync<MatchEnvelope>(Json);
+        Assert.InRange((await SecondsLeft(c2, c1, accepted!.Match.MatchId))!.Value, 290, 301);
+
+        var (solo, _) = await _factory.PlayerAsync("Solo");
+        var cpu = (await (await solo.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Chill", scoreTarget = 3, auction = false })).Content.ReadFromJsonAsync<MatchEnvelope>(Json))!.Match;
+        await WaitPhase(solo, cpu.MatchId, "TargetSelection");
+        Assert.Null((await Env(solo, cpu.MatchId)).Match.EndsAt);
     }
 
     [Fact]

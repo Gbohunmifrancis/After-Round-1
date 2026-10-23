@@ -92,7 +92,8 @@ public sealed class MatchmakingService
                 // Created and recorded under the queue lock, so a second request from either player (another tab) sees this match
                 // instead of being paired into a second one.
                 other = _players.Require(partner.PlayerId);
-                match = _orchestrator.Create(new MatchSpec(Rulesets.OneVsOne(scoreTarget, ranked), new[] { PlayerService.ToMatchPlayer(player), PlayerService.ToMatchPlayer(other) },
+                // Games against people run on the match clock, as room games do.
+                match = _orchestrator.Create(new MatchSpec(Rulesets.OneVsOne(scoreTarget, ranked) with { TimeLimitSeconds = RoomService.DefaultTimeLimitMinutes * 60 }, new[] { PlayerService.ToMatchPlayer(player), PlayerService.ToMatchPlayer(other) },
                     false, null, null, null, null, Pace: MatchPace.Slowest(speed, partner.Speed)));
                 _found[player.Id] = match.MatchId;
                 _found[other.Id] = match.MatchId;
