@@ -54,12 +54,14 @@ public class BotLeagueTests : IClassFixture<BotLeagueFactory>
     }
 
     [Fact]
-    public void The_bot_a_player_gets_is_random_not_always_the_first()
+    public void The_bot_a_player_gets_is_any_bot_at_random_not_always_the_first()
     {
         var content = _factory.Services.GetRequiredService<ContentService>();
-        var sharp = content.AllBots().Count(b => b.BotDifficulty == BotDifficulty.Sharp);
-        var seen = Enumerable.Range(0, 80).Select(_ => content.BotFor(BotDifficulty.Sharp, 0).Id).ToHashSet();
-        Assert.True(sharp < 2 || seen.Count > 1, "the same bot every time");
+        var all = content.AllBots();
+        var seen = Enumerable.Range(0, 200).Select(_ => content.BotFor(BotDifficulty.Sharp, 0)).DistinctBy(b => b.Id).ToList();
+        Assert.True(all.Count < 2 || seen.Count > 1, "the same bot every time");
+        // Every bot plays people, whatever level it is set to (dealing only the asked level sent the one Sharp bot to every game).
+        Assert.True(all.Select(b => b.BotDifficulty).Distinct().Count() < 2 || seen.Select(b => b.BotDifficulty).Distinct().Count() > 1, "only bots of one level were dealt");
 
         // Never a bot that is already at the table.
         var first = content.BotFor(BotDifficulty.Sharp, 0);

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AfterRound1.Api.Tests;
 
@@ -235,8 +236,11 @@ public class SocialTests : IClassFixture<SocialFactory>
         var code = room.GetProperty("code").GetString()!;
         await Body(await away.PostAsync($"/api/v1/rooms/{code}/join", null));
         await Body(await host.PostAsJsonAsync($"/api/v1/rooms/{code}/bots", new { difficulty = "Chill" }));
+        // They closed the room screen a while ago (it stopped asking for the room).
+        var stored = _factory.Services.GetRequiredService<AfterRound1.Api.Infrastructure.InMemoryStore>().Rooms.Values.Single(r => r.Code == code);
+        stored.SeenAt[awayId] = DateTimeOffset.UtcNow.AddMinutes(-1);
 
-        // The room shows who is away (no lobby connection), then the start seats only the people who are here.
+        // The room shows who is away (no lobby connection, room screen closed), then the start seats only the people who are here.
         var view = await host.GetFromJsonAsync<JsonElement>($"/api/v1/rooms/{code}");
         Assert.False(view.GetProperty("players").EnumerateArray().Single(p => p.GetProperty("playerId").GetString() == awayId).GetProperty("online").GetBoolean());
         var start = await Body(await host.PostAsync($"/api/v1/rooms/{code}/start", null));

@@ -162,13 +162,15 @@ public sealed class MatchmakingService
             ruleset = ruleset with { Reservation = ReservationPolicy.Disabled };
         }
 
-        var bot = botPlayerId is not null && _players.Require(botPlayerId) is { IsBot: true } chosen ? chosen : _players.CreateBot(0, difficulty);
+        // A bot picked by name plays at its own level; a dealt one (any bot) plays at the difficulty asked for.
+        var picked = botPlayerId is not null && _players.Require(botPlayerId) is { IsBot: true } chosen ? chosen : null;
+        var bot = picked ?? _players.CreateBot(0, difficulty);
         if (_store.Catalog.TryGetValue(bot.CharacterId ?? "", out var character) && character.StoryOnly)
         {
             throw new ApiException("STORY_ONLY", $"{bot.DisplayName} only plays in Story Mode.", 409);
         }
 
-        difficulty = bot.BotDifficulty ?? difficulty;
+        difficulty = picked?.BotDifficulty ?? difficulty;
         MatchState match;
         lock (_store.LockFor(player.Id))
         {

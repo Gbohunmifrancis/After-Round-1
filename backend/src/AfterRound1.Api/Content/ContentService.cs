@@ -407,11 +407,10 @@ public sealed partial class ContentService
     public Player BotFor(BotDifficulty difficulty, int seatIndex, ISet<string>? exclude = null)
     {
         // Story characters (gods, heralds) only ever play in Story Mode.
-        // A random bot of that difficulty (any bot when none is left), never one already at the table: always handing out the same
-        // first bot kept a few bots playing (and climbing the leaderboard) while the rest never moved.
-        var candidates = Items(CatalogCategory.Character).Where(c => c.BotDifficulty is not null && !c.StoryOnly && (exclude is null || !exclude.Contains(c.Id))).ToList();
-        var level = candidates.Where(c => c.BotDifficulty == difficulty).ToList();
-        var pool = level.Count > 0 ? level : candidates;
+        // Any bot at random, never one already at the table; it plays at the difficulty asked for (the caller seats it with that).
+        // Dealing only bots of the asked difficulty sent the one "Sharp" bot (the default) to nearly every game while the rest never
+        // played people.
+        var pool = Items(CatalogCategory.Character).Where(c => c.BotDifficulty is not null && !c.StoryOnly && (exclude is null || !exclude.Contains(c.Id))).ToList();
         var pick = pool.Count > 0 ? pool[Random.Shared.Next(pool.Count)] : null;
         if (pick is null)
         {

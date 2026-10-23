@@ -173,6 +173,9 @@ public sealed class Room
 
     /// <summary>The host's speed: the table plays at it.</summary>
     public AfterRound1.Api.Game.GameSpeed Speed { get; set; } = AfterRound1.Api.Game.GameSpeed.Normal;
+
+    /// <summary>When each seated person's room screen last asked for the room (it does every two seconds while it is open).</summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> SeenAt { get; } = new();
 }
 
 public enum ChallengeStatus

@@ -86,6 +86,29 @@ public sealed class RoomService
         return room;
     }
 
+    /// <summary>A person counts as here when their room screen asked for the room this recently (both apps ask every two seconds).</summary>
+    private static readonly TimeSpan SeenWindow = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Here right now: a lobby connection, or the room screen open (it polls the room). The lobby connection alone wasn't enough: the
+    /// phone app's room screen doesn't open one, and one that dropped (a flaky network, the Lagos Life frame) showed a person who was
+    /// sitting in the room as away, so Start took them off the table and two people in a room couldn't play.
+    /// </summary>
+    private bool Here(Room room, string playerId) =>
+        _presence is null || _presence.IsConnected(playerId) || (room.SeenAt.TryGetValue(playerId, out var at) && _clock.UtcNow - at <= SeenWindow);
+
+    /// <summary>The room, as the viewer's room screen asks for it: a seated viewer is marked here.</summary>
+    public Room Look(string code, string? viewerId)
+    {
+        var room = RequireByCode(code);
+        if (viewerId is not null && room.PlayerIds.Contains(viewerId))
+        {
+            room.SeenAt[viewerId] = _clock.UtcNow;
+        }
+
+        return room;
+    }
+
     public Room RequireByCode(string code)
     {
         var id = _store.RoomIdByCode.GetValueOrDefault(code.Trim().ToUpperInvariant()) ?? throw ApiException.NotFound("Room");
@@ -102,6 +125,7 @@ public sealed class RoomService
                 throw new ApiException("ROOM_CLOSED", "This room is closed.");
             }
 
+            room.SeenAt[player.Id] = _clock.UtcNow;
             if (room.PlayerIds.Contains(player.Id))
             {
                 return room;
@@ -128,6 +152,7 @@ public sealed class RoomService
         lock (room)
         {
             room.PlayerIds.Remove(player.Id);
+            room.SeenAt.TryRemove(player.Id, out _);
             if (room.PlayerIds.Count(id => !_store.Players[id].IsBot) == 0)
             {
                 room.Status = RoomStatus.Closed;
@@ -172,7 +197,8 @@ public sealed class RoomService
             }
 
             room.PlayerIds.Add(bot.Id);
-            room.Bots[bot.Id] = bot.BotDifficulty ?? difficulty;
+            // A bot asked for by name plays at its own level; a dealt one (any bot) at the difficulty the host picked.
+            room.Bots[bot.Id] = characterId is not null ? bot.BotDifficulty ?? difficulty : difficulty;
             return room;
         }
     }
@@ -180,6 +206,17 @@ public sealed class RoomService
     public async Task<MatchState> StartAsync(Player host, string code)
     {
         var room = RequireByCode(code);
+        // A computer match somebody seated left running (another tab, the app in the background) is forfeited for this one, as starting
+        // a new computer match does: being in it kept them out of the room's table, so the match waited for them and was called off.
+        var people = room.PlayerIds.Where(id => !room.Bots.ContainsKey(id)).ToList();
+        foreach (var id in people)
+        {
+            if (_orchestrator.ActiveMatchFor(id) is { VsComputer: true } solo && solo.RoomId != room.Id)
+            {
+                await _orchestrator.LeaveAsync(solo.MatchId, id);
+            }
+        }
+
         MatchState match;
         lock (room)
         {
@@ -195,17 +232,35 @@ public sealed class RoomService
 
             // Only people who have the game open right now are seated: anyone who joined and went away is taken off the table, so
             // nobody is auto-played (and slapped) while they're not there.
-            var away = _presence is null ? [] : room.PlayerIds.Where(id => id != host.Id && !room.Bots.ContainsKey(id) && !_presence.IsConnected(id)).ToList();
-            foreach (var id in away)
+            if (_orchestrator.ActiveMatchFor(host.Id) is { } hostBusy && hostBusy.RoomId != room.Id)
+            {
+                throw new ApiException("ALREADY_IN_MATCH", "Finish (or leave) your current match first.", 409).With("matchId", hostBusy.MatchId);
+            }
+
+            var away = room.PlayerIds.Where(id => id != host.Id && !room.Bots.ContainsKey(id) && !Here(room, id)).ToList();
+            // Still playing another match against people: they can't sit at two tables.
+            var busy = room.PlayerIds.Where(id => id != host.Id && !room.Bots.ContainsKey(id) && !away.Contains(id) && _orchestrator.ActiveMatchFor(id) is { } m && m.RoomId != room.Id).ToList();
+            foreach (var id in away.Concat(busy))
             {
                 room.PlayerIds.Remove(id);
             }
 
             if (room.PlayerIds.Count < room.Ruleset.MinPlayers)
             {
-                var names = string.Join(", ", away.Select(id => _store.Players.TryGetValue(id, out var p) ? p.DisplayName : id));
-                throw new ApiException("NOT_ENOUGH_PLAYERS", away.Count > 0
-                    ? $"{names} {(away.Count == 1 ? "isn't" : "aren't")} online, so they left the table. You need at least {room.Ruleset.MinPlayers} players."
+                string Names(IEnumerable<string> ids) => string.Join(", ", ids.Select(id => _store.Players.TryGetValue(id, out var p) ? p.DisplayName : id));
+                var why = new List<string>();
+                if (away.Count > 0)
+                {
+                    why.Add($"{Names(away)} {(away.Count == 1 ? "isn't" : "aren't")} in the room right now");
+                }
+
+                if (busy.Count > 0)
+                {
+                    why.Add($"{Names(busy)} {(busy.Count == 1 ? "is" : "are")} still in another match");
+                }
+
+                throw new ApiException("NOT_ENOUGH_PLAYERS", why.Count > 0
+                    ? $"{string.Join(", and ", why)}, so they left the table. You need at least {room.Ruleset.MinPlayers} players."
                     : $"You need at least {room.Ruleset.MinPlayers} players.");
             }
 
@@ -247,7 +302,7 @@ public sealed class RoomService
         {
             var p = _store.Players[id];
             return new RoomPlayerView(p.Id, p.DisplayName, p.AvatarId, p.IsBot, r.Bots.TryGetValue(id, out var d) ? d.ToString() : null, id == r.HostId, p.CharacterId ?? p.EquippedCharacter,
-                p.IsBot || _presence is null || _presence.IsConnected(p.Id));
+                p.IsBot || Here(r, p.Id));
         }).ToList(),
         r.ExpiresAt,
         new[]
