@@ -160,7 +160,8 @@ public sealed class MatchmakingService
             await _orchestrator.LeaveAsync(previous.MatchId, player.Id);
         }
 
-        var ruleset = Rulesets.OneVsOne(Math.Clamp(scoreTarget, 1, 10));
+        // Computer games run on the match clock too (ahead when it runs out wins; level shares the prize).
+        var ruleset = Rulesets.OneVsOne(Math.Clamp(scoreTarget, 1, 10)) with { TimeLimitSeconds = RoomService.DefaultTimeLimitMinutes * 60 };
         if (!auction)
         {
             ruleset = ruleset with { Reservation = ReservationPolicy.Disabled };

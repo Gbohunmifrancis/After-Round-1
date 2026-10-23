@@ -96,7 +96,7 @@ public class MatchClockTests : IClassFixture<MatchClockFactory>
     }
 
     [Fact]
-    public async Task Quick_matches_and_challenges_against_people_run_on_the_clock_computer_games_dont()
+    public async Task Quick_matches_challenges_and_computer_games_run_on_the_clock()
     {
         async Task<double?> SecondsLeft(HttpClient a, HttpClient b, string matchId)
         {
@@ -122,7 +122,9 @@ public class MatchClockTests : IClassFixture<MatchClockFactory>
         var (solo, _) = await _factory.PlayerAsync("Solo");
         var cpu = (await (await solo.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Chill", scoreTarget = 3, auction = false })).Content.ReadFromJsonAsync<MatchEnvelope>(Json))!.Match;
         await WaitPhase(solo, cpu.MatchId, "TargetSelection");
-        Assert.Null((await Env(solo, cpu.MatchId)).Match.EndsAt);
+        var cpuEnds = (await Env(solo, cpu.MatchId)).Match.EndsAt;
+        Assert.NotNull(cpuEnds);
+        Assert.InRange((cpuEnds!.Value - DateTimeOffset.UtcNow).TotalSeconds, 290, 301);
     }
 
     [Fact]
