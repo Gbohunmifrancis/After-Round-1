@@ -186,8 +186,9 @@ export const api = {
   queue: (scoreTarget: number, ranked = false) => request<QueueStatus>("/matchmaking/queue", { method: "POST", body: JSON.stringify({ scoreTarget, ranked }) }),
   queueStatus: () => request<QueueStatus>("/matchmaking/status"),
   leaveQueue: () => request<void>("/matchmaking/queue", { method: "DELETE" }),
-  computerMatch: (difficulty: string, scoreTarget: number, auction: boolean) =>
-    request<MatchEnvelope>("/matches/computer", { method: "POST", body: JSON.stringify({ difficulty, scoreTarget, auction }) }),
+  /** characterId: play that bot character (at this difficulty); none: any bot, dealt at random. */
+  computerMatch: (difficulty: string, scoreTarget: number, auction: boolean, characterId?: string | null) =>
+    request<MatchEnvelope>("/matches/computer", { method: "POST", body: JSON.stringify({ difficulty, scoreTarget, auction, characterId: characterId ?? undefined }) }),
 
   createChallenge: (body: { challengedPlayerId?: string; scoreTarget: number; ranked?: boolean; useAuction?: boolean }) =>
     request<ChallengeView>("/challenges", { method: "POST", body: JSON.stringify(body) }),

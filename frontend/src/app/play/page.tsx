@@ -15,6 +15,7 @@ import { useInVatar } from "@/lib/vatar";
 import { useBusy } from "@/lib/busy";
 
 import { LagosStakes } from "@/components/LagosStakes";
+import { LagosPlay } from "@/components/LagosPlay";
 const difficulties = [
   { id: "Chill", face: "🙂", title: "Chill", sub: "A relaxed game", cls: "from-[#1fa874] to-[#0b5b3f] border-green-glow" },
   { id: "Sharp", face: "😐", title: "Sharp", sub: "A good challenge", cls: "from-[#b88a1c] to-[#6b4a0c] border-yellow" },
@@ -119,12 +120,12 @@ export default function PlayPage() {
   }
 
   const [startingCpu, runPlay] = useBusy();
-  const playComputer = () =>
+  const playComputer = (characterId?: string | null) =>
     runPlay(async () => {
     setError(null);
     try {
       // No auction in Lagos Life: its matches are friendly and the Play page there doesn't offer the toggle.
-      const env = await api.computerMatch(difficulty, scoreTarget, vatar ? false : auction);
+      const env = await api.computerMatch(difficulty, scoreTarget, vatar ? false : auction, characterId);
       sfx("whoosh");
       router.push(`/match/${env.match.matchId}`);
     } catch (e) {
@@ -136,13 +137,13 @@ export default function PlayPage() {
   if (vatar)
     return (
       <Shell hud>
-        <QuickComputer
-          baba={baba}
+        <LagosPlay
           scoreTarget={scoreTarget}
           setScoreTarget={setScoreTarget}
           difficulty={difficulty}
           setDifficulty={setDifficulty}
-          onPlay={playComputer}
+          onPlay={(id) => playComputer(id)}
+          starting={startingCpu}
           onFindPlayer={start}
           searching={searching}
           suggest={suggest}
@@ -262,7 +263,7 @@ export default function PlayPage() {
             </span>
             <input type="checkbox" checked={auction} onChange={(e) => setAuction(e.target.checked)} className="h-5 w-5 shrink-0 accent-green" />
           </label>
-          <button className="btn3d yellow xl mt-4 w-full !justify-start" onClick={playComputer} disabled={startingCpu} aria-busy={startingCpu} data-sfx="none">
+          <button className="btn3d yellow xl mt-4 w-full !justify-start" onClick={() => playComputer()} disabled={startingCpu} aria-busy={startingCpu} data-sfx="none">
             <svg viewBox="0 0 24 24" width="30" height="30" fill="#0b5b3f" aria-hidden>
               <path d="M7 4.5v15l12-7.5z" />
             </svg>
@@ -281,85 +282,5 @@ export default function PlayPage() {
       {error && <p className="mt-3 text-center text-sm font-bold text-coral">{error}</p>}
       <p className="marker mt-6 text-center text-sm text-cream/60">Naija plays together</p>
     </Shell>
-  );
-}
-
-/**
- * The Play page inside Lagos Life: everything on one short screen, no scrolling. The computer comes first (one tap to a game), with
- * the difficulty and the length as small chips; a human opponent is the second, smaller choice.
- */
-function QuickComputer(props: {
-  baba: { name: string; art: string };
-  scoreTarget: number;
-  setScoreTarget: (n: number) => void;
-  difficulty: string;
-  setDifficulty: (d: string) => void;
-  onPlay: () => void;
-  onFindPlayer: () => void;
-  onCancel: () => void;
-  searching: boolean;
-  suggest: boolean;
-  waited: number;
-  canSearch: boolean;
-}) {
-  const { baba, scoreTarget, setScoreTarget, difficulty, setDifficulty } = props;
-  const chip = (on: boolean) =>
-    `flex-1 rounded-xl px-1 py-1.5 text-center transition ${on ? "bg-gradient-to-b from-green to-green-deep shadow-[0_0_0_2px_var(--color-yellow)]" : "bg-ink-deep/70 shadow-[0_0_0_1.5px_rgba(255,255,255,.12)]"}`;
-  return (
-    <section className="panel green relative mt-1 overflow-hidden px-3 pb-2.5 pt-3">
-      <div className="flex items-center gap-3">
-        <img src={baba.art} alt="" className="h-14 w-14 shrink-0 rounded-full bg-ink-deep/50 object-cover object-top shadow-[0_0_0_2px_var(--color-yellow)]" />
-        <div className="min-w-0">
-          <h1 className="title-3d text-[1.45rem] leading-none">Play {baba.name}</h1>
-          <p className="mt-1 text-[11px] font-bold leading-snug text-cream/80">The computer plays by the same rules as you. Pick, tap Play.</p>
-        </div>
-      </div>
-
-      <p className="eyebrow mt-2.5 !text-cream/80">How hard?</p>
-      <div className="mt-1 flex gap-2">
-        {difficulties.map((d) => (
-          <button key={d.id} data-sfx="select" className={chip(difficulty === d.id)} onClick={() => setDifficulty(d.id)} aria-pressed={difficulty === d.id}>
-            <span className="text-xl leading-none" aria-hidden>
-              {d.face}
-            </span>
-            <span className="heading block text-[0.95rem] leading-tight">{d.title}</span>
-          </button>
-        ))}
-      </div>
-
-      <p className="eyebrow mt-2.5 !text-cream/80">First to</p>
-      <div className="mt-1 flex gap-2">
-        {modes.map((m) => (
-          <button key={m.n} data-sfx="select" className={chip(scoreTarget === m.n)} onClick={() => setScoreTarget(m.n)} aria-pressed={scoreTarget === m.n}>
-            <span className="heading block text-lg leading-tight">{m.n}</span>
-            <span className="block text-[10px] font-bold text-cream/70">{m.sub}</span>
-          </button>
-        ))}
-      </div>
-
-      <button className="btn3d yellow xl mt-3 w-full" onClick={props.onPlay} data-sfx="none">
-        <svg viewBox="0 0 24 24" width="28" height="28" fill="#0b5b3f" aria-hidden>
-          <path d="M7 4.5v15l12-7.5z" />
-        </svg>
-        Play
-      </button>
-
-      {props.searching ? (
-        <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-ink-deep/60 px-3 py-2 text-xs font-bold text-cream/85">
-          <span className="flex items-center gap-2">
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/15 border-t-green-glow" aria-hidden />
-            {props.suggest ? "Nobody yet. Play the computer while you wait." : `Looking for a player… ${props.waited}s`}
-          </span>
-          <button className="font-black text-coral underline" onClick={props.onCancel} data-sfx="close">
-            Stop
-          </button>
-        </div>
-      ) : (
-        <button className="mt-2.5 w-full text-center text-sm font-black text-cream/80 underline decoration-cream/30 underline-offset-4" onClick={props.onFindPlayer} disabled={!props.canSearch}>
-          Or play a real person
-          <span className="mt-0.5 block text-[10px] font-bold text-cream/60 no-underline">Counts for your daily missions and league</span>
-        </button>
-      )}
-    </section>
   );
 }

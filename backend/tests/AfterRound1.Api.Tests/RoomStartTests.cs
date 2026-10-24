@@ -80,6 +80,16 @@ public class RoomStartTests : IClassFixture<MatchClockFactory>
         Assert.Equal("Chill", match.BotDifficulty);
         (await c.PostAsync($"/api/v1/matches/{match.MatchId}/leave", null)).EnsureSuccessStatusCode();
 
+        // Picked on the Play page: that character, at the difficulty asked for; a character that isn't a bot is refused.
+        var store = _factory.Services.GetRequiredService<AfterRound1.Api.Infrastructure.InMemoryStore>();
+        var pick = store.Catalog.Values.First(x => x.Category == AfterRound1.Api.Domain.CatalogCategory.Character && x.BotDifficulty is not null && !x.StoryOnly && x.BotDifficulty != AfterRound1.Rules.Bots.BotDifficulty.Chill);
+        var chosen = (await (await c.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Chill", scoreTarget = 3, auction = false, characterId = pick.Id })).Content.ReadFromJsonAsync<MatchEnvelope>(Json))!.Match;
+        Assert.Equal("Chill", chosen.BotDifficulty);
+        Assert.Equal(pick.Id, chosen.Players.Single(p => p.IsBot).CharacterId);
+        (await c.PostAsync($"/api/v1/matches/{chosen.MatchId}/leave", null)).EnsureSuccessStatusCode();
+        var notBot = store.Catalog.Values.First(x => x.Category == AfterRound1.Api.Domain.CatalogCategory.Character && x.BotDifficulty is null);
+        Assert.Equal("NOT_A_BOT", await TestAuth.CodeOf(await c.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Chill", scoreTarget = 3, characterId = notBot.Id })));
+
         var room = await (await c.PostAsJsonAsync("/api/v1/rooms", new { mode = "group", maxPlayers = 4 })).Content.ReadFromJsonAsync<JsonElement>();
         var code = room.GetProperty("code").GetString()!;
         var seated = await (await c.PostAsJsonAsync($"/api/v1/rooms/{code}/bots", new { difficulty = "Oga" })).Content.ReadFromJsonAsync<JsonElement>();

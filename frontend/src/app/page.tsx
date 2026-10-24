@@ -10,10 +10,8 @@ import { DailyHunt } from "@/components/DailyHunt";
 import { Spotlight } from "@/components/Spotlight";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { useInVatar } from "@/lib/vatar";
-import { LagosCrownCard } from "@/components/LagosCrown";
 import { LagosLeagueCard } from "@/components/LagosLeague";
-import { LagosMissionsCard } from "@/components/LagosMissions";
-import { TournamentCard } from "@/components/TournamentCard";
+import { LagosOnline, LagosToday } from "@/components/LagosHome";
 import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { Modal } from "@/components/Modal";
@@ -239,6 +237,17 @@ export default function HomePage() {
         </span>
       </Link>
 
+      {vatar ? (
+        // Lagos Life: the rooms are a slim second row, so Play now is the one big thing to tap.
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <Link href="/room/new" className="btn3d yellow sm !h-11 gap-2 text-[15px]">
+            <Icon name="users" size={18} /> Create room
+          </Link>
+          <button className="btn3d blue sm !h-11 gap-2 text-[15px]" data-sfx="open" onClick={() => setJoinOpen(true)}>
+            <Icon name="grid" size={18} /> Join code
+          </button>
+        </div>
+      ) : (
       <div className="mt-4 grid grid-cols-2 gap-3">
         <Link href="/room/new" className="btn3d yellow !h-auto flex-col !items-start !py-3 text-left">
           <Icon name="users" size={26} />
@@ -251,13 +260,12 @@ export default function HomePage() {
           <span className="sub">Enter a room code</span>
         </button>
       </div>
+      )}
 
       {!vatar && <InstallPrompt />}
       {/* Lagos Life: today's missions and the Crown of Lagos race; the weekly league is for everyone. */}
-      {vatar && <TournamentCard />}
-      {vatar && <LagosMissionsCard hideWhenDone />}
-      <LagosLeagueCard />
-      {vatar && <LagosCrownCard />}
+      {/* Lagos Life: the tournament, missions, league and crown as one swipeable row; everyone else keeps the league card. */}
+      {vatar ? <LagosToday /> : <LagosLeagueCard />}
 
       <DailyChest />
 
@@ -309,6 +317,10 @@ export default function HomePage() {
         </section>
       )}
 
+      {vatar ? (
+        <LagosOnline online={online} friends={friendsOnline} total={onlineTotal} me={player?.id} onChallenge={challenge} sent={sent} busy={busy} />
+      ) : (
+      <>
       <section className="mt-5" aria-label="Friends online">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="heading flex items-center gap-2 text-lg tracking-wide">
@@ -378,6 +390,8 @@ export default function HomePage() {
           )
         )}
       </section>
+      </>
+      )}
 
       <DailyHunt />
       <p className="marker mt-4 text-center text-sm text-cream/60">Nigerian childhood lives on</p>

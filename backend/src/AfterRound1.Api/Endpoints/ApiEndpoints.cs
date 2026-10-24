@@ -18,7 +18,8 @@ public sealed record UpdateProfileRequest(string? DisplayName, string? AvatarId,
 public sealed record QueueRequest(int? ScoreTarget, bool? Ranked);
 public sealed record IdentityCheckRequest(string? Email, string? Password, string? Answer);
 public sealed record SecretQuestionRequest(string? Question, string? Answer, string? Password);
-public sealed record ComputerMatchRequest(string? Difficulty, int? ScoreTarget, bool? Auction);
+/// <param name="CharacterId">Play this bot character (at the difficulty asked for); none: any bot, dealt at random.</param>
+public sealed record ComputerMatchRequest(string? Difficulty, int? ScoreTarget, bool? Auction, string? CharacterId = null);
 public sealed record AddBotRequest(string? Difficulty, string? CharacterId = null);
 public sealed record TargetRequest(int Target, string? ClientActionId);
 public sealed record FingerRequest(int Value, string? ClientActionId);
@@ -302,7 +303,7 @@ public static class ApiEndpoints
         }).RequireAuthorization();
         api.MapPost("/matches/computer", async (ComputerMatchRequest? req, HttpContext http, ClaimsPrincipal user, PlayerService players, MatchmakingService mm, MatchOrchestrator orchestrator) =>
         {
-            var match = await mm.StartComputerMatchAsync(players.Require(user.PlayerId()), ParseDifficulty(req?.Difficulty), req?.ScoreTarget ?? 5, req?.Auction ?? true, speed: MatchPace.FromRequest(http));
+            var match = await mm.StartComputerMatchAsync(players.Require(user.PlayerId()), ParseDifficulty(req?.Difficulty), req?.ScoreTarget ?? 5, req?.Auction ?? true, speed: MatchPace.FromRequest(http), characterId: req?.CharacterId);
             return Results.Ok(orchestrator.GetEnvelope(match.MatchId, user.PlayerId()));
         }).RequireAuthorization().RequireRateLimiting("create");
 

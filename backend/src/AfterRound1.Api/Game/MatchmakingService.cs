@@ -145,7 +145,9 @@ public sealed class MatchmakingService
     private bool Fresh(string playerId, DateTimeOffset now) => _seen.TryGetValue(playerId, out var at) && now - at <= TicketTimeout;
 
     /// <param name="botPlayerId">Play a specific bot (for example one picked from the players list); otherwise one is dealt by difficulty.</param>
-    public async Task<MatchState> StartComputerMatchAsync(Player player, BotDifficulty difficulty, int scoreTarget, bool auction, string? botPlayerId = null, GameSpeed speed = GameSpeed.Normal)
+    /// <param name="characterId">Play this bot character at <paramref name="difficulty"/> (the Play page's opponent picker).</param>
+    public async Task<MatchState> StartComputerMatchAsync(Player player, BotDifficulty difficulty, int scoreTarget, bool auction, string? botPlayerId = null, GameSpeed speed = GameSpeed.Normal,
+        string? characterId = null)
     {
         if (!_flags.BotsEnabled)
         {
@@ -169,7 +171,24 @@ public sealed class MatchmakingService
 
         // A bot picked by name plays at its own level; a dealt one (any bot) plays at the difficulty asked for.
         var picked = botPlayerId is not null && _players.Require(botPlayerId) is { IsBot: true } chosen ? chosen : null;
-        var bot = picked ?? _players.CreateBot(0, difficulty);
+        Player bot;
+        if (picked is not null)
+        {
+            bot = picked;
+        }
+        else if (characterId is { Length: > 0 })
+        {
+            // That character's bot (BotFor deals from everything but it), playing at the difficulty asked for.
+            bot = _players.CreateBot(0, difficulty, _store.Catalog.Keys.Where(k => k != characterId).ToHashSet());
+            if (bot.CharacterId != characterId)
+            {
+                throw new ApiException("NOT_A_BOT", "That character isn't a computer player.", 409);
+            }
+        }
+        else
+        {
+            bot = _players.CreateBot(0, difficulty);
+        }
         if (_store.Catalog.TryGetValue(bot.CharacterId ?? "", out var character) && character.StoryOnly)
         {
             throw new ApiException("STORY_ONLY", $"{bot.DisplayName} only plays in Story Mode.", 409);
