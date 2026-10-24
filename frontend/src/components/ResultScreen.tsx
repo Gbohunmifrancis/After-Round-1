@@ -212,7 +212,12 @@ export function ResultScreen({ match, me, onRematch }: Props) {
       )}
 
       <div className="mt-5 space-y-2">
-        {match.lagosStake ? (
+        {match.tournamentId ? (
+          // Tournament games are drawn at random: the next one comes from the tournament.
+          <Link href="/tournament" className="btn3d yellow xl w-full">
+            🏆 Back to the tournament
+          </Link>
+        ) : match.lagosStake ? (
           // A staked match is one game: Lagos Life pays the pot; a new stake starts from the Play page.
           <div className="space-y-2 text-center">
             <p className="text-sm font-bold text-cream/90">

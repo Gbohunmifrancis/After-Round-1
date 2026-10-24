@@ -395,7 +395,28 @@ export interface ErrorsView {
   error?: string | null;
 }
 
+/** A Lagos Life tournament as the admin sees it (Game/Tournaments.cs). */
+export interface AdminTournament {
+  id: string;
+  name: string;
+  status: "Scheduled" | "Running" | "Finishing" | "Finished" | "Cancelled";
+  auto: boolean;
+  opensAt: string;
+  startsAt: string;
+  endsAt: string;
+  entryFee: number;
+  minPlayers: number;
+  prizeCharacterId?: string | null;
+  entrants: number;
+  pot: number;
+  cancelReason?: string | null;
+}
+
 export const admin = {
+  tournaments: () => request<AdminTournament[]>("/tournaments"),
+  createTournament: (body: { name: string; startsAt: string; minutes: number; entryFee: number; prizeCharacterId?: string | null; minPlayers: number }) =>
+    request<AdminTournament>("/tournaments", json("POST", body)),
+  cancelTournament: (id: string, reason: string) => request<AdminTournament[]>(`/tournaments/${encodeURIComponent(id)}/cancel`, json("POST", { reason })),
   errors: (source: string, period: string, lagos: boolean) => request<ErrorsView>(`/errors${qs({ source, period, lagos: lagos || undefined })}`),
   whoami: () => request<WhoAmI>("/whoami"),
 

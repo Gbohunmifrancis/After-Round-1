@@ -256,6 +256,8 @@ export interface MatchView {
   endsAt?: string | null;
   /** Lagos Life welcome game (a new player's first computer matches): an easy bot that calls after you, the Oracle on by default. */
   welcome?: boolean;
+  /** A tournament game: its result goes on the tournament's standings (no rematch). */
+  tournamentId?: string | null;
 }
 
 export interface BidView {
@@ -704,4 +706,76 @@ export interface FeaturedCharacter {
   src: string;
   priceGameCoins: number;
   tier: string;
+}
+
+/** A Lagos Life tournament (arena): entry fee in Game Coins, random 1v1s for its minutes, the top three share the pot. */
+export interface TournamentChatMessage {
+  id: string;
+  kind: "player" | "system";
+  playerId?: string | null;
+  displayName?: string | null;
+  avatarId?: string | null;
+  text: string;
+  at: string;
+  expiresAt: string;
+}
+
+export interface TournamentStanding {
+  rank: number;
+  playerId: string;
+  displayName: string;
+  avatarId: string;
+  points: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  played: number;
+  place?: number | null;
+  prize: number;
+  inMatch: boolean;
+}
+
+export interface TournamentView {
+  id: string;
+  name: string;
+  /** upcoming (entries not open), registration, running, finishing (last games), finished or cancelled. */
+  phase: "upcoming" | "registration" | "running" | "finishing" | "finished" | "cancelled";
+  opensAt: string;
+  startsAt: string;
+  endsAt: string;
+  entryFee: number;
+  entrants: number;
+  minPlayers: number;
+  pot: number;
+  prizes: number[];
+  leaderboardBonus: number[];
+  prizeCharacter?: { id: string; name: string; assetUrl?: string | null; description: string } | null;
+  me?: {
+    entered: boolean;
+    points: number;
+    wins: number;
+    draws: number;
+    losses: number;
+    played: number;
+    rank?: number | null;
+    ready: boolean;
+    matchId?: string | null;
+    place?: number | null;
+    prize: number;
+    canJoin: boolean;
+    cannotJoinReason?: string | null;
+    canChat: boolean;
+    chatAvailableAt?: string | null;
+  } | null;
+  standings: TournamentStanding[];
+  chat: TournamentChatMessage[];
+  chatCooldownSeconds: number;
+  chatTtlSeconds: number;
+  chatMaxLength: number;
+  cancelReason?: string | null;
+  winPoints: number;
+  drawPoints: number;
+  scoreTarget: number;
+  matchMinutes: number;
+  serverTime: string;
 }

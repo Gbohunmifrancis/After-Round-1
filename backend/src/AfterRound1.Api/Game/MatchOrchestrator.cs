@@ -473,6 +473,11 @@ public sealed partial class MatchOrchestrator
                 return new RematchOutcome(false, "LAGOS_STAKE_NO_REMATCH", "A staked match is one game: start a new one from the Lagos Life staked matches.", null);
             }
 
+            if (s.TournamentId is not null)
+            {
+                return new RematchOutcome(false, "TOURNAMENT_NO_REMATCH", "Tournament games are drawn at random: find your next game from the tournament.", null);
+            }
+
             if (s.RematchMatchId is not null)
             {
                 return new RematchOutcome(true, null, null, s.RematchMatchId);
@@ -1554,11 +1559,26 @@ public sealed partial class MatchOrchestrator
     /// <summary>Queues database work to run just after the match lock is released (see <see cref="MatchState.Effects"/>).</summary>
     private static void Defer(MatchState s, Action effect) => s.Effects.Enqueue(effect);
 
+    /// <summary>Set at startup: a tournament game is over; its points go on the standings (Game/Tournaments.cs).</summary>
+    public Action<MatchState>? TournamentEnded { get; set; }
+
     /// <summary>Set at startup: a Lagos Life staked match is over; its result goes to Vatar (Payments/LagosStakedMatches.cs).</summary>
     public Action<MatchState>? LagosStakeEnded { get; set; }
 
     private void NotifyEnded(MatchState s)
     {
+        if (s.TournamentId is not null && TournamentEnded is { } scored)
+        {
+            try
+            {
+                scored(s);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Recording tournament game {MatchId} failed", s.MatchId);
+            }
+        }
+
         if (s.LagosStake is not null && LagosStakeEnded is { } settle)
         {
             try
@@ -2181,7 +2201,8 @@ public sealed partial class MatchOrchestrator
             s.FreshNumberVotes.ToList(),
             s.LagosStake is { } stake ? new LagosStakeView(stake.Stake, stake.Pot, stake.WinnerTakes, stake.Mode) : null,
             s.EndsAt,
-            s.Welcome);
+            s.Welcome,
+            s.TournamentId);
     }
 
     private PrivateSelectionView BuildPrivate(MatchState s, string playerId)

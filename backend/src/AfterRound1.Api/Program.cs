@@ -234,6 +234,11 @@ builder.Services.AddSingleton<AfterRound1.Api.Payments.VatarBilling>();
 builder.Services.AddSingleton<AfterRound1.Api.Payments.IVatarMatchApi, AfterRound1.Api.Payments.VatarMatchClient>();
 builder.Services.AddSingleton<AfterRound1.Api.Payments.LagosStakedMatches>();
 builder.Services.AddHostedService<AfterRound1.Api.Payments.LagosStakedMatchWorker>();
+builder.Services.Configure<AfterRound1.Api.Game.TournamentOptions>(builder.Configuration.GetSection(AfterRound1.Api.Game.TournamentOptions.Section));
+builder.Services.Configure<AfterRound1.Api.Game.TournamentChatOptions>(builder.Configuration.GetSection(AfterRound1.Api.Game.TournamentChatOptions.Section));
+builder.Services.AddSingleton<AfterRound1.Api.Game.TournamentChat>();
+builder.Services.AddSingleton<AfterRound1.Api.Game.TournamentService>();
+builder.Services.AddHostedService<AfterRound1.Api.Game.TournamentWorker>();
 // Lagos Life players' economy (smaller free-coin faucets) and the weekly crown (Economy/LagosLife.cs).
 builder.Services.Configure<AfterRound1.Api.Economy.LagosLifeOptions>(builder.Configuration.GetSection(AfterRound1.Api.Economy.LagosLifeOptions.Section));
 builder.Services.AddSingleton<AfterRound1.Api.Economy.LagosLifeEconomy>();
@@ -484,6 +489,7 @@ AfterRound1.Api.Analytics.AdminOpsSetup.StartAdminOps(app.Services);
     var story = app.Services.GetRequiredService<AfterRound1.Api.Story.StoryService>();
     orchestrator.StoryFinished = story.OnMatchFinished;
     orchestrator.LagosStakeEnded = app.Services.GetRequiredService<AfterRound1.Api.Payments.LagosStakedMatches>().Ended;
+    orchestrator.TournamentEnded = app.Services.GetRequiredService<AfterRound1.Api.Game.TournamentService>().Ended;
     // Lagos Life daily missions: progress from every finished match against people.
     orchestrator.MissionsFinished = app.Services.GetRequiredService<AfterRound1.Api.Economy.MissionService>().OnMatchFinished;
     orchestrator.MatchEnded = ids =>
@@ -655,6 +661,7 @@ app.MapGameContent();
 app.MapStory();
 app.MapAccounts();
 app.MapAdminOps();
+app.MapTournaments();
 
 app.Run();
 

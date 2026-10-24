@@ -47,6 +47,8 @@ public sealed class GameDbContext : DbContext
     public DbSet<GooglePlayPurchase> GooglePlayPurchases => Set<GooglePlayPurchase>();
     public DbSet<CoinReversalRow> CoinReversals => Set<CoinReversalRow>();
     public DbSet<VatarMatchRow> VatarMatches => Set<VatarMatchRow>();
+    public DbSet<TournamentRow> Tournaments => Set<TournamentRow>();
+    public DbSet<TournamentEntryRow> TournamentEntries => Set<TournamentEntryRow>();
     public DbSet<ItemGrant> ItemGrants => Set<ItemGrant>();
     public DbSet<PlayerNotice> Notices => Set<PlayerNotice>();
 
@@ -409,6 +411,29 @@ public sealed class GameDbContext : DbContext
             b.Property(x => x.Reference).HasMaxLength(128);
             b.HasIndex(x => x.PlayerId);
         });
+        m.Entity<TournamentRow>(b =>
+        {
+            b.ToTable("tournaments");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).HasMaxLength(64);
+            b.Property(x => x.Name).HasMaxLength(80);
+            b.Property(x => x.Status).HasMaxLength(16);
+            b.Property(x => x.PrizeCharacterId).HasMaxLength(64);
+            b.Property(x => x.CreatedBy).HasMaxLength(64);
+            b.Property(x => x.CancelReason).HasMaxLength(300);
+            b.HasIndex(x => x.Status);
+            b.HasIndex(x => x.StartsAt);
+        });
+
+        m.Entity<TournamentEntryRow>(b =>
+        {
+            b.ToTable("tournament_entries");
+            b.HasKey(x => new { x.TournamentId, x.PlayerId });
+            b.Property(x => x.TournamentId).HasMaxLength(64);
+            b.Property(x => x.PlayerId).HasMaxLength(64);
+            b.HasIndex(x => x.PlayerId);
+        });
+
         m.Entity<VatarMatchRow>(b =>
         {
             b.ToTable("vatar_matches");

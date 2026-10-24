@@ -85,7 +85,8 @@ public sealed record MatchView(
     IReadOnlyList<string>? FreshNumberVotes = null,
     LagosStakeView? LagosStake = null,
     DateTimeOffset? EndsAt = null,
-    bool Welcome = false);
+    bool Welcome = false,
+    string? TournamentId = null);
 
 /// <summary>A Lagos Life staked match: Vatar holds the stakes (the world's game money) and pays the winner the pot less its cut.</summary>
 public sealed record LagosStakeView(long Stake, long Pot, long WinnerTakes, string Mode);

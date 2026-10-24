@@ -17,12 +17,16 @@ public sealed class LiveTopics
     public const string Arrivals = "arrivals";
     public const string LeaderboardPrefix = "leaderboard:";
 
+    /// <summary>The Lagos Life tournament page: its chat and "the standings changed" (Game/Tournaments.cs). One tournament runs at a time.</summary>
+    public const string Tournament = "tournament";
+
     /// <summary>Every topic a client may watch.</summary>
     public static readonly IReadOnlySet<string> Known = new HashSet<string>(StringComparer.Ordinal)
     {
         Presence,
         ClanBoard,
         Arrivals,
+        Tournament,
         LeaderboardPrefix + "weekly",
         LeaderboardPrefix + "season",
         LeaderboardPrefix + "all-time",

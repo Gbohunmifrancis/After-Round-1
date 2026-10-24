@@ -2,6 +2,7 @@
 
 import { API_URL, ApiError, authFetch, errorFrom, parseJson } from "./http";
 import { mediaUrl } from "./assets";
+import type { TournamentChatMessage, TournamentView } from "./types";
 import type {
   ActionOutcome,
   CatalogItemView,
@@ -98,6 +99,11 @@ export const gameApi = {
   invite: (body: { toPlayerId: string; kind?: "duel" | "room"; roomCode?: string; scoreTarget?: number; ranked?: boolean; useAuction?: boolean }) =>
     call<InviteResult>("/invites", { method: "POST", body: JSON.stringify(body) }),
   invites: () => call<InvitesView>("/invites"),
+  /** The Lagos Life tournament to show (running, next or just finished); undefined when there's none. */
+  tournament: () => call<TournamentView | undefined>("/tournaments/current"),
+  joinTournament: (id: string) => call<TournamentView>(`/tournaments/${encodeURIComponent(id)}/join`, { method: "POST" }),
+  tournamentReady: (id: string, ready: boolean) => call<TournamentView>(`/tournaments/${encodeURIComponent(id)}/ready`, { method: "POST", body: JSON.stringify({ ready }) }),
+  tournamentChat: (id: string, text: string) => call<TournamentChatMessage>(`/tournaments/${encodeURIComponent(id)}/chat`, { method: "POST", body: JSON.stringify({ text }) }),
   /** "Not now" on a room invite: the room sees it. */
   declineRoomInvite: (code: string) => call<void>(`/rooms/${encodeURIComponent(code)}/invites/decline`, { method: "POST" }),
 

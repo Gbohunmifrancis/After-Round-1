@@ -649,6 +649,9 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         </div>
       )}
       {match.endsAt && !finished && phase !== "Lobby" && phase !== "SlapDuel" && <MatchClock endsAt={match.endsAt} serverOffset={ctl.serverOffset} />}
+      {match.tournamentId && (
+        <p className="mt-2 text-center text-[11px] font-black uppercase tracking-[0.15em] text-yellow">🏆 Tournament game: a win or a draw scores on the standings</p>
+      )}
       {match.lagosStake && (
         <p className="mt-2 text-center text-[11px] font-black uppercase tracking-[0.15em] text-yellow">
           🪙 Staked: {fmtMoney(match.lagosStake.stake)} each · winner takes {fmtMoney(match.lagosStake.winnerTakes)}

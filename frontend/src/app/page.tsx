@@ -13,6 +13,7 @@ import { useInVatar } from "@/lib/vatar";
 import { LagosCrownCard } from "@/components/LagosCrown";
 import { LagosLeagueCard } from "@/components/LagosLeague";
 import { LagosMissionsCard } from "@/components/LagosMissions";
+import { TournamentCard } from "@/components/TournamentCard";
 import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { Modal } from "@/components/Modal";
@@ -253,6 +254,7 @@ export default function HomePage() {
 
       {!vatar && <InstallPrompt />}
       {/* Lagos Life: today's missions and the Crown of Lagos race; the weekly league is for everyone. */}
+      {vatar && <TournamentCard />}
       {vatar && <LagosMissionsCard hideWhenDone />}
       <LagosLeagueCard />
       {vatar && <LagosCrownCard />}
