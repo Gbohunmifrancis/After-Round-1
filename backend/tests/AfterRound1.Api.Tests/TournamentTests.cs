@@ -223,6 +223,35 @@ public class TournamentTests : IClassFixture<TournamentFactory>
             .Select(e => e.Direction == LedgerDirection.Credit ? e.Amount : -e.Amount).ToList().Sum());
 
     [Fact]
+    public async Task The_daily_is_set_from_the_admin_page_and_a_tournament_can_be_edited_before_it_starts()
+    {
+        var store = _factory.Services.GetRequiredService<InMemoryStore>();
+        var prize = store.Catalog.Values.First(c => c.Category == CatalogCategory.Character && !c.StoryOnly).Id;
+        var admin = await _factory.AdminAsync();
+        // Twelve hours away (Lagos time), clear of the test tournaments that start in half an hour.
+        var at = (DateTimeOffset.UtcNow.AddHours(13)).ToString("HH:00", System.Globalization.CultureInfo.InvariantCulture);
+        var saved = await admin.PutAsJsonAsync("/api/v1/admin/tournaments/daily", new { enabled = true, startLagos = at, minutes = 15, entryFee = 70, prizeCharacterId = prize, minPlayers = 5 });
+        Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+        var daily = Db.Read(ctx => ctx.Tournaments.AsNoTracking().Single(t => t.Auto && t.Status == TournamentStatus.Scheduled));
+        Assert.Equal(prize, daily.PrizeCharacterId);
+        Assert.Equal(70, daily.EntryFee);
+        Assert.Equal(5, daily.MinPlayers);
+        Assert.Equal(TimeSpan.FromMinutes(15), daily.EndsAt - daily.StartsAt);
+        Assert.Equal(prize, (await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/tournaments/daily")).GetProperty("prizeCharacterId").GetString());
+        Assert.Equal("BAD_START_TIME", await TestAuth.CodeOf(await admin.PutAsJsonAsync("/api/v1/admin/tournaments/daily", new { enabled = true, startLagos = "25:00", minutes = 15, entryFee = 70, minPlayers = 5 })));
+
+        // Edit before it starts: the prize and name any time; the fee only while nobody has entered.
+        var edited = await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{daily.Id}", new { name = "Friday Showdown", entryFee = 90 });
+        Assert.True(edited.IsSuccessStatusCode, await edited.Content.ReadAsStringAsync());
+        Assert.Equal("Friday Showdown", Service.Require(daily.Id).Name);
+        Assert.Equal(90, Service.Require(daily.Id).EntryFee);
+
+        // Daily off: the next one (nobody entered) goes.
+        (await admin.PutAsJsonAsync("/api/v1/admin/tournaments/daily", new { enabled = false, startLagos = at, minutes = 15, entryFee = 70, minPlayers = 5 })).EnsureSuccessStatusCode();
+        Assert.False(Db.Read(ctx => ctx.Tournaments.AsNoTracking().Any(t => t.Auto && t.Status == TournamentStatus.Scheduled)));
+    }
+
+    [Fact]
     public async Task The_chat_is_for_entrants_one_message_every_30s_no_links_and_messages_fade()
     {
         var id = await NewTournament(fee: 0);

@@ -128,6 +128,13 @@ namespace AfterRound1.Api.Game
 
     public sealed record CreateTournamentRequest(string? Name, DateTimeOffset? StartsAt, int? Minutes, long? EntryFee, string? PrizeCharacterId, int? MinPlayers);
 
+    /// <summary>Changes to a tournament that hasn't started (the fee, length and minimum only while nobody has entered).</summary>
+    public sealed record UpdateTournamentRequest(string? Name, string? PrizeCharacterId, long? EntryFee, int? Minutes, int? MinPlayers);
+
+    /// <summary>The daily tournament, as set on the admin page (stored in app settings; the Tournament__Daily* settings are the defaults).</summary>
+    /// <param name="StartLagos">"HH:mm", Lagos time (UTC+1).</param>
+    public sealed record TournamentDailySettings(bool Enabled, string StartLagos, int Minutes, long EntryFee, string? PrizeCharacterId, int MinPlayers);
+
     /// <summary>
     /// Short Lagos Life tournaments, arena style: for the tournament's minutes, any entrant who taps "find my next game" is paired at random
     /// with another waiting entrant (not the one they just played, when there's a choice) for a quick 1v1. A win is <see cref="TournamentOptions.WinPoints"/>,
@@ -152,6 +159,9 @@ namespace AfterRound1.Api.Game
         private readonly ISystemClock _clock;
         private readonly TournamentOptions _o;
         private readonly ILogger<TournamentService> _log;
+        private readonly SettingsRepository _settings;
+
+        public const string DailySettingsKey = "tournament:daily";
 
         /// <summary>Entrants waiting for their next game: player id → when their tournament page last checked in.</summary>
         private readonly ConcurrentDictionary<string, DateTimeOffset> _ready = new();
@@ -165,8 +175,9 @@ namespace AfterRound1.Api.Game
         private readonly SemaphoreSlim _gate = new(1, 1);
 
         public TournamentService(Db db, InMemoryStore store, EconomyService economy, ShopService shop, NoticeService notices, MatchOrchestrator orchestrator,
-            IGameEventPublisher publisher, TournamentChat chat, ISystemClock clock, IOptions<TournamentOptions> options, ILogger<TournamentService> log)
+            IGameEventPublisher publisher, TournamentChat chat, ISystemClock clock, IOptions<TournamentOptions> options, ILogger<TournamentService> log, SettingsRepository settings)
         {
+            _settings = settings;
             _db = db;
             _store = store;
             _economy = economy;
@@ -408,10 +419,7 @@ namespace AfterRound1.Api.Game
 
             var minutes = Math.Clamp(req.Minutes ?? 20, 5, 120);
             var fee = Math.Clamp(req.EntryFee ?? _o.DailyEntryFee, 0, 1_000_000);
-            if (req.PrizeCharacterId is { Length: > 0 } cid && !(_store.Catalog.TryGetValue(cid, out var c) && c.Category == CatalogCategory.Character))
-            {
-                throw new ApiException("PRIZE_NOT_A_CHARACTER", "The prize must be a character from the catalog.");
-            }
+            ValidPrize(req.PrizeCharacterId);
 
             var t = NewRow(string.IsNullOrWhiteSpace(req.Name) ? "Lagos Arena" : req.Name.Trim()[..Math.Min(60, req.Name.Trim().Length)], starts, minutes, fee,
                 req.PrizeCharacterId is { Length: > 0 } ? req.PrizeCharacterId : null, Math.Clamp(req.MinPlayers ?? _o.MinPlayers, 2, 64), auto: false, admin.Id);
@@ -426,6 +434,114 @@ namespace AfterRound1.Api.Game
                 ctx.SaveChanges();
             });
             return AdminView(t, 0);
+        }
+
+        /// <summary>The daily tournament's settings: what an admin saved, else the Tournament__Daily* defaults.</summary>
+        public TournamentDailySettings Daily()
+        {
+            var fallback = new TournamentDailySettings(_o.DailyEnabled, _o.DailyStartLagos, _o.DailyMinutes, _o.DailyEntryFee, _o.DailyPrizeCharacterId is { Length: > 0 } p ? p : null, _o.MinPlayers);
+            try
+            {
+                return _settings.Get(DailySettingsKey) is { Length: > 0 } raw ? System.Text.Json.JsonSerializer.Deserialize<TournamentDailySettings>(raw) ?? fallback : fallback;
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                return fallback;
+            }
+        }
+
+        /// <summary>
+        /// Saves the daily settings. The next daily, if nobody has entered it yet, is remade with them (its prize character changes either
+        /// way); with entrants, its fee, start and length stay as they were advertised.
+        /// </summary>
+        public TournamentDailySettings SetDaily(TournamentDailySettings s)
+        {
+            if (!TimeSpan.TryParseExact(s.StartLagos, @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out var at) || at >= TimeSpan.FromDays(1))
+            {
+                throw new ApiException("BAD_START_TIME", "Start time is HH:mm, Lagos time (for example 20:00).");
+            }
+
+            ValidPrize(s.PrizeCharacterId);
+            var saved = s with
+            {
+                Minutes = Math.Clamp(s.Minutes, 5, 120),
+                EntryFee = Math.Clamp(s.EntryFee, 0, 1_000_000),
+                MinPlayers = Math.Clamp(s.MinPlayers, 2, 64),
+                PrizeCharacterId = s.PrizeCharacterId is { Length: > 0 } ? s.PrizeCharacterId : null,
+            };
+            _settings.Set(DailySettingsKey, System.Text.Json.JsonSerializer.Serialize(saved));
+
+            // Under the clock's gate, so a pass running now can't make a second daily alongside this one.
+            _gate.Wait();
+            try
+            {
+                RemakeNextDaily(saved);
+            }
+            finally
+            {
+                _gate.Release();
+            }
+
+            return saved;
+        }
+
+        private void RemakeNextDaily(TournamentDailySettings saved)
+        {
+            var next = _db.Read(ctx => ctx.Tournaments.AsNoTracking().Where(t => t.Auto && t.Status == TournamentStatus.Scheduled).OrderBy(t => t.StartsAt).FirstOrDefault());
+            if (next is not null)
+            {
+                var entrants = _db.Read(ctx => ctx.TournamentEntries.Count(e => e.TournamentId == next.Id));
+                if (entrants == 0)
+                {
+                    // Nobody has paid for it: made again from the new settings (or not at all, if the daily is now off).
+                    _db.Tx(ctx => ctx.Tournaments.Where(t => t.Id == next.Id).ExecuteDelete());
+                    EnsureDaily(_clock.UtcNow);
+                }
+                else
+                {
+                    _db.Tx(ctx => ctx.Tournaments.Where(t => t.Id == next.Id).ExecuteUpdate(u => u.SetProperty(t => t.PrizeCharacterId, saved.PrizeCharacterId)));
+                }
+
+                Changed(next.Id);
+            }
+            else
+            {
+                EnsureDaily(_clock.UtcNow);
+            }
+        }
+
+        public TournamentAdminView Update(string id, UpdateTournamentRequest req)
+        {
+            var t = Require(id);
+            if (t.Status != TournamentStatus.Scheduled)
+            {
+                throw new ApiException("TOURNAMENT_STARTED", "Only a tournament that hasn't started can be changed.", 409);
+            }
+
+            ValidPrize(req.PrizeCharacterId);
+            var entrants = _db.Read(ctx => ctx.TournamentEntries.Count(e => e.TournamentId == id));
+            if (entrants > 0 && ((req.EntryFee is { } f && f != t.EntryFee) || (req.Minutes is { } m && t.StartsAt.AddMinutes(m) != t.EndsAt)))
+            {
+                throw new ApiException("TOURNAMENT_HAS_ENTRANTS", "People have entered at this fee and length: only the name, prize and minimum players can change now.", 409);
+            }
+
+            var name = string.IsNullOrWhiteSpace(req.Name) ? t.Name : req.Name.Trim()[..Math.Min(60, req.Name.Trim().Length)];
+            var prize = req.PrizeCharacterId is null ? t.PrizeCharacterId : req.PrizeCharacterId.Length > 0 ? req.PrizeCharacterId : null;
+            var fee = Math.Clamp(req.EntryFee ?? t.EntryFee, 0, 1_000_000);
+            var ends = req.Minutes is { } mins ? t.StartsAt.AddMinutes(Math.Clamp(mins, 5, 120)) : t.EndsAt;
+            var min = Math.Clamp(req.MinPlayers ?? t.MinPlayers, 2, 64);
+            _db.Tx(ctx => ctx.Tournaments.Where(x => x.Id == id).ExecuteUpdate(u => u.SetProperty(x => x.Name, name).SetProperty(x => x.PrizeCharacterId, prize)
+                .SetProperty(x => x.EntryFee, fee).SetProperty(x => x.EndsAt, ends).SetProperty(x => x.MinPlayers, min)));
+            Changed(id);
+            return AdminView(Require(id), entrants);
+        }
+
+        private void ValidPrize(string? characterId)
+        {
+            if (characterId is { Length: > 0 } cid && !(_store.Catalog.TryGetValue(cid, out var c) && c.Category == CatalogCategory.Character))
+            {
+                throw new ApiException("PRIZE_NOT_A_CHARACTER", "The prize must be a character from the catalog.");
+            }
         }
 
         public void Cancel(string id, string reason)
@@ -512,7 +628,8 @@ namespace AfterRound1.Api.Game
         /// <summary>Makes sure the next daily tournament exists (the next one at <see cref="TournamentOptions.DailyStartLagos"/>).</summary>
         private void EnsureDaily(DateTimeOffset now)
         {
-            if (!_o.DailyEnabled || !TimeSpan.TryParse(_o.DailyStartLagos, System.Globalization.CultureInfo.InvariantCulture, out var at))
+            var daily = Daily();
+            if (!daily.Enabled || !TimeSpan.TryParse(daily.StartLagos, System.Globalization.CultureInfo.InvariantCulture, out var at))
             {
                 return;
             }
@@ -530,7 +647,7 @@ namespace AfterRound1.Api.Game
             }
 
             var day = (next + Lagos).ToString("ddd d MMM", System.Globalization.CultureInfo.InvariantCulture);
-            var t = NewRow($"Lagos Nights Arena · {day}", next, _o.DailyMinutes, _o.DailyEntryFee, _o.DailyPrizeCharacterId is { Length: > 0 } p ? p : null, _o.MinPlayers, auto: true, null);
+            var t = NewRow($"Lagos Nights Arena · {day}", next, daily.Minutes, daily.EntryFee, daily.PrizeCharacterId, daily.MinPlayers, auto: true, null);
             if (Overlapping(t) is not null)
             {
                 return; // an admin's tournament runs then

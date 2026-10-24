@@ -412,8 +412,22 @@ export interface AdminTournament {
   cancelReason?: string | null;
 }
 
+/** The daily tournament's settings (the server makes the next one from them). startLagos: "HH:mm", Lagos time. */
+export interface TournamentDaily {
+  enabled: boolean;
+  startLagos: string;
+  minutes: number;
+  entryFee: number;
+  prizeCharacterId?: string | null;
+  minPlayers: number;
+}
+
 export const admin = {
   tournaments: () => request<AdminTournament[]>("/tournaments"),
+  tournamentDaily: () => request<TournamentDaily>("/tournaments/daily"),
+  setTournamentDaily: (body: TournamentDaily) => request<TournamentDaily>("/tournaments/daily", json("PUT", body)),
+  updateTournament: (id: string, body: { name?: string; prizeCharacterId?: string; entryFee?: number; minutes?: number; minPlayers?: number }) =>
+    request<AdminTournament>(`/tournaments/${encodeURIComponent(id)}`, json("PUT", body)),
   createTournament: (body: { name: string; startsAt: string; minutes: number; entryFee: number; prizeCharacterId?: string | null; minPlayers: number }) =>
     request<AdminTournament>("/tournaments", json("POST", body)),
   cancelTournament: (id: string, reason: string) => request<AdminTournament[]>(`/tournaments/${encodeURIComponent(id)}/cancel`, json("POST", { reason })),

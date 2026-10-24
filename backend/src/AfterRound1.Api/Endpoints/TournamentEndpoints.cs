@@ -48,6 +48,9 @@ public static class TournamentEndpoints
         admin.MapGet("/tournaments", (TournamentService tournaments) => Results.Ok(tournaments.List()));
         admin.MapPost("/tournaments", (CreateTournamentRequest req, ClaimsPrincipal user, PlayerService players, TournamentService tournaments) =>
             Results.Ok(tournaments.Create(req, players.Require(user.PlayerId()))));
+        admin.MapGet("/tournaments/daily", (TournamentService tournaments) => Results.Ok(tournaments.Daily()));
+        admin.MapPut("/tournaments/daily", (TournamentDailySettings req, TournamentService tournaments) => Results.Ok(tournaments.SetDaily(req)));
+        admin.MapPut("/tournaments/{id}", (string id, UpdateTournamentRequest req, TournamentService tournaments) => Results.Ok(tournaments.Update(id, req)));
         admin.MapPost("/tournaments/{id}/cancel", (string id, TournamentCancelRequest? req, TournamentService tournaments) =>
         {
             tournaments.Cancel(id, string.IsNullOrWhiteSpace(req?.Reason) ? "The organisers called it off. Every entry fee has been refunded." : req.Reason.Trim()[..Math.Min(300, req.Reason.Trim().Length)]);
