@@ -114,7 +114,9 @@ namespace AfterRound1.Api.Game
 
     public sealed record TournamentPrizeCharacterView(string Id, string Name, string? AssetUrl, string Description);
 
-    public sealed record TournamentStandingView(int Rank, string PlayerId, string DisplayName, string AvatarId, int Points, int Wins, int Draws, int Losses, int Played, int? Place, long Prize, bool InMatch);
+    /// <param name="MatchId">The tournament game they're playing right now (anyone can watch it), or null.</param>
+    public sealed record TournamentStandingView(int Rank, string PlayerId, string DisplayName, string AvatarId, int Points, int Wins, int Draws, int Losses, int Played, int? Place, long Prize, bool InMatch,
+        string? MatchId = null);
 
     /// <param name="ChatAvailableAt">When this player may send their next chat message.</param>
     public sealed record TournamentMeView(bool Entered, int Points, int Wins, int Draws, int Losses, int Played, int? Rank, bool Ready, string? MatchId, int? Place, long Prize,
@@ -262,8 +264,9 @@ namespace AfterRound1.Api.Game
             var standings = ranked.Take(30).Select((e, i) =>
             {
                 var p = _store.Players.GetValueOrDefault(e.PlayerId);
+                var live = _orchestrator.ActiveMatchFor(e.PlayerId) is { TournamentId: { } tid } m && tid == t.Id ? m.MatchId : null;
                 return new TournamentStandingView(i + 1, e.PlayerId, p?.DisplayName ?? "Player", p?.AvatarId ?? "avatar-1", e.Points, e.Wins, e.Draws, e.Losses, e.Played, e.Place, e.Prize,
-                    _orchestrator.ActiveMatchFor(e.PlayerId) is { TournamentId: { } tid } && tid == t.Id);
+                    live is not null, live);
             }).ToList();
 
             TournamentMeView? me = null;

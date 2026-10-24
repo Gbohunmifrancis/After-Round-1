@@ -1,6 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
+import { announceUnlock } from "@/components/UnlockGuide";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { CharacterSheet, PowerMeter, perkChips, powerLevel } from "@/components/CharacterSheet";
@@ -112,6 +113,8 @@ function Shop() {
         return;
       }
       await api.purchase(item.id);
+      // A new character or hand gets its walkthrough (what it does, how to use it).
+      announceUnlock();
       await refreshBalance();
       await load();
       sfx("purchase");

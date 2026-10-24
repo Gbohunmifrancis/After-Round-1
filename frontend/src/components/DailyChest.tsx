@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useState } from "react";
 import { Modal } from "./Modal";
+import { announceUnlock } from "./UnlockGuide";
 import { Confetti } from "./Confetti";
 import { StreakRewardCard } from "./StreakReward";
 import { api } from "@/lib/api";
@@ -91,6 +92,8 @@ export function DailyChest() {
         onClose={() => {
           setOpen(false);
           setClaimed(null);
+          // The streak character's walkthrough comes once this sheet is closed (not on top of it).
+          if (unlocked) announceUnlock();
           setUnlocked(null);
         }}
         tone="wood"

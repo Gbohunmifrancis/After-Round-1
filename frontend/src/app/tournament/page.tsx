@@ -258,6 +258,8 @@ export default function TournamentPage() {
         </div>
       </section>
 
+      <LiveGames view={t} me={me?.id} />
+
       {t.standings.length > 0 && (
         <section className="panel flat mt-3 p-3" aria-label="Standings">
           <h2 className="eyebrow mb-2">Standings</h2>
@@ -381,6 +383,47 @@ function TournamentChatPanel({ view, serverNow, onSent }: { view: TournamentView
         <p className="mt-2 text-center text-[11px] text-muted">Enter the tournament to chat.</p>
       )}
       {error && <p className="mt-1 text-center text-xs font-bold text-coral">{error}</p>}
+    </section>
+  );
+}
+
+/**
+ * The tournament games being played right now, one row each, with Watch. Watching is only watching: a watcher has no seat at the
+ * table and scores nothing.
+ */
+function LiveGames({ view, me }: { view: TournamentView; me?: string }) {
+  const games = new Map<string, TournamentView["standings"]>();
+  for (const s of view.standings) {
+    if (!s.matchId) continue;
+    games.set(s.matchId, [...(games.get(s.matchId) ?? []), s]);
+  }
+  if (games.size === 0) return null;
+  return (
+    <section className="panel flat mt-3 p-3" aria-label="Live games">
+      <h2 className="eyebrow mb-2 flex items-center gap-1.5">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-green-glow" aria-hidden /> Live games
+      </h2>
+      <ul className="space-y-1.5">
+        {[...games.entries()].map(([matchId, players]) => {
+          const mine = players.some((p) => p.playerId === me);
+          return (
+            <li key={matchId} className="flex items-center gap-2 rounded-xl bg-black/25 px-2 py-1.5">
+              <span className="flex -space-x-2">
+                {players.slice(0, 2).map((p) => (
+                  <span key={p.playerId} className="rounded-full ring-2 ring-ink-deep">
+                    <Avatar id={p.avatarId} name={p.displayName} size={26} />
+                  </span>
+                ))}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-sm font-bold">{players.map((p) => (p.playerId === me ? "You" : p.displayName)).join(" vs ")}</span>
+              <Link href={`/match/${matchId}`} className="btn3d dark sm !min-h-8 !px-3 !text-xs" data-sfx="open">
+                {mine ? "Back to it" : "👀 Watch"}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-2 text-center text-[10px] font-bold text-muted">Watching is just watching: no points for watchers.</p>
     </section>
   );
 }

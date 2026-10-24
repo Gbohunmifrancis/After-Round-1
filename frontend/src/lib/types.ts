@@ -733,6 +733,8 @@ export interface TournamentStanding {
   place?: number | null;
   prize: number;
   inMatch: boolean;
+  /** The tournament game they're in right now (anyone can watch it). */
+  matchId?: string | null;
 }
 
 export interface TournamentView {

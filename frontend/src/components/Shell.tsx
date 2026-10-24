@@ -24,6 +24,7 @@ import { HowToPlay, openHowToPlay } from "./HowToPlay";
 import { SideMenu, openSideMenu } from "./SideMenu";
 import { HiddenCowrie } from "./DailyHunt";
 import { InviteTakeover } from "./InviteTakeover";
+import { UnlockGuide } from "./UnlockGuide";
 import { LiveAlerts } from "./LiveAlerts";
 import { SocialToasts } from "./SocialToasts";
 import { SpeedPicker } from "./SpeedPicker";
@@ -446,6 +447,8 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
       {!blocked && <LevelUpWatcher defer={deferCelebrations} />}
       {/* Gifts, take-backs and the streak unlock: shown once when the app opens (not over a live match). */}
       {!blocked && !isPublic && !deferCelebrations && <Notices />}
+      {/* A walkthrough for a newly unlocked character or hand: what it does and how to use it. */}
+      {!blocked && !isPublic && !deferCelebrations && <UnlockGuide />}
       {!blocked && <SignUpPrompt />}
     </div>
   );

@@ -403,7 +403,9 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const showDuel = phase === "SlapDuel" || (phase === "Completed" && duelState.seen && !duelState.done && !!match.result?.duels?.length);
   const finished = (phase === "Completed" || phase === "Abandoned") && !showDuel;
   const tablePhase: TablePhase = phase === "Lobby" ? "lobby" : phase === "TargetSelection" ? "targets" : phase === "FingerSelection" ? "fingers" : phase === "Reveal" ? "reveal" : "done";
-  const opponents = match.players.filter((p) => p.playerId !== myId);
+  // A spectator has no seat: the first player takes the left card, everyone else sits opposite.
+  const leftSeat = myPlayer ?? match.players[0];
+  const opponents = match.players.filter((p) => p.playerId !== leftSeat?.playerId);
   const opponentPicks = opponents
     .filter((p) => p.active && !p.escaped && match.selectedTargets[p.playerId] != null)
     .map((p) => ({ name: p.displayName, avatarId: p.avatarId, isBot: p.isBot, target: match.selectedTargets[p.playerId] }));
@@ -606,6 +608,11 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             <>
               {oracle.optional && !finished && <OracleToggle on={oracle.on} onToggle={oracle.toggle} compact />}
               <SoundToggles compact />
+              {spectator && (
+                <button className="icon-btn" onClick={() => router.push(match.tournamentId ? "/tournament" : "/")} aria-label="Stop watching" title="Stop watching">
+                  <Icon name="x" size={18} />
+                </button>
+              )}
               {!watching && !finished && (
                 <button className="icon-btn" onClick={leaveMatch} aria-label="Leave match" title="Leave match">
                   <Icon name="logout" size={18} />
@@ -627,7 +634,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       {/* Scoreboard */}
       <section className={`relative flex items-center justify-between gap-2 ${vatar ? "mt-1.5" : "mt-3"}`} aria-label="Scores">
         {/* Lagos Life's narrow frame at a crowded table: your card is a chip too, so every player fits on one row above the table. */}
-        <ScoreCard player={myPlayer} label="You" me scoreTarget={match.scoreTarget} compact={vatar} mini={vatar && crowded} elimination={elimination} target={targetOf(myId)} />
+        <ScoreCard player={leftSeat} label={spectator ? (leftSeat?.displayName ?? "") : "You"} me={!spectator} scoreTarget={match.scoreTarget} compact={vatar} mini={vatar && crowded} elimination={elimination} target={targetOf(leftSeat?.playerId ?? myId)} />
         <div className="flex shrink-0 flex-col items-center">
           {!finished && phase !== "Lobby" ? <Countdown deadline={match.phaseDeadline} serverOffset={ctl.serverOffset} total={phaseTotal(match)} size={vatar ? 46 : 64} label={phase === "Reveal" ? "next" : match.overtime ? "left!" : "secs"} /> : <span className="heading text-xl text-muted">VS</span>}
         </div>
@@ -649,6 +656,11 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         </div>
       )}
       {match.endsAt && !finished && phase !== "Lobby" && phase !== "SlapDuel" && <MatchClock endsAt={match.endsAt} serverOffset={ctl.serverOffset} />}
+      {spectator && !finished && (
+        <p className="mt-2 flex items-center justify-center gap-1.5 rounded-full bg-sky/15 px-3 py-1 text-center text-[11px] font-black uppercase tracking-[0.12em] text-sky" role="status">
+          <Icon name="eye" size={14} /> You&apos;re watching · watchers don&apos;t play or score
+        </p>
+      )}
       {match.tournamentId && (
         <p className="mt-2 text-center text-[11px] font-black uppercase tracking-[0.15em] text-yellow">🏆 Tournament game: a win or a draw scores on the standings</p>
       )}
@@ -681,7 +693,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       )}
       {finished && match.result ? (
         <div className="mt-4">
-          {match.result.story ? <StoryResult match={match} me={myId} story={storyCtx?.story ?? null} script={storyCtx?.script ?? null} onSettled={() => setStorySettled(match.matchId)} /> : <ResultScreen match={match} me={myId} onRematch={ctl.rematch} />}
+          {match.result.story ? <StoryResult match={match} me={myId} story={storyCtx?.story ?? null} script={storyCtx?.script ?? null} onSettled={() => setStorySettled(match.matchId)} /> : spectator ? <SpectatorResult match={match} /> : <ResultScreen match={match} me={myId} onRematch={ctl.rematch} />}
         </div>
       ) : (
         <div className={`flex flex-1 flex-col ${vatar ? "mt-1" : "mt-3"}`}>
@@ -997,6 +1009,47 @@ function Standings({ match, me, escaped }: { match: MatchView; me: string; escap
       <p className="mt-1.5 text-[11px] font-bold text-muted">
         {order.length} of {total - 1} escaped · {still.length} still at the table{still.length === 2 ? " · next hit decides the last seat" : ""}
       </p>
+    </section>
+  );
+}
+
+/**
+ * The end of a match for someone who only watched: who won and the final score, and the way back. No rewards, missions, rematch or
+ * "you lose": a watcher never played and earns nothing.
+ */
+function SpectatorResult({ match }: { match: MatchView }) {
+  const result = match.result!;
+  const byScore = [...match.players].sort((a, b) => b.score - a.score);
+  const winners = match.players.filter((p) => result.winners.includes(p.playerId));
+  const shared = (result.sharedDraw ?? []).map((id) => match.players.find((p) => p.playerId === id)?.displayName).filter(Boolean);
+  const headline =
+    result.outcome === "Drawn"
+      ? shared.length > 1
+        ? `${shared.join(" and ")} drew`
+        : "It's a draw"
+      : winners.length === 1
+        ? `${winners[0].displayName} won!`
+        : winners.length > 1
+          ? `${winners.map((w) => w.displayName).join(" and ")} won`
+          : "Match over";
+  return (
+    <section className="panel p-4 text-center" aria-label="Final result">
+      <p className="eyebrow !text-sky">You watched</p>
+      <h2 className="title-3d gold mt-1 text-3xl leading-tight">{headline}</h2>
+      {result.timeUp && <p className="mt-1 text-xs font-black uppercase tracking-[0.15em] text-cream/75">Time ran out</p>}
+      <ol className="mt-3 space-y-1.5 text-left">
+        {byScore.map((p) => (
+          <li key={p.playerId} className={`flex items-center gap-2 rounded-xl px-2 py-1.5 ${result.winners.includes(p.playerId) ? "bg-yellow/15" : "bg-ink-deep/50"}`}>
+            <Avatar id={p.avatarId} name={p.displayName} size={30} bot={p.isBot} />
+            <span className="min-w-0 flex-1 truncate text-sm font-black">{p.displayName}</span>
+            {result.winners.includes(p.playerId) && <span aria-hidden>👑</span>}
+            <span className="heading text-lg tabular-nums">{p.score}</span>
+          </li>
+        ))}
+      </ol>
+      <Link href={match.tournamentId ? "/tournament" : "/"} className="btn3d yellow mt-4 w-full">
+        {match.tournamentId ? "🏆 Back to the tournament" : "Back home"}
+      </Link>
     </section>
   );
 }

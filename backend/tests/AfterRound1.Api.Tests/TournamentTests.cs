@@ -103,7 +103,7 @@ public class TournamentTests : IClassFixture<TournamentFactory>
     }
 
     /// <summary>Both ready up, get paired, and <paramref name="a"/> wins the first-to-1 game.</summary>
-    private async Task<string> AWinsAGame(string id, HttpClient a, HttpClient b)
+    private async Task<string> AWinsAGame(string id, HttpClient a, HttpClient b, HttpClient? watcher = null)
     {
         (await a.PostAsJsonAsync($"/api/v1/tournaments/{id}/ready", new { ready = true })).EnsureSuccessStatusCode();
         (await b.PostAsJsonAsync($"/api/v1/tournaments/{id}/ready", new { ready = true })).EnsureSuccessStatusCode();
@@ -114,6 +114,13 @@ public class TournamentTests : IClassFixture<TournamentFactory>
         Assert.Equal(id, match.TournamentId);
         Assert.Equal("Off", match.SlapDuel);
         (await b.GetAsync($"/api/v1/matches/{matchId}")).EnsureSuccessStatusCode();
+        if (watcher is not null)
+        {
+            // Anyone can watch a tournament game, and the standings point to it; a watcher has no seat at the table.
+            Assert.Equal(2, (await Env(watcher, matchId)).Match.Players.Count);
+            Assert.Contains((await Current(watcher)).GetProperty("standings").EnumerateArray(), x => x.TryGetProperty("matchId", out var m) && m.GetString() == matchId);
+        }
+
         await WaitPhase(a, matchId, "TargetSelection");
         var round = (await Env(a, matchId)).Match.RoundId;
         await a.PostAsJsonAsync($"/api/v1/rounds/{round}/target", new { target = 5 });
@@ -187,7 +194,10 @@ public class TournamentTests : IClassFixture<TournamentFactory>
         Assert.Equal("running", (await Current(a)).GetProperty("phase").GetString());
 
         // A beats B, then C beats B: A and C on 3 points (A joined first), B on 0 after two games, D (never played) last.
-        var matchId = await AWinsAGame(id, a, b);
+        // D watches the first game from start to finish, and earns nothing for it (checked with the payouts below).
+        var matchId = await AWinsAGame(id, a, b, watcher: d);
+        Assert.DoesNotContain(dId, (await Env(d, matchId)).Match.Result!.Rewards.Keys);
+        Assert.False((await d.PostAsJsonAsync($"/api/v1/rounds/{matchId}:1/target", new { target = 3 })).IsSuccessStatusCode);
         Assert.Equal("TOURNAMENT_NO_REMATCH", await TestAuth.CodeOf(await a.PostAsync($"/api/v1/matches/{matchId}/rematch", null)));
         await AWinsAGame(id, c, b);
         var standings = (await Current(a)).GetProperty("standings").EnumerateArray().ToList();
