@@ -16,7 +16,7 @@ import { LagosMissionsCard } from "@/components/LagosMissions";
 import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { Modal } from "@/components/Modal";
-import { PlayerRow, mergePresence, useChallenge } from "@/components/Players";
+import { PlayerItems, mergePresence, useChallenge } from "@/components/Players";
 import { Shell } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { gameApi } from "@/lib/game-api";
@@ -328,9 +328,7 @@ export default function HomePage() {
         </div>
         {friendsOnline && friendsOnline.length > 0 ? (
           <ul className="space-y-2">
-            {friendsOnline.slice(0, 4).map((p) => (
-              <PlayerRow key={p.playerId} p={p} me={player?.id} onChallenge={challenge} note={sent[p.playerId]} busy={busy === p.playerId} />
-            ))}
+            <PlayerItems players={friendsOnline.slice(0, 4)} me={player?.id} onChallenge={challenge} sent={sent} busy={busy} />
           </ul>
         ) : (
           friendsOnline && (
@@ -362,9 +360,7 @@ export default function HomePage() {
         {online && online.length > 0 ? (
           <>
             <ul className="space-y-2">
-              {online.map((p) => (
-                <PlayerRow key={p.playerId} p={p} me={player?.id} onChallenge={challenge} note={sent[p.playerId]} busy={busy === p.playerId} />
-              ))}
+              <PlayerItems players={online} me={player?.id} onChallenge={challenge} sent={sent} busy={busy} />
             </ul>
             {online.length >= 24 * onlinePage && (
               <button className="btn3d sm dark mt-2 w-full" onClick={() => setOnlinePage((n) => n + 1)}>

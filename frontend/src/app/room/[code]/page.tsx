@@ -10,11 +10,24 @@ import { api } from "@/lib/api";
 import { avatarSrc } from "@/lib/assets";
 import { gameApi, loadCharacters } from "@/lib/game-api";
 import { useBusy } from "@/lib/busy";
+import { useLobbyEvents, type LobbyTopic, type PresenceBatch } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
+import { mergePresence } from "@/components/Players";
 import type { CatalogItemView, PresenceView, RoomView } from "@/lib/types";
 import { useConfirm } from "@/components/ConfirmSheet";
 
 type SlapMode = "Off" | "Practice" | "Stakes";
+
+/** The invite list follows who's online live (the lobby's presence pushes), and reloads now and then in case a push was missed. */
+const PRESENCE: LobbyTopic[] = ["presence"];
+const PEOPLE_RELOAD_MS = 20_000;
+
+const INVITE_LOOK: Record<string, { label: string; className: string }> = {
+  Pending: { label: "Invited · waiting…", className: "text-sky" },
+  Accepted: { label: "Joined ✓", className: "text-green-glow" },
+  Declined: { label: "Said not now", className: "text-coral" },
+  NoAnswer: { label: "No answer", className: "text-muted" },
+};
 
 export default function RoomPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = use(params);
@@ -257,14 +270,53 @@ function RoomLobby({ code }: { code: string }) {
     loadCharacters()
       .then((list) => setCharacters(list.filter((c) => c.botDifficulty)))
       .catch(() => undefined);
-    gameApi
-      .directory({ take: 20 })
-      .then((d) => setPeople(d.players))
-      .catch(() => undefined);
+    const loadPeople = () =>
+      gameApi
+        .directory({ take: 30 })
+        .then((d) => setPeople(d.players.filter((p) => !p.isBot && p.playerId !== me.id)))
+        .catch(() => undefined);
+    void loadPeople();
+    const t = setInterval(loadPeople, PEOPLE_RELOAD_MS);
+    return () => clearInterval(t);
   }, [me]);
 
+  // Someone comes online (or finishes a game, or goes): the list changes at once.
+  useLobbyEvents((type, payload) => {
+    if (type !== "PresenceBatch") return;
+    setPeople((cur) => {
+      let list = cur;
+      for (const p of [...(payload as PresenceBatch).players].reverse()) if (!p.isBot && p.playerId !== me?.id) list = mergePresence(list, p, false);
+      return list;
+    });
+  }, PRESENCE);
+
+  // The room hears what invitees said: a note when someone joins or says not now.
+  const [inviteNote, setInviteNote] = useState<string | null>(null);
+  const answers = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    const list = room?.invites ?? [];
+    const before = answers.current;
+    answers.current = new Map(list.map((i) => [i.playerId, i.status]));
+    if (!before) return;
+    const changed = list.find((i) => before.get(i.playerId) === "Pending" && (i.status === "Accepted" || i.status === "Declined"));
+    if (changed) queueMicrotask(() => setInviteNote(changed.status === "Accepted" ? `${changed.displayName} accepted and joined the room` : `${changed.displayName} declined the invite`));
+  }, [room?.invites]);
+  useEffect(() => {
+    if (!inviteNote) return;
+    const t = setTimeout(() => setInviteNote(null), 4500);
+    return () => clearTimeout(t);
+  }, [inviteNote]);
+
   const seatedCharacters = new Set(room?.players.map((p) => p.characterId).filter(Boolean) ?? []);
-  const humansOnline = people.filter((p) => !p.isBot && p.status !== "Offline" && !room?.players.some((x) => x.playerId === p.playerId)).slice(0, 6);
+  const inviteOf = new Map((room?.invites ?? []).map((i) => [i.playerId, i]));
+  // People online, free ones first; anyone in a game shows as such and can't be invited until they're done.
+  const inGame = (p: PresenceView) => p.status === "InMatch" || p.status === "Spectating";
+  const humansOnline = people
+    .filter((p) => p.status !== "Offline" && !room?.players.some((x) => x.playerId === p.playerId))
+    .sort((a, b) => Number(inGame(a)) - Number(inGame(b)))
+    .slice(0, 8);
+  // Invited people who aren't in the list above (they went offline, or said no): their answer still shows.
+  const otherInvites = (room?.invites ?? []).filter((i) => i.status !== "Accepted" && !humansOnline.some((p) => p.playerId === i.playerId));
   const elimination = room?.format === "Elimination";
 
   async function seat(c: CatalogItemView) {
@@ -285,6 +337,7 @@ function RoomLobby({ code }: { code: string }) {
     try {
       await gameApi.invite({ toPlayerId: p.playerId, kind: "room", roomCode: room.code });
       setInvited((s) => new Set(s).add(p.playerId));
+      setRoom(await api.room(room.code));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not send the invite.");
     }
@@ -391,21 +444,54 @@ function RoomLobby({ code }: { code: string }) {
               </ul>
             </section>
           )}
-          {room.status === "Open" && humansOnline.length > 0 && (
+          {room.status === "Open" && (humansOnline.length > 0 || otherInvites.length > 0) && (
             <section className="panel flat mt-3 p-3" aria-label="Invite players">
               <h2 className="eyebrow">Invite people online</h2>
               <ul className="mt-2 space-y-1.5">
-                {humansOnline.map((p) => (
-                  <li key={p.playerId} className="flex items-center gap-2">
-                    <Avatar id={p.avatarId} name={p.displayName} size={30} />
-                    <span className="min-w-0 flex-1 truncate text-sm font-bold">{p.displayName}</span>
-                    <button className="btn3d blue sm !min-h-9 !text-sm" disabled={invited.has(p.playerId)} onClick={() => invite(p)}>
-                      {invited.has(p.playerId) ? "Invited" : "Invite"}
-                    </button>
+                {humansOnline.map((p) => {
+                  const answer = inviteOf.get(p.playerId);
+                  const look = answer ? INVITE_LOOK[answer.status] : null;
+                  const busyElsewhere = inGame(p);
+                  // A "no" or no answer can be asked again; a pending invite waits for its answer.
+                  const pending = answer ? answer.status === "Pending" : invited.has(p.playerId);
+                  const canInvite = !busyElsewhere && !pending;
+                  return (
+                    <li key={p.playerId} className="flex items-center gap-2">
+                      <Avatar id={p.avatarId} name={p.displayName} size={30} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-bold">{p.displayName}</span>
+                        {busyElsewhere ? (
+                          <span className="block truncate text-[11px] font-black text-yellow">
+                            In a game{p.playingWith?.length ? ` with ${p.playingWith.map((x) => x.displayName).join(", ")}` : ""}
+                          </span>
+                        ) : look ? (
+                          <span className={`block text-[11px] font-black ${look.className}`}>{look.label}</span>
+                        ) : null}
+                      </span>
+                      {busyElsewhere ? (
+                        <span className="chip !py-0.5 text-[11px]">In game</span>
+                      ) : (
+                        <button className="btn3d blue sm !min-h-9 !text-sm" disabled={!canInvite} onClick={() => invite(p)}>
+                          {canInvite ? (answer ? "Ask again" : "Invite") : "Invited"}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+                {otherInvites.map((i) => (
+                  <li key={i.playerId} className="flex items-center gap-2 opacity-80">
+                    <Avatar id={i.avatarId} name={i.displayName} size={30} />
+                    <span className="min-w-0 flex-1 truncate text-sm font-bold">{i.displayName}</span>
+                    <span className={`text-[11px] font-black ${INVITE_LOOK[i.status]?.className ?? ""}`}>{INVITE_LOOK[i.status]?.label}</span>
                   </li>
                 ))}
               </ul>
             </section>
+          )}
+          {inviteNote && (
+            <p role="status" className="anim-pop mt-2 rounded-xl bg-green/25 px-3 py-2 text-center text-sm font-black text-green-glow">
+              {inviteNote}
+            </p>
           )}
           {error && (
           <p role="alert" className="mt-2 text-sm text-coral">

@@ -42,7 +42,8 @@ export function VerifyEmail({ banner = true }: { banner?: boolean }) {
   });
 
   useEffect(() => {
-    const onNeed = () => setOpen(true);
+    // Lagos Life players have no email with us: never ask them for a code.
+    const onNeed = () => !useSession.getState().account?.lagosLife && setOpen(true);
     window.addEventListener("ar1:verify-email", onNeed);
     return () => window.removeEventListener("ar1:verify-email", onNeed);
   }, []);

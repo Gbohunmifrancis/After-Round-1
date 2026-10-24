@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
-import { PlayerRow, PresenceAvatar, STATUS_LOOK, mergePresence, useChallenge } from "@/components/Players";
+import { PlayerItems, PresenceAvatar, STATUS_LOOK, mergePresence, useChallenge } from "@/components/Players";
 import { Shell, TopBar } from "@/components/Shell";
 import { promptSignUp } from "@/components/Guest";
 import { ApiError } from "@/lib/api";
@@ -182,9 +182,7 @@ function Players() {
             <>
               <h2 className="eyebrow mb-2">Friends online</h2>
               <ul className="stagger mb-4 space-y-2">
-                {onlineFriends.map((p) => (
-                  <PlayerRow key={p.playerId} p={p} me={me?.id} onChallenge={challenge} note={sent[p.playerId]} busy={busy === p.playerId} />
-                ))}
+                <PlayerItems players={onlineFriends} me={me?.id} onChallenge={challenge} sent={sent} busy={busy} />
               </ul>
             </>
           )}
@@ -192,11 +190,7 @@ function Players() {
             <>
               <h2 className="eyebrow mb-2">Playing now</h2>
               <ul className="stagger space-y-2">
-                {online?.players
-                  .filter((p) => !friendIds.has(p.playerId))
-                  .map((p) => (
-                    <PlayerRow key={p.playerId} p={p} me={me?.id} onChallenge={challenge} note={sent[p.playerId]} busy={busy === p.playerId} />
-                  ))}
+                <PlayerItems players={online?.players.filter((p) => !friendIds.has(p.playerId)) ?? []} me={me?.id} onChallenge={challenge} sent={sent} busy={busy} />
               </ul>
             </>
           )}

@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { challengesGone, useChallengesGone } from "@/lib/challenges";
 import { api } from "@/lib/api";
+import { gameApi } from "@/lib/game-api";
 import { useLobbyEvents } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
 import { sfx } from "@/lib/sound";
@@ -81,9 +82,10 @@ export function InviteTakeover() {
       .catch(() => undefined);
   }, [signedIn]);
 
-  // Expired challenges, and invites to the room you're already in, drop out; the countdown ticks while one is up.
+  // Expired challenges, and invites to the room you're already in, drop out; the countdown ticks while one is up. Nothing covers a
+  // live match: invites wait until it's over.
   const live = queue.filter((x) => (x.kind === "challenge" ? Date.parse(x.c.expiresAt) > now : pathname !== `/room/${x.r.roomCode}`));
-  const first = live[0];
+  const first = pathname.startsWith("/match/") ? undefined : live[0];
   const showing = !!first;
   useEffect(() => {
     if (!showing) return;
@@ -124,10 +126,12 @@ export function InviteTakeover() {
   }
   function notNow() {
     if (!first) return;
-    // A challenge is declined so the challenger isn't left waiting; a room invite is just put away.
+    // Declined either way, so nobody is left waiting: the challenger hears it, and the room shows it.
     if (first.kind === "challenge") {
       void api.declineChallenge(first.c.id).catch(() => undefined);
       challengesGone([first.c.id]);
+    } else {
+      void gameApi.declineRoomInvite(first.r.roomCode).catch(() => undefined);
     }
     drop();
   }

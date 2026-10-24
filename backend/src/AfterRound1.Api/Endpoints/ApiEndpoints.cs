@@ -272,6 +272,11 @@ public static class ApiEndpoints
         api.MapGet("/rooms/{code}", (string code, ClaimsPrincipal user, RoomService rooms) => Results.Ok(rooms.View(rooms.Look(code, user.PlayerId())))).RequireAuthorization();
         api.MapPost("/rooms/{code}/join", (string code, ClaimsPrincipal user, PlayerService players, RoomService rooms) =>
             Results.Ok(rooms.View(rooms.Join(players.Require(user.PlayerId()), code)))).RequireAuthorization();
+        api.MapPost("/rooms/{code}/invites/decline", (string code, ClaimsPrincipal user, PlayerService players, RoomService rooms) =>
+        {
+            rooms.DeclineInvite(players.Require(user.PlayerId()), code);
+            return Results.NoContent();
+        }).RequireAuthorization();
         api.MapPost("/rooms/{code}/leave", (string code, ClaimsPrincipal user, PlayerService players, RoomService rooms) =>
             Results.Ok(rooms.View(rooms.Leave(players.Require(user.PlayerId()), code)))).RequireAuthorization();
         api.MapPost("/rooms/{code}/bots", (string code, AddBotRequest? req, ClaimsPrincipal user, PlayerService players, RoomService rooms) =>

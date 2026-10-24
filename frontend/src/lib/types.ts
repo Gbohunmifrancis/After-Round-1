@@ -376,6 +376,8 @@ export interface RoomView {
   targetMax?: number;
   /** Every room game has a match clock: 3, 5 or 10 minutes. */
   timeLimitMinutes?: number;
+  /** Who was invited and what they said (newest first). NoAnswer: pending for over two minutes. */
+  invites?: { playerId: string; displayName: string; avatarId: string; status: "Pending" | "Accepted" | "Declined" | "NoAnswer"; at: string }[] | null;
 }
 
 export interface QueueStatus {
@@ -572,6 +574,8 @@ export interface PresenceView {
   matchesPlayed: number;
   characterId?: string | null;
   botDifficulty?: string | null;
+  /** In a match: the others at that table (bots included). */
+  playingWith?: { playerId: string; displayName: string; avatarId: string; isBot: boolean }[] | null;
 }
 
 export interface PlayerDirectoryView {

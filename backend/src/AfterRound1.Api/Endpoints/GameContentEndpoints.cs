@@ -129,6 +129,12 @@ public static class GameContentEndpoints
                 throw new ApiException("INVALID_TARGET", "Invite someone other than yourself.");
             }
 
+            // Someone in a game can't be invited (to a room or a 1v1): nothing is sent until they're done.
+            if (!target.IsBot && orchestrator.ActiveMatchFor(target.Id) is not null)
+            {
+                throw new ApiException("PLAYER_IN_GAME", $"{target.DisplayName} is in a game right now. Invite them when it's over.", 409);
+            }
+
             if (string.Equals(req.Kind, "room", StringComparison.OrdinalIgnoreCase))
             {
                 var room = rooms.RequireByCode(req.RoomCode ?? throw new ApiException("ROOM_REQUIRED", "Which room?"));
@@ -143,6 +149,7 @@ public static class GameContentEndpoints
                     return Results.Ok(new { kind = "room", roomCode = room.Code, botSeated = true });
                 }
 
+                rooms.Invited(room, me, target);
                 await publisher.PublishToPlayerAsync(target.Id, "RoomInvite", new { from = me.Id, fromName = me.DisplayName, fromAvatarId = me.AvatarId, roomCode = room.Code, roomName = room.Name, players = room.PlayerIds.Count });
                 push.RoomInvited(me, target.Id, room.Code, room.Name);
                 return Results.Ok(new { kind = "room", roomCode = room.Code, sent = true });

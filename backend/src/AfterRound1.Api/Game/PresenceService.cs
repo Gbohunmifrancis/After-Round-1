@@ -16,8 +16,11 @@ public enum PresenceStatus
     Spectating,
 }
 
+/// <param name="PlayingWith">In a match: the others at that table (bots included), so a list can show one row per game.</param>
 public sealed record PresenceView(string PlayerId, string DisplayName, string? Username, string AvatarId, bool IsBot, string Status, string? MatchId, DateTimeOffset LastSeenAt,
-    int Level, int Wins, int Losses, int MatchesPlayed, string? CharacterId, string? BotDifficulty);
+    int Level, int Wins, int Losses, int MatchesPlayed, string? CharacterId, string? BotDifficulty, IReadOnlyList<PlayingWithView>? PlayingWith = null);
+
+public sealed record PlayingWithView(string PlayerId, string DisplayName, string AvatarId, bool IsBot);
 
 public sealed record PlayerDirectoryView(IReadOnlyList<PresenceView> Players, int Total, int Online);
 
@@ -143,8 +146,12 @@ public sealed class PresenceService
     private PresenceView View(Player p, PresenceStatus status, string? matchId)
     {
         var level = Progression.For(_economy.GetBalance(p.Id).RoundPoints).Level;
+        // A match's seats are fixed when it is created, so reading them outside its lock is safe.
+        var with = matchId is not null && _matches.Find(matchId) is { } m
+            ? m.Players.Where(x => x.PlayerId != p.Id && !x.Abandoned && !x.SatOut).Select(x => new PlayingWithView(x.PlayerId, x.DisplayName, x.AvatarId, x.IsBot)).ToList()
+            : null;
         return new PresenceView(p.Id, p.DisplayName, p.Username, p.AvatarId, p.IsBot, status.ToString(), matchId, p.LastSeenAt, level, p.Wins, p.Losses, p.MatchesPlayed,
-            p.CharacterId ?? p.EquippedCharacter, p.BotDifficulty?.ToString());
+            p.CharacterId ?? p.EquippedCharacter, p.BotDifficulty?.ToString(), with);
     }
 
     /// <summary>

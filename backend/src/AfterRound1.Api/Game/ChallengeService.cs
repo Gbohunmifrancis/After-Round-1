@@ -39,6 +39,11 @@ public sealed class ChallengeService
             {
                 throw new ApiException("INVALID_TARGET", "Pick a human rival other than yourself.");
             }
+
+            if (_orchestrator.ActiveMatchFor(target.Id) is not null)
+            {
+                throw new ApiException("PLAYER_IN_GAME", $"{target.DisplayName} is in a game right now. Challenge them when it's over.", 409);
+            }
         }
 
         var ranked = req.Ranked ?? false;

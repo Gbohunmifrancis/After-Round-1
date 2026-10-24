@@ -3,11 +3,9 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Modal } from "./Modal";
-import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useLobbyEvents } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
-import type { ChallengeView } from "@/lib/types";
 
 interface AccountAlert {
   kind: "suspended" | "identity";
@@ -16,8 +14,8 @@ interface AccountAlert {
 }
 
 /**
- * App-wide live alerts, on every page:
- * - a challenge from another player pops up with Accept / Decline (and a sound); accepting opens the match;
+ * App-wide live alerts, on every page (a challenge to you is InviteTakeover's: it showed here too, a second invite in another design
+ * that was still up after declining the first):
  * - when the other side accepts your challenge you are taken to the match, wherever you are; a decline is shown briefly;
  * - an admin suspended this account, or unusual activity needs an identity check: a popup says so, then the session ends.
  */
@@ -25,8 +23,6 @@ export function LiveAlerts() {
   const router = useRouter();
   const pathname = usePathname();
   const signedIn = useSession((s) => !!s.refreshToken);
-  const [challenge, setChallenge] = useState<ChallengeView | null>(null);
-  const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountAlert | null>(null);
 
@@ -37,18 +33,7 @@ export function LiveAlerts() {
   }, [note]);
 
   useLobbyEvents((type, payload) => {
-    if (type === "ChallengeReceived") {
-      const c = payload as ChallengeView;
-      // In a live match the home list keeps it for later; anywhere else it pops up now.
-      if (pathname.startsWith("/match")) return;
-      sfx("notify");
-      try {
-        navigator.vibrate?.([80, 60, 80]);
-      } catch {
-        /* no vibration */
-      }
-      setChallenge(c);
-    } else if (type === "ChallengeAccepted" || type === "MatchFound") {
+    if (type === "ChallengeAccepted" || type === "MatchFound") {
       const id = (payload as { matchId: string }).matchId;
       // Never pulled out of a match that is still being played: they get a note instead.
       if (pathname.startsWith(`/match/${id}`)) return;
@@ -67,30 +52,6 @@ export function LiveAlerts() {
     }
   });
 
-  async function accept() {
-    if (!challenge) return;
-    setBusy(true);
-    try {
-      const env = await api.acceptChallenge(challenge.id);
-      setChallenge(null);
-      sfx("whoosh");
-      router.push(`/match/${env.match.matchId}`);
-    } catch (e) {
-      sfx("error");
-      setNote(e instanceof Error ? e.message : "Could not accept that challenge.");
-      setChallenge(null);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function decline() {
-    if (!challenge) return;
-    const id = challenge.id;
-    setChallenge(null);
-    await api.declineChallenge(id).catch(() => undefined);
-  }
-
   function endSession() {
     setAccount(null);
     useSession.getState().clear();
@@ -100,26 +61,6 @@ export function LiveAlerts() {
   if (!signedIn && !account) return null;
   return (
     <>
-      <Modal open={!!challenge} onClose={decline} title={<h2 className="title-3d gold text-3xl">⚔️ You&apos;ve been challenged!</h2>}>
-        {challenge && (
-          <div className="text-center">
-            <p className="heading text-xl">{challenge.challengerName} wants to play you</p>
-            <p className="mt-1 text-sm font-bold text-cream/80">
-              1v1 · first to {challenge.scoreTarget}
-              {challenge.ranked ? " · ranked" : ""}
-              {challenge.useAuction ? " · auction on" : ""}
-            </p>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <button className="btn3d dark" onClick={decline} disabled={busy}>
-                Decline
-              </button>
-              <button className="btn3d" onClick={accept} disabled={busy}>
-                {busy ? "Joining…" : "Accept"}
-              </button>
-            </div>
-          </div>
-        )}
-      </Modal>
       <Modal open={!!account} onClose={endSession} title={<h2 className="title-3d coral text-3xl">{account?.kind === "suspended" ? "Account suspended" : "Please confirm it's you"}</h2>}>
         {account && (
           <div className="text-center">

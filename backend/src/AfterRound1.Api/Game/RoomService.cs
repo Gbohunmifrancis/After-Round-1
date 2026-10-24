@@ -9,8 +9,11 @@ namespace AfterRound1.Api.Game;
 public sealed record CreateRoomRequest(string? Name, string? Mode, int? MaxPlayers, int? Rounds, int? ScoreTarget, bool? Auction, bool? Ranked, bool? IsPublic, string? Format = null, string? SlapDuel = null, bool? Powers = null, int? TimeLimitMinutes = null);
 /// <summary><paramref name="Online"/>: has the game open right now (always true for bots); only online people are seated when the match starts.</summary>
 public sealed record RoomPlayerView(string PlayerId, string DisplayName, string AvatarId, bool IsBot, string? Difficulty, bool IsHost, string? CharacterId = null, bool Online = true);
+/// <summary>An invite as the room sees it. <paramref name="Status"/>: Pending, Accepted, Declined, or NoAnswer (pending too long).</summary>
+public sealed record RoomInviteView(string PlayerId, string DisplayName, string AvatarId, string Status, DateTimeOffset At);
 public sealed record RoomView(string Id, string Code, string Name, string HostId, string Mode, int MaxPlayers, int? Rounds, int ScoreTarget, bool AuctionEnabled, bool Ranked, bool IsPublic, string Status, string? MatchId, IReadOnlyList<RoomPlayerView> Players, DateTimeOffset ExpiresAt, IReadOnlyList<string> RuleChips,
-    string Format = "Elimination", string SlapDuel = "Stakes", bool Powers = true, int TargetMin = 0, int TargetMax = 10, string Speed = "Normal", int TimeLimitMinutes = RoomService.DefaultTimeLimitMinutes);
+    string Format = "Elimination", string SlapDuel = "Stakes", bool Powers = true, int TargetMin = 0, int TargetMax = 10, string Speed = "Normal", int TimeLimitMinutes = RoomService.DefaultTimeLimitMinutes,
+    IReadOnlyList<RoomInviteView>? Invites = null);
 
 public sealed class RoomService
 {
@@ -97,6 +100,25 @@ public sealed class RoomService
     private bool Here(Room room, string playerId) =>
         _presence is null || _presence.IsConnected(playerId) || (room.SeenAt.TryGetValue(playerId, out var at) && _clock.UtcNow - at <= SeenWindow);
 
+    /// <summary>An invite with no answer this long shows as NoAnswer (the invitee may have closed the game).</summary>
+    private static readonly TimeSpan InviteAnswerWindow = TimeSpan.FromMinutes(2);
+
+    /// <summary>Records an invite so the room can show the answer (a new invite to the same person starts over).</summary>
+    public void Invited(Room room, Player from, Player to) =>
+        room.Invites[to.Id] = new RoomInvite(to.Id, to.DisplayName, to.AvatarId, from.Id, "Pending", _clock.UtcNow);
+
+    /// <summary>The invitee said not now: the room shows it.</summary>
+    public Room DeclineInvite(Player player, string code)
+    {
+        var room = RequireByCode(code);
+        if (room.Invites.TryGetValue(player.Id, out var invite) && invite.Status == "Pending")
+        {
+            room.Invites[player.Id] = invite with { Status = "Declined", At = _clock.UtcNow };
+        }
+
+        return room;
+    }
+
     /// <summary>The room, as the viewer's room screen asks for it: a seated viewer is marked here.</summary>
     public Room Look(string code, string? viewerId)
     {
@@ -126,6 +148,11 @@ public sealed class RoomService
             }
 
             room.SeenAt[player.Id] = _clock.UtcNow;
+            if (room.Invites.TryGetValue(player.Id, out var invite) && invite.Status != "Accepted")
+            {
+                room.Invites[player.Id] = invite with { Status = "Accepted", At = _clock.UtcNow };
+            }
+
             if (room.PlayerIds.Contains(player.Id))
             {
                 return room;
@@ -315,7 +342,9 @@ public sealed class RoomService
         },
         r.Ruleset.Mode == GameMode.Group ? r.Ruleset.GroupFormat.ToString() : "FirstTo", r.Ruleset.SlapDuel.ToString(), r.Ruleset.PowersEnabled,
         r.Ruleset.ZeroAllowed ? 0 : Math.Max(1, r.PlayerIds.Count), 5 * Math.Max(1, r.PlayerIds.Count), r.Speed.ToString(),
-        (r.Ruleset.TimeLimitSeconds ?? DefaultTimeLimitMinutes * 60) / 60);
+        (r.Ruleset.TimeLimitSeconds ?? DefaultTimeLimitMinutes * 60) / 60,
+        r.Invites.Values.OrderByDescending(i => i.At).Select(i => new RoomInviteView(i.PlayerId, i.DisplayName, i.AvatarId,
+            i.Status == "Pending" && _clock.UtcNow - i.At > InviteAnswerWindow ? "NoAnswer" : i.Status, i.At)).ToList());
 
     private string UniqueCode()
     {

@@ -188,11 +188,14 @@ public sealed class AccountSecurity
         }
     }
 
-    /// <summary>Throws 403 <c>EMAIL_NOT_VERIFIED</c> (guests: <c>ACCOUNT_REQUIRED</c>) unless the account's email is verified.</summary>
+    /// <summary>
+    /// Throws 403 <c>EMAIL_NOT_VERIFIED</c> (guests: <c>ACCOUNT_REQUIRED</c>) unless the account's email is verified. Lagos Life players
+    /// have no email with us (Lagos Life vouches for who they are), so they are never asked: the check stopped them buying at all.
+    /// </summary>
     public Player RequireVerified(Player p, string toDoWhat)
     {
         p.RequireAccount(toDoWhat);
-        if (_o.RequireVerifiedForPurchases && !p.EmailVerified && !p.IsAdmin)
+        if (_o.RequireVerifiedForPurchases && !p.EmailVerified && !p.IsAdmin && !p.IsVatar)
         {
             throw new ApiException("EMAIL_NOT_VERIFIED", $"Verify your email to {toDoWhat}. We sent a 6-digit code to {EmailOutbox.MaskEmail(p.Email ?? "")}.", 403);
         }

@@ -98,6 +98,8 @@ export const gameApi = {
   invite: (body: { toPlayerId: string; kind?: "duel" | "room"; roomCode?: string; scoreTarget?: number; ranked?: boolean; useAuction?: boolean }) =>
     call<InviteResult>("/invites", { method: "POST", body: JSON.stringify(body) }),
   invites: () => call<InvitesView>("/invites"),
+  /** "Not now" on a room invite: the room sees it. */
+  declineRoomInvite: (code: string) => call<void>(`/rooms/${encodeURIComponent(code)}/invites/decline`, { method: "POST" }),
 
   friends: () => call<FriendsView>("/friends"),
   /** Name or @username, at least 2 characters. Accounts only (no bots or guests). */

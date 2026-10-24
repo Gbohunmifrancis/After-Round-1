@@ -176,7 +176,13 @@ public sealed class Room
 
     /// <summary>When each seated person's room screen last asked for the room (it does every two seconds while it is open).</summary>
     public System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> SeenAt { get; } = new();
+
+    /// <summary>People invited to this room and what they said (the room shows it): player id → the invite.</summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<string, RoomInvite> Invites { get; } = new();
 }
+
+/// <summary>An invite to a room. <see cref="Status"/>: Pending, Accepted (they joined) or Declined.</summary>
+public sealed record RoomInvite(string PlayerId, string DisplayName, string AvatarId, string InvitedBy, string Status, DateTimeOffset At);
 
 public enum ChallengeStatus
 {
