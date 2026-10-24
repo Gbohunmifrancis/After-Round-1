@@ -152,10 +152,13 @@ public class PersistenceTests
 
             var ledger = await Get(client, "/api/v1/me/ledger");
             Assert.Equal(ledgerCount, ledger.GetArrayLength());
-            foreach (var reason in new[] { "starter_grant", "daily_reward", "admin_adjustment", "shop_purchase", "premium_username", "coin_purchase", "reward_cpu_match_win" })
+            foreach (var reason in new[] { "starter_grant", "daily_reward", "admin_adjustment", "shop_purchase", "premium_username", "coin_purchase" })
             {
                 Assert.Contains(ledger.EnumerateArray(), e => e.GetProperty("reasonCode").GetString() == reason);
             }
+
+            // The computer match paid out, won (match_win) or lost (match_place): which one is down to the bots' dice.
+            Assert.Contains(ledger.EnumerateArray(), e => e.GetProperty("reasonCode").GetString()!.StartsWith("reward_cpu_match_"));
 
             var shop = await Get(client, "/api/v1/shop/catalog");
             Assert.Contains(shop.EnumerateArray(), i => i.GetProperty("id").GetString() == "hand-chalk-dust" && i.GetProperty("owned").GetBoolean() && i.GetProperty("equipped").GetBoolean());

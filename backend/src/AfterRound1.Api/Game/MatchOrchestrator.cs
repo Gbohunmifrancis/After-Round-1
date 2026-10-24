@@ -1021,7 +1021,7 @@ public sealed partial class MatchOrchestrator
         }
         else if (s.Phase == MatchPhase.FingerSelection && round.Targets.TryGetValue(bot.PlayerId, out var target))
         {
-            round.Fingers[bot.PlayerId] = BotBrain.ChooseFinger(ToRoundState(bot), target, s.ActivePlayers.Select(ToRoundState).ToList(), s.Ruleset, bot.Difficulty ?? BotDifficulty.Sharp, s.Rng);
+            round.Fingers[bot.PlayerId] = BotBrain.ChooseFinger(ToRoundState(bot), target, s.ActivePlayers.Select(ToRoundState).ToList(), s.Ruleset, bot.Difficulty ?? BotDifficulty.Sharp, s.Rng, RecentHands(s, bot.PlayerId));
             round.FingerLocked.Add(bot.PlayerId);
         }
     }
@@ -1123,7 +1123,7 @@ public sealed partial class MatchOrchestrator
             {
                 // Every bot (story characters included) lays a random hand, never above the number it called, and never peeks.
                 var ownTarget = round.Targets[bot.PlayerId];
-                var finger = BotBrain.ChooseFinger(ToRoundState(bot), ownTarget, roster, s.Ruleset, bot.Difficulty ?? BotDifficulty.Sharp, s.Rng);
+                var finger = BotBrain.ChooseFinger(ToRoundState(bot), ownTarget, roster, s.Ruleset, bot.Difficulty ?? BotDifficulty.Sharp, s.Rng, RecentHands(s, bot.PlayerId));
                 var check = RulesEngine.ValidateFingerSelection(new FingerSelection(bot.PlayerId, finger), ToRoundState(bot), s.Ruleset);
                 if (!check.IsValid)
                 {
@@ -1425,7 +1425,7 @@ public sealed partial class MatchOrchestrator
                 // Out of time: a bot follows its own rule (random, at most its number); a person gets any legal value.
                 var legal = RulesEngine.GetFeasibleFingerValues(ToRoundState(p), s.Ruleset).LegalValues;
                 round.Fingers[p.PlayerId] = p.IsBot && round.Targets.TryGetValue(p.PlayerId, out var botTarget)
-                    ? BotBrain.ChooseFinger(ToRoundState(p), botTarget, s.ActivePlayers.Select(ToRoundState).ToList(), s.Ruleset, p.Difficulty ?? BotDifficulty.Sharp, s.Rng)
+                    ? BotBrain.ChooseFinger(ToRoundState(p), botTarget, s.ActivePlayers.Select(ToRoundState).ToList(), s.Ruleset, p.Difficulty ?? BotDifficulty.Sharp, s.Rng, RecentHands(s, p.PlayerId))
                     : legal[s.Rng.Next(legal.Count)];
                 round.AutoFinger.Add(p.PlayerId);
             }
@@ -1926,6 +1926,21 @@ public sealed partial class MatchOrchestrator
     }
 
     private static PlayerRoundState ToRoundState(MatchPlayer p) => new(p.PlayerId, p.LastFingerValue, p.Active, p.IsBot);
+
+    /// <summary>A player's last three hands this match, newest first: a bot uses them to stay out of a pattern.</summary>
+    private static List<int> RecentHands(MatchState s, string playerId)
+    {
+        var hands = new List<int>(3);
+        for (var i = s.Rounds.Count - 1; i >= 0 && hands.Count < 3; i--)
+        {
+            if (s.Rounds[i] != s.Round && s.Rounds[i].Fingers.TryGetValue(playerId, out var f))
+            {
+                hands.Add(f);
+            }
+        }
+
+        return hands;
+    }
 
     private RoundContext BuildContext(MatchState s, RoundState round) => new(
         s.Ruleset,

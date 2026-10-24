@@ -69,12 +69,30 @@ export function botChooseTarget(available: number[], dist: Map<number, number>, 
   return best.length > 1 && rng() < 0.15 ? best[1] : best[0];
 }
 
-/** BotBrain.ChooseFinger: random legal hand, never more than its own number. */
-export function botChooseFinger(previous: number | null, ownTarget: number, rng: Rng): number {
+/**
+ * BotBrain.ChooseFinger: a random legal hand, mostly one that can still make its own number with the other hand's 0–5, now and then
+ * a bluff (any legal hand) so a kept low number doesn't leave it swinging between two hands. Its hand from two drops ago (three, a
+ * little) is less likely again. `recent` is its own last hands, newest first.
+ */
+export function botChooseFinger(previous: number | null, ownTarget: number, difficulty: Difficulty, rng: Rng, recent: number[] = []): number {
   const legal = legalFingers(previous);
-  const capped = legal.filter((v) => v <= ownTarget);
-  if (!capped.length) return Math.min(...legal);
-  return capped[Math.floor(rng() * capped.length)];
+  const canMake = (v: number) => v <= ownTarget && v + FINGER_MAX >= ownTarget;
+  const [bluff, maxBluff] = difficulty === "chill" ? [0.45, 0.45] : difficulty === "sharp" ? [0.3, 0.4] : [0.18, 0.3];
+  let weights = legal.map((v) => {
+    let w = canMake(v) ? 1 : bluff;
+    if (recent.length > 1 && recent[1] === v) w *= 0.4;
+    if (recent.length > 2 && recent[2] === v) w *= 0.75;
+    return w;
+  });
+  const made = legal.reduce((a, v, i) => a + (canMake(v) ? weights[i] : 0), 0);
+  const bluffed = weights.reduce((a, b) => a + b, 0) - made;
+  if (made > 0 && bluffed / (made + bluffed) > maxBluff) {
+    const k = (maxBluff * made) / ((1 - maxBluff) * bluffed);
+    weights = legal.map((v, i) => (canMake(v) ? weights[i] : weights[i] * k));
+  }
+  let roll = rng() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < legal.length; i++) if ((roll -= weights[i]) <= 0) return legal[i];
+  return legal[legal.length - 1];
 }
 
 // ---- Slap duel (SlapDuelEngine) ---------------------------------------------------------------------------------------------

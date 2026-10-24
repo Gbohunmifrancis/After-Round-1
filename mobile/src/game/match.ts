@@ -91,7 +91,7 @@ export function callNumber(s: MatchState, target: number): MatchState {
 /** The player lays a hand; the computer lays its own and the fingers are counted. */
 export function layHand(s: MatchState, fingers: number): MatchState {
   if (s.phase !== "drop" || s.myTarget === null || s.botTarget === null || !legalForMe(s).includes(fingers)) return s;
-  const botFingers = botChooseFinger(s.botLast, s.botTarget, rng(s));
+  const botFingers = botChooseFinger(s.botLast, s.botTarget, s.difficulty, rng(s), s.drops.map((d) => d.botFingers).reverse().slice(0, 3));
   const total = fingers + botFingers;
   const winner = total === s.myTarget ? "me" : total === s.botTarget ? "bot" : null;
   const drop: Drop = { target: s.myTarget, fingers, botTarget: s.botTarget, botFingers };

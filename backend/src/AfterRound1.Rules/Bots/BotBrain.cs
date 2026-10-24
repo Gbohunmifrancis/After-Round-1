@@ -62,9 +62,11 @@ public static class BotBrain
     }
 
     /// <summary>
-    /// A bot's hand: completely random, with no reading of anyone (no odds, no peeking), but never more fingers than the number it called,
-    /// since laying more than your own number can only make you miss it. Picks uniformly from the legal values (no repeat of its last
-    /// value) that are at most its number; if none is (it called 0 but showed a fist last time), the smallest legal value.
+    /// A bot's hand: random, with no reading of anyone (no odds against people, no peeking). Mostly a hand that can still make its own
+    /// number (never more than it called, never so few that nobody's hand could make it up), but now and then any legal hand at all, a
+    /// bluff, so a kept low number after a miss doesn't leave it swinging between the same two values (0, 2, 0, 2) where people read it.
+    /// A hand it laid two or three drops ago is less likely again, so no loop builds up. Chill bluffs most, Oga least.
+    /// <paramref name="recent"/> is its own last hands this match, newest first (the newest is already ruled out by no-repeat).
     /// </summary>
     public static int ChooseFinger(
         PlayerRoundState self,
@@ -72,7 +74,8 @@ public static class BotBrain
         IReadOnlyList<PlayerRoundState> roster,
         Ruleset ruleset,
         BotDifficulty difficulty,
-        Random rng)
+        Random rng,
+        IReadOnlyList<int>? recent = null)
     {
         var legal = RulesEngine.GetFeasibleFingerValues(self, ruleset).LegalValues;
         if (legal.Count == 0)
@@ -80,15 +83,57 @@ public static class BotBrain
             throw new RulesViolationException(RuleErrorCodes.FingerOutOfRange, "No legal finger values for bot.");
         }
 
-        // Raw totals: the bot's own hand counts toward its number, so it never lays more than it called. (Last-digit variants wrap,
-        // so any legal value can still reach the number there.)
-        var capped = ruleset.TargetTransform == TargetTransform.Raw ? legal.Where(v => v <= ownTarget).ToList() : legal.ToList();
-        if (capped.Count == 0)
+        // Raw totals: what everyone else can add between them decides which of its hands can still make its number. (Last-digit
+        // variants wrap, so any legal hand can reach the number there.)
+        Func<int, bool> canMake = _ => true;
+        if (ruleset.TargetTransform == TargetTransform.Raw)
         {
-            return legal.Min();
+            var others = roster.Where(p => p.IsActive && p.PlayerId != self.PlayerId)
+                .Select(p => RulesEngine.GetFeasibleFingerValues(p, ruleset).LegalValues)
+                .Where(v => v.Count > 0)
+                .ToList();
+            var othersMin = others.Sum(v => v.Min());
+            var othersMax = others.Sum(v => v.Max());
+            canMake = v => v + othersMin <= ownTarget && v + othersMax >= ownTarget;
         }
 
-        return capped[rng.Next(capped.Count)];
+        // Each bluff hand's weight against 1 for a hand that can make it, and the most of the time it may bluff in all (with one
+        // hand that can make a 0 or a 10, five bluffs would otherwise outweigh it).
+        var (bluff, maxBluff) = difficulty switch
+        {
+            BotDifficulty.Chill => (0.45, 0.45),
+            BotDifficulty.Sharp => (0.3, 0.4),
+            _ => (0.18, 0.3),
+        };
+        var weights = legal.Select(v =>
+        {
+            var w = canMake(v) ? 1.0 : bluff;
+            if (recent is { Count: > 1 })
+            {
+                // Its hand from two drops ago (the A-B-A-B loop) counts most; three drops ago a little.
+                if (recent[1] == v)
+                {
+                    w *= 0.4;
+                }
+
+                if (recent.Count > 2 && recent[2] == v)
+                {
+                    w *= 0.75;
+                }
+            }
+
+            return w;
+        }).ToList();
+
+        var made = legal.Select((v, i) => canMake(v) ? weights[i] : 0).Sum();
+        var bluffed = weights.Sum() - made;
+        if (made > 0 && bluffed / (made + bluffed) > maxBluff)
+        {
+            var k = maxBluff * made / ((1 - maxBluff) * bluffed);
+            weights = legal.Select((v, i) => canMake(v) ? weights[i] : weights[i] * k).ToList();
+        }
+
+        return WeightedPick(legal, weights, rng);
     }
 
     private static int WeightedPick(IReadOnlyList<int> items, IReadOnlyList<double> weights, Random rng)
