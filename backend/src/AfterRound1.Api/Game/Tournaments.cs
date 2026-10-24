@@ -20,6 +20,9 @@ namespace AfterRound1.Api.Persistence
         public DateTimeOffset StartsAt { get; set; }
         public DateTimeOffset EndsAt { get; set; }
         public long EntryFee { get; set; }
+
+        /// <summary>Game Coins the organisers add to the pot on top of the entry fees (shared by the top three like the rest).</summary>
+        public long BonusPrize { get; set; }
         public int MinPlayers { get; set; }
         public string? PrizeCharacterId { get; set; }
 
@@ -121,19 +124,22 @@ namespace AfterRound1.Api.Game
     public sealed record TournamentView(string Id, string Name, string Phase, DateTimeOffset OpensAt, DateTimeOffset StartsAt, DateTimeOffset EndsAt, long EntryFee,
         int Entrants, int MinPlayers, long Pot, IReadOnlyList<long> Prizes, IReadOnlyList<long> LeaderboardBonus, TournamentPrizeCharacterView? PrizeCharacter,
         TournamentMeView? Me, IReadOnlyList<TournamentStandingView> Standings, IReadOnlyList<TournamentChatMessage> Chat, int ChatCooldownSeconds, int ChatTtlSeconds,
-        int ChatMaxLength, string? CancelReason, int WinPoints, int DrawPoints, int ScoreTarget, int MatchMinutes, DateTimeOffset ServerTime);
+        int ChatMaxLength, string? CancelReason, int WinPoints, int DrawPoints, int ScoreTarget, int MatchMinutes, DateTimeOffset ServerTime, long BonusPrize = 0);
 
     public sealed record TournamentAdminView(string Id, string Name, string Status, bool Auto, DateTimeOffset OpensAt, DateTimeOffset StartsAt, DateTimeOffset EndsAt, long EntryFee,
-        int MinPlayers, string? PrizeCharacterId, int Entrants, long Pot, string? CancelReason);
+        int MinPlayers, string? PrizeCharacterId, int Entrants, long Pot, string? CancelReason, long BonusPrize = 0);
 
-    public sealed record CreateTournamentRequest(string? Name, DateTimeOffset? StartsAt, int? Minutes, long? EntryFee, string? PrizeCharacterId, int? MinPlayers);
+    public sealed record CreateTournamentRequest(string? Name, DateTimeOffset? StartsAt, int? Minutes, long? EntryFee, string? PrizeCharacterId, int? MinPlayers, long? BonusPrize = null);
 
-    /// <summary>Changes to a tournament that hasn't started (the fee, length and minimum only while nobody has entered).</summary>
-    public sealed record UpdateTournamentRequest(string? Name, string? PrizeCharacterId, long? EntryFee, int? Minutes, int? MinPlayers);
+    /// <summary>
+    /// Changes to a tournament. Before it starts: anything (its start, length and fee only while nobody has entered). While it runs: the
+    /// name, the prize character, and the bonus prize upwards.
+    /// </summary>
+    public sealed record UpdateTournamentRequest(string? Name, string? PrizeCharacterId, long? EntryFee, int? Minutes, int? MinPlayers, long? BonusPrize = null, DateTimeOffset? StartsAt = null);
 
     /// <summary>The daily tournament, as set on the admin page (stored in app settings; the Tournament__Daily* settings are the defaults).</summary>
     /// <param name="StartLagos">"HH:mm", Lagos time (UTC+1).</param>
-    public sealed record TournamentDailySettings(bool Enabled, string StartLagos, int Minutes, long EntryFee, string? PrizeCharacterId, int MinPlayers);
+    public sealed record TournamentDailySettings(bool Enabled, string StartLagos, int Minutes, long EntryFee, string? PrizeCharacterId, int MinPlayers, long BonusPrize = 0);
 
     /// <summary>
     /// Short Lagos Life tournaments, arena style: for the tournament's minutes, any entrant who taps "find my next game" is paired at random
@@ -226,7 +232,8 @@ namespace AfterRound1.Api.Game
             _ => now < t.OpensAt ? "upcoming" : "registration",
         };
 
-        public long PotOf(TournamentRow t, int entrants) => t.EntryFee * entrants * (100 - Math.Clamp(_o.HouseCutPercent, 0, 100)) / 100;
+        /// <summary>The entry fees (less the house cut) plus the organisers' bonus.</summary>
+        public long PotOf(TournamentRow t, int entrants) => t.EntryFee * entrants * (100 - Math.Clamp(_o.HouseCutPercent, 0, 100)) / 100 + Math.Max(0, t.BonusPrize);
 
         /// <summary>The top three's shares of a pot (the rounding goes to first).</summary>
         public IReadOnlyList<long> Prizes(long pot)
@@ -274,7 +281,7 @@ namespace AfterRound1.Api.Game
             var prize = t.PrizeCharacterId is { } cid && _store.Catalog.TryGetValue(cid, out var c) ? new TournamentPrizeCharacterView(c.Id, c.Name, c.AssetUrl, c.Description) : null;
             return new TournamentView(t.Id, t.Name, Phase(t, now), t.OpensAt, t.StartsAt, t.EndsAt, t.EntryFee, entries.Count, t.MinPlayers, pot, Prizes(pot), _o.LeaderboardBonus,
                 prize, me, standings, _chat.Recent(t.Id), _chat.Options.CooldownSeconds, _chat.Options.TtlSeconds, _chat.Options.MaxLength, t.CancelReason,
-                _o.WinPoints, _o.DrawPoints, _o.ScoreTarget, _o.MatchMinutes, now);
+                _o.WinPoints, _o.DrawPoints, _o.ScoreTarget, _o.MatchMinutes, now, t.BonusPrize);
         }
 
         /// <summary>Why this player can't enter right now (null: they can).</summary>
@@ -406,7 +413,7 @@ namespace AfterRound1.Api.Game
         }
 
         private TournamentAdminView AdminView(TournamentRow t, int entrants) =>
-            new(t.Id, t.Name, t.Status, t.Auto, t.OpensAt, t.StartsAt, t.EndsAt, t.EntryFee, t.MinPlayers, t.PrizeCharacterId, entrants, PotOf(t, entrants), t.CancelReason);
+            new(t.Id, t.Name, t.Status, t.Auto, t.OpensAt, t.StartsAt, t.EndsAt, t.EntryFee, t.MinPlayers, t.PrizeCharacterId, entrants, PotOf(t, entrants), t.CancelReason, t.BonusPrize);
 
         public TournamentAdminView Create(CreateTournamentRequest req, Player admin)
         {
@@ -422,7 +429,8 @@ namespace AfterRound1.Api.Game
             ValidPrize(req.PrizeCharacterId);
 
             var t = NewRow(string.IsNullOrWhiteSpace(req.Name) ? "Lagos Arena" : req.Name.Trim()[..Math.Min(60, req.Name.Trim().Length)], starts, minutes, fee,
-                req.PrizeCharacterId is { Length: > 0 } ? req.PrizeCharacterId : null, Math.Clamp(req.MinPlayers ?? _o.MinPlayers, 2, 64), auto: false, admin.Id);
+                req.PrizeCharacterId is { Length: > 0 } ? req.PrizeCharacterId : null, Math.Clamp(req.MinPlayers ?? _o.MinPlayers, 2, 64), auto: false, admin.Id,
+                Math.Clamp(req.BonusPrize ?? 0, 0, MaxBonus));
             if (Overlapping(t) is { } other)
             {
                 throw new ApiException("TOURNAMENT_OVERLAP", $"\"{other.Name}\" runs then. One tournament at a time.", 409);
@@ -467,6 +475,7 @@ namespace AfterRound1.Api.Game
                 Minutes = Math.Clamp(s.Minutes, 5, 120),
                 EntryFee = Math.Clamp(s.EntryFee, 0, 1_000_000),
                 MinPlayers = Math.Clamp(s.MinPlayers, 2, 64),
+                BonusPrize = Math.Clamp(s.BonusPrize, 0, MaxBonus),
                 PrizeCharacterId = s.PrizeCharacterId is { Length: > 0 } ? s.PrizeCharacterId : null,
             };
             _settings.Set(DailySettingsKey, System.Text.Json.JsonSerializer.Serialize(saved));
@@ -499,7 +508,9 @@ namespace AfterRound1.Api.Game
                 }
                 else
                 {
-                    _db.Tx(ctx => ctx.Tournaments.Where(t => t.Id == next.Id).ExecuteUpdate(u => u.SetProperty(t => t.PrizeCharacterId, saved.PrizeCharacterId)));
+                    // People entered on its terms: only the prize character changes, and the bonus only goes up.
+                    _db.Tx(ctx => ctx.Tournaments.Where(t => t.Id == next.Id).ExecuteUpdate(u => u.SetProperty(t => t.PrizeCharacterId, saved.PrizeCharacterId)
+                        .SetProperty(t => t.BonusPrize, Math.Max(next.BonusPrize, saved.BonusPrize))));
                 }
 
                 Changed(next.Id);
@@ -513,25 +524,60 @@ namespace AfterRound1.Api.Game
         public TournamentAdminView Update(string id, UpdateTournamentRequest req)
         {
             var t = Require(id);
-            if (t.Status != TournamentStatus.Scheduled)
+            var running = t.Status == TournamentStatus.Running;
+            if (t.Status != TournamentStatus.Scheduled && !running)
             {
-                throw new ApiException("TOURNAMENT_STARTED", "Only a tournament that hasn't started can be changed.", 409);
+                throw new ApiException("TOURNAMENT_OVER", "That tournament is over: it can't be changed.", 409);
             }
 
             ValidPrize(req.PrizeCharacterId);
             var entrants = _db.Read(ctx => ctx.TournamentEntries.Count(e => e.TournamentId == id));
-            if (entrants > 0 && ((req.EntryFee is { } f && f != t.EntryFee) || (req.Minutes is { } m && t.StartsAt.AddMinutes(m) != t.EndsAt)))
+            var minutes = (int)Math.Round((t.EndsAt - t.StartsAt).TotalMinutes);
+            var feeChange = req.EntryFee is { } f && f != t.EntryFee;
+            var lengthChange = req.Minutes is { } m && m != minutes;
+            var startChange = req.StartsAt is { } s && s != t.StartsAt;
+            var bonus = Math.Clamp(req.BonusPrize ?? t.BonusPrize, 0, MaxBonus);
+            if (running && (feeChange || lengthChange || startChange || (req.MinPlayers is { } mp && mp != t.MinPlayers)))
             {
-                throw new ApiException("TOURNAMENT_HAS_ENTRANTS", "People have entered at this fee and length: only the name, prize and minimum players can change now.", 409);
+                throw new ApiException("TOURNAMENT_STARTED", "It's running: only the name, the prize character and the bonus prize (upwards) can change.", 409);
+            }
+
+            if (running && bonus < t.BonusPrize)
+            {
+                throw new ApiException("BONUS_ONLY_UP", "It's running: the bonus prize can only go up.", 409);
+            }
+
+            if (entrants > 0 && (feeChange || lengthChange || startChange))
+            {
+                throw new ApiException("TOURNAMENT_HAS_ENTRANTS", "People entered at this fee, start and length: those stay. The name, prize character, bonus prize and minimum players can still change.", 409);
+            }
+
+            var starts = req.StartsAt ?? t.StartsAt;
+            if (startChange && starts < _clock.UtcNow.AddMinutes(1))
+            {
+                throw new ApiException("STARTS_IN_PAST", "Pick a start at least a minute from now.");
             }
 
             var name = string.IsNullOrWhiteSpace(req.Name) ? t.Name : req.Name.Trim()[..Math.Min(60, req.Name.Trim().Length)];
             var prize = req.PrizeCharacterId is null ? t.PrizeCharacterId : req.PrizeCharacterId.Length > 0 ? req.PrizeCharacterId : null;
             var fee = Math.Clamp(req.EntryFee ?? t.EntryFee, 0, 1_000_000);
-            var ends = req.Minutes is { } mins ? t.StartsAt.AddMinutes(Math.Clamp(mins, 5, 120)) : t.EndsAt;
+            var ends = starts.AddMinutes(Math.Clamp(req.Minutes ?? minutes, 5, 120));
+            var opens = starts.AddMinutes(-Math.Max(0, _o.RegistrationOpensMinutesBefore));
+            opens = startChange ? (opens < _clock.UtcNow ? _clock.UtcNow : opens) : t.OpensAt;
             var min = Math.Clamp(req.MinPlayers ?? t.MinPlayers, 2, 64);
+            if ((startChange || lengthChange) && Overlapping(new TournamentRow { Id = t.Id, Name = t.Name, OpensAt = opens, StartsAt = starts, EndsAt = ends }) is { } other)
+            {
+                throw new ApiException("TOURNAMENT_OVERLAP", $"\"{other.Name}\" runs then. One tournament at a time.", 409);
+            }
+
             _db.Tx(ctx => ctx.Tournaments.Where(x => x.Id == id).ExecuteUpdate(u => u.SetProperty(x => x.Name, name).SetProperty(x => x.PrizeCharacterId, prize)
-                .SetProperty(x => x.EntryFee, fee).SetProperty(x => x.EndsAt, ends).SetProperty(x => x.MinPlayers, min)));
+                .SetProperty(x => x.EntryFee, fee).SetProperty(x => x.StartsAt, starts).SetProperty(x => x.OpensAt, opens).SetProperty(x => x.EndsAt, ends)
+                .SetProperty(x => x.MinPlayers, min).SetProperty(x => x.BonusPrize, bonus)));
+            if (bonus > t.BonusPrize)
+            {
+                _chat.System(id, $"💰 The organisers added {bonus - t.BonusPrize:N0} coins to the pot!");
+            }
+
             Changed(id);
             return AdminView(Require(id), entrants);
         }
@@ -555,7 +601,10 @@ namespace AfterRound1.Api.Game
             CallOff(t, reason);
         }
 
-        private TournamentRow NewRow(string name, DateTimeOffset starts, int minutes, long fee, string? prize, int minPlayers, bool auto, string? by)
+        /// <summary>The most an admin can add to a pot (a typo guard).</summary>
+        public const long MaxBonus = 10_000_000;
+
+        private TournamentRow NewRow(string name, DateTimeOffset starts, int minutes, long fee, string? prize, int minPlayers, bool auto, string? by, long bonus = 0)
         {
             var opens = starts.AddMinutes(-Math.Max(0, _o.RegistrationOpensMinutesBefore));
             return new TournamentRow
@@ -566,6 +615,7 @@ namespace AfterRound1.Api.Game
                 StartsAt = starts,
                 EndsAt = starts.AddMinutes(minutes),
                 EntryFee = fee,
+                BonusPrize = bonus,
                 MinPlayers = minPlayers,
                 PrizeCharacterId = prize,
                 Auto = auto,
@@ -647,7 +697,7 @@ namespace AfterRound1.Api.Game
             }
 
             var day = (next + Lagos).ToString("ddd d MMM", System.Globalization.CultureInfo.InvariantCulture);
-            var t = NewRow($"Lagos Nights Arena · {day}", next, daily.Minutes, daily.EntryFee, daily.PrizeCharacterId, daily.MinPlayers, auto: true, null);
+            var t = NewRow($"Lagos Nights Arena · {day}", next, daily.Minutes, daily.EntryFee, daily.PrizeCharacterId, daily.MinPlayers, auto: true, null, daily.BonusPrize);
             if (Overlapping(t) is not null)
             {
                 return; // an admin's tournament runs then

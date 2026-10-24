@@ -747,6 +747,8 @@ export interface TournamentView {
   entrants: number;
   minPlayers: number;
   pot: number;
+  /** Coins the organisers added to the pot on top of the entry fees. */
+  bonusPrize?: number;
   prizes: number[];
   leaderboardBonus: number[];
   prizeCharacter?: { id: string; name: string; assetUrl?: string | null; description: string } | null;

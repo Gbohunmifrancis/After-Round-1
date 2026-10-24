@@ -252,6 +252,46 @@ public class TournamentTests : IClassFixture<TournamentFactory>
     }
 
     [Fact]
+    public async Task The_organisers_can_add_a_bonus_to_the_pot_and_edit_within_the_rules()
+    {
+        var id = await NewTournament(fee: 20);
+        var admin = await _factory.AdminAsync();
+        var players = new List<HttpClient>();
+        for (var i = 0; i < 3; i++)
+        {
+            var (c, _) = await LagosAsync($"Bonus {i}");
+            (await c.PostAsync($"/api/v1/tournaments/{id}/join", null)).EnsureSuccessStatusCode();
+            players.Add(c);
+        }
+
+        // People entered at this fee and start: those stay; the bonus, name and minimum can change.
+        Assert.Equal("TOURNAMENT_HAS_ENTRANTS", await TestAuth.CodeOf(await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{id}", new { entryFee = 30 })));
+        Assert.Equal("TOURNAMENT_HAS_ENTRANTS", await TestAuth.CodeOf(await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{id}", new { startsAt = DateTimeOffset.UtcNow.AddHours(3) })));
+        (await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{id}", new { bonusPrize = 500, name = "Big Pot Arena" })).EnsureSuccessStatusCode();
+        var view = await Current(players[0]);
+        Assert.Equal(3 * 20 + 500, view.GetProperty("pot").GetInt64());
+        Assert.Equal(500, view.GetProperty("bonusPrize").GetInt64());
+        Assert.Equal("Big Pot Arena", view.GetProperty("name").GetString());
+        Assert.Contains(view.GetProperty("chat").EnumerateArray(), m => m.GetProperty("text").GetString()!.Contains("added 500 coins"));
+
+        // Running: the bonus only goes up.
+        await StartNow(id);
+        Assert.Equal("BONUS_ONLY_UP", await TestAuth.CodeOf(await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{id}", new { bonusPrize = 100 })));
+        Assert.Equal("TOURNAMENT_STARTED", await TestAuth.CodeOf(await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{id}", new { minPlayers = 9 })));
+        (await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{id}", new { bonusPrize = 800 })).EnsureSuccessStatusCode();
+        Assert.Equal(3 * 20 + 800, (await Current(players[0])).GetProperty("pot").GetInt64());
+
+        // Nobody entered yet: the start, length and fee can move too.
+        var fresh = await NewTournament(fee: 10);
+        var later = DateTimeOffset.UtcNow.AddHours(4);
+        (await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{fresh}", new { startsAt = later, minutes = 30, entryFee = 25 })).EnsureSuccessStatusCode();
+        var moved = Service.Require(fresh);
+        Assert.Equal(25, moved.EntryFee);
+        Assert.InRange((moved.StartsAt - later).Duration().TotalSeconds, 0, 1);
+        Assert.Equal(TimeSpan.FromMinutes(30), moved.EndsAt - moved.StartsAt);
+    }
+
+    [Fact]
     public async Task The_chat_is_for_entrants_one_message_every_30s_no_links_and_messages_fade()
     {
         var id = await NewTournament(fee: 0);

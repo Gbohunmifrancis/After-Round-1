@@ -410,6 +410,8 @@ export interface AdminTournament {
   entrants: number;
   pot: number;
   cancelReason?: string | null;
+  /** Coins the organisers add on top of the entry fees (part of the pot). */
+  bonusPrize: number;
 }
 
 /** The daily tournament's settings (the server makes the next one from them). startLagos: "HH:mm", Lagos time. */
@@ -420,15 +422,16 @@ export interface TournamentDaily {
   entryFee: number;
   prizeCharacterId?: string | null;
   minPlayers: number;
+  bonusPrize: number;
 }
 
 export const admin = {
   tournaments: () => request<AdminTournament[]>("/tournaments"),
   tournamentDaily: () => request<TournamentDaily>("/tournaments/daily"),
   setTournamentDaily: (body: TournamentDaily) => request<TournamentDaily>("/tournaments/daily", json("PUT", body)),
-  updateTournament: (id: string, body: { name?: string; prizeCharacterId?: string; entryFee?: number; minutes?: number; minPlayers?: number }) =>
+  updateTournament: (id: string, body: { name?: string; prizeCharacterId?: string; entryFee?: number; minutes?: number; minPlayers?: number; bonusPrize?: number; startsAt?: string }) =>
     request<AdminTournament>(`/tournaments/${encodeURIComponent(id)}`, json("PUT", body)),
-  createTournament: (body: { name: string; startsAt: string; minutes: number; entryFee: number; prizeCharacterId?: string | null; minPlayers: number }) =>
+  createTournament: (body: { name: string; startsAt: string; minutes: number; entryFee: number; prizeCharacterId?: string | null; minPlayers: number; bonusPrize: number }) =>
     request<AdminTournament>("/tournaments", json("POST", body)),
   cancelTournament: (id: string, reason: string) => request<AdminTournament[]>(`/tournaments/${encodeURIComponent(id)}/cancel`, json("POST", { reason })),
   errors: (source: string, period: string, lagos: boolean) => request<ErrorsView>(`/errors${qs({ source, period, lagos: lagos || undefined })}`),

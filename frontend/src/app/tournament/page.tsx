@@ -199,7 +199,8 @@ export default function TournamentPage() {
           )}
 
           <p className="mt-2 text-center text-[11px] font-bold text-muted">
-            Entry {t.entryFee > 0 ? `${fmtInt(t.entryFee)} coins` : "free"} · pot {fmtInt(t.pot)} · random 1v1s, first to {t.scoreTarget}, {t.matchMinutes}-min clock · win {t.winPoints} pts, draw {t.drawPoints}
+            Entry {t.entryFee > 0 ? `${fmtInt(t.entryFee)} coins` : "free"} · pot {fmtInt(t.pot)}
+            {t.bonusPrize ? ` (incl. ${fmtInt(t.bonusPrize)} bonus)` : ""} · random 1v1s, first to {t.scoreTarget}, {t.matchMinutes}-min clock · win {t.winPoints} pts, draw {t.drawPoints}
           </p>
 
           <div className="mt-3">

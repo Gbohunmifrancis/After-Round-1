@@ -2791,6 +2791,10 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("auto");
 
+                    b.Property<long>("BonusPrize")
+                        .HasColumnType("bigint")
+                        .HasColumnName("bonus_prize");
+
                     b.Property<string>("CancelReason")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")

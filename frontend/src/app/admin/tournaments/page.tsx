@@ -34,6 +34,7 @@ export default function TournamentsPage() {
   const [fee, setFee] = useState(100);
   const [minPlayers, setMinPlayers] = useState(4);
   const [prize, setPrize] = useState("");
+  const [bonus, setBonus] = useState(0);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -46,7 +47,7 @@ export default function TournamentsPage() {
   async function create() {
     setBusy(true);
     try {
-      const t = await admin.createTournament({ name, startsAt: new Date(startsAt).toISOString(), minutes, entryFee: fee, prizeCharacterId: prize || null, minPlayers });
+      const t = await admin.createTournament({ name, startsAt: new Date(startsAt).toISOString(), minutes, entryFee: fee, prizeCharacterId: prize || null, minPlayers, bonusPrize: bonus });
       toast(`${t.name} is scheduled. Entries open ${fmtTime(t.opensAt)}.`);
       list.reload();
     } catch (e) {
@@ -129,6 +130,12 @@ export default function TournamentsPage() {
             ))}
           </select>
         </div>
+        <div>
+          <Label htmlFor="t-bonus" hint="coins you add to the pot">
+            Bonus prize
+          </Label>
+          <input id="t-bonus" type="number" min={0} className="field w-full" value={bonus} onChange={(e) => setBonus(Number(e.target.value))} />
+        </div>
         <div className="sm:col-span-2 lg:col-span-3">
           <button className="btn3d" disabled={busy || !name.trim() || !startsAt} aria-busy={busy} onClick={() => void create()}>
             Schedule tournament
@@ -153,12 +160,13 @@ export default function TournamentsPage() {
                   {t.name} {t.auto && <span className="chip !py-0 text-[10px]">daily</span>}
                 </div>
                 <div className="text-xs text-muted">
-                  {fmtTime(t.startsAt)} → {fmtTime(t.endsAt)} · fee <Coins value={t.entryFee} size={12} /> · {t.entrants} entrants · pot <Coins value={t.pot} size={12} /> · prize {prizeName(t.prizeCharacterId)}
+                  {fmtTime(t.startsAt)} → {fmtTime(t.endsAt)} · fee <Coins value={t.entryFee} size={12} /> · {t.entrants} entrants · pot <Coins value={t.pot} size={12} />
+                  {t.bonusPrize > 0 ? <> (incl. <Coins value={t.bonusPrize} size={12} /> bonus)</> : null} · prize {prizeName(t.prizeCharacterId)}
                 </div>
                 {t.cancelReason && <div className="text-xs text-coral">{t.cancelReason}</div>}
               </div>
               <span className={`text-xs font-black ${STATUS_TONE[t.status]}`}>{t.status}</span>
-              {t.status === "Scheduled" && <EditTournament t={t} characters={characters} onSaved={list.reload} />}
+              {(t.status === "Scheduled" || t.status === "Running") && <EditTournament t={t} characters={characters} onSaved={list.reload} />}
               {(t.status === "Scheduled" || t.status === "Running") && (
                 <button className="btn3d sm coral" onClick={() => void cancel(t)}>
                   Call off
@@ -207,7 +215,13 @@ function DailyPanel({ characters, onSaved }: { characters: CatalogItemView[]; on
         </div>
         <Toggle on={d.enabled} onChange={(on) => set({ enabled: on })} label="Daily tournament on" />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div>
+          <Label htmlFor="d-bonus" hint="coins you add">
+            Bonus prize
+          </Label>
+          <input id="d-bonus" type="number" min={0} className="field w-full" value={d.bonusPrize ?? 0} onChange={(e) => set({ bonusPrize: Number(e.target.value) })} />
+        </div>
         <div>
           <Label htmlFor="d-start" hint="Lagos time">
             Starts at
@@ -252,26 +266,47 @@ function DailyPanel({ characters, onSaved }: { characters: CatalogItemView[]; on
   );
 }
 
-/** Name, prize and (while nobody has entered) the fee of a tournament that hasn't started. */
+/** A datetime-local value for a moment, on the admin's own clock. */
+function toLocalInput(iso: string): string {
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+/**
+ * Change a tournament. Before it starts: everything (its start, length and fee only while nobody has entered). While it runs: the name,
+ * the prize character, and the bonus prize upwards.
+ */
 function EditTournament({ t, characters, onSaved }: { t: AdminTournament; characters: CatalogItemView[]; onSaved: () => void }) {
   const { toast } = useAdmin();
+  const running = t.status === "Running";
+  const locked = running || t.entrants > 0; // start, length and fee
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(t.name);
   const [prize, setPrize] = useState(t.prizeCharacterId ?? "");
   const [fee, setFee] = useState(t.entryFee);
+  const [bonus, setBonus] = useState(t.bonusPrize ?? 0);
+  const [startsAt, setStartsAt] = useState(() => toLocalInput(t.startsAt));
+  const [minutes, setMinutes] = useState(() => Math.round((Date.parse(t.endsAt) - Date.parse(t.startsAt)) / 60_000));
+  const [minPlayers, setMinPlayers] = useState(t.minPlayers);
   const [busy, setBusy] = useState(false);
   if (!open)
     return (
       <button className="btn3d sm dark" onClick={() => setOpen(true)}>
-        Edit
+        {running ? "Edit / add to pot" : "Edit"}
       </button>
     );
 
   async function save() {
     setBusy(true);
     try {
-      await admin.updateTournament(t.id, { name, prizeCharacterId: prize, ...(t.entrants === 0 ? { entryFee: fee } : {}) });
-      toast(`${name} updated.`);
+      await admin.updateTournament(t.id, {
+        name,
+        prizeCharacterId: prize,
+        bonusPrize: bonus,
+        ...(running ? {} : { minPlayers }),
+        ...(locked ? {} : { entryFee: fee, minutes, startsAt: new Date(startsAt).toISOString() }),
+      });
+      toast(`${name} updated.${bonus > (t.bonusPrize ?? 0) ? ` Pot +${(bonus - (t.bonusPrize ?? 0)).toLocaleString()} coins.` : ""}`);
       setOpen(false);
       onSaved();
     } catch (e) {
@@ -282,32 +317,55 @@ function EditTournament({ t, characters, onSaved }: { t: AdminTournament; charac
   }
 
   return (
-    <div className="flex w-full flex-wrap items-end gap-2">
-      <input aria-label="Name" className="field min-w-40 flex-1" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
-      <select aria-label="Prize character" className="field min-w-40 flex-1" value={prize} onChange={(e) => setPrize(e.target.value)}>
-        <option value="">No prize character</option>
-        {characters.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-      </select>
-      <input
-        aria-label="Entry fee"
-        type="number"
-        min={0}
-        className="field w-28"
-        value={fee}
-        disabled={t.entrants > 0}
-        title={t.entrants > 0 ? "People have entered at this fee" : undefined}
-        onChange={(e) => setFee(Number(e.target.value))}
-      />
-      <button className="btn3d sm" disabled={busy || !name.trim()} aria-busy={busy} onClick={() => void save()}>
-        Save
-      </button>
-      <button className="btn btn-ghost sm" onClick={() => setOpen(false)}>
-        Close
-      </button>
+    <div className="grid w-full gap-2 rounded-2xl bg-ink-deep/60 p-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div>
+        <Label htmlFor={`e-name-${t.id}`}>Name</Label>
+        <input id={`e-name-${t.id}`} className="field w-full" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+      </div>
+      <div>
+        <Label htmlFor={`e-prize-${t.id}`}>Prize character</Label>
+        <select id={`e-prize-${t.id}`} className="field w-full" value={prize} onChange={(e) => setPrize(e.target.value)}>
+          <option value="">None</option>
+          {characters.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+              {c.powers?.length ? " (powers)" : ""}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <Label htmlFor={`e-bonus-${t.id}`} hint={running ? "can only go up now" : "coins added to the pot"}>
+          Bonus prize
+        </Label>
+        <input id={`e-bonus-${t.id}`} type="number" min={running ? t.bonusPrize : 0} className="field w-full" value={bonus} onChange={(e) => setBonus(Number(e.target.value))} />
+      </div>
+      <div>
+        <Label htmlFor={`e-min-${t.id}`}>Minimum players</Label>
+        <input id={`e-min-${t.id}`} type="number" min={2} max={64} className="field w-full" value={minPlayers} disabled={running} onChange={(e) => setMinPlayers(Number(e.target.value))} />
+      </div>
+      <div>
+        <Label htmlFor={`e-start-${t.id}`} hint={locked ? "fixed: people have entered" : "your local time"}>
+          Starts
+        </Label>
+        <input id={`e-start-${t.id}`} type="datetime-local" className="field w-full" value={startsAt} disabled={locked} onChange={(e) => setStartsAt(e.target.value)} />
+      </div>
+      <div>
+        <Label htmlFor={`e-minutes-${t.id}`}>Minutes</Label>
+        <input id={`e-minutes-${t.id}`} type="number" min={5} max={120} className="field w-full" value={minutes} disabled={locked} onChange={(e) => setMinutes(Number(e.target.value))} />
+      </div>
+      <div>
+        <Label htmlFor={`e-fee-${t.id}`}>Entry fee</Label>
+        <input id={`e-fee-${t.id}`} type="number" min={0} className="field w-full" value={fee} disabled={locked} onChange={(e) => setFee(Number(e.target.value))} />
+      </div>
+      <div className="flex items-end gap-2">
+        <button className="btn3d sm" disabled={busy || !name.trim()} aria-busy={busy} onClick={() => void save()}>
+          Save
+        </button>
+        <button className="btn btn-ghost sm" onClick={() => setOpen(false)}>
+          Close
+        </button>
+      </div>
     </div>
   );
 }
