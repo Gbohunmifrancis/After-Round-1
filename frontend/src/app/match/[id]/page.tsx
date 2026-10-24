@@ -737,7 +737,6 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
               flat
             ) : (
               <TableScene
-                close={vatar}
                 room={me?.equippedRoomTheme}
                 theme={roomLook.theme}
                 roomArt={roomLook.art}
