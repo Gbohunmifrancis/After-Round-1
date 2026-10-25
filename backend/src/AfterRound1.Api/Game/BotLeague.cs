@@ -10,7 +10,8 @@ namespace AfterRound1.Api.Game;
 public sealed class BotLeagueOptions
 {
     public const string Section = "BotLeague";
-    public bool Enabled { get; set; } = true;
+    /// <summary>Off: bots stopped earning Round Points and keep the totals they had (BotLeague__Enabled=true brings the bot games back).</summary>
+    public bool Enabled { get; set; }
     /// <summary>About how often a bot game is played (each wait is jittered ±50%).</summary>
     public double IntervalMinutes { get; set; } = 20;
     /// <summary>Round wins a bot needs to take the game.</summary>

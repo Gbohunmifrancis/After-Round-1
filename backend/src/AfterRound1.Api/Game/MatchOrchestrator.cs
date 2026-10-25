@@ -1998,6 +1998,12 @@ public sealed partial class MatchOrchestrator
     /// <param name="faucet">False for the Lagos Life welcome rewards: their coins are paid in full, even against the computer.</param>
     private void Reward(MatchState s, string playerId, string label, Currency currency, long amount, string reason, string idempotencyKey, bool faucet = true)
     {
+        // Bots no longer earn Round Points (round hits, wins, streaks): their totals stay where they are, so the leaderboard is people's.
+        if (currency == Currency.RoundPoints && s.FindPlayer(playerId) is { IsBot: true })
+        {
+            return;
+        }
+
         if (currency == Currency.GameCoins && faucet)
         {
             // Lagos Life players: half coins against people, none from the computer (Economy/LagosLife.cs).
