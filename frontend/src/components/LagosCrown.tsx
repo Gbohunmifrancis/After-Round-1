@@ -137,6 +137,7 @@ export function LagosCrownBanner({ crown }: { crown: LagosCrownView | null }) {
         Be number one on the Lagos Life board when the week ends and {prize.name} is yours free
         {prize.owned ? ` (you have them already, so the crown pays ${crown.repeatWinnerCoins.toLocaleString("en-NG")} coins)` : ""}. Only Round Points from matches
         against real players count, at least {crown.minScore.toLocaleString("en-NG")} to win. Bots don&apos;t count.
+        {crown.secondCoins ? ` Finish 2nd for ${crown.secondCoins.toLocaleString("en-NG")} coins${crown.thirdCoins ? `, 3rd for ${crown.thirdCoins.toLocaleString("en-NG")}` : ""}.` : ""}
       </p>
 
       {crown.winners.length > 0 && (

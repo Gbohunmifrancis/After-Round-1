@@ -467,6 +467,8 @@ public static class ApiEndpoints
                 endsAt = week.End,
                 minScore = lagos.Options.CrownMinWeeklyScore,
                 repeatWinnerCoins = lagos.Options.CrownRepeatWinnerCoins,
+                secondCoins = lagos.Options.CrownSecondCoins,
+                thirdCoins = lagos.Options.CrownThirdCoins,
                 prize = crown is null ? null : new
                 {
                     itemId = crown.Id,

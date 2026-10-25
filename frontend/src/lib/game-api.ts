@@ -228,6 +228,9 @@ export interface LagosCrownView {
   endsAt: string;
   minScore: number;
   repeatWinnerCoins: number;
+  /** Consolation coins for the week's 2nd and 3rd (older servers leave them out). */
+  secondCoins?: number;
+  thirdCoins?: number;
   prize: {
     itemId: string;
     name: string;

@@ -466,7 +466,8 @@ public class VatarTests : IClassFixture<VatarFactory>
 
         // A week: the champion's points against people count; computer points don't.
         var economy = _factory.Services.GetRequiredService<AfterRound1.Api.Economy.EconomyService>();
-        var start = DateTimeOffset.UtcNow.AddMinutes(-1);
+        // The week starts just now, so other tests' points (the podium test's) aren't in it.
+        var start = DateTimeOffset.UtcNow.AddMilliseconds(-1);
         var week = $"T-{Guid.NewGuid():N}"[..12];
         economy.Post(champId, AfterRound1.Api.Domain.Currency.RoundPoints, 5_000_000, "reward_match_win", "match", "m1", $"{week}:a");
         economy.Post(champId, AfterRound1.Api.Domain.Currency.RoundPoints, 9_000_000, "reward_cpu_match_win", "match", "m2", $"{week}:b");
@@ -498,6 +499,47 @@ public class VatarTests : IClassFixture<VatarFactory>
         Assert.True(page.GetProperty("prize").GetProperty("owned").GetBoolean());
         Assert.Contains(page.GetProperty("winners").EnumerateArray(), w => w.GetProperty("week").GetString() == week);
         Assert.Equal(1_000, page.GetProperty("minScore").GetInt64());
+    }
+
+    [Fact]
+    public async Task Second_and_third_on_the_crown_board_get_consolation_coins_once()
+    {
+        var economy = _factory.Services.GetRequiredService<AfterRound1.Api.Economy.EconomyService>();
+        var crowns = _factory.Services.GetRequiredService<AfterRound1.Api.Economy.LagosCrownService>();
+        var players = new List<(HttpClient Client, string Id)>();
+        foreach (var name in new[] { "Podium One", "Podium Two", "Podium Three", "Podium Four" })
+        {
+            var (c, session) = await LagosAsync(NewVatarId(VatarMode.Live), name, VatarMode.Live);
+            players.Add((c, session.GetProperty("player").GetProperty("id").GetString()!));
+        }
+
+        var week = $"T-{Guid.NewGuid():N}"[..12];
+        var start = DateTimeOffset.UtcNow.AddMilliseconds(-1);
+        long[] scores = [40_000_000, 30_000_000, 20_000_000, 10_000_000];
+        for (var i = 0; i < 4; i++)
+        {
+            economy.Post(players[i].Id, AfterRound1.Api.Domain.Currency.RoundPoints, scores[i], "reward_match_win", "match", $"m{i}", $"{week}:{i}");
+        }
+
+        var before = new List<long>();
+        foreach (var p in players)
+        {
+            before.Add(await Coins(p.Client));
+        }
+
+        await Task.Delay(5);
+        var period = new AfterRound1.Api.Leaderboards.LeaderboardPeriod("weekly", week, start, DateTimeOffset.UtcNow);
+        Assert.Equal(players[0].Id, crowns.Crown(period)!.PlayerId);
+        Assert.Equal(before[1] + 5_000, await Coins(players[1].Client));
+        Assert.Equal(before[2] + 2_500, await Coins(players[2].Client));
+        Assert.Equal(before[3], await Coins(players[3].Client));
+
+        // The week is done: running it again pays nobody twice.
+        Assert.Null(crowns.Crown(period));
+        Assert.Equal(before[1] + 5_000, await Coins(players[1].Client));
+
+        var page = await players[1].Client.GetFromJsonAsync<JsonElement>("/api/v1/lagos/crown");
+        Assert.Equal((5_000L, 2_500L), (page.GetProperty("secondCoins").GetInt64(), page.GetProperty("thirdCoins").GetInt64()));
     }
 }
 

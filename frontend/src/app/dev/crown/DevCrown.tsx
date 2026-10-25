@@ -26,6 +26,8 @@ const sample: LagosCrownView = {
   endsAt: new Date(Date.now() + (2 * 24 + 5) * 3600_000).toISOString(),
   minScore: 1000,
   repeatWinnerCoins: 10000,
+  secondCoins: 5000,
+  thirdCoins: 2500,
   prize: {
     itemId: "char-ade-eko",
     name: "Adé Eko",

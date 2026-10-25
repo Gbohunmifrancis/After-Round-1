@@ -40,6 +40,11 @@ public sealed class LagosLifeOptions
     /// <summary>A winner who already owns the crown character gets these coins instead.</summary>
     public long CrownRepeatWinnerCoins { get; set; } = 10_000;
 
+    /// <summary>Consolation for the week's 2nd and 3rd on the crown board (same rules as the winner: at least the minimum score).</summary>
+    public long CrownSecondCoins { get; set; } = 5_000;
+
+    public long CrownThirdCoins { get; set; } = 2_500;
+
     /// <summary>
     /// Welcome games: a new Lagos Life player's first matches against the computer are against an easy bot (Chill) that calls its
     /// number after the player has called theirs, with the Oracle's Whisper on. So a first match is winnable, not a lesson in losing.
@@ -216,10 +221,13 @@ public sealed class LagosCrownService : BackgroundService
                 .ToList();
         });
 
-        var winner = ranked
+        var podium = ranked
             .Where(r => r.Score >= _lagos.Options.CrownMinWeeklyScore)
             .Select(r => (Row: r, Player: _store.Players.TryGetValue(r.PlayerId, out var p) ? p : null))
-            .FirstOrDefault(x => x.Player is { IsBot: false, IsVatarLive: true } p && !p.IsSuspendedAt(now));
+            .Where(x => x.Player is { IsBot: false, IsVatarLive: true } p && !p.IsSuspendedAt(now))
+            .Take(3)
+            .ToList();
+        var winner = podium.FirstOrDefault();
 
         // The week is marked done before anything is paid: if the award fails half-way it is logged (and can be granted by an admin),
         // never paid twice by the next run (a crown grant followed by the repeat-winner coins).
@@ -236,6 +244,29 @@ public sealed class LagosCrownService : BackgroundService
         else
         {
             _log.LogInformation("Lagos Life crown {Week}: nobody reached {Min} Round Points", week.Label, _lagos.Options.CrownMinWeeklyScore);
+        }
+
+        // 2nd and 3rd: consolation coins, once each (the ledger key), with a notice.
+        foreach (var (entry, place) in podium.Skip(1).Select((x, i) => (x, i + 2)))
+        {
+            var coins = place == 2 ? _lagos.Options.CrownSecondCoins : _lagos.Options.CrownThirdCoins;
+            if (entry.Player is not { } runner || coins <= 0)
+            {
+                continue;
+            }
+
+            try
+            {
+                _economy.Post(runner.Id, Currency.GameCoins, coins, "lagos_crown_place", "lagos_crown", week.Label, $"lagos-crown:{week.Label}:place{place}:{runner.Id}");
+                var name = _store.Catalog.GetValueOrDefault(LagosLifeEconomy.CrownItemId)?.Name ?? "the crown";
+                _notices.Add(runner.Id, "lagos_crown", place == 2 ? "2nd in Lagos Life this week!" : "3rd in Lagos Life this week!",
+                    $"Number {place} on the Lagos Life board for {week.Label}, so close to {name}! {coins:N0} Game Coins are yours. Go again this week.", LagosLifeEconomy.CrownItemId);
+                _log.LogInformation("Lagos Life crown {Week}: {Place} place {PlayerId} with {Score} Round Points ({Coins} coins)", week.Label, place, runner.Id, entry.Row.Score, coins);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Lagos Life crown {Week}: paying place {Place} to {PlayerId} failed", week.Label, place, runner.Id);
+            }
         }
 
         return result;
