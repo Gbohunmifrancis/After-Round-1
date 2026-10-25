@@ -24,7 +24,7 @@ const ROOMS: [string, string, string][] = [
 const SKINS = ["hand-classic", "hand-ankara-palm", "hand-benin-bronze", "hand-gold-palm", "hand-adire-indigo", "hand-nok-terracotta"];
 const COLORS = [palette.greenGlow, palette.yellow, palette.coral, palette.sky, "#c084fc", "#fb923c"];
 
-export function DevTable() {
+export function DevTable({ tilted = false }: { tilted?: boolean }) {
   const [room, setRoom] = useState(0);
   const [roomId, plate, theme] = ROOMS[room];
   const [players, setPlayers] = useState(4);
@@ -60,6 +60,7 @@ export function DevTable() {
     <div className="relative h-dvh w-full overflow-hidden bg-cover bg-center" style={{ backgroundImage: `url(/assets/generated/locations/${plate}.webp)` }}>
       <div className="absolute inset-0 flex items-center justify-center">
         <TableScene
+          tilted={tilted}
           room={roomId}
           theme={theme}
           phase={phase}

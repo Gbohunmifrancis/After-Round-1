@@ -46,6 +46,11 @@ export interface WorldState {
    * of reaching in from beyond the edge, so they read clearly at a small size.
    */
   close?: boolean;
+  /**
+   * Lagos Life's view: a lower camera so the table tilts away as if you sat at it, the waiting fists fully in the picture, the hands
+   * landing lifted a little towards you, a touch brighter and with a warm rim so they stand out on dark boards.
+   */
+  tilted?: boolean;
 }
 
 export interface WorldCallbacks {
@@ -103,6 +108,18 @@ export function boardLayout(n: number): { x: number; z: number; s: number }[] {
 }
 // Nearly top-down (the approved mockup): the board fills the view and every hand lies flat on it, cuff on the rim.
 const ELEV = THREE.MathUtils.degToRad(64);
+/** WorldState.tilted (Lagos Life): the camera's tilt, where the fists wait and lift, how they land, and how they are lit. */
+const TILT = {
+  elev: THREE.MathUtils.degToRad(50),
+  rIdle: TABLE_R + 0.45,
+  rLift: TABLE_R + 0.75,
+  yIdle: 0.75,
+  // Lying flat, a photo hand is seen at a slant from the lower camera; landed, it tips up by this much (radians) and floats this high.
+  landPitch: 0.25,
+  landLift: 0.3,
+  bright: 1.22,
+  rim: 0.32,
+};
 const LOOK = new THREE.Vector3(0, 0, 0.1);
 // Wrist distance from the middle: fists hover over the table's edge, wind up, and slam palm-down onto the board.
 const R_IDLE = TABLE_R + 0.9;
@@ -398,6 +415,7 @@ export class TableWorld {
     glow.renderOrder = 4;
     this.scene.add(hand.shadow, hand.root, glow);
     void this.handShadows.then((list) => !this.disposed && hand.setShadows(list));
+    if (this.state?.tilted) hand.setLook(TILT.bright, TILT.rim);
     return { spec, angle: 0, hand, glow, shownFingers: -1, skinKey: null, r: this.framesWhole() ? R_IDLE_NEAR : R_IDLE, y: Y_IDLE, pitch: 0.12 };
   }
 
@@ -426,9 +444,11 @@ export class TableWorld {
   // ---------------------------------------------------------------- state
 
   setState(s: WorldState) {
-    const reframe = !!s.close !== !!this.state?.close || this.framesWhole(s) !== this.framesWhole();
+    const reframe = !!s.close !== !!this.state?.close || !!s.tilted !== !!this.state?.tilted || this.framesWhole(s) !== this.framesWhole();
+    const relook = !!s.tilted !== !!this.state?.tilted;
     this.state = s;
     if (reframe) this.resize();
+    if (relook) for (const seat of this.seats.values()) seat.hand.setLook(s.tilted ? TILT.bright : 1, s.tilted ? TILT.rim : 0);
     if (this.ready) this.apply(s);
   }
 
@@ -580,6 +600,10 @@ export class TableWorld {
   }
 
   /** Whole-table framing: Lagos Life's small frame, and every group table (3+ players), so no hand or rim is ever cut off. */
+  private elev(s: WorldState | null = this.state) {
+    return s?.tilted ? TILT.elev : ELEV;
+  }
+
   private framesWhole(s: WorldState | null = this.state) {
     return !!s?.close || (s?.seats.length ?? 0) >= 3;
   }
@@ -602,7 +626,7 @@ export class TableWorld {
       const hf = Math.atan(Math.tan(vf) * this.camera.aspect);
       const half = 3.8;
       const dW = half / Math.tan(hf);
-      const dH = ((half + 0.1) * Math.sin(ELEV) + 0.2) / Math.tan(vf);
+      const dH = ((half + 0.1) * Math.sin(this.elev()) + 0.2) / Math.tan(vf);
       this.targetDist = Math.max(dW, dH, 9);
       this.targetLookZ = LOOK.z;
     }
@@ -648,7 +672,7 @@ export class TableWorld {
     const q = new THREE.Vector3();
     const fits = (d: number, lz: number) => {
       look.set(LOOK.x, LOOK.y, lz);
-      cam.position.set(look.x, look.y + d * Math.sin(ELEV), look.z + d * Math.cos(ELEV));
+      cam.position.set(look.x, look.y + d * Math.sin(this.elev()), look.z + d * Math.cos(this.elev()));
       cam.lookAt(look);
       cam.updateMatrixWorld();
       return pts.every(({ p, lx, ly }) => {
@@ -701,7 +725,7 @@ export class TableWorld {
     const sway = reduced ? 0 : Math.sin(t * 0.35) * 0.18;
     const px = reduced ? 0 : this.parallax.x * 0.35;
     const py = reduced ? 0 : this.parallax.y * 0.2;
-    this.camera.position.set(look.x + sway + px, look.y + this.dist * Math.sin(ELEV) + py, look.z + this.dist * Math.cos(ELEV));
+    this.camera.position.set(look.x + sway + px, look.y + this.dist * Math.sin(this.elev()) + py, look.z + this.dist * Math.cos(this.elev()));
     if (this.shake > 0 && !reduced) {
       const a = this.shake * 0.18;
       this.camera.position.x += (Math.random() - 0.5) * a;
@@ -755,10 +779,13 @@ export class TableWorld {
     const beat = Math.sin(t * Math.PI * 2 * (1000 / (s.beatMs ?? BEAT_MS)) / 2);
     // Whole-table view (Lagos Life, group tables): the fists wait on the rim, in the picture; otherwise they hover just beyond the edge.
     const near = this.framesWhole(s);
-    const rIdle = near ? R_IDLE_NEAR : R_IDLE;
-    const rLift = near ? R_LIFT_NEAR : R_LIFT;
+    const rIdle = near ? R_IDLE_NEAR : s.tilted ? TILT.rIdle : R_IDLE;
+    const rLift = near ? R_LIFT_NEAR : s.tilted ? TILT.rLift : R_LIFT;
+    const yIdle = s.tilted ? TILT.yIdle : Y_IDLE;
+    const landPitch = s.tilted ? TILT.landPitch : 0;
+    const landY = Y_IMPACT + (s.tilted ? TILT.landLift : 0);
     // waiting: a fist hovering over the edge, bouncing lightly to the beat
-    const idle = { r: rIdle, y: Y_IDLE + (s.reducedMotion ? 0 : beat * 0.12), pitch: 0.12, sx: 1, sy: 1, sz: 1, fingers: 0, dim: 0, glow: seat.spec.locked ? 0.55 : 0, glowColor: seat.spec.color, inner: 0 };
+    const idle = { r: rIdle, y: yIdle + (s.reducedMotion ? 0 : beat * 0.12), pitch: 0.12, sx: 1, sy: 1, sz: 1, fingers: 0, dim: 0, glow: seat.spec.locked ? 0.55 : 0, glowColor: seat.spec.color, inner: 0 };
     const rv = s.reveal;
     if (!rv || this.revealKey !== rv.key) return idle;
     const el = now - this.revealStart;
@@ -768,7 +795,7 @@ export class TableWorld {
       // anticipation: lift and cock the wrist
       const k = easeOut(clamp01(el / T_SET));
       pose.r = lerp(rIdle, rLift, k);
-      pose.y = lerp(Y_IDLE, Y_LIFT, k);
+      pose.y = lerp(yIdle, Y_LIFT, k);
       pose.pitch = lerp(0.12, 0.35, k);
     } else if (el < T_DROP) {
       const k = easeOut(clamp01((el - T_SET) / (T_DROP - T_SET)));
@@ -779,14 +806,14 @@ export class TableWorld {
       // the drop: fast, stretched
       const k = easeIn(clamp01((el - T_DROP) / (T_IMPACT - T_DROP)));
       pose.r = lerp(rLift, R_IMPACT, k);
-      pose.y = lerp(Y_LIFT + 0.4, Y_IMPACT, k);
-      pose.pitch = lerp(0.35, 0, k);
+      pose.y = lerp(Y_LIFT + 0.4, landY, k);
+      pose.pitch = lerp(0.35, landPitch, k);
       pose.sz = lerp(1, 1.06, k);
     } else {
       // landed palm-down: squash, then the fingers unfold to show the count
       pose.r = R_IMPACT;
-      pose.y = Y_IMPACT;
-      pose.pitch = 0;
+      pose.y = landY;
+      pose.pitch = landPitch;
       pose.fingers = el - T_IMPACT > 60 ? fingers : 0;
       const sq = clamp01((el - T_IMPACT) / 260);
       const spring = Math.exp(-sq * 5) * Math.cos(sq * 14);
@@ -800,7 +827,7 @@ export class TableWorld {
           pose.inner = 0.6 + Math.sin(t * 6) * 0.3;
           pose.glow = 0.75 + Math.sin(t * 6) * 0.2;
           pose.glowColor = "#2ed38f";
-          pose.y = Y_IMPACT + (s.reducedMotion ? 0 : Math.abs(Math.sin(t * 5)) * 0.25);
+          pose.y = landY + (s.reducedMotion ? 0 : Math.abs(Math.sin(t * 5)) * 0.25);
         } else if (rv.winners.length > 0) {
           // everyone else fades and slides gently back
           pose.dim = k;

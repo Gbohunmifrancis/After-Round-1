@@ -53,6 +53,8 @@ interface Props {
   roomArt?: { table?: string; band?: string };
   /** A small frame (Lagos Life): the whole board and the fists on its rim in view, with only a light fade at the sides. */
   close?: boolean;
+  /** Lagos Life's view: the table tilted away, the hands lifted, brighter and rimmed, a thin side fade (TableWorld's WorldState.tilted). */
+  tilted?: boolean;
 }
 
 const FADE_MASK = "linear-gradient(to bottom, transparent 0, #000 10%, #000 86%, transparent 100%), linear-gradient(to right, transparent 0, #000 6%, #000 94%, transparent 100%)";
@@ -129,14 +131,15 @@ export function TableScene(props: Props) {
       theme: props.theme ?? undefined,
       roomArt: props.roomArt,
       close: props.close,
+      tilted: props.tilted,
     });
-  }, [phase, tokenStates, selected, interactive, seats, reveal, reducedMotion, props.beatMs, props.room, props.theme, props.roomArt, props.close]);
+  }, [phase, tokenStates, selected, interactive, seats, reveal, reducedMotion, props.beatMs, props.room, props.theme, props.roomArt, props.close, props.tilted]);
 
   if (!webgl || failed) return <>{fallback}</>;
 
-  // The whole table is framed in Lagos Life and at group tables (TableWorld): only a thin feather at the edges. Nothing is drawn over
+  // Lagos Life's tilted view and the whole-table framing of group tables: only a thin feather at the edges. Nothing is drawn over
   // the board (no name tags, avatars or totals): the hands and the numbers are the whole picture.
-  const whole = !!props.close || seats.length >= 3;
+  const whole = !!props.close || !!props.tilted || seats.length >= 3;
 
   return (
     <div ref={container} className="relative mx-auto aspect-[1/0.92] w-full max-w-[760px] touch-manipulation select-none">

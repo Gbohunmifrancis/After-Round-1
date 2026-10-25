@@ -23,6 +23,28 @@ const geo = (() => {
   return g;
 })();
 
+/** The shadow outlines filled white, made once per shadow and shared by every hand: the warm rim behind a hand (setLook). */
+const rims = new WeakMap<THREE.Texture, THREE.Texture>();
+function rimOf(shadow: THREE.Texture | null): THREE.Texture | null {
+  const img = shadow?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
+  if (!shadow || !img?.width) return null;
+  let rim = rims.get(shadow);
+  if (!rim) {
+    const c = document.createElement("canvas");
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext("2d")!;
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = "source-in";
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, c.width, c.height);
+    rim = new THREE.CanvasTexture(c);
+    rim.colorSpace = THREE.SRGBColorSpace;
+    rims.set(shadow, rim);
+  }
+  return rim;
+}
+
 export class FlatHand {
   /** Positioned, turned and tilted by the table. */
   readonly root = new THREE.Group();
@@ -30,6 +52,10 @@ export class FlatHand {
   readonly shadow: THREE.Mesh;
   private mat: THREE.MeshBasicMaterial;
   private shadowMat: THREE.MeshBasicMaterial;
+  private rim: THREE.Mesh;
+  private rimMat: THREE.MeshBasicMaterial;
+  private bright = 1;
+  private rimOpacity = 0;
   private poses: (THREE.Texture | null)[] = [null, null, null, null, null, null];
   private shadows: (THREE.Texture | null)[] = [null, null, null, null, null, null];
   private shown = 0;
@@ -44,6 +70,14 @@ export class FlatHand {
     this.shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.7, depthWrite: false });
     this.shadow = new THREE.Mesh(geo, this.shadowMat);
     this.shadow.renderOrder = 5;
+    // A soft warm outline just behind the hand (off unless setLook asks for it), so a dark hand reads on a dark board.
+    this.rimMat = new THREE.MeshBasicMaterial({ color: 0xffd890, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+    this.rim = new THREE.Mesh(geo, this.rimMat);
+    this.rim.renderOrder = 5.5;
+    this.rim.position.y = -0.01;
+    this.rim.scale.set(1.035, 1, 1.035);
+    this.rim.visible = false;
+    this.root.add(this.rim);
     this.root.visible = false;
     this.shadow.visible = false;
   }
@@ -68,10 +102,22 @@ export class FlatHand {
     if (tex === this.mat.map) return;
     this.mat.map = tex;
     this.shadowMat.map = this.shadows[this.shown] ?? tex;
+    this.rimMat.map = this.rimOpacity > 0 ? rimOf(this.shadows[this.shown]) : null;
+    this.rimMat.needsUpdate = true;
+    this.rim.visible = !!this.rimMat.map;
     this.mat.needsUpdate = true;
     this.shadowMat.needsUpdate = true;
     this.root.visible = !!tex;
     this.shadow.visible = !!tex;
+  }
+
+  /** How the hand is lit: `bright` lifts the photo (1 = as shot), `rim` 0..1 is the warm outline's strength. */
+  setLook(bright: number, rim: number) {
+    this.bright = bright;
+    this.rimOpacity = rim;
+    this.rimMat.map = rim > 0 ? rimOf(this.shadows[this.shown]) : null;
+    this.rimMat.needsUpdate = true;
+    this.rim.visible = !!this.rimMat.map;
   }
 
   /**
@@ -89,7 +135,8 @@ export class FlatHand {
     this.shadow.scale.set(scale.x * spread, 1, scale.z * spread);
     this.shadowMat.opacity = THREE.MathUtils.clamp(0.78 - lift * 0.2, 0.15, 0.78) * (1 - dim * 0.5);
     // a losing hand fades a little; a winning one warms towards gold
-    const c = 1 - dim * 0.2;
+    const c = (1 - dim * 0.2) * this.bright;
+    this.rimMat.opacity = this.rimOpacity * (1 - dim * 0.6);
     this.mat.color.setRGB(c + glow * 0.12, c + glow * 0.08, c - glow * 0.04);
   }
 
