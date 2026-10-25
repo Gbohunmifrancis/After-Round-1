@@ -23,6 +23,7 @@ import { ChinChin } from "./CookieConsent";
 import { HowToPlay, openHowToPlay } from "./HowToPlay";
 import { SideMenu, openSideMenu } from "./SideMenu";
 import { HiddenCowrie } from "./DailyHunt";
+import { GbeduAlert } from "./GbeduHour";
 import { InviteTakeover } from "./InviteTakeover";
 import { UnlockGuide } from "./UnlockGuide";
 import { LiveAlerts } from "./LiveAlerts";
@@ -441,6 +442,8 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
           <SocialToasts />
           <LiveAlerts />
           <InviteTakeover />
+          {/* Lagos Life: "Gbedu Hour don start!" when the daily happy hour begins. */}
+          {vatar && !deferCelebrations && <GbeduAlert />}
           <HiddenCowrie />
         </>
       )}

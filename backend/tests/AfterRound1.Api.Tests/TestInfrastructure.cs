@@ -120,6 +120,8 @@ public class AppFactory : WebApplicationFactory<Program>
                 ["Email:Smtp:Host"] = "",
                 // Bot games on a timer would move the leaderboards under the tests (BotLeagueTests plays them on demand).
                 ["BotLeague:Enabled"] = "false",
+                // Gbedu Hour would add bonus lines to games played in the evening (GbeduTests switch it on from the admin page).
+                ["GbeduHour:Enabled"] = "false",
             };
             foreach (var (k, v) in Settings())
             {

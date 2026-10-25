@@ -425,10 +425,20 @@ export interface TournamentDaily {
   bonusPrize: number;
 }
 
+/** Gbedu Hour (Lagos Life): the daily happy hour's time, length and multiplier. */
+export interface GbeduSettings {
+  enabled: boolean;
+  startLagos: string;
+  minutes: number;
+  multiplier: number;
+}
+
 export const admin = {
   tournaments: () => request<AdminTournament[]>("/tournaments"),
   tournamentDaily: () => request<TournamentDaily>("/tournaments/daily"),
   setTournamentDaily: (body: TournamentDaily) => request<TournamentDaily>("/tournaments/daily", json("PUT", body)),
+  gbedu: () => request<GbeduSettings>("/gbedu"),
+  setGbedu: (body: GbeduSettings) => request<GbeduSettings>("/gbedu", json("PUT", body)),
   updateTournament: (id: string, body: { name?: string; prizeCharacterId?: string; entryFee?: number; minutes?: number; minPlayers?: number; bonusPrize?: number; startsAt?: string }) =>
     request<AdminTournament>(`/tournaments/${encodeURIComponent(id)}`, json("PUT", body)),
   createTournament: (body: { name: string; startsAt: string; minutes: number; entryFee: number; prizeCharacterId?: string | null; minPlayers: number; bonusPrize: number }) =>

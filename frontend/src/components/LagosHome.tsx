@@ -6,6 +6,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { Coin } from "@/components/Coin";
 import { LL, LagosLifeMark, timeLeft } from "@/components/LagosLifeBrand";
+import { gbeduAt, gbeduHours, useGbedu } from "@/components/GbeduHour";
 import { LagosMissionsCard, useLagosMissions } from "@/components/LagosMissions";
 import { LeagueBadge, useLagosLeague } from "@/components/LagosLeague";
 import { useLagosCrown } from "@/components/LagosCrown";
@@ -72,6 +73,7 @@ export function LagosToday() {
   const league = useLagosLeague(true);
   const crown = useLagosCrown(true);
   const [tournament, setTournament] = useState<TournamentView | null>(null);
+  const gbedu = useGbedu(true);
   const [missionsOpen, setMissionsOpen] = useState(false);
   const row = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
@@ -81,7 +83,8 @@ export function LagosToday() {
     const load = () =>
       gameApi
         .tournament()
-        .then((v) => live && setTournament(v && v.phase !== "cancelled" ? v : null))
+        // Only one that's coming up or on: a finished (or called-off) one leaves the row until the next is set; its results stay on /tournament.
+        .then((v) => live && setTournament(v && !["cancelled", "finished", "finishing"].includes(v.phase) ? v : null))
         .catch(() => undefined);
     load();
     const t = setInterval(load, 60_000);
@@ -92,6 +95,43 @@ export function LagosToday() {
   }, []);
 
   const tiles: { key: string; node: React.ReactNode }[] = [];
+
+  // Gbedu Hour: first while it's on (with a way straight to a real player), after the tournament while it's coming.
+  const gbeduTile = (() => {
+    if (!gbedu) return null;
+    const g = gbeduAt(gbedu, now);
+    return {
+      key: "gbedu",
+      node: (
+        <Tile href="/play?people=1" label={g.on ? "Gbedu Hour is on: play a person" : `Gbedu Hour ${gbeduHours(gbedu)}`} accent={g.on ? LL.mint : "#ff8a5c"}>
+          <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.14em]" style={{ color: g.on ? LL.mint : "#ff8a5c" }}>
+            {g.on && <span className="h-2 w-2 animate-pulse rounded-full" style={{ background: LL.mint }} aria-hidden />}
+            Gbedu Hour {g.on ? "· live" : ""}
+          </div>
+          <div className="mt-1 flex items-center gap-2">
+            <span className="text-3xl" aria-hidden>
+              🥁
+            </span>
+            <div className="min-w-0">
+              <div className="text-[15px] font-black text-cream">×{gbedu.view.multiplier} Round Points</div>
+              <div className="text-[12px] font-bold text-cream/80">Games against people</div>
+            </div>
+          </div>
+          <div className="mt-auto flex items-center justify-between">
+            <span className="text-[12px] font-bold text-cream/80" role="timer">
+              {g.on ? `${clock(g.ms)} left` : `${gbeduHours(gbedu)} · in ${clock(g.ms)}`}
+            </span>
+            {g.on && (
+              <span className="rounded-full px-3 py-1 text-[12px] font-black text-ink" style={{ background: LL.mint }}>
+                Play
+              </span>
+            )}
+          </div>
+        </Tile>
+      ),
+    };
+  })();
+  if (gbeduTile && gbeduAt(gbedu!, now).on) tiles.push(gbeduTile);
 
   if (tournament) {
     const t = tournament;
@@ -120,6 +160,8 @@ export function LagosToday() {
       ),
     });
   }
+
+  if (gbeduTile && !gbeduAt(gbedu!, now).on) tiles.push(gbeduTile);
 
   if (missions && !missions.allDone) {
     const done = missions.missions.filter((m) => m.done).length;

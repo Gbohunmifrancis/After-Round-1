@@ -2,7 +2,7 @@
 
 import { API_URL, ApiError, authFetch, errorFrom, parseJson } from "./http";
 import { mediaUrl } from "./assets";
-import type { TournamentChatMessage, TournamentView } from "./types";
+import type { GbeduView, TournamentChatMessage, TournamentView } from "./types";
 import type {
   ActionOutcome,
   CatalogItemView,
@@ -99,6 +99,8 @@ export const gameApi = {
   invite: (body: { toPlayerId: string; kind?: "duel" | "room"; roomCode?: string; scoreTarget?: number; ranked?: boolean; useAuction?: boolean }) =>
     call<InviteResult>("/invites", { method: "POST", body: JSON.stringify(body) }),
   invites: () => call<InvitesView>("/invites"),
+  /** Gbedu Hour (Lagos Life only); undefined when it's off or not for this player. */
+  gbedu: () => call<GbeduView | undefined>("/gbedu"),
   /** The Lagos Life tournament to show (running, next or just finished); undefined when there's none. */
   tournament: () => call<TournamentView | undefined>("/tournaments/current"),
   joinTournament: (id: string) => call<TournamentView>(`/tournaments/${encodeURIComponent(id)}/join`, { method: "POST" }),

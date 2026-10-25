@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { admin, type AdminTournament, type CatalogItemView, type TournamentDaily } from "@/lib/admin";
+import { admin, type AdminTournament, type CatalogItemView, type GbeduSettings, type TournamentDaily } from "@/lib/admin";
 import { useAdmin } from "../_components/AdminShell";
 import { Coins, EmptyState, Label, PageHeader, Spinner, Toggle, Unavailable, fmtTime, useAdminData } from "../_components/ui";
 
@@ -85,6 +85,7 @@ export default function TournamentsPage() {
       />
 
       <DailyPanel characters={characters} onSaved={list.reload} />
+      <GbeduPanel />
 
       <h2 className="eyebrow mb-2">Schedule an extra tournament</h2>
       <section className="panel mb-5 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Schedule a tournament">
@@ -261,6 +262,70 @@ function DailyPanel({ characters, onSaved }: { characters: CatalogItemView[]; on
       </div>
       <button className="btn3d mt-3" disabled={busy || !draft} aria-busy={busy} onClick={() => void save()}>
         Save daily settings
+      </button>
+    </section>
+  );
+}
+
+/** Gbedu Hour: Lagos Life's daily happy hour, when games against people pay extra Round Points (backend Game/GbeduHour.cs). */
+function GbeduPanel() {
+  const { toast } = useAdmin();
+  const settings = useAdminData(() => admin.gbedu(), "gbedu");
+  const [draft, setDraft] = useState<GbeduSettings | null>(null);
+  const [busy, setBusy] = useState(false);
+  const g = draft ?? settings.data ?? null;
+  if (!g) return settings.error !== undefined ? <Unavailable error={settings.error} what="The Gbedu Hour settings" onRetry={settings.reload} /> : <Spinner />;
+  const set = (patch: Partial<GbeduSettings>) => setDraft({ ...g, ...patch });
+
+  async function save() {
+    if (!g) return;
+    setBusy(true);
+    try {
+      const saved = await admin.setGbedu(g);
+      settings.setData(saved);
+      setDraft(null);
+      toast(saved.enabled ? `Gbedu Hour: ${saved.startLagos} Lagos time for ${saved.minutes} min, ×${saved.multiplier} Round Points.` : "Gbedu Hour is off.");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't save.", false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel mb-5 p-4" aria-label="Gbedu Hour">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div>
+          <h2 className="font-black">Gbedu Hour 🥁</h2>
+          <p className="text-xs text-muted">
+            Every day at this time, Round Points from games against people (rooms, quick matches, challenges) are multiplied. Not computer games or tournaments. Players get a countdown on the home page and an alert when it starts.
+          </p>
+        </div>
+        <Toggle on={g.enabled} onChange={(on) => set({ enabled: on })} label="Gbedu Hour on" />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div>
+          <Label htmlFor="g-start" hint="Lagos time">
+            Starts at
+          </Label>
+          <input id="g-start" type="time" className="field w-full" value={g.startLagos} onChange={(e) => set({ startLagos: e.target.value })} />
+        </div>
+        <div>
+          <Label htmlFor="g-minutes" hint="15–180">
+            Minutes
+          </Label>
+          <input id="g-minutes" type="number" min={15} max={180} className="field w-full" value={g.minutes} onChange={(e) => set({ minutes: Number(e.target.value) })} />
+        </div>
+        <div>
+          <Label htmlFor="g-mult">Round Points</Label>
+          <select id="g-mult" className="field w-full" value={g.multiplier} onChange={(e) => set({ multiplier: Number(e.target.value) })}>
+            <option value={2}>Double (×2)</option>
+            <option value={3}>Triple (×3)</option>
+          </select>
+        </div>
+      </div>
+      <button className="btn3d mt-3" disabled={busy || !draft} aria-busy={busy} onClick={() => void save()}>
+        Save Gbedu Hour
       </button>
     </section>
   );

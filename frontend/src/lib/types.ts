@@ -737,6 +737,16 @@ export interface TournamentStanding {
   matchId?: string | null;
 }
 
+/** Gbedu Hour (Lagos Life): today's or the next daily happy hour; games against people pay `multiplier` times their Round Points. */
+export interface GbeduView {
+  enabled: boolean;
+  active: boolean;
+  startsAt: string;
+  endsAt: string;
+  multiplier: number;
+  serverTime: string;
+}
+
 export interface TournamentView {
   id: string;
   name: string;

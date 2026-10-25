@@ -1562,6 +1562,9 @@ public sealed partial class MatchOrchestrator
     /// <summary>Set at startup: a tournament game is over; its points go on the standings (Game/Tournaments.cs).</summary>
     public Action<MatchState>? TournamentEnded { get; set; }
 
+    /// <summary>Gbedu Hour: how many times its Round Points a match pays now (Game/GbeduHour.cs); unset or 1 means as usual.</summary>
+    public Func<MatchState, int>? GbeduMultiplier { get; set; }
+
     /// <summary>Set at startup: a Lagos Life staked match is over; its result goes to Vatar (Payments/LagosStakedMatches.cs).</summary>
     public Action<MatchState>? LagosStakeEnded { get; set; }
 
@@ -2058,6 +2061,13 @@ public sealed partial class MatchOrchestrator
                 s.Rewards[playerId].Add(new RewardLine(label, currency.ToString(), amount));
             }
         });
+
+        // Gbedu Hour (Lagos Life, Game/GbeduHour.cs): Round Points from a game against people pay again, as their own line.
+        if (currency == Currency.RoundPoints && reason != GbeduService.Reason && reason.StartsWith("reward_", StringComparison.Ordinal)
+            && GbeduMultiplier?.Invoke(s) is > 1 and var times && _store.Players.TryGetValue(playerId, out var who) && who.IsVatar && !who.IsBot)
+        {
+            Reward(s, playerId, $"Gbedu Hour ×{times}", Currency.RoundPoints, amount * (times - 1), GbeduService.Reason, $"{idempotencyKey}:gbedu");
+        }
     }
 
     private ActionOutcome Accept(MatchState s, string playerId, string? clientActionId) => new(true, null, null, clientActionId, BuildPrivate(s, playerId));
