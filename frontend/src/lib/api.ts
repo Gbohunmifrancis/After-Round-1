@@ -164,7 +164,8 @@ export const api = {
   usernameAvailable: (username: string) => request<{ username: string; available: boolean }>(`/auth/username-available?username=${encodeURIComponent(username)}`, {}, false),
   daily: () => request<DailyRewardStatus>("/rewards/daily"),
   claimDaily: () => request<DailyClaimResult>("/rewards/daily/claim", { method: "POST" }),
-  me: () => request<{ player: PlayerView; balance: Balance; account: AccountInfo }>("/me"),
+  /** `features`: what this server has switched on (older servers leave it out), e.g. "match-chat". */
+  me: () => request<{ player: PlayerView; balance: Balance; account: AccountInfo; features?: string[] }>("/me"),
   /** Finished matches (durable history). */
   matchHistory: (take = 20) => request<MatchHistoryItem[]>(`/me/matches?take=${take}`),
   /** The profile-picture chooser: starter faces and every character's picture (owned ones usable). */

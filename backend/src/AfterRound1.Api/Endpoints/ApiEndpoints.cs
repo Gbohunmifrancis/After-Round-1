@@ -219,11 +219,13 @@ public static class ApiEndpoints
         api.MapPost("/rewards/daily/claim", (ClaimsPrincipal user, PlayerService players, DailyRewardService daily) =>
             Results.Ok(daily.Claim(players.Require(user.PlayerId())))).RequireAuthorization();
 
-        api.MapGet("/me", (ClaimsPrincipal user, PlayerService players, EconomyService economy) =>
+        api.MapGet("/me", (ClaimsPrincipal user, PlayerService players, EconomyService economy, AfterRound1.Api.Game.MatchChat chat) =>
         {
             var p = players.Require(user.PlayerId());
             players.Touch(p.Id);
-            return Results.Ok(new { player = players.View(p), balance = economy.GetBalance(p.Id), account = Account(p) });
+            // Features this server has switched on, so the apps only show (and announce) what will work.
+            string[] features = chat.Options.Enabled ? ["match-chat"] : [];
+            return Results.Ok(new { player = players.View(p), balance = economy.GetBalance(p.Id), account = Account(p), features });
         }).RequireAuthorization();
 
         api.MapPut("/me", (UpdateProfileRequest req, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Content.AvatarService avatars) =>

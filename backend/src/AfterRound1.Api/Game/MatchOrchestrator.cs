@@ -1562,6 +1562,9 @@ public sealed partial class MatchOrchestrator
     /// <summary>Set at startup: a tournament game is over; its points go on the standings (Game/Tournaments.cs).</summary>
     public Action<MatchState>? TournamentEnded { get; set; }
 
+    /// <summary>Whether the table's chat is open (Game/MatchChat.cs): games between people only.</summary>
+    public Func<MatchState, bool>? ChatOpen { get; set; }
+
     /// <summary>Gbedu Hour: how many times its Round Points a match pays now (Game/GbeduHour.cs); unset or 1 means as usual.</summary>
     public Func<MatchState, int>? GbeduMultiplier { get; set; }
 
@@ -2233,7 +2236,8 @@ public sealed partial class MatchOrchestrator
             s.LagosStake is { } stake ? new LagosStakeView(stake.Stake, stake.Pot, stake.WinnerTakes, stake.Mode) : null,
             s.EndsAt,
             s.Welcome,
-            s.TournamentId);
+            s.TournamentId,
+            ChatOpen?.Invoke(s) ?? false);
     }
 
     private PrivateSelectionView BuildPrivate(MatchState s, string playerId)

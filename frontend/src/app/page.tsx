@@ -17,6 +17,7 @@ import { Logo } from "@/components/Logo";
 import { Modal } from "@/components/Modal";
 import { PlayerItems, mergePresence, useChallenge } from "@/components/Players";
 import { Shell } from "@/components/Shell";
+import { WhatsNew } from "@/components/WhatsNew";
 import { api } from "@/lib/api";
 import { gameApi } from "@/lib/game-api";
 import { useLobbyEvents, type LobbyTopic, type PresenceBatch } from "@/lib/realtime";
@@ -210,6 +211,8 @@ export default function HomePage() {
   return (
     <Shell hud>
       <h1 className="sr-only">After Round 1</h1>
+      {/* A one-time "New!" card for a feature that just shipped (today: chat at the table). */}
+      <WhatsNew />
       {/* Hero with live 3D backdrop */}
       {/* Shorter on short screens and inside Lagos Life's frame, so Play Now is always above the bottom bar on first view. */}
       <section className={`relative -mx-4 overflow-hidden ${vatar ? "h-[104px]" : "h-[min(330px,36dvh)]"}`}>

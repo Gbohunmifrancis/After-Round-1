@@ -17,6 +17,7 @@ export type IconName =
   | "back"
   | "share"
   | "link"
+  | "chat"
   | "send"
   | "search"
   | "gift"
@@ -76,6 +77,7 @@ const paths: Record<IconName, React.ReactNode> = {
     </>
   ),
   link: <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" fill="none" strokeWidth="2.4" strokeLinecap="round" />,
+  chat: <path fillRule="evenodd" d="M4 4.5h16a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5H10l-5 4v-4H4A1.5 1.5 0 0 1 2.5 16V6A1.5 1.5 0 0 1 4 4.5zm3.5 5.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm4.5 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm4.5 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z" />,
   send: <path d="M2.5 11 21 3l-8 18-2.5-7.5zM10.5 13.5 21 3" strokeWidth="1.5" strokeLinejoin="round" />,
   search: <path d="M10.5 3a7.5 7.5 0 0 1 6 12l4.7 4.7-1.8 1.8-4.7-4.7A7.5 7.5 0 1 1 10.5 3zm0 2.6a4.9 4.9 0 1 0 0 9.8 4.9 4.9 0 0 0 0-9.8z" />,
   gift: <path d="M3 9h18v4H3zM4.5 13h15v8h-15zM11 9v12h2V9zM12 9C10 4 6 4.5 6.5 7S12 9 12 9zm0 0c2-5 6-4.5 5.5-2S12 9 12 9z" />,

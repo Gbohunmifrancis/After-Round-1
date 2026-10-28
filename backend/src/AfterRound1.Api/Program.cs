@@ -241,6 +241,8 @@ builder.Services.AddSingleton<AfterRound1.Api.Game.TournamentService>();
 builder.Services.AddHostedService<AfterRound1.Api.Game.TournamentWorker>();
 builder.Services.Configure<AfterRound1.Api.Game.GbeduOptions>(builder.Configuration.GetSection(AfterRound1.Api.Game.GbeduOptions.Section));
 builder.Services.AddSingleton<AfterRound1.Api.Game.GbeduService>();
+builder.Services.Configure<AfterRound1.Api.Game.MatchChatOptions>(builder.Configuration.GetSection(AfterRound1.Api.Game.MatchChatOptions.Section));
+builder.Services.AddSingleton<AfterRound1.Api.Game.MatchChat>();
 // Lagos Life players' economy (smaller free-coin faucets) and the weekly crown (Economy/LagosLife.cs).
 builder.Services.Configure<AfterRound1.Api.Economy.LagosLifeOptions>(builder.Configuration.GetSection(AfterRound1.Api.Economy.LagosLifeOptions.Section));
 builder.Services.AddSingleton<AfterRound1.Api.Economy.LagosLifeEconomy>();
@@ -493,6 +495,7 @@ AfterRound1.Api.Analytics.AdminOpsSetup.StartAdminOps(app.Services);
     orchestrator.LagosStakeEnded = app.Services.GetRequiredService<AfterRound1.Api.Payments.LagosStakedMatches>().Ended;
     orchestrator.TournamentEnded = app.Services.GetRequiredService<AfterRound1.Api.Game.TournamentService>().Ended;
     orchestrator.GbeduMultiplier = app.Services.GetRequiredService<AfterRound1.Api.Game.GbeduService>().MultiplierFor;
+    orchestrator.ChatOpen = app.Services.GetRequiredService<AfterRound1.Api.Game.MatchChat>().IsOpen;
     // Lagos Life daily missions: progress from every finished match against people.
     orchestrator.MissionsFinished = app.Services.GetRequiredService<AfterRound1.Api.Economy.MissionService>().OnMatchFinished;
     orchestrator.MatchEnded = ids =>
@@ -666,6 +669,7 @@ app.MapAccounts();
 app.MapAdminOps();
 app.MapTournaments();
 app.MapGbedu();
+app.MapMatchChat();
 
 app.Run();
 

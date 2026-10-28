@@ -258,6 +258,8 @@ export interface MatchView {
   welcome?: boolean;
   /** A tournament game: its result goes on the tournament's standings (no rematch). */
   tournamentId?: string | null;
+  /** The table's chat is open: a game between people (never the computer). Older servers leave it out. */
+  chat?: boolean;
 }
 
 export interface BidView {
@@ -735,6 +737,26 @@ export interface TournamentStanding {
   inMatch: boolean;
   /** The tournament game they're in right now (anyone can watch it). */
   matchId?: string | null;
+}
+
+/** A chat line at the table (games between people only). */
+export interface MatchChatMessage {
+  id: string;
+  playerId: string;
+  displayName: string;
+  avatarId: string;
+  text: string;
+  at: string;
+}
+
+/** GET /matches/{id}/chat. */
+export interface MatchChatView {
+  open: boolean;
+  canSend: boolean;
+  cooldownSeconds: number;
+  maxLength: number;
+  availableAt?: string | null;
+  messages: MatchChatMessage[];
 }
 
 /** Gbedu Hour (Lagos Life): today's or the next daily happy hour; games against people pay `multiplier` times their Round Points. */

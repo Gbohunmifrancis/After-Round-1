@@ -31,6 +31,7 @@ import { copy } from "@/lib/copy";
 import { useRoomBackdrop, useRoomLook } from "@/lib/catalog";
 import { useFitWidth } from "@/lib/fit";
 import { useInVatar } from "@/lib/vatar";
+import { MatchChat, chatPossible } from "@/components/MatchChat";
 import { useMatch, type PlayerEscapedPayload, type PowerUsedPayload } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { useLite } from "@/lib/lite";
@@ -598,15 +599,19 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
           )
         )}
         <div className={`flex shrink-0 items-center ${vatar ? "gap-1.5" : "gap-2"}`}>
-          {(!vatar || ctl.status !== "live") && (
+          {!vatar ? (
             <span className={`chip ${ctl.status === "live" ? "!text-green-glow" : "!text-yellow"}`} title="Connection">
               <span className={`h-2 w-2 rounded-full ${ctl.status === "live" ? "bg-green-glow" : "bg-yellow"}`} />
               {ctl.status === "live" ? "Live" : "Syncing"}
             </span>
+          ) : (
+            // Lagos Life's narrow frame: just a dot while it syncs (the header also holds the chat button now).
+            ctl.status !== "live" && <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-yellow" title="Syncing" role="status" aria-label="Syncing" />
           )}
           {vatar ? (
             <>
               {oracle.optional && !finished && <OracleToggle on={oracle.on} onToggle={oracle.toggle} compact />}
+              {chatPossible(match) && <MatchChat ctl={ctl} match={match} me={myId} compact />}
               <SoundToggles compact />
               {spectator && (
                 <button className="icon-btn" onClick={() => router.push(match.tournamentId ? "/tournament" : "/")} aria-label="Stop watching" title="Stop watching">
@@ -621,6 +626,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             </>
           ) : (
             <>
+              {chatPossible(match) && <MatchChat ctl={ctl} match={match} me={myId} />}
               <SoundToggles />
               {/* Hidden on the narrowest phones, where it pushed past the screen edge (the match refreshes by itself). */}
               <span className="hidden min-[360px]:contents">
