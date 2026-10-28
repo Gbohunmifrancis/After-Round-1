@@ -541,6 +541,46 @@ public class VatarTests : IClassFixture<VatarFactory>
         var page = await players[1].Client.GetFromJsonAsync<JsonElement>("/api/v1/lagos/crown");
         Assert.Equal((5_000L, 2_500L), (page.GetProperty("secondCoins").GetInt64(), page.GetProperty("thirdCoins").GetInt64()));
     }
+
+    [Fact]
+    public async Task A_week_crowned_before_places_had_prizes_still_pays_its_2nd_and_3rd_once()
+    {
+        var economy = _factory.Services.GetRequiredService<AfterRound1.Api.Economy.EconomyService>();
+        var crowns = _factory.Services.GetRequiredService<AfterRound1.Api.Economy.LagosCrownService>();
+        var settings = _factory.Services.GetRequiredService<AfterRound1.Api.Persistence.SettingsRepository>();
+        var players = new List<(HttpClient Client, string Id)>();
+        foreach (var name in new[] { "Old Week One", "Old Week Two", "Old Week Three" })
+        {
+            var (c, session) = await LagosAsync(NewVatarId(VatarMode.Live), name, VatarMode.Live);
+            players.Add((c, session.GetProperty("player").GetProperty("id").GetString()!));
+        }
+
+        var week = $"T-{Guid.NewGuid():N}"[..12];
+        var start = DateTimeOffset.UtcNow.AddMilliseconds(-1);
+        long[] scores = [70_000_000, 60_000_000, 50_000_000];
+        for (var i = 0; i < 3; i++)
+        {
+            economy.Post(players[i].Id, AfterRound1.Api.Domain.Currency.RoundPoints, scores[i], "reward_match_win", "match", $"o{i}", $"{week}:{i}");
+        }
+
+        var before = new List<long>();
+        foreach (var p in players)
+        {
+            before.Add(await Coins(p.Client));
+        }
+
+        // The old code crowned it (the winner got Adé Eko) and paid nobody else.
+        await Task.Delay(5);
+        var period = new AfterRound1.Api.Leaderboards.LeaderboardPeriod("weekly", week, start, DateTimeOffset.UtcNow);
+        settings.Set($"lagos.crown.week:{week}", players[0].Id);
+        Assert.Null(crowns.Crown(period));
+
+        crowns.PayPlaces(period);
+        crowns.PayPlaces(period);
+        Assert.Equal(before[0], await Coins(players[0].Client));
+        Assert.Equal(before[1] + 5_000, await Coins(players[1].Client));
+        Assert.Equal(before[2] + 2_500, await Coins(players[2].Client));
+    }
 }
 
 /// <summary>The production default: the daily chest pays no coins, the streak still counts.</summary>

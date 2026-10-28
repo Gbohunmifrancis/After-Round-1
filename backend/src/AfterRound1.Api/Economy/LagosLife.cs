@@ -155,6 +155,8 @@ public sealed class LagosCrownService : BackgroundService
 {
     public const string HistoryKey = "lagos.crown.winners";
     private static string WeekKey(string week) => $"lagos.crown.week:{week}";
+    /// <summary>2nd and 3rd paid for that week (separate from the crown, so a week crowned before they had prizes still pays them).</summary>
+    private static string PlacesKey(string week) => $"lagos.crown.places:{week}";
 
     private readonly InMemoryStore _store;
     private readonly Db _db;
@@ -198,7 +200,14 @@ public sealed class LagosCrownService : BackgroundService
     }
 
     /// <summary>Crowns the week before the current one, if not done yet. Returns the winner (null: already done, or nobody qualified).</summary>
-    public LagosCrownWinner? CrownLastWeek() => Crown(LeaderboardPeriods.For(LeaderboardPeriods.Weekly, _clock.UtcNow.AddDays(-7)));
+    public LagosCrownWinner? CrownLastWeek()
+    {
+        var week = LeaderboardPeriods.For(LeaderboardPeriods.Weekly, _clock.UtcNow.AddDays(-7));
+        var winner = Crown(week);
+        // Also for a week crowned before 2nd and 3rd had prizes (the week of 19 October 2026): they're paid on the next run.
+        PayPlaces(week);
+        return winner;
+    }
 
     public LagosCrownWinner? Crown(LeaderboardPeriod week)
     {
@@ -208,6 +217,33 @@ public sealed class LagosCrownService : BackgroundService
         }
 
         var now = _clock.UtcNow;
+        var podium = Podium(week, end, now);
+        var winner = podium.FirstOrDefault();
+
+        // The week is marked done before anything is paid: if the award fails half-way it is logged (and can be granted by an admin),
+        // never paid twice by the next run (a crown grant followed by the repeat-winner coins).
+        _settings.Set(WeekKey(week.Label), winner.Player?.Id ?? "-");
+        LagosCrownWinner? result = null;
+        if (winner.Player is { } player && _store.Catalog.TryGetValue(LagosLifeEconomy.CrownItemId, out var crown))
+        {
+            var prize = Award(player, crown, week.Label);
+            result = new LagosCrownWinner(week.Label, player.Id, player.DisplayName, player.AvatarId, winner.Score, prize, now);
+            var history = History().Prepend(result).Take(26).ToList();
+            _settings.Set(HistoryKey, JsonSerializer.Serialize(history));
+            _log.LogInformation("Lagos Life crown {Week}: {PlayerId} with {Score} Round Points ({Prize})", week.Label, player.Id, winner.Score, prize);
+        }
+        else
+        {
+            _log.LogInformation("Lagos Life crown {Week}: nobody reached {Min} Round Points", week.Label, _lagos.Options.CrownMinWeeklyScore);
+        }
+
+        PayPlaces(week);
+        return result;
+    }
+
+    /// <summary>The week's top three who can win (live Lagos Life players, not suspended, at least the minimum score), best first.</summary>
+    private List<(long Score, Player Player)> Podium(LeaderboardPeriod week, DateTimeOffset end, DateTimeOffset now)
+    {
         var ranked = _db.Read(ctx =>
         {
             var q = ctx.Ledger.AsNoTracking().Where(e => e.Currency == Currency.RoundPoints && e.Direction == LedgerDirection.Credit
@@ -221,36 +257,39 @@ public sealed class LagosCrownService : BackgroundService
                 .ToList();
         });
 
-        var podium = ranked
+        return ranked
             .Where(r => r.Score >= _lagos.Options.CrownMinWeeklyScore)
-            .Select(r => (Row: r, Player: _store.Players.TryGetValue(r.PlayerId, out var p) ? p : null))
+            .Select(r => (r.Score, Player: _store.Players.TryGetValue(r.PlayerId, out var p) ? p : null))
             .Where(x => x.Player is { IsBot: false, IsVatarLive: true } p && !p.IsSuspendedAt(now))
             .Take(3)
+            .Select(x => (x.Score, x.Player!))
             .ToList();
-        var winner = podium.FirstOrDefault();
+    }
 
-        // The week is marked done before anything is paid: if the award fails half-way it is logged (and can be granted by an admin),
-        // never paid twice by the next run (a crown grant followed by the repeat-winner coins).
-        _settings.Set(WeekKey(week.Label), winner.Player?.Id ?? "-");
-        LagosCrownWinner? result = null;
-        if (winner.Player is { } player && _store.Catalog.TryGetValue(LagosLifeEconomy.CrownItemId, out var crown))
+    /// <summary>
+    /// The week's 2nd and 3rd: consolation coins, once (a setting per week, marked before paying, and the ledger keys), with a notice.
+    /// Only after the week has been crowned; the crowned player is never paid a place too.
+    /// </summary>
+    public void PayPlaces(LeaderboardPeriod week)
+    {
+        var now = _clock.UtcNow;
+        if (week.End is not { } end || now < end || _settings.Get(WeekKey(week.Label)) is not { } crowned || _settings.Get(PlacesKey(week.Label)) is not null)
         {
-            var prize = Award(player, crown, week.Label);
-            result = new LagosCrownWinner(week.Label, player.Id, player.DisplayName, player.AvatarId, winner.Row.Score, prize, now);
-            var history = History().Prepend(result).Take(26).ToList();
-            _settings.Set(HistoryKey, JsonSerializer.Serialize(history));
-            _log.LogInformation("Lagos Life crown {Week}: {PlayerId} with {Score} Round Points ({Prize})", week.Label, player.Id, winner.Row.Score, prize);
-        }
-        else
-        {
-            _log.LogInformation("Lagos Life crown {Week}: nobody reached {Min} Round Points", week.Label, _lagos.Options.CrownMinWeeklyScore);
+            return;
         }
 
-        // 2nd and 3rd: consolation coins, once each (the ledger key), with a notice.
-        foreach (var (entry, place) in podium.Skip(1).Select((x, i) => (x, i + 2)))
+        _settings.Set(PlacesKey(week.Label), now.ToString("O"));
+        var runners = Podium(week, end, now).Where(x => x.Player.Id != crowned).ToList();
+        if (crowned == "-")
+        {
+            return; // nobody reached the minimum, so nobody is 2nd either
+        }
+
+        foreach (var (entry, place) in runners.Take(2).Select((x, i) => (x, i + 2)))
         {
             var coins = place == 2 ? _lagos.Options.CrownSecondCoins : _lagos.Options.CrownThirdCoins;
-            if (entry.Player is not { } runner || coins <= 0)
+            var runner = entry.Player;
+            if (coins <= 0)
             {
                 continue;
             }
@@ -259,17 +298,15 @@ public sealed class LagosCrownService : BackgroundService
             {
                 _economy.Post(runner.Id, Currency.GameCoins, coins, "lagos_crown_place", "lagos_crown", week.Label, $"lagos-crown:{week.Label}:place{place}:{runner.Id}");
                 var name = _store.Catalog.GetValueOrDefault(LagosLifeEconomy.CrownItemId)?.Name ?? "the crown";
-                _notices.Add(runner.Id, "lagos_crown", place == 2 ? "2nd in Lagos Life this week!" : "3rd in Lagos Life this week!",
-                    $"Number {place} on the Lagos Life board for {week.Label}, so close to {name}! {coins:N0} Game Coins are yours. Go again this week.", LagosLifeEconomy.CrownItemId);
-                _log.LogInformation("Lagos Life crown {Week}: {Place} place {PlayerId} with {Score} Round Points ({Coins} coins)", week.Label, place, runner.Id, entry.Row.Score, coins);
+                _notices.Add(runner.Id, "lagos_crown", place == 2 ? "2nd in Lagos Life!" : "3rd in Lagos Life!",
+                    $"Number {place} on the Lagos Life board for {week.Label}, so close to {name}! {coins:N0} Game Coins are yours. Go again!", LagosLifeEconomy.CrownItemId);
+                _log.LogInformation("Lagos Life crown {Week}: {Place} place {PlayerId} with {Score} Round Points ({Coins} coins)", week.Label, place, runner.Id, entry.Score, coins);
             }
             catch (Exception ex)
             {
                 _log.LogError(ex, "Lagos Life crown {Week}: paying place {Place} to {PlayerId} failed", week.Label, place, runner.Id);
             }
         }
-
-        return result;
     }
 
     private string Award(Player player, CatalogItem crown, string week)
