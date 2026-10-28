@@ -9,7 +9,7 @@ import { sfx } from "@/lib/sound";
 import { useInVatar } from "@/lib/vatar";
 
 /** The developer's site (Credits). */
-export const DEVELOPER_URL = "https://www.gbohunmi.dev/";
+export const DEVELOPER_URL = "https://dev-francis.tech/";
 
 const KINDS = [
   { id: "idea", label: "💡 Idea" },
@@ -113,7 +113,7 @@ export function CreditsModal({ open, onClose }: { open: boolean; onClose: () => 
           &ldquo;I build the APIs, data models, and systems behind products people use every day.&rdquo;
         </p>
         <a href={DEVELOPER_URL} target="_blank" rel="noopener noreferrer" className="btn3d mt-4 w-full" data-sfx="open">
-          Read about me at gbohunmi.dev ↗
+          Read about me at dev-francis.tech ↗
         </a>
         <p className="mt-3 text-xs font-bold text-muted">Thank you for playing. Gbede ooh! ✋</p>
       </div>

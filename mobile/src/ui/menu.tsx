@@ -265,7 +265,7 @@ function CreditsSheet() {
         <Text style={s.creditsRole}>Software engineer · Lagos, Nigeria</Text>
         <Body muted style={{ textAlign: "center" }}>&ldquo;I build the APIs, data models, and systems behind products people use every day.&rdquo;</Body>
       </View>
-      <Btn label="Read about me at gbohunmi.dev ↗" onPress={() => void Linking.openURL("https://www.gbohunmi.dev/")} />
+      <Btn label="Read about me at dev-francis.tech ↗" onPress={() => void Linking.openURL("https://dev-francis.tech/")} />
       <Text style={[s.madeBy, { textAlign: "center" }]}>Thank you for playing. Gbede ooh! ✋</Text>
     </Sheet>
   );
