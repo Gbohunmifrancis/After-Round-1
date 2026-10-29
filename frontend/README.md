@@ -25,6 +25,9 @@ npm run cf:preview   # build and run it locally in Cloudflare's runtime (http://
 CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run cf:deploy
 ```
 
+Production deploys run in GitHub Actions (`.github/workflows/deploy-web-cloudflare.yml`) on every push that touches `frontend/`,
+with the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets (the workflow lists the optional ones).
+
 `npm run cf:build` is `next build`, then `scripts/cf-middleware-trace.mjs` (fills in a file the admin proxy's bundle needs), then the
 OpenNext bundling. `public/_headers` gives Next.js's hashed build files a one-year cache on Cloudflare. The Docker image (`Dockerfile`,
 `output: "standalone"`) is unchanged.

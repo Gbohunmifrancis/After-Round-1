@@ -2,7 +2,7 @@ name: Deploy API (EC2)
 
 # Tests the backend, builds the API image into GitHub Container Registry, checks that it starts, then deploys the whole backend
 # stack (Caddy + API + PostgreSQL + Redis containers: docker-compose.yml + docker-compose.prod.yml) to the EC2 server over SSH,
-# and checks https://API_DOMAIN/health. The web app is not deployed here (Vercel builds frontend/).
+# and checks https://API_DOMAIN/health. The web app is not deployed here (deploy-web-cloudflare.yml builds frontend/).
 #
 # Set up once: docs/deploy-ec2.md (launch the instance with deploy/ec2/bootstrap.sh, then scripts/setup-github-ec2.sh). Until
 # the `production` environment has the EC2_HOST secret, the workflow tests and builds the image, then stops with a notice.

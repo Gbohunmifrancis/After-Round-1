@@ -1,0 +1,107 @@
+name: Deploy web (Cloudflare)
+
+# Builds the website for Cloudflare Workers (OpenNext: frontend/wrangler.jsonc, frontend/README.md "Cloudflare") and deploys it.
+#
+# Repository secrets (Settings -> Secrets and variables -> Actions -> Secrets):
+#   CLOUDFLARE_API_TOKEN   "Edit Cloudflare Workers" template, this account and the afterround1.tech zone only, with an expiry
+#   CLOUDFLARE_ACCOUNT_ID  the Cloudflare account's ID (dashboard, right-hand side)
+#   NEXT_PUBLIC_SENTRY_DSN optional: browser crash reports
+#   SENTRY_AUTH_TOKEN      optional, with the SENTRY_ORG and SENTRY_PROJECT variables: readable stack traces (source maps)
+# Repository variables (same page -> Variables), all optional:
+#   NEXT_PUBLIC_API_URL (default https://api.afterround1.tech), NEXT_PUBLIC_PLAY_STORE_URL, NEXT_PUBLIC_PLAY_RATING(_COUNT),
+#   WEB_URL: the site's address, checked after each deploy (e.g. https://afterround1.tech)
+# Until the two Cloudflare secrets are set, the workflow stops with a notice instead of failing.
+
+on:
+  push:
+    branches: [main, ccr-834dc24d-j5ksjw]
+    paths:
+      - frontend/**
+      - .github/workflows/deploy-web-cloudflare.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer push waits for the running one instead of cancelling it half-way.
+concurrency:
+  group: deploy-web-cloudflare
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check for the Cloudflare secrets
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$ACCOUNT" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Cloudflare deploy skipped"
+              echo "Add the \`CLOUDFLARE_API_TOKEN\` and \`CLOUDFLARE_ACCOUNT_ID\` repository secrets to deploy the website."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    name: Build and deploy to Cloudflare Workers
+    needs: check
+    if: needs.check.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      # Baked into the build (NEXT_PUBLIC_*): set before `next build`.
+      NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://api.afterround1.tech' }}
+      NEXT_PUBLIC_PLAY_STORE_URL: ${{ vars.NEXT_PUBLIC_PLAY_STORE_URL || 'https://play.google.com/store/apps/details?id=com.afterround1.com' }}
+      NEXT_PUBLIC_PLAY_RATING: ${{ vars.NEXT_PUBLIC_PLAY_RATING }}
+      NEXT_PUBLIC_PLAY_RATING_COUNT: ${{ vars.NEXT_PUBLIC_PLAY_RATING_COUNT }}
+      NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
+      NEXT_PUBLIC_SENTRY_ENVIRONMENT: production
+      SENTRY_ENVIRONMENT: production
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Build for Cloudflare (next build + OpenNext)
+        run: npm run cf:build
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          npx opennextjs-cloudflare deploy 2>&1 | tee deploy.log
+      - name: Check the site answers
+        env:
+          WEB_URL: ${{ vars.WEB_URL }}
+        run: |
+          # The address Cloudflare printed (workers.dev), and the custom domain if WEB_URL is set.
+          urls="$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1) ${WEB_URL}"
+          for url in $urls; do
+            for i in 1 2 3 4 5 6; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "$url/rules" || true)
+              [ "$code" = "200" ] && break
+              sleep 10
+            done
+            echo "$url/rules -> $code"
+            echo "- \`$url\` answers $code" >> "$GITHUB_STEP_SUMMARY"
+            [ "$code" = "200" ] || { echo "::error::$url did not answer 200"; exit 1; }
+          done
