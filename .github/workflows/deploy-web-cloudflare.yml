@@ -9,7 +9,7 @@ name: Deploy web (Cloudflare)
 #   SENTRY_AUTH_TOKEN      optional, with the SENTRY_ORG and SENTRY_PROJECT variables: readable stack traces (source maps)
 # Repository variables (same page -> Variables), all optional:
 #   NEXT_PUBLIC_API_URL (default https://api.afterround1.tech), NEXT_PUBLIC_PLAY_STORE_URL, NEXT_PUBLIC_PLAY_RATING(_COUNT),
-#   WEB_URL: the site's address, checked after each deploy (e.g. https://afterround1.tech)
+#   WEB_URL: the site's address, checked after each deploy (default https://afterround1.tech)
 # Until the two Cloudflare secrets are set, the workflow stops with a notice instead of failing.
 
 on:
@@ -91,7 +91,7 @@ jobs:
           npx opennextjs-cloudflare deploy 2>&1 | tee deploy.log
       - name: Check the site answers
         env:
-          WEB_URL: ${{ vars.WEB_URL }}
+          WEB_URL: ${{ vars.WEB_URL || 'https://afterround1.tech' }}
         run: |
           # The address Cloudflare printed (workers.dev), and the custom domain if WEB_URL is set.
           urls="$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1) ${WEB_URL}"

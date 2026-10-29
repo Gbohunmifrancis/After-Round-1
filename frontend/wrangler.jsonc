@@ -9,5 +9,10 @@
 		"directory": ".open-next/assets",
 		"binding": "ASSETS"
 	},
-	"observability": { "enabled": true }
+	"observability": { "enabled": true },
+	// The site's addresses: Cloudflare creates their DNS records and certificates on deploy (the afterround1.tech zone is on Cloudflare).
+	"routes": [
+		{ "pattern": "afterround1.tech", "custom_domain": true },
+		{ "pattern": "www.afterround1.tech", "custom_domain": true }
+	]
 }
