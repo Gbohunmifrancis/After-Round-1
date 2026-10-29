@@ -42,3 +42,8 @@ next-env.d.ts
 
 # keep the example env file
 !.env.example
+
+# Cloudflare (OpenNext) build output and local Wrangler state
+/.open-next/
+/.wrangler/
+/.dev.vars

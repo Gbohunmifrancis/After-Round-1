@@ -6,12 +6,16 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "cf:build": "next build && node scripts/cf-middleware-trace.mjs && opennextjs-cloudflare build --skipNextBuild",
+    "cf:preview": "npm run cf:build && opennextjs-cloudflare preview",
+    "cf:deploy": "npm run cf:build && opennextjs-cloudflare deploy",
     "lint": "eslint"
   },
   "dependencies": {
     "@microsoft/signalr": "^10.0.11",
+    "@opennextjs/cloudflare": "1.20.14",
     "@sentry/nextjs": "^11.7.0",
-    "next": "16.3.8",
+    "next": "16.4.3",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "three": "^0.186.1",
@@ -24,9 +28,10 @@
     "@types/react-dom": "^19",
     "@types/three": "^0.186.0",
     "eslint": "^9",
-    "eslint-config-next": "16.3.8",
+    "eslint-config-next": "16.4.3",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.156.0"
   },
   "browserslist": [
     "ios_saf >= 15",
