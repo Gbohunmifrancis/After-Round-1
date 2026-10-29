@@ -10,6 +10,8 @@
 		"binding": "ASSETS"
 	},
 	"observability": { "enabled": true },
+	// Also at afterround1-web.<account>.workers.dev: a fallback address that always reaches the latest deploy.
+	"workers_dev": true,
 	// The site's addresses: Cloudflare creates their DNS records and certificates on deploy (the afterround1.tech zone is on Cloudflare).
 	"routes": [
 		{ "pattern": "afterround1.tech", "custom_domain": true },
