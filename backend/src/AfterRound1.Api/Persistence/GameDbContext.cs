@@ -135,7 +135,9 @@ public sealed class GameDbContext : DbContext
             b.Property(p => p.SecretAnswerHash).HasMaxLength(200);
             b.Property(p => p.GoogleSub).HasMaxLength(64);
             b.Property(p => p.VatarId).HasMaxLength(96);
+            b.Property(p => p.PlaygamaId).HasMaxLength(96);
             b.Ignore(p => p.IsVatar);
+            b.Ignore(p => p.IsPlaygama);
             // The guest sweeper looks for inactive guests.
             b.HasIndex(p => new { p.Role, p.LastSeenAt });
             b.HasIndex(p => p.Username).IsUnique();
@@ -143,6 +145,7 @@ public sealed class GameDbContext : DbContext
             b.HasIndex(p => p.EmailNormalized).IsUnique();
             b.HasIndex(p => p.GoogleSub).IsUnique();
             b.HasIndex(p => p.VatarId).IsUnique();
+            b.HasIndex(p => p.PlaygamaId).IsUnique();
             b.HasIndex(p => p.CharacterId).IsUnique().HasFilter("is_bot");
         });
 

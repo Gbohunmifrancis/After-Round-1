@@ -169,6 +169,8 @@ public sealed partial class MatchOrchestrator
         // Lagos Life players slap real people for coins, but never win or lose coins against a bot (Economy/LagosLife.cs).
         bool LagosVsBot(MatchPlayer a, MatchPlayer b) =>
             (a.IsBot && _store.Players.TryGetValue(b.PlayerId, out var pb) && pb.IsVatar) || (b.IsBot && _store.Players.TryGetValue(a.PlayerId, out var pa) && pa.IsVatar);
+        // Playgama players never slap for coins (coins bought through Playgama aren't won or lost against other players): practice duels.
+        bool Playgama(MatchPlayer p) => _store.Players.TryGetValue(p.PlayerId, out var who) && who.IsPlaygama;
         foreach (var (loser, i) in losers.Select((l, i) => (l, i)))
         {
             var defender = s.FindPlayer(loser)!;
@@ -178,7 +180,7 @@ public sealed partial class MatchOrchestrator
                 Index = i,
                 SlapperId = champion,
                 DefenderId = loser,
-                Stakes = mode == SlapDuelMode.Stakes && !LagosVsBot(slapper, defender),
+                Stakes = mode == SlapDuelMode.Stakes && !LagosVsBot(slapper, defender) && !Playgama(slapper) && !Playgama(defender),
             });
         }
 

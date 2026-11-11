@@ -130,6 +130,23 @@ export async function vatarSignIn(session: string): Promise<AuthResult> {
   return r;
 }
 
+/**
+ * Inside Playgama: signs in (or first creates) the player's account, with no screen of ours. Playgama vouches for a player signed in to
+ * Playgama (`authorization` is bridge.player.extra); everyone else is known by the random key the game keeps in Playgama's storage.
+ */
+export async function playgamaSignIn(body: { authorization?: Record<string, unknown> | null; deviceKey: string; name?: string | null }): Promise<AuthResult> {
+  const r = await request<AuthResult>("/auth/playgama", { method: "POST", body: JSON.stringify(body), headers: await deviceHeaders() }, false);
+  await adoptSession(r);
+  return r;
+}
+
+/** A coin pack sold inside Playgama (Playgama's catalog has the price). */
+export interface PlaygamaProduct {
+  productId: string;
+  name: string;
+  coins: number;
+}
+
 /** A coin pack sold inside Lagos Life (its own list and naira price; paid through Vatar's pay sheet). */
 export interface VatarProduct {
   productId: string;
@@ -215,6 +232,12 @@ export const api = {
   equip: (itemId: string) => request<ShopItemView>("/shop/equip", { method: "POST", body: JSON.stringify({ itemId }) }),
   leaderboard: (scope: string, skip = 0) => request<LeaderboardView>(`/leaderboards?scope=${scope}&skip=${skip}`),
 
+  playgamaProducts: () => request<PlaygamaProduct[]>("/playgama/products"),
+  /** Before bridge.payments.purchase: the externalId that ties the purchase to this player and pack. */
+  playgamaIntent: (productId: string) => request<{ externalId: string }>("/playgama/purchases/intent", { method: "POST", body: JSON.stringify({ productId }) }),
+  /** After it: the purchase's JWT; the server checks it with Playgama and credits the coins once per order (safe to repeat). */
+  playgamaClaim: (productId: string, jwt: string) =>
+    request<{ status: "credited" | "already_credited"; coins: number; balance: Balance }>("/playgama/purchases/claim", { method: "POST", body: JSON.stringify({ productId, jwt }) }),
   vatarProducts: () => request<VatarProduct[]>("/vatar/products"),
   /** Lagos Life staked matches: on for this player? The stakes and table sizes offered. */
   vatarStakes: () => request<{ enabled: boolean; stakes: number[]; seats: number[] }>("/vatar/stakes"),

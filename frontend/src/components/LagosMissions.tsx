@@ -8,6 +8,7 @@ import { gameApi, type LagosMission, type LagosMissionsView } from "@/lib/game-a
 import { sfx } from "@/lib/sound";
 
 import { Coin } from "@/components/Coin";
+import { kv } from "@/lib/kv";
 /** Easy, medium, hard: mint, gold, coral. */
 const DIFFICULTY: Record<LagosMission["difficulty"], { label: string; color: string }> = {
   easy: { label: "Easy", color: LL.mint },
@@ -61,7 +62,7 @@ function useFreshlyDone(view: LagosMissionsView | null): Set<string> {
     if (!view) return;
     let seen: { day: string; done: string[] } | null = null;
     try {
-      seen = JSON.parse(localStorage.getItem(SEEN) ?? "null");
+      seen = JSON.parse(kv.getItem(SEEN) ?? "null");
     } catch {
       seen = null;
     }
@@ -69,7 +70,7 @@ function useFreshlyDone(view: LagosMissionsView | null): Set<string> {
     const done = view.missions.filter((m) => m.done).map((m) => m.id);
     const now = done.filter((id) => !before.has(id));
     try {
-      localStorage.setItem(SEEN, JSON.stringify({ day: view.day, done }));
+      kv.setItem(SEEN, JSON.stringify({ day: view.day, done }));
     } catch {
       // Storage blocked in the frame: no celebration memory, nothing else changes.
     }

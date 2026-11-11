@@ -13,6 +13,7 @@ import type { MatchPlayerView, RuleSnapshot } from "@/lib/types";
 import { LoopVideo } from "@/components/LoopVideo";
 
 import { Coin } from "@/components/Coin";
+import { kv } from "@/lib/kv";
 const SEEN_KEY = "ar1-howto-seen";
 
 /* ---------------------------------------------------------------- the demo table (real game components, scripted) */
@@ -212,7 +213,7 @@ export function HowToPlay() {
     if (!playerId || inMatch) return;
     let seen = false;
     try {
-      seen = (JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]") as string[]).includes(playerId);
+      seen = (JSON.parse(kv.getItem(SEEN_KEY) ?? "[]") as string[]).includes(playerId);
     } catch {
       seen = false;
     }
@@ -238,8 +239,8 @@ export function HowToPlay() {
     setOpen(false);
     if (!playerId) return;
     try {
-      const list = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]") as string[];
-      localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...list, playerId])].slice(-20)));
+      const list = JSON.parse(kv.getItem(SEEN_KEY) ?? "[]") as string[];
+      kv.setItem(SEEN_KEY, JSON.stringify([...new Set([...list, playerId])].slice(-20)));
     } catch {
       /* storage blocked: it may show again */
     }

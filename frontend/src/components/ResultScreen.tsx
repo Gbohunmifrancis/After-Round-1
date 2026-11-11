@@ -12,6 +12,7 @@ import { copy } from "@/lib/copy";
 import { sfx, sound } from "@/lib/sound";
 import type { DuelView, MatchView } from "@/lib/types";
 import { useInVatar } from "@/lib/vatar";
+import { playgamaInterstitial, useInPlaygama } from "@/lib/playgama";
 import { fmtInt } from "@/lib/format";
 
 import { palette } from "@/lib/palette";
@@ -31,6 +32,7 @@ export function ResultScreen({ match, me, onRematch }: Props) {
   const drawn = result.outcome === "Drawn";
   const rewards = result.rewards[me];
   const vatar = useInVatar();
+  const pg = useInPlaygama();
   // Lagos Life daily missions finished by this match (the server adds them to the reward lines).
   const missionsDone = rewards?.lines.filter((l) => l.label.startsWith("Mission: ")) ?? [];
   // Lagos Life welcome rewards: the first match win ever, or a one-point loss in a welcome game.
@@ -241,16 +243,20 @@ export function ResultScreen({ match, me, onRematch }: Props) {
             {rematchError}
           </p>
         )}
-        <div className="grid grid-cols-3 gap-2">
-          <Link href="/" className="btn3d blue sm">
+        {/* Inside Playgama: a short Playgama ad on the way out of the result (never before a rematch, whose clock is already running),
+            and no Share (it links to the website). */}
+        <div className={`grid gap-2 ${pg ? "grid-cols-2" : "grid-cols-3"}`}>
+          <Link href="/" className="btn3d blue sm" onClick={() => pg && playgamaInterstitial()}>
             <Icon name="home" size={18} /> Home
           </Link>
-          <Link href="/challenge" className="btn3d sm">
+          <Link href="/challenge" className="btn3d sm" onClick={() => pg && playgamaInterstitial()}>
             <Icon name="users" size={18} /> Challenge
           </Link>
-          <button className="btn3d coral sm" onClick={share}>
-            <Icon name="share" size={18} /> {shared ? "Shared" : "Share"}
-          </button>
+          {!pg && (
+            <button className="btn3d coral sm" onClick={share}>
+              <Icon name="share" size={18} /> {shared ? "Shared" : "Share"}
+            </button>
+          )}
         </div>
       </div>
       {/* How this week's league stands after this match (and, in Lagos Life, today's missions). */}

@@ -10,6 +10,7 @@ import { DailyHunt } from "@/components/DailyHunt";
 import { Spotlight } from "@/components/Spotlight";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { useInVatar } from "@/lib/vatar";
+import { useInPlaygama } from "@/lib/playgama";
 import { LagosLeagueCard } from "@/components/LagosLeague";
 import { LagosOnline, LagosToday } from "@/components/LagosHome";
 import { Icon } from "@/components/Icon";
@@ -41,6 +42,7 @@ export default function HomePage() {
   const lite = useLite();
   const idle = useAfterIdle();
   const vatar = useInVatar();
+  const pg = useInPlaygama();
   const [joinOpen, setJoinOpen] = useState(false);
   const [code, setCode] = useState("");
   const [joining, setJoining] = useState(false);
@@ -265,7 +267,7 @@ export default function HomePage() {
       </div>
       )}
 
-      {!vatar && <InstallPrompt />}
+      {!vatar && !pg && <InstallPrompt />}
       {/* Lagos Life: today's missions and the Crown of Lagos race; the weekly league is for everyone. */}
       {/* Lagos Life: the tournament, missions, league and crown as one swipeable row; everyone else keeps the league card. */}
       {vatar ? <LagosToday /> : <LagosLeagueCard />}

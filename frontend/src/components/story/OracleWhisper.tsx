@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Icon } from "@/components/Icon";
 import type { HintLevel, WhisperRow, WhisperView } from "@/lib/story";
+import { kv } from "@/lib/kv";
 
 const pct = (p: number) => `${Math.round(p * 100)}%`;
 const COLLAPSE_KEY = "ar1-oracle-collapsed";
@@ -10,7 +11,7 @@ const COLLAPSE_KEY = "ar1-oracle-collapsed";
 /** Closed unless the player left it open: the one-line summary (and the odds on the finger buttons) is enough for most turns. */
 function readCollapsed(): boolean {
   try {
-    return localStorage.getItem(COLLAPSE_KEY) !== "0";
+    return kv.getItem(COLLAPSE_KEY) !== "0";
   } catch {
     return true;
   }
@@ -59,7 +60,7 @@ export function OracleWhisper({ whisper, hints, whispersLeft = 0, phase, roundIn
     const next = !collapsed;
     setCollapsed(next);
     try {
-      localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
+      kv.setItem(COLLAPSE_KEY, next ? "1" : "0");
     } catch {
       /* per-session only */
     }

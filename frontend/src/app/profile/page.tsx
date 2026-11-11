@@ -19,6 +19,7 @@ import { PictureChooser } from "@/components/AvatarPicker";
 import { sfx } from "@/lib/sound";
 import { useIsGuest, useSession } from "@/lib/session";
 import { useInVatar } from "@/lib/vatar";
+import { useInPlaygama } from "@/lib/playgama";
 import type { DailyRewardStatus, LedgerEntry, MatchHistoryItem } from "@/lib/types";
 import { fmtInt } from "@/lib/format";
 
@@ -39,6 +40,8 @@ export default function ProfilePage() {
   const guest = useIsGuest();
   // Inside Lagos Life the account is the Lagos Life player's: no email, password, secret question or sign-out here.
   const vatar = useInVatar();
+  // Playgama players have no email or password either: no account cards, no log out (lib/playgama.ts).
+  const pg = useInPlaygama();
   const playerId = player?.id;
   const name = draft && draft.forId === playerId ? draft.value : (player?.displayName ?? "");
 
@@ -237,14 +240,14 @@ export default function ProfilePage() {
         </ul>
       </section>
 
-      {!vatar && (
+      {!vatar && !pg && (
         <>
           <EmailPrefs />
           <SecretQuestionCard />
         </>
       )}
 
-      {!vatar && (
+      {!vatar && !pg && (
       <button
         className="btn3d coral mt-5 w-full"
         data-sfx="close"

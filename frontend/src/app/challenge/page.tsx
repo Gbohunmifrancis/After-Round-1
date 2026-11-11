@@ -15,6 +15,7 @@ import type { ChallengeView, PlayerView } from "@/lib/types";
 import { useBusy } from "@/lib/busy";
 
 import { palette } from "@/lib/palette";
+import { useInPlaygama } from "@/lib/playgama";
 export default function ChallengePage() {
   const router = useRouter();
   const me = useSession((s) => s.player);
@@ -25,6 +26,7 @@ export default function ChallengePage() {
   const [ranked, setRanked] = useState(false);
   const [challenge, setChallenge] = useState<ChallengeView | null>(null);
   const [copied, setCopied] = useState(false);
+  const pg = useInPlaygama();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -212,9 +214,12 @@ export default function ChallengePage() {
       <button className="btn3d xl mt-4 w-full" onClick={() => send(false)} disabled={!rival || sending} aria-busy={sending}>
         <Icon name="send" size={24} /> Send Challenge <span className="ml-auto">›</span>
       </button>
-      <button className="btn3d dark mt-3 w-full" onClick={() => (challenge ? copyLink(challenge) : send(true))}>
-        <Icon name="link" size={20} /> {copied ? "Link copied!" : "Copy Challenge Link"}
-      </button>
+      {/* Inside Playgama there are no links to the website: challenge a player by name instead. */}
+      {!pg && (
+        <button className="btn3d dark mt-3 w-full" onClick={() => (challenge ? copyLink(challenge) : send(true))}>
+          <Icon name="link" size={20} /> {copied ? "Link copied!" : "Copy Challenge Link"}
+        </button>
+      )}
       <p className="mt-6 text-center text-[10px] font-black uppercase tracking-[0.35em] text-cream/50">Nigerian games · brighter together</p>
     </Shell>
   );

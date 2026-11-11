@@ -7,6 +7,7 @@ import { opponentName, type HintLevel, type LevelView, type StoryScriptView, typ
 import { loadScript, loadStory, storyApi } from "@/lib/story-api";
 import type { MatchView, PrivateSelectionView } from "@/lib/types";
 import { StoryFace } from "./Stars";
+import { kv } from "@/lib/kv";
 
 /** Story data for a story match (cached loads). Null for normal matches and until loaded. */
 export function useStoryContext(levelId: string | null | undefined) {
@@ -29,7 +30,7 @@ const PREF_KEY = "ar1-oracle";
 /** The player's Oracle choice: on, off, or never made (null: off, except in Lagos Life welcome games). */
 function readPref(): boolean | null {
   try {
-    const v = localStorage.getItem(PREF_KEY);
+    const v = kv.getItem(PREF_KEY);
     return v === "1" ? true : v === "0" ? false : null;
   } catch {
     return null;
@@ -79,7 +80,7 @@ export function useOracle(match: MatchView | null, mine: PrivateSelectionView | 
     const next = !pref;
     setPref(next);
     try {
-      localStorage.setItem(PREF_KEY, next ? "1" : "0");
+      kv.setItem(PREF_KEY, next ? "1" : "0");
     } catch {
       /* this session only */
     }

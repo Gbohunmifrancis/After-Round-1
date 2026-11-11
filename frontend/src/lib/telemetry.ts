@@ -5,8 +5,8 @@ import * as Sentry from "@sentry/nextjs";
  * the server and in the app, so Sentry can count the players an error hit; never a name, email or address) and which app they're in
  * ("web" or "lagoslife"). Does nothing when Sentry is off (no NEXT_PUBLIC_SENTRY_DSN).
  */
-export async function tagSentryPlayer(playerId: string | null, platform: "web" | "lagoslife") {
-  if (!process.env.NEXT_PUBLIC_SENTRY_DSN) return;
+export async function tagSentryPlayer(playerId: string | null, platform: "web" | "lagoslife" | "playgama") {
+  if (!process.env.NEXT_PUBLIC_SENTRY_DSN || platform === "playgama") return;
   Sentry.setTag("platform", platform);
   if (!playerId || !globalThis.crypto?.subtle) {
     Sentry.setUser(null);

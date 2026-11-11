@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useConsent } from "@/lib/consent";
 import { inApp } from "@/lib/app-bridge";
 import { inVatar } from "@/lib/vatar";
+import { isPlaygama } from "@/lib/host";
 import { useSession } from "@/lib/session";
 
 export const ADSENSE_CLIENT = "ca-pub-4167159170101513";
@@ -48,8 +49,9 @@ export function AdsGate() {
     const q = queue();
     // Personalised only with an explicit yes in the cookie choices.
     q.requestNonPersonalizedAds = consent?.ads ? 0 : 1;
-    // Never inside the Android app (AdSense isn't allowed in app WebViews) or Lagos Life's frame (no ads in Vatar games).
-    const hosted = inApp() || inVatar();
+    // Never inside the Android app (AdSense isn't allowed in app WebViews), Lagos Life's frame (no ads in Vatar games) or Playgama
+    // (only Playgama's own ads, lib/playgama.ts).
+    const hosted = inApp() || inVatar() || isPlaygama();
     // Nothing from Google until the visitor has answered the cookie banner: even non-personalised ads set cookies (frequency
     // capping, fraud checks). After "Essential only" the ads are non-personalised; personalised only with an explicit yes.
     const decided = !!consent;

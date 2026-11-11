@@ -195,7 +195,7 @@ public sealed class AccountSecurity
     public Player RequireVerified(Player p, string toDoWhat)
     {
         p.RequireAccount(toDoWhat);
-        if (_o.RequireVerifiedForPurchases && !p.EmailVerified && !p.IsAdmin && !p.IsVatar)
+        if (_o.RequireVerifiedForPurchases && !p.EmailVerified && !p.IsAdmin && !p.IsVatar && !p.IsPlaygama)
         {
             throw new ApiException("EMAIL_NOT_VERIFIED", $"Verify your email to {toDoWhat}. We sent a 6-digit code to {EmailOutbox.MaskEmail(p.Email ?? "")}.", 403);
         }

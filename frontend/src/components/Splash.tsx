@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useSession, usePrefs } from "@/lib/session";
 import { Logo } from "./Logo";
 import { autoLite } from "@/lib/lite";
+import { kvSession } from "@/lib/kv";
 
 const TIPS = [
   "Count what they cannot play.",
@@ -134,8 +135,8 @@ export function BootSplash() {
   useEffect(() => {
     let seen = false;
     try {
-      seen = sessionStorage.getItem("ar1-splash") === "1";
-      sessionStorage.setItem("ar1-splash", "1");
+      seen = kvSession.getItem("ar1-splash") === "1";
+      kvSession.setItem("ar1-splash", "1");
     } catch {
       // storage blocked: treat as a first visit
     }

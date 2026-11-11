@@ -7,6 +7,7 @@ import { Modal } from "./Modal";
 import { api } from "@/lib/api";
 import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
+import { kv } from "@/lib/kv";
 
 /** The feature being announced: bump the key to announce the next one (each player sees each announcement once). */
 const KEY = "ar1-whats-new:match-chat";
@@ -27,7 +28,7 @@ export function WhatsNew() {
     if (!playerId || !veteran) return;
     let seen = false;
     try {
-      seen = localStorage.getItem(KEY) === "1";
+      seen = kv.getItem(KEY) === "1";
     } catch {
       // Storage blocked: show it once for this visit.
     }
@@ -43,7 +44,7 @@ export function WhatsNew() {
         return;
       }
       try {
-        localStorage.setItem(KEY, "1");
+        kv.setItem(KEY, "1");
       } catch {
         // As above.
       }

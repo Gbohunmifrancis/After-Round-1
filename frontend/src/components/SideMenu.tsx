@@ -11,6 +11,7 @@ import { useInApp } from "@/lib/app-bridge";
 import { useDialogFocus } from "@/lib/focus";
 import { useIsGuest, useSession } from "@/lib/session";
 import { useInVatar } from "@/lib/vatar";
+import { useInPlaygama } from "@/lib/playgama";
 
 import { CloseButton } from "./CloseButton";
 import { Coin } from "@/components/Coin";
@@ -74,6 +75,7 @@ export function SideMenu({ open, onClose, onSettings, onHowTo }: { open: boolean
   const coins = useSession((s) => s.balance?.gameCoinsAvailable);
   const guest = useIsGuest();
   const vatar = useInVatar();
+  const pg = useInPlaygama();
   const app = useInApp();
   const [feedback, setFeedback] = useState(false);
   const [credits, setCredits] = useState(false);
@@ -92,7 +94,7 @@ export function SideMenu({ open, onClose, onSettings, onHowTo }: { open: boolean
   const foot: { label: string; icon: ReactNode; run: () => void }[] = [
     { label: "How to play", icon: <Glyph name="hand" />, run: onHowTo },
     // The Android app on Google Play (not inside Lagos Life, whose Games app is the game's home there, nor inside the app itself).
-    ...(vatar || app ? [] : [{ label: "Get the app", icon: <Glyph name="phone" />, run: () => void window.open(PLAY_URL, "_blank", "noopener,noreferrer") }]),
+    ...(vatar || app || pg ? [] : [{ label: "Get the app", icon: <Glyph name="phone" />, run: () => void window.open(PLAY_URL, "_blank", "noopener,noreferrer") }]),
     { label: "Feedback", icon: <Glyph name="chat" />, run: () => setFeedback(true) },
     { label: "Settings", icon: <Icon name="settings" size={19} />, run: onSettings },
   ];

@@ -3,8 +3,10 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { inVatar } from "@/lib/vatar";
+import { isPlaygama } from "@/lib/host";
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
+import { kv } from "@/lib/kv";
 
 /** Chrome / Edge / Samsung Internet: the deferred "Add to Home screen" prompt. */
 interface BeforeInstallPromptEvent extends Event {
@@ -44,7 +46,7 @@ function platform(): "ios" | "android" | "other" {
 
 function dismissedRecently(): boolean {
   try {
-    const at = Number(localStorage.getItem(DISMISS_KEY) ?? 0);
+    const at = Number(kv.getItem(DISMISS_KEY) ?? 0);
     return at > 0 && Date.now() - at < DISMISS_DAYS * 86_400_000;
   } catch {
     return false;
@@ -54,7 +56,7 @@ function dismissedRecently(): boolean {
 /** Registers the service worker (installability now, push notifications later). Mounted once in the root layout. */
 export function ServiceWorkerRegistration() {
   useEffect(() => {
-    if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production" || inVatar()) return;
+    if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production" || inVatar() || isPlaygama()) return;
     navigator.serviceWorker.register("/sw.js").catch(() => undefined);
   }, []);
   return null;
@@ -106,7 +108,7 @@ export function InstallPrompt({ force = false, onDone }: { force?: boolean; onDo
       return;
     }
     try {
-      localStorage.setItem(DISMISS_KEY, String(Date.now()));
+      kv.setItem(DISMISS_KEY, String(Date.now()));
     } catch {
       /* storage blocked: it just shows again next time */
     }

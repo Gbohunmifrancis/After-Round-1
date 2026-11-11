@@ -8,6 +8,7 @@ import { gameApi, type LagosLeagueRow, type LagosLeagueView } from "@/lib/game-a
 
 import { palette } from "@/lib/palette";
 import { Coin } from "@/components/Coin";
+import { useOutsideLinks } from "@/lib/playgama";
 /** Bronze, Silver, Gold, Diamond, Crown: [light, deep]. */
 export const LEAGUE_COLORS: [string, string][] = [
   ["#f0b27a", "#8a4f22"],
@@ -362,6 +363,9 @@ export function LagosLeagueBoard({ view }: { view: LagosLeagueView | null }) {
  * Games app, which opens this same account's game in its frame).
  */
 export function LagosLifeInvite({ url, top, compact = false }: { url: string; top: number; compact?: boolean }) {
+  // Not inside Playgama: it sends players to another site.
+  const links = useOutsideLinks();
+  if (!links) return null;
   return (
     <section className={`overflow-hidden rounded-3xl ${compact ? "mt-3" : "mt-3"}`} style={LL_PANEL} aria-label="Win the prizes in Lagos Life">
       <LagosLifeBand />

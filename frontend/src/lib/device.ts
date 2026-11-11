@@ -1,4 +1,6 @@
 "use client";
+import { isPlaygama } from "./host";
+import { kv } from "./kv";
 
 /**
  * Device identity for the duplicate-account limits (see /privacy).
@@ -17,12 +19,14 @@ const COOKIE = "ar1_did";
 const VALID = /^[A-Za-z0-9_-]{16,64}$/;
 
 function readCookie(): string | null {
-  if (typeof document === "undefined") return null;
+  // Playgama's rules forbid cookies: there the id lives in Playgama's storage only (lib/kv.ts).
+  if (typeof document === "undefined" || isPlaygama()) return null;
   const m = document.cookie.match(/(?:^|;\s*)ar1_did=([^;]+)/);
   return m ? decodeURIComponent(m[1]) : null;
 }
 
 function writeCookie(id: string) {
+  if (isPlaygama()) return;
   const secure = typeof location !== "undefined" && location.protocol === "https:" ? "; Secure" : "";
   document.cookie = `${COOKIE}=${encodeURIComponent(id)}; Max-Age=${60 * 60 * 24 * 730}; Path=/; SameSite=Lax${secure}`;
 }
@@ -37,14 +41,14 @@ export function deviceId(): string | null {
   if (typeof window === "undefined") return null;
   let id: string | null = null;
   try {
-    id = localStorage.getItem(KEY);
+    id = kv.getItem(KEY);
   } catch {
     /* storage blocked */
   }
   if (!id || !VALID.test(id)) id = readCookie();
   if (!id || !VALID.test(id)) id = newId();
   try {
-    localStorage.setItem(KEY, id);
+    kv.setItem(KEY, id);
   } catch {
     /* storage blocked: the cookie still carries it */
   }

@@ -4,6 +4,7 @@
  */
 
 import { storyApi } from "./story-api";
+import { kv } from "./kv";
 
 export type HintLevel = "Full" | "Partial" | "Whisper" | "None";
 export type LevelStatus = "locked" | "open" | "cleared";
@@ -353,7 +354,7 @@ const SEEN_KEY = "ar1-story-seen";
 
 function readSeen(): Set<string> {
   try {
-    return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]") as string[]);
+    return new Set(JSON.parse(kv.getItem(SEEN_KEY) ?? "[]") as string[]);
   } catch {
     return new Set();
   }
@@ -368,7 +369,7 @@ function writeSeen(keys: Iterable<string>) {
   try {
     const s = readSeen();
     for (const k of keys) s.add(k);
-    localStorage.setItem(SEEN_KEY, JSON.stringify([...s].slice(-300)));
+    kv.setItem(SEEN_KEY, JSON.stringify([...s].slice(-300)));
   } catch {
     /* storage blocked: the server copy still counts once synced */
   }

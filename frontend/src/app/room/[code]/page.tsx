@@ -15,6 +15,7 @@ import { useSession } from "@/lib/session";
 import { mergePresence } from "@/components/Players";
 import type { CatalogItemView, PresenceView, RoomView } from "@/lib/types";
 import { useConfirm } from "@/components/ConfirmSheet";
+import { isPlaygama } from "@/lib/host";
 
 type SlapMode = "Off" | "Practice" | "Stakes";
 
@@ -44,7 +45,8 @@ function CreateRoom() {
   const [auction, setAuction] = useState(true);
   const [isPublic, setIsPublic] = useState(true);
   const [format, setFormat] = useState<"elimination" | "rounds">("elimination");
-  const [slapDuel, setSlapDuel] = useState<SlapMode>("Stakes");
+  // Inside Playgama slaps are never for coins (the server plays them as practice): no Stakes choice there.
+  const [slapDuel, setSlapDuel] = useState<SlapMode>(() => (isPlaygama() ? "Practice" : "Stakes"));
   const [powers, setPowers] = useState(true);
   const [clock, setClock] = useState<"3" | "5" | "10">("5");
   const [error, setError] = useState<string | null>(null);
@@ -142,7 +144,7 @@ function CreateRoom() {
             options={[
               ["Off", "Off", "No slaps"],
               ["Practice", "Practice", "Slaps, no coins"],
-              ["Stakes", "Stakes", "Loser pays the slapper"],
+              ...(isPlaygama() ? [] : [["Stakes", "Stakes", "Loser pays the slapper"] as [SlapMode, string, string]]),
             ]}
           />
           <p className="mt-1 px-1 text-[11px] text-muted">The champion slaps every loser, last place first. Coins only move between two people, never with bots.</p>
@@ -345,8 +347,11 @@ function RoomLobby({ code }: { code: string }) {
 
   async function share() {
     const url = `${window.location.origin}/room/${code}`;
+    // Inside Playgama no links to the website: just the code, which friends type in on Play.
+    const text = `Join my After Round 1 room: ${code}`;
     try {
-      if (navigator.share) await navigator.share({ title: "Abeg join room", text: `Join my After Round 1 room: ${code}`, url });
+      if (isPlaygama()) await navigator.clipboard.writeText(text);
+      else if (navigator.share) await navigator.share({ title: "Abeg join room", text, url });
       else await navigator.clipboard.writeText(url);
       setCopied(true);
     } catch {

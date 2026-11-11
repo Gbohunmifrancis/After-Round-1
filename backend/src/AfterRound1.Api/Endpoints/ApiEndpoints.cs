@@ -53,6 +53,8 @@ public static class ApiEndpoints
         lagosLife = p.IsVatar,
         // "test:t_…" / "live:p_…": the page reuses this session when Lagos Life hands it the same player (lib/vatar.ts).
         lagosLifeId = p.IsVatar ? p.VatarId : null,
+        // Signed in through Playgama (same: no email or password, and coin packs only through Playgama).
+        playgama = p.IsPlaygama,
     };
 
     internal static object Session(HttpContext http, Player p, TokenPair t, PlayerService players, EconomyService economy) => new
@@ -508,7 +510,14 @@ public static class ApiEndpoints
         // ---- Payments -------------------------------------------------------
         api.MapPost("/orders", async (OrderRequest req, ClaimsPrincipal user, PlayerService players, PaymentService payments, AccountSecurity security, CancellationToken ct) =>
         {
-            var order = await payments.CreateOrderAsync(security.RequireVerified(players.Require(user.PlayerId()), "buy coins"), req.ProductId, req.IdempotencyKey ?? Guid.NewGuid().ToString("N"), ct);
+            var buyer = players.Require(user.PlayerId());
+            if (buyer.IsPlaygama)
+            {
+                // Playgama's rules: payments inside the game go through Playgama only (Payments/Playgama.cs).
+                throw new ApiException("PLAYGAMA_ONLY", "Buy coin packs from the shop in the game.", 403);
+            }
+
+            var order = await payments.CreateOrderAsync(security.RequireVerified(buyer, "buy coins"), req.ProductId, req.IdempotencyKey ?? Guid.NewGuid().ToString("N"), ct);
             return Results.Ok(payments.View(order));
         }).RequireAuthorization();
         api.MapGet("/orders", (ClaimsPrincipal user, PaymentService payments) => Results.Ok(payments.ForPlayer(user.PlayerId()))).RequireAuthorization();

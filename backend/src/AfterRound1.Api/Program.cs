@@ -227,6 +227,11 @@ builder.Services.AddOptions<AfterRound1.Api.Payments.VatarOptions>().Configure<I
     o.LiveResultsSecret = cfg["VATAR_RESULTS_SECRET"] is { Length: > 0 } lr ? lr : o.LiveResultsSecret;
 });
 builder.Services.AddHttpClient("vatar", c => c.Timeout = TimeSpan.FromSeconds(10));
+// After Round 1 on Playgama (Payments/Playgama.cs): Playgama sign-in and coin packs through the Bridge.
+builder.Services.Configure<AfterRound1.Api.Payments.PlaygamaOptions>(builder.Configuration.GetSection(AfterRound1.Api.Payments.PlaygamaOptions.Section));
+builder.Services.AddHttpClient("playgama", c => c.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddSingleton<AfterRound1.Api.Payments.IPlaygamaClient, AfterRound1.Api.Payments.PlaygamaClient>();
+builder.Services.AddSingleton<AfterRound1.Api.Payments.PlaygamaPayments>();
 builder.Services.AddSingleton<AfterRound1.Api.Payments.IVatarClient, AfterRound1.Api.Payments.VatarClient>();
 builder.Services.AddSingleton<AfterRound1.Api.Payments.VatarWebhookVerifier>();
 builder.Services.AddSingleton<AfterRound1.Api.Payments.VatarBilling>();
@@ -670,6 +675,7 @@ app.MapAdminOps();
 app.MapTournaments();
 app.MapGbedu();
 app.MapMatchChat();
+app.MapPlaygama();
 
 app.Run();
 

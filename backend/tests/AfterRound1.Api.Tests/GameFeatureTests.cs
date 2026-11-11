@@ -48,7 +48,7 @@ public class GameFeatureTests : IClassFixture<FastFactory>
         (await res.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("code", out var c) ? c.GetString()! : "";
 
     /// <summary>Plays the human's turns until the match completes: any reachable target, any legal finger, lock.</summary>
-    private static async Task<MatchEnvelope> PlayOut(HttpClient c, string matchId, string me, TimeSpan limit, Action<MatchEnvelope>? observe = null)
+    internal static async Task<MatchEnvelope> PlayOut(HttpClient c, string matchId, string me, TimeSpan limit, Action<MatchEnvelope>? observe = null)
     {
         var deadline = DateTime.UtcNow + limit;
         while (DateTime.UtcNow < deadline)

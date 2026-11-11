@@ -14,7 +14,7 @@ import { Modal } from "@/components/Modal";
 import { Shell } from "@/components/Shell";
 import { useInApp } from "@/lib/app-bridge";
 import { Tilt } from "@/components/Tilt";
-import { api, refreshBalance, type VatarProduct } from "@/lib/api";
+import { api, refreshBalance, type PlaygamaProduct, type VatarProduct } from "@/lib/api";
 import { characters, itemArt } from "@/lib/assets";
 import { useCharacter } from "@/lib/catalog";
 import { contentUrl } from "@/lib/game-api";
@@ -22,6 +22,7 @@ import { sfx } from "@/lib/sound";
 import { useIsGuest, useSession } from "@/lib/session";
 import type { ShopItemView } from "@/lib/types";
 import { buyVatarPack, useInVatar } from "@/lib/vatar";
+import { buyPlaygamaPack, playgamaPaymentsSupported, playgamaPrices, useInPlaygama } from "@/lib/playgama";
 import { LoadError } from "@/components/LoadError";
 import { fmtMoney } from "@/lib/format";
 
@@ -52,12 +53,15 @@ function Shop() {
   const [items, setItems] = useState<ShopItemView[]>([]);
   // In the Android app coin packs aren't sold (Play Store rules for digital goods): no Coins tab there.
   const app = useInApp();
-  const shownTabs = app ? tabs.filter((t) => t.key !== "CoinPack") : tabs;
+  // Inside Playgama coin packs are sold through Playgama only (lib/playgama.ts); none where Playgama has payments off.
+  const pg = useInPlaygama();
+  const noCoins = app || (pg && !playgamaPaymentsSupported());
+  const shownTabs = noCoins ? tabs.filter((t) => t.key !== "CoinPack") : tabs;
   // Inside Lagos Life coin packs are Lagos Life's own list, paid through its pay sheet (lib/vatar.ts).
   const vatar = useInVatar();
   const initialTab = (tabs.find((t) => t.key === params.get("tab"))?.key ?? "Outfit") as ShopItemView["category"];
   const [pickedTab, setTab] = useState<ShopItemView["category"]>(initialTab);
-  const tab = app && pickedTab === "CoinPack" ? "Outfit" : pickedTab;
+  const tab = noCoins && pickedTab === "CoinPack" ? "Outfit" : pickedTab;
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [burst, setBurst] = useState<number | null>(null);
@@ -74,7 +78,13 @@ function Shop() {
 
   const [loadFailed, setLoadFailed] = useState(false);
   const load = () =>
-    (vatar ? Promise.all([api.catalog(), api.vatarProducts()]).then(([catalog, packs]) => lagosPacks(catalog, packs)) : api.catalog())
+    (pg
+      ? noCoins
+        ? api.catalog().then((list) => list.filter((i) => i.category !== "CoinPack"))
+        : Promise.all([api.catalog(), api.playgamaProducts(), playgamaPrices()]).then(([catalog, packs, prices]) => playgamaPacks(catalog, packs, prices))
+      : vatar
+        ? Promise.all([api.catalog(), api.vatarProducts()]).then(([catalog, packs]) => lagosPacks(catalog, packs))
+        : api.catalog())
       .then((list) => {
         setLoadFailed(false);
         setItems(list);
@@ -83,7 +93,7 @@ function Shop() {
   useEffect(() => {
     if (player) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [player, vatar]);
+  }, [player, vatar, pg]);
 
   async function buy(item: ShopItemView) {
     const reason = item.category === "CoinPack" ? "buy coins" : `buy ${item.name}`;
@@ -98,8 +108,8 @@ function Shop() {
     setBusy(item.id);
     setMsg(null);
     try {
-      if (item.category === "CoinPack" && vatar) {
-        const got = await buyVatarPack(item.id);
+      if (item.category === "CoinPack" && (vatar || pg)) {
+        const got = pg ? await buyPlaygamaPack(item.id) : await buyVatarPack(item.id);
         if (got === null) return;
         sfx("purchase");
         setBurst((b) => (b ?? 0) + 1);
@@ -253,7 +263,7 @@ function Shop() {
       </div>
       <section className="panel flat -mx-1 rounded-t-none p-4">
         <h2 className="title-3d text-2xl">{current.title}</h2>
-        {!(vatar && tab === "CoinPack") && <p className="text-xs font-bold text-muted">{current.tagline}</p>}
+        {!((vatar || pg) && tab === "CoinPack") && <p className="text-xs font-bold text-muted">{current.tagline}</p>}
         {guest && (
           <p className="mt-2 flex items-center gap-2 rounded-xl bg-yellow/15 px-3 py-2 text-xs font-bold text-yellow">
             <Icon name="lock" size={14} className="shrink-0" /> Guests can look around and equip what they own. Sign up to buy; your coins come with you.
@@ -287,7 +297,7 @@ function Shop() {
                   <div className="min-w-0 flex-1">
                     <div className="heading truncate text-[1.05rem] leading-tight">{item.name}</div>
                     <div className="line-clamp-1 text-[11px] text-muted">{item.description}</div>
-                    {item.priceMoney && (
+                    {item.priceMoney && item.moneyCurrency !== PLAYGAMA_PRICE && (
                       <div className="mt-1 flex flex-wrap items-center gap-1">
                         <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-black text-cream/80">
                           {rate(item).toFixed(1)} coins per ₦
@@ -302,7 +312,9 @@ function Shop() {
                   <button className="btn3d sm yellow shrink-0" data-sfx="none" disabled={busy === item.id} onClick={() => buy(item)}>
                     {busy === item.id
                       ? "Opening…"
-                      : fmtMoney(item.priceMoney, item.moneyCurrency)}
+                      : item.moneyCurrency === PLAYGAMA_PRICE
+                        ? item.priceMoney || "Buy"
+                        : fmtMoney(item.priceMoney, item.moneyCurrency)}
                   </button>
                 </div>
               </li>
@@ -455,5 +467,31 @@ function lagosPacks(catalog: ShopItemView[], packs: VatarProduct[]): ShopItemVie
       owned: false,
       equipped: false,
     })),
+  ];
+}
+
+/** Marks a pack whose price is Playgama's own label (already in the player's currency). */
+const PLAYGAMA_PRICE = "PLAYGAMA";
+
+/** Inside Playgama: the server's packs (what each gives) priced from Playgama's catalog; packs Playgama doesn't list aren't shown. */
+function playgamaPacks(catalog: ShopItemView[], packs: PlaygamaProduct[], prices: Record<string, string>): ShopItemView[] {
+  const web = catalog.filter((i) => i.category === "CoinPack");
+  return [
+    ...catalog.filter((i) => i.category !== "CoinPack"),
+    ...packs
+      .filter((p) => p.productId in prices)
+      .map((p) => ({
+        id: p.productId,
+        category: "CoinPack" as const,
+        name: p.name,
+        description: web.find((w) => w.grantsGameCoins === p.coins)?.description ?? "",
+        priceGameCoins: 0,
+        priceMoney: prices[p.productId],
+        moneyCurrency: PLAYGAMA_PRICE,
+        grantsGameCoins: p.coins,
+        theme: "shop",
+        owned: false,
+        equipped: false,
+      })),
   ];
 }

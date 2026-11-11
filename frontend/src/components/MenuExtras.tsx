@@ -7,6 +7,7 @@ import { Modal } from "./Modal";
 import { gameApi } from "@/lib/game-api";
 import { sfx } from "@/lib/sound";
 import { useInVatar } from "@/lib/vatar";
+import { useInPlaygama, useOutsideLinks } from "@/lib/playgama";
 
 /** The developer's site (Credits). */
 export const DEVELOPER_URL = "https://dev-francis.tech/";
@@ -21,6 +22,7 @@ const KINDS = [
 export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = usePathname();
   const vatar = useInVatar();
+  const pg = useInPlaygama();
   const [kind, setKind] = useState<(typeof KINDS)[number]["id"]>("idea");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -40,7 +42,7 @@ export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () =>
     setBusy(true);
     setError(null);
     try {
-      await gameApi.sendFeedback({ kind, message: message.trim(), page: pathname, platform: vatar ? "lagos" : "web" });
+      await gameApi.sendFeedback({ kind, message: message.trim(), page: pathname, platform: vatar ? "lagos" : pg ? "playgama" : "web" });
       sfx("coin");
       setSent(true);
       setMessage("");
@@ -102,6 +104,7 @@ export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () =>
 
 /** Credits: who made the game, in his own words, and where to read more. */
 export function CreditsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const links = useOutsideLinks();
   return (
     <Modal open={open} onClose={onClose} title={<h2 className="title-3d text-3xl">Credits</h2>}>
       <div className="text-center">
@@ -112,9 +115,11 @@ export function CreditsModal({ open, onClose }: { open: boolean; onClose: () => 
         <p className="mx-auto mt-3 max-w-[19rem] text-sm font-bold leading-snug text-cream/80">
           &ldquo;I build the APIs, data models, and systems behind products people use every day.&rdquo;
         </p>
-        <a href={DEVELOPER_URL} target="_blank" rel="noopener noreferrer" className="btn3d mt-4 w-full" data-sfx="open">
-          Read about me at dev-francis.tech ↗
-        </a>
+        {links && (
+          <a href={DEVELOPER_URL} target="_blank" rel="noopener noreferrer" className="btn3d mt-4 w-full" data-sfx="open">
+            Read about me at dev-francis.tech ↗
+          </a>
+        )}
         <p className="mt-3 text-xs font-bold text-muted">Thank you for playing. Gbede ooh! ✋</p>
       </div>
     </Modal>

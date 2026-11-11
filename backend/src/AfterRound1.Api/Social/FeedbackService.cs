@@ -41,7 +41,7 @@ public sealed class FeedbackService
     public const int MaxLength = 1000;
     public const int DailyLimit = 10;
     private static readonly string[] Kinds = ["idea", "bug", "other"];
-    private static readonly string[] Platforms = ["web", "app", "lagos"];
+    private static readonly string[] Platforms = ["web", "app", "lagos", "playgama"];
 
     private readonly Db _db;
     private readonly InMemoryStore _store;
@@ -68,7 +68,7 @@ public sealed class FeedbackService
         }
 
         var kind = Kinds.Contains(req.Kind) ? req.Kind! : "other";
-        var platform = p.IsVatar ? "lagos" : Platforms.Contains(req.Platform) ? req.Platform! : "web";
+        var platform = p.IsVatar ? "lagos" : p.IsPlaygama ? "playgama" : Platforms.Contains(req.Platform) ? req.Platform! : "web";
         var page = req.Page is { Length: > 0 } pg ? pg[..Math.Min(pg.Length, 120)] : null;
         var now = _clock.UtcNow;
         var row = _db.Tx(ctx =>

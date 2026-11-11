@@ -11,6 +11,7 @@ import { useLobbyEvents } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
 import type { ShopItemView } from "@/lib/types";
+import { kv } from "@/lib/kv";
 
 /** Tell the guide something may have been unlocked (a purchase, the streak chest, a story reward) so it checks now. */
 export const announceUnlock = () => {
@@ -35,7 +36,7 @@ const HOW: Record<string, { icon: string; when: string; how: string }> = {
 
 function readSeen(playerId: string): Set<string> | null {
   try {
-    const raw = localStorage.getItem(SEEN(playerId));
+    const raw = kv.getItem(SEEN(playerId));
     return raw ? new Set(JSON.parse(raw) as string[]) : null;
   } catch {
     return null;
@@ -44,7 +45,7 @@ function readSeen(playerId: string): Set<string> | null {
 
 function writeSeen(playerId: string, ids: Iterable<string>) {
   try {
-    localStorage.setItem(SEEN(playerId), JSON.stringify([...new Set(ids)].slice(-400)));
+    kv.setItem(SEEN(playerId), JSON.stringify([...new Set(ids)].slice(-400)));
   } catch {
     // Storage blocked (Lagos Life's frame can be strict): the guide may show again next time, nothing else breaks.
   }

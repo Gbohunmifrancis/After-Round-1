@@ -9,6 +9,7 @@ import { gameApi } from "@/lib/game-api";
 import { sfx } from "@/lib/sound";
 import { useSession } from "@/lib/session";
 import type { GbeduView } from "@/lib/types";
+import { kv } from "@/lib/kv";
 
 /** Gbedu Hour (the server's Game/GbeduHour.cs) with the server's clock: `skew` is how far this device's clock is behind it. */
 export interface Gbedu {
@@ -87,14 +88,14 @@ export function GbeduAlert() {
     if (!playerId || !state?.on || !key || pathname.startsWith("/match") || shownFor.current === key) return;
     let seen: string | null = null;
     try {
-      seen = localStorage.getItem(SEEN(playerId));
+      seen = kv.getItem(SEEN(playerId));
     } catch {
       // Storage blocked: show it once for this visit.
     }
     shownFor.current = key;
     if (seen === key) return;
     try {
-      localStorage.setItem(SEEN(playerId), key);
+      kv.setItem(SEEN(playerId), key);
     } catch {
       // As above.
     }

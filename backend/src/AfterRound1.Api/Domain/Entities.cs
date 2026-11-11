@@ -78,6 +78,16 @@ public sealed class Player
     /// <summary>Came in from Lagos Life: their own economy and weekly board (Economy/LagosLife.cs).</summary>
     public bool IsVatar => VatarId is not null && !IsBot;
 
+    /// <summary>
+    /// Playgama player, for accounts made by opening the game on Playgama (Payments/Playgama.cs): "pg:{Playgama player id}" when Playgama
+    /// vouches for the player, else "pgdev:{hash}" of a device key kept in Playgama's storage. No email or password: Playgama is the only
+    /// way in. Unique; null otherwise.
+    /// </summary>
+    public string? PlaygamaId { get; set; }
+
+    /// <summary>Came in from Playgama: pays only through Playgama and has no email (the page hides account screens).</summary>
+    public bool IsPlaygama => PlaygamaId is not null && !IsBot;
+
     /// <summary>A Lagos Life player from the live world (not the sandbox, whose purchases are test payments).</summary>
     public bool IsVatarLive => IsVatar && VatarId!.StartsWith("live:", StringComparison.Ordinal);
 

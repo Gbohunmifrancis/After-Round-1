@@ -1,0 +1,20 @@
+{
+    "advertisement": {
+        "minimumDelayBetweenInterstitial": 60,
+        "interstitial": {
+            "placements": [
+                {
+                    "id": "match_over"
+                }
+            ]
+        }
+    },
+    "payments": [
+        { "id": "coins_500" },
+        { "id": "coins_1200" },
+        { "id": "coins_3000" },
+        { "id": "coins_6500" },
+        { "id": "coins_14000" },
+        { "id": "coins_30000" }
+    ]
+}

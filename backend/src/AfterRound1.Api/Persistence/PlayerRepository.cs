@@ -170,6 +170,11 @@ public sealed class PlayerRepository
             _store.PlayerIdByVatarId.TryRemove(new KeyValuePair<string, string>(v, p.Id));
         }
 
+        if (p.PlaygamaId is { } pg)
+        {
+            _store.PlayerIdByPlaygamaId.TryRemove(new KeyValuePair<string, string>(pg, p.Id));
+        }
+
         if (p.GoogleSub is { } g)
         {
             _store.PlayerIdByGoogleSub.TryRemove(new KeyValuePair<string, string>(g, p.Id));

@@ -2,6 +2,7 @@
 
 import { deviceId } from "./device";
 import { usePrefs, useSession, type AuthResult } from "./session";
+import { kvSession } from "./kv";
 
 /**
  * Authenticated fetch for every API module (api.ts, game-api.ts, admin.ts, realtime.ts).
@@ -95,7 +96,7 @@ const REFRESH_TIMEOUT_MS = 15_000;
 /** Signed out because the account is suspended: the login page shows why. */
 function suspendedSignOut(detail?: string) {
   try {
-    sessionStorage.setItem(SUSPENDED_NOTICE_KEY, detail ?? "Your account is suspended.");
+    kvSession.setItem(SUSPENDED_NOTICE_KEY, detail ?? "Your account is suspended.");
   } catch {
     /* storage blocked */
   }

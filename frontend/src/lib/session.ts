@@ -1,7 +1,8 @@
 "use client";
 
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { kv } from "./kv";
 import type { Balance, PlayerView } from "./types";
 
 /** Private account details returned to the signed-in player (never shown to others). */
@@ -73,10 +74,12 @@ export const useSession = create<SessionState>()(
       version: 2,
       migrate: () => signedOut as unknown as SessionState,
       skipHydration: true,
+      // Browser storage, or Playgama's storage inside Playgama (lib/kv.ts).
+      storage: createJSONStorage(() => kv),
       // What a script on the page could read from storage is kept to a minimum (lib/http.ts adoptSession):
       // - the refresh token in the HttpOnly cookie: only its placeholder is stored, and the access token stays in memory (a reload
       //   refreshes through the cookie);
-      // - inside Lagos Life's frame: no tokens at all (each launch signs in again through Vatar, and the partner's SDK runs on this page).
+      // - inside Lagos Life's or Playgama's frame: no tokens at all (each launch signs in again through Vatar or Playgama).
       // Left-out keys (not nulls), so re-reading storage in another tab's refresh keeps this tab's in-memory tokens.
       partialize: ({ token, accessTokenExpiresAt, refreshToken, player, balance, account }) => {
         const framed = typeof window !== "undefined" && window.self !== window.top;
@@ -135,6 +138,6 @@ export const usePrefs = create<PrefsState>()(
       toggleMusic: () => set((s) => ({ music: !s.music })),
       setVolume: (volume) => set({ volume }),
     }),
-    { name: "ar1-prefs", skipHydration: true },
+    { name: "ar1-prefs", skipHydration: true, storage: createJSONStorage(() => kv) },
   ),
 );

@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { inVatar } from "@/lib/vatar";
+import { isPlaygama } from "@/lib/host";
 import { useCountdown } from "@/components/AccountBits";
 import { GUEST_CARRY_OVER, GUEST_DISCLAIMER } from "@/components/Guest";
 import { Icon } from "@/components/Icon";
@@ -28,6 +29,7 @@ import { isGuestSession, usePrefs, useSession } from "@/lib/session";
 
 import { Tabs } from "@/components/Tabs";
 import { Coin } from "@/components/Coin";
+import { kvSession } from "@/lib/kv";
 const LobbyScene = dynamic(() => import("@/three/LobbyScene"), { ssr: false });
 
 /** Minimum age shown at sign-up. Business decision per the BRD (age policy); change here. */
@@ -72,7 +74,7 @@ function Login() {
   const session = useSession();
   // No sign-in screens inside Lagos Life (Vatar's rule): its own sign-in takes over.
   useEffect(() => {
-    if (inVatar()) router.replace("/");
+    if (inVatar() || isPlaygama()) router.replace("/");
   }, [router]);
   const lite = useLite();
   const idle = useAfterIdle();
@@ -93,8 +95,8 @@ function Login() {
   useEffect(() => {
     let notice: string | null = null;
     try {
-      notice = sessionStorage.getItem(SUSPENDED_NOTICE_KEY);
-      sessionStorage.removeItem(SUSPENDED_NOTICE_KEY);
+      notice = kvSession.getItem(SUSPENDED_NOTICE_KEY);
+      kvSession.removeItem(SUSPENDED_NOTICE_KEY);
     } catch {
       /* storage blocked */
     }

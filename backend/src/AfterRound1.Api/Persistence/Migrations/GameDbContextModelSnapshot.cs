@@ -762,6 +762,11 @@ namespace AfterRound1.Api.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("password_hash");
 
+                    b.Property<string>("PlaygamaId")
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)")
+                        .HasColumnName("playgama_id");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -867,6 +872,10 @@ namespace AfterRound1.Api.Persistence.Migrations
                     b.HasIndex("GoogleSub")
                         .IsUnique()
                         .HasDatabaseName("ix_players_google_sub");
+
+                    b.HasIndex("PlaygamaId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_players_playgama_id");
 
                     b.HasIndex("Username")
                         .IsUnique()

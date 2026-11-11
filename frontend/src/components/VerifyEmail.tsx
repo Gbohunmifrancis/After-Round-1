@@ -9,6 +9,7 @@ import { mmss, sendVerification, verifyEmail } from "@/lib/account-api";
 import { ApiError } from "@/lib/http";
 import { sfx } from "@/lib/sound";
 import { isGuestSession, useSession } from "@/lib/session";
+import { kvSession } from "@/lib/kv";
 
 const DISMISS_KEY = "ar1-verify-dismissed";
 
@@ -35,7 +36,7 @@ export function VerifyEmail({ banner = true }: { banner?: boolean }) {
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(() => {
     try {
-      return typeof window !== "undefined" && sessionStorage.getItem(DISMISS_KEY) === "1";
+      return typeof window !== "undefined" && kvSession.getItem(DISMISS_KEY) === "1";
     } catch {
       return false;
     }
@@ -68,7 +69,7 @@ export function VerifyEmail({ banner = true }: { banner?: boolean }) {
             onClick={() => {
               setDismissed(true);
               try {
-                sessionStorage.setItem(DISMISS_KEY, "1");
+                kvSession.setItem(DISMISS_KEY, "1");
               } catch {
                 /* ignore */
               }

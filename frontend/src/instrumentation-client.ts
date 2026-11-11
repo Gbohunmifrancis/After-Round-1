@@ -40,9 +40,11 @@ if (typeof globalThis.structuredClone !== "function") {
 // Crash and error reports to Sentry, only when NEXT_PUBLIC_SENTRY_DSN is set (Vercel). Nothing personal is sent (no IP addresses, no
 // cookies, no session replay: Lagos Life allows no personal data), and performance is sampled lightly.
 import * as Sentry from "@sentry/nextjs";
+import { isPlaygama } from "./lib/host";
 
+// Not inside Playgama, whose rules allow no outside analytics or tracking.
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
-if (dsn) {
+if (dsn && !isPlaygama()) {
   Sentry.init({
     dsn,
     environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT ?? process.env.NEXT_PUBLIC_VERCEL_ENV ?? "development",

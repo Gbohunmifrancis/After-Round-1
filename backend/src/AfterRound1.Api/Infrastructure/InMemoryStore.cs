@@ -28,6 +28,7 @@ public sealed class InMemoryStore
     public ConcurrentDictionary<string, string> PlayerIdByVatarId { get; } = new(StringComparer.Ordinal);
     /// <summary>Google account id ("sub") of players who sign in with Google.</summary>
     public ConcurrentDictionary<string, string> PlayerIdByGoogleSub { get; } = new(StringComparer.Ordinal);
+    public ConcurrentDictionary<string, string> PlayerIdByPlaygamaId { get; } = new(StringComparer.Ordinal);
     /// <summary>Snapshots: an entry is replaced, never mutated, so readers need no lock.</summary>
     public ConcurrentDictionary<string, Balance> Balances { get; } = new();
     public ConcurrentDictionary<string, CatalogItem> Catalog { get; } = new();
@@ -52,6 +53,9 @@ public sealed class InMemoryStore
     /// <summary>The cached player behind an index entry (null when there is none, or it no longer matches).</summary>
     public Player? PlayerByVatarId(string key) =>
         PlayerIdByVatarId.TryGetValue(key, out var id) && Players.TryGetValue(id, out var p) && p.VatarId == key ? p : null;
+
+    public Player? PlayerByPlaygamaId(string key) =>
+        PlayerIdByPlaygamaId.TryGetValue(key, out var id) && Players.TryGetValue(id, out var p) && p.PlaygamaId == key ? p : null;
 
     public Player? PlayerByGoogleSub(string sub) =>
         PlayerIdByGoogleSub.TryGetValue(sub, out var id) && Players.TryGetValue(id, out var p) && p.GoogleSub == sub ? p : null;
@@ -85,6 +89,11 @@ public sealed class InMemoryStore
         if (p.GoogleSub is { } g && !p.IsBot)
         {
             PlayerIdByGoogleSub[g] = p.Id;
+        }
+
+        if (p.PlaygamaId is { } pg && !p.IsBot)
+        {
+            PlayerIdByPlaygamaId[pg] = p.Id;
         }
 
         if (p.IsBot && p.CharacterId is { } c)

@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { kv } from "./kv";
 
 /**
  * Cookie / storage consent. Essential storage (sign-in session, settings, guest progress on this device) is always on, because
@@ -20,7 +21,7 @@ const KEY = "ar1-consent";
 
 function read(): Consent | null {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = kv.getItem(KEY);
     if (!raw) return null;
     const c = JSON.parse(raw) as Consent;
     return c?.v === 1 ? c : null;
@@ -47,7 +48,7 @@ export const useConsent = create<ConsentState>((set) => ({
   decide: (analytics, ads = analytics) => {
     const consent: Consent = { v: 1, analytics, ads, decidedAt: new Date().toISOString() };
     try {
-      localStorage.setItem(KEY, JSON.stringify(consent));
+      kv.setItem(KEY, JSON.stringify(consent));
     } catch {
       // Storage blocked: the choice holds for this visit only.
     }

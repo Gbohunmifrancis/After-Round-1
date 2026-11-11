@@ -17,6 +17,9 @@ import { useAutoLite, useLite } from "@/lib/lite";
 import { usePrefs, useSession } from "@/lib/session";
 import { tagSentryPlayer } from "@/lib/telemetry";
 import { inVatar, reauthVatar, useVatar } from "@/lib/vatar";
+import { isPlaygama } from "@/lib/host";
+import { kvReady } from "@/lib/kv";
+import { playgamaGameReady, playgamaGameplay, reauthPlaygama, useInPlaygama, usePlaygama } from "@/lib/playgama";
 import { useConsent } from "@/lib/consent";
 import { SplashScene } from "./Splash";
 import { ChinChin } from "./CookieConsent";
@@ -84,7 +87,9 @@ function useHydrated() {
     // Storage can throw or hang (private browsing, storage full or blocked, old WebViews): never leave the player on the loading
     // screen; go on with whatever was read (or signed out) after a short wait.
     const fallback = window.setTimeout(done, 3000);
-    Promise.all([useSession.persist?.rehydrate(), usePrefs.persist?.rehydrate()])
+    // Inside Playgama the saved data comes from Playgama's storage, read once first (lib/kv.ts).
+    kvReady()
+      .then(() => Promise.all([useSession.persist?.rehydrate(), usePrefs.persist?.rehydrate()]))
       .catch(() => undefined)
       .then(() => {
         window.clearTimeout(fallback);
@@ -179,6 +184,8 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
   const { muted, music, reducedMotion, volume, lite, arrivals, toggleMuted, toggleMusic, toggleReducedMotion, setVolume, setLite, toggleArrivals } = usePrefs();
   const autoLite = useAutoLite();
   const liteOn = lite ?? autoLite;
+  // No cookie banner inside Playgama (nothing is stored in cookies there), so no cookie settings either.
+  const pg = useInPlaygama();
   const row = "flex items-center justify-between rounded-2xl bg-ink-deep/60 px-4 py-3";
   const toggle = (on: boolean) => <SwitchKnob on={on} />;
   return (
@@ -239,6 +246,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
           {toggle(reducedMotion)}
         </button>
       </div>
+      {!pg && (
       <button
         className="mt-2 flex w-full items-center justify-between rounded-2xl bg-ink-deep/60 px-4 py-3 font-extrabold"
         onClick={() => {
@@ -251,6 +259,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
         </span>
         <Icon name="back" size={16} className="rotate-180" />
       </button>
+      )}
       <p className="mt-3 text-xs text-muted">Music and sounds are original, generated in your browser. Reduce motion turns off shakes, slams and confetti.</p>
     </Modal>
   );
@@ -345,17 +354,27 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
   const vatarStatus = useVatar((s) => s.status);
   const vatarError = useVatar((s) => s.error);
   const vatar = hydrated && inVatar();
+  // Inside Playgama (lib/playgama.ts) the same: every launch signs in through Playgama, with no login page.
+  const pgStatus = usePlaygama((s) => s.status);
+  const pgError = usePlaygama((s) => s.error);
+  const pg = hydrated && isPlaygama();
 
   // Crash reports: a scrambled player id and which app this is (lib/telemetry.ts).
   const sentryPlayerId = useSession((s) => s.player?.id ?? null);
   useEffect(() => {
-    if (hydrated) void tagSentryPlayer(sentryPlayerId, vatar ? "lagoslife" : "web");
-  }, [hydrated, sentryPlayerId, vatar]);
+    if (hydrated) void tagSentryPlayer(sentryPlayerId, pg ? "playgama" : vatar ? "lagoslife" : "web");
+  }, [hydrated, sentryPlayerId, vatar, pg]);
 
   // Auth guard: anything but public pages needs a session, an account or a guest (signed-out visitors land on /login, where they can
   // sign up, sign in or play as a guest).
   useEffect(() => {
     if (!hydrated || isPublic) return;
+    if (isPlaygama()) {
+      if (pgStatus !== "ready") return;
+      if (!token) void reauthPlaygama();
+      else refreshBalanceSoon();
+      return;
+    }
     if (inVatar()) {
       if (vatarStatus !== "ready") return;
       if (!token) void reauthVatar();
@@ -364,9 +383,19 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
     }
     if (!token) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     else refreshBalanceSoon();
-  }, [hydrated, token, isPublic, pathname, router, vatarStatus]);
+  }, [hydrated, token, isPublic, pathname, router, vatarStatus, pgStatus]);
 
-  const blocked = !isPublic && (!hydrated || !token || (vatar && vatarStatus !== "ready"));
+  const blocked = !isPublic && (!hydrated || !token || (vatar && vatarStatus !== "ready") || (pg && pgStatus !== "ready"));
+  const hostError = vatar && vatarStatus === "error" ? vatarError : pg && pgStatus === "error" ? pgError : null;
+
+  // Playgama: "game_ready" once the first page can be played, and gameplay_started / _stopped around a live round.
+  useEffect(() => {
+    if (pg && !blocked) playgamaGameReady();
+  }, [pg, blocked]);
+  useEffect(() => {
+    if (!pg || blocked) return;
+    playgamaGameplay(deferCelebrations);
+  }, [pg, blocked, deferCelebrations]);
 
   return (
     <div className="adire min-h-dvh w-full overflow-x-clip">
@@ -384,9 +413,9 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
       )}
       <div className={`relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pt-2 ${nav ? "pb-28" : "pb-6"} ${className}`}>
         {blocked ? (
-          vatar && vatarStatus === "error" ? (
+          hostError ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center" role="alert">
-              <p className="max-w-xs text-sm font-bold text-cream/90">{vatarError}</p>
+              <p className="max-w-xs text-sm font-bold text-cream/90">{hostError}</p>
               <button className="btn3d" onClick={() => window.location.reload()} data-sfx="open">
                 Try again
               </button>

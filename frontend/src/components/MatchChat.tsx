@@ -8,6 +8,7 @@ import { gameApi } from "@/lib/game-api";
 import type { MatchController } from "@/lib/realtime";
 import { sfx } from "@/lib/sound";
 import type { MatchChatMessage, MatchView } from "@/lib/types";
+import { kv } from "@/lib/kv";
 
 /** Quick lines: one tap, no typing mid-round. */
 const QUICK = ["Oya now! 🔥", "Gbege! 😱", "Na wa o 😂", "You go see! 😤", "Well played 👏", "Lucky! 🍀", "E don do! 🙌", "Rematch? 🔁", "gg 🤝"];
@@ -17,7 +18,7 @@ export const CHAT_SEEN = "ar1-new-seen:match-chat";
 
 function readFlag(key: string): boolean {
   try {
-    return localStorage.getItem(key) === "1";
+    return kv.getItem(key) === "1";
   } catch {
     return false;
   }
@@ -25,8 +26,8 @@ function readFlag(key: string): boolean {
 
 function writeFlag(key: string, on: boolean) {
   try {
-    if (on) localStorage.setItem(key, "1");
-    else localStorage.removeItem(key);
+    if (on) kv.setItem(key, "1");
+    else kv.removeItem(key);
   } catch {
     // Storage blocked (Lagos Life's frame can be strict): it holds for this visit only.
   }

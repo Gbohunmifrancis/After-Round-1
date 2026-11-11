@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { api, vatarSignIn } from "./api";
 import { useSession } from "./session";
 import { sound } from "./sound";
+import { isPlaygama } from "./host";
 
 /**
  * Lagos Life (the first Vatar world) shows this site in a locked-down frame in its Games app (https://lagoslife.app/developers/docs).
@@ -124,7 +125,7 @@ function framedByVatar(): boolean {
 
 /** True in Lagos Life mode: inside a Vatar world's frame (opened through /lagos, or any page of the site). */
 export function inVatar(): boolean {
-  if (typeof window === "undefined" || !framed()) return false;
+  if (typeof window === "undefined" || !framed() || isPlaygama()) return false;
   if (memoryFlag) return true;
   try {
     if (sessionStorage.getItem(FLAG) !== null) return true;
