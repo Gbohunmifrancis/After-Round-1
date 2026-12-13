@@ -11,7 +11,7 @@ import { usePrefs, useSession, type AuthResult } from "./session";
  * Errors never show server internals: anything that looks technical, every 5xx and every network failure becomes a plain message.
  */
 
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "https://api.afterround1.tech").replace(/\/$/, "");
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "https://afterround1-api.francisgbohunmi.workers.dev").replace(/\/$/, "");
 
 export class ApiError extends Error {
   code: string;

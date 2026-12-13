@@ -32,7 +32,7 @@ export const botAvatar = "/assets/avatars/avatar-bot.webp";
 
 import { ASSETS } from "./asset-index";
 
-const API_BASE = (process.env.EXPO_PUBLIC_API_URL ?? "https://api.afterround1.tech").replace(/\/$/, "");
+const API_BASE = (process.env.EXPO_PUBLIC_API_URL ?? "https://afterround1-api.francisgbohunmi.workers.dev").replace(/\/$/, "");
 export const WEB_BASE = (process.env.EXPO_PUBLIC_WEB_URL ?? "https://afterround1.tech").replace(/\/$/, "");
 
 /** Admin uploads ("/uploads/…") are served by the API host; bundled art ("/assets/…") by this app. */
