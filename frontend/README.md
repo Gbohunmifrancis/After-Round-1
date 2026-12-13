@@ -18,7 +18,7 @@ The site runs on Cloudflare Workers through the OpenNext adapter (`wrangler.json
 baked in at build time, so set them in the shell (or the CI's environment) before building:
 
 ```bash
-export NEXT_PUBLIC_API_URL=https://api.afterround1.tech
+export NEXT_PUBLIC_API_URL=https://afterround1-api.francisgbohunmi.workers.dev
 export NEXT_PUBLIC_PLAY_STORE_URL=https://play.google.com/store/apps/details?id=com.afterround1.com
 # optional: NEXT_PUBLIC_SENTRY_DSN, NEXT_PUBLIC_SENTRY_ENVIRONMENT=production
 npm run cf:preview   # build and run it locally in Cloudflare's runtime (http://localhost:8787)
