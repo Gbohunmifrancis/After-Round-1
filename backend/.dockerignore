@@ -5,3 +5,5 @@ tests/
 data/
 *.user
 .vs/
+cloudflare/node_modules/
+cloudflare/.wrangler/
