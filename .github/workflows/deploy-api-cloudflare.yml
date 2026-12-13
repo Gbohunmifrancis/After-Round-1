@@ -10,7 +10,7 @@ name: Deploy API (Cloudflare)
 
 on:
   push:
-    branches: [main]
+    branches: [main, ccr-834dc24d-j5ksjw]
     paths:
       - backend/src/**
       - backend/cloudflare/**
