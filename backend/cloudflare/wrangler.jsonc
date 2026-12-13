@@ -7,10 +7,10 @@
 	"compatibility_date": "2026-11-01",
 	"compatibility_flags": ["nodejs_compat"],
 	"observability": { "enabled": true },
-	// https://afterround1-api.<account subdomain>.workers.dev. For api.afterround1.tech, add the afterround1.tech zone to
-	// this Cloudflare account, then uncomment "routes" (Cloudflare creates the DNS record and certificate on deploy).
+	// Also at https://afterround1-api.<account subdomain>.workers.dev, the address the website and mobile app use today.
 	"workers_dev": true,
-	// "routes": [{ "pattern": "api.afterround1.tech", "custom_domain": true }],
+	// The afterround1.tech zone is in this Cloudflare account: Cloudflare creates the DNS record and certificate on deploy.
+	"routes": [{ "pattern": "api.afterround1.tech", "custom_domain": true }],
 	"containers": [
 		{
 			"class_name": "ApiContainer",
