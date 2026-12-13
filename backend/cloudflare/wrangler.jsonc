@@ -1,0 +1,50 @@
+{
+	// The After Round 1 API on Cloudflare: this Worker in front of one container running the .NET API with PostgreSQL and
+	// Redis inside (container/Dockerfile). README.md has the setup, secrets and operations.
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "afterround1-api",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": { "enabled": true },
+	// https://afterround1-api.<account subdomain>.workers.dev. For api.afterround1.tech, add the afterround1.tech zone to
+	// this Cloudflare account, then uncomment "routes" (Cloudflare creates the DNS record and certificate on deploy).
+	"workers_dev": true,
+	// "routes": [{ "pattern": "api.afterround1.tech", "custom_domain": true }],
+	"containers": [
+		{
+			"class_name": "ApiContainer",
+			"image": "./container/Dockerfile",
+			// The image is built from backend/ (it needs src/ and container/start.sh).
+			"image_build_context": "..",
+			// 1/2 vCPU, 4 GiB memory, 8 GB disk: the API, PostgreSQL and Redis share it.
+			"instance_type": "standard-1",
+			"max_instances": 1
+		}
+	],
+	"durable_objects": {
+		"bindings": [{ "name": "API", "class_name": "ApiContainer" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["ApiContainer"] }],
+	// Database and admin-upload backups (container/start.sh saves them through the Worker).
+	"r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "afterround1-backups" }],
+	// Starts the container after a deploy or a crash and keeps it running.
+	"triggers": { "crons": ["*/5 * * * *"] },
+	// Plain settings for the API (secrets are set with `wrangler secret put`, README.md). Every string here reaches the
+	// container as an environment variable.
+	"vars": {
+		"ASPNETCORE_ENVIRONMENT": "Production",
+		// The Worker sets X-Forwarded-For from CF-Connecting-IP, and the API trusts that one hop.
+		"ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",
+		// Cloudflare compresses at the edge only when the origin does not, and the container has no proxy in front.
+		"Http__ResponseCompression": "true",
+		"Cors__Origins__0": "https://afterround1.tech",
+		"Cors__Origins__1": "https://www.afterround1.tech",
+		"Cors__Origins__2": "https://afterround1-web.francisgbohunmi.workers.dev",
+		"WEB_ORIGIN": "https://afterround1.tech",
+		"Bachs__SuccessUrl": "https://afterround1.tech/checkout/return",
+		"Bachs__CancelUrl": "https://afterround1.tech/checkout/cancel",
+		"Threading__MinThreads": "256",
+		"BACKUP_INTERVAL_SECONDS": "120"
+	}
+}

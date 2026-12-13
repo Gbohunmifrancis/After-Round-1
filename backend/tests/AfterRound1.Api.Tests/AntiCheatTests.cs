@@ -7,6 +7,9 @@ public sealed class AntiCheatFactory : AppFactory
 {
     protected override IEnumerable<KeyValuePair<string, string?>> Settings() => new Dictionary<string, string?>
     {
+        // A fixed seed, like the other match-playing suites: without it how many rounds a computer match takes (and so whether four
+        // fit in the time limit) is down to chance.
+        ["Game:FixedSeed"] = "77",
         ["Game:LobbyCountdownSeconds"] = "0",
         ["Game:RevealSeconds"] = "0",
         ["Game:ReconnectGraceSeconds"] = "600",
@@ -107,6 +110,8 @@ public class AntiCheatTests : IClassFixture<AntiCheatFactory>
     public async Task Computer_match_extras_and_prizes_stop_at_their_daily_caps()
     {
         var (c, _) = await _factory.PlayerAsync("Grinder");
+        // The quick pace: the computer thinks for 2-4 s a move instead of 3-6 s, so four whole matches take less of the time limit.
+        c.DefaultRequestHeaders.Add("X-Game-Speed", "Quick");
         for (var i = 0; i < 4; i++)
         {
             var start = await c.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Chill", scoreTarget = 1, useAuction = false });

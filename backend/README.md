@@ -20,3 +20,6 @@ Schema, caching rules and how to add an entity + migration: [`docs/persistence.m
 dotnet tool restore
 dotnet ef migrations add <Name> --project src/AfterRound1.Api --output-dir Persistence/Migrations
 ```
+
+Deploying: on **Cloudflare** (Worker + Container, database backed up to R2) see [`cloudflare/README.md`](cloudflare/README.md); on an EC2
+server see [`docs/deploy-ec2.md`](../docs/deploy-ec2.md).

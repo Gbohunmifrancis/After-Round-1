@@ -8,7 +8,7 @@ name: Deploy web (Cloudflare)
 #   NEXT_PUBLIC_SENTRY_DSN optional: browser crash reports
 #   SENTRY_AUTH_TOKEN      optional, with the SENTRY_ORG and SENTRY_PROJECT variables: readable stack traces (source maps)
 # Repository variables (same page -> Variables), all optional:
-#   NEXT_PUBLIC_API_URL (default https://api.afterround1.tech), NEXT_PUBLIC_PLAY_STORE_URL, NEXT_PUBLIC_PLAY_RATING(_COUNT),
+#   NEXT_PUBLIC_API_URL (default https://afterround1-api.francisgbohunmi.workers.dev, the API Worker: backend/cloudflare), NEXT_PUBLIC_PLAY_STORE_URL, NEXT_PUBLIC_PLAY_RATING(_COUNT),
 #   WEB_URL: the site's address, checked after each deploy (default https://afterround1.tech)
 # Until the two Cloudflare secrets are set, the workflow stops with a notice instead of failing.
 
@@ -61,7 +61,7 @@ jobs:
         working-directory: frontend
     env:
       # Baked into the build (NEXT_PUBLIC_*): set before `next build`.
-      NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://api.afterround1.tech' }}
+      NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://afterround1-api.francisgbohunmi.workers.dev' }}
       NEXT_PUBLIC_PLAY_STORE_URL: ${{ vars.NEXT_PUBLIC_PLAY_STORE_URL || 'https://play.google.com/store/apps/details?id=com.afterround1.com' }}
       NEXT_PUBLIC_PLAY_RATING: ${{ vars.NEXT_PUBLIC_PLAY_RATING }}
       NEXT_PUBLIC_PLAY_RATING_COUNT: ${{ vars.NEXT_PUBLIC_PLAY_RATING_COUNT }}

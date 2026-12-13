@@ -1,0 +1,86 @@
+name: Deploy API (Cloudflare)
+
+# Builds the API container image and deploys it with its Worker (backend/cloudflare: wrangler.jsonc, README.md).
+#
+# Uses the same repository secrets as the website deploy (deploy-web-cloudflare.yml):
+#   CLOUDFLARE_API_TOKEN   needs Workers Scripts, Workers R2 Storage and Containers edit on the account
+#   CLOUDFLARE_ACCOUNT_ID  the Cloudflare account's ID
+# The API's own secrets (AUTH_SECRET, ...) live on the Worker (`npx wrangler secret put`), not here.
+# Until the two Cloudflare secrets are set, the workflow stops with a notice instead of failing.
+
+on:
+  push:
+    branches: [main, ccr-834dc24d-j5ksjw]
+    paths:
+      - backend/src/**
+      - backend/cloudflare/**
+      - .github/workflows/deploy-api-cloudflare.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time: a deploy restarts the single API container (it saves the database to R2 first).
+concurrency:
+  group: deploy-api-cloudflare
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check for the Cloudflare secrets
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$ACCOUNT" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Cloudflare API deploy skipped"
+              echo "Add the \`CLOUDFLARE_API_TOKEN\` and \`CLOUDFLARE_ACCOUNT_ID\` repository secrets to deploy the API."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    name: Build and deploy to Cloudflare Containers
+    needs: check
+    if: needs.check.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: backend/cloudflare
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/cloudflare/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - name: Deploy (wrangler builds the image with Docker)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          npx wrangler deploy 2>&1 | tee deploy.log
+      - name: Check the API answers
+        run: |
+          url="$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1)"
+          # The new container restores the database and runs migrations before it listens.
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$url/health" || true)
+            [ "$code" = "200" ] && break
+            sleep 10
+          done
+          echo "$url/health -> $code"
+          echo "- \`$url/health\` answers $code" >> "$GITHUB_STEP_SUMMARY"
+          [ "$code" = "200" ] || { echo "::error::$url/health did not answer 200"; exit 1; }
