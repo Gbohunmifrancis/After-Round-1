@@ -59,8 +59,9 @@ CORS allows `afterround1.tech`, `www.afterround1.tech` and the website's workers
 
 ### Custom domain (api.afterround1.tech)
 
-The `afterround1.tech` zone has to be in the same Cloudflare account. Then uncomment `routes` in `wrangler.jsonc` and deploy:
-Cloudflare creates the DNS record and certificate. Remove any old `api` DNS record (the EC2 server) first.
+The API also answers at `https://api.afterround1.tech` (`routes` in `wrangler.jsonc`). The `afterround1.tech` zone is in
+the same Cloudflare account, and Cloudflare manages that hostname's DNS record and certificate. A deploy fails if an ordinary
+`api` DNS record (for example one pointing to an old server) exists; delete it first.
 
 ## Operations
 
