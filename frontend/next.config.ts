@@ -17,6 +17,13 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
 ];
 
+/**
+ * Cloudflare adds its visitor counter (Web Analytics) to every page of the site on the way out, unless the page says no-transform. Vatar
+ * allows no tracking of players (docs/vatar.md), so pages shown in another site's frame say it. Browsers name what they fetch a page for
+ * (Sec-Fetch-Dest); for those that don't, the address the worlds open says it always.
+ */
+const uncounted = [{ key: "Cache-Control", value: "public, max-age=0, must-revalidate, no-transform" }];
+
 const nextConfig: NextConfig = {
   // Self-contained server (.next/standalone/server.js) for the Docker image (frontend/Dockerfile).
   output: "standalone",
@@ -29,6 +36,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      { source: "/:path*", has: [{ type: "header", key: "sec-fetch-dest", value: "iframe" }], headers: uncounted },
+      { source: "/lagos", headers: uncounted },
       // Admin is never framed, not even by those sites (later entries win for the same header).
       {
         source: "/admin/:path*",

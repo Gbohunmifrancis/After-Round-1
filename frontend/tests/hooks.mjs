@@ -5,10 +5,11 @@ import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const SRC = new URL("../src/", import.meta.url);
+const CONFIG = new URL("../next.config.ts", import.meta.url).href;
 
 registerHooks({
   resolve(specifier, context, next) {
-    const from = context.parentURL?.startsWith(SRC.href) ? context.parentURL : null;
+    const from = context.parentURL?.startsWith(SRC.href) || context.parentURL === CONFIG ? context.parentURL : null;
     const base = specifier.startsWith("@/") ? new URL(specifier.slice(2), SRC) : from && /^\.\.?\//.test(specifier) ? new URL(specifier, from) : null;
     if (base) {
       // One page's modules stay together (tests/browser.mjs, fresh): what they import belongs to the same page.
