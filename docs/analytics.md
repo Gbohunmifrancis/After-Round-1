@@ -12,6 +12,9 @@ Admin dashboard: **Analytics** (`/admin/analytics`) and **Players** (`/admin/pla
 * **Bots never count** (they never connect and are filtered by `players.is_bot`). **Admins are left out** unless the page's
   *Include admins* switch is on. Their current role decides. A row whose player was deleted (a guest removed by the 30-day sweeper)
   still counts as the person who was there.
+* **Lagos Life players are counted from their matches alone.** Vatar forbids tracking the players of its worlds ([vatar.md](vatar.md)), so
+  nothing is recorded about their days, sittings, devices or browsers. A day on which one of them finished a match is their active day
+  everywhere below (`AnalyticsReportService.ActivityDays`). Somebody who only looked in is not counted.
 * **Days are calendar days in `Calendar:TimeZone`** (default `Africa/Lagos`, UTC+1 all year). PostgreSQL buckets days with the same
   zone (`AT TIME ZONE`). The daily chest and the 7-day streak use the same calendar.
 * **No O(N) work per request.** Activity is recorded with O(1) work per request: an in-memory "already recorded today" check, then a
@@ -54,8 +57,8 @@ last sign-in and last seen, finished matches, daily claims, purchases, story pla
 | **Story funnel** | People with a `story_level_progress` row (reached) and a first clear (cleared) per level, all time; cleared in the range is also listed |
 | **Economy** | Game Coin ledger rows by day and reason. **Earned**: `reward_*`, `daily_reward`, `story_first_clear`, `starter_grant`. **Spent**: `shop_purchase`, `premium_username`, auction captures. **Bought**: `coin_purchase`. **Gifted / taken back**: `admin_adjustment` credits / debits. **Duel won / lost**: `slap_win` / `slap_loss`. **Reversed**: refunds, chargebacks, dispute freezes. Holds and releases are temporary and left out |
 | **Revenue** | Web orders by `fulfilled_at` day (amount as charged, per currency); refunds by `refunded_at` day. Google Play purchases by the day credited (Google's listed price). Lagos Life pay-sheet sales by the day credited (amount paid, before Vatar's 30% share; sandbox purchases left out) |
-| **Platforms** | Which app people used (`player_platform_days`) and sat down at a match from (`match_platforms`): web, Android, iOS, and **Lagos Life**. Lagos Life is decided by the account (`players.vatar_id`): accounts made inside Lagos Life only play in its frame, so their rows count as Lagos Life even where the request said web (older rows included). Web only / mobile only / both leave Lagos Life players out |
-| **Lagos Life** (KPI) | Lagos Life players active in the range, and Lagos Life accounts created in the range (also shown as their own series under **New people**, where they are part of *accounts*) |
+| **Platforms** | Which app people used (`player_platform_days`) and sat down at a match from (`match_platforms`): web, Android, iOS, and **Lagos Life**. Lagos Life is decided by the account (`players.vatar_id`) and counted from finished matches: those tables hold no rows for these players. Web only / mobile only / both leave Lagos Life players out |
+| **Lagos Life** (KPI) | Lagos Life players who finished a match in the range, and Lagos Life accounts created in the range (also shown as their own series under **New people**, where they are part of *accounts*) |
 | **Slap duels** | Duels in finished matches (length of `match_records.duels`), and the coins people won and lost in them (ledger) |
 | **Top players** | The 25 people with the most finished matches in the range: wins, Round Points and coins from those matches, active days |
 | **Distinct devices** | Distinct `device_id`s in `device_sightings` (sign-up, guest start, sign-in) in the range, if that table exists |
