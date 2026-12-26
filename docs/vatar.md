@@ -43,6 +43,7 @@ Vatar shows a secret once. *Rotate* in their dashboard makes a new one, and the 
 | No gambling. Stakes only in the world's own game money and through its own matches | Duels are for practice only and never move coins (`Player.NoCoinStakes`), tournaments are free and the prize is the house's, no coin auctions. `Payments/LagosStakedMatches.cs` for matches through the world |
 | Nobody and nothing is impersonated | Famous people's names aren't sold to these players (`UsernameService.OnSaleTo`). Names that pass for Vatar or its worlds are reserved everywhere (`UsernamePolicy.PosesAsWorld`) |
 | Their names and logos aren't used, except to say "available in Lagos Life" | The crown, its kente band and the colours are our own (`components/CrownBrand.tsx`). `frontend/tests/names.test.mjs` fails when the names turn up in a text |
+| Keep the game free of vulnerabilities we know about, and tell them within 72 hours about anything that touches their players | On 26 December 2026 none were known: `npm audit` in `frontend` and `backend/cloudflare`, and `dotnet list backend/AfterRound1.slnx package --vulnerable --include-transitive`. Run them again before a new version |
 
 ## Pause
 

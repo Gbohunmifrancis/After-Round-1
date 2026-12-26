@@ -6,11 +6,9 @@ import { frameAncestors } from "./src/lib/vatar-worlds";
  * Vatar's worlds show the game in a frame in their Games app and Playgama in its catalog (src/lib/vatar-worlds.ts): only those sites may
  * frame it. X-Frame-Options can't list sites, so framing is controlled by CSP frame-ancestors alone (every current browser honours it).
  */
-const csp = (frameAncestors: string) => `frame-ancestors ${frameAncestors}; base-uri 'self'; object-src 'none'; form-action 'self'`;
+const csp = { key: "Content-Security-Policy", value: `frame-ancestors ${frameAncestors()}; base-uri 'self'; object-src 'none'; form-action 'self'` };
 
 const securityHeaders = [
-  // Never framed by any other site (clickjacking on Buy / Challenge buttons).
-  { key: "Content-Security-Policy", value: csp(frameAncestors()) },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(self)" },
@@ -36,16 +34,13 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      // Never framed by any other site (clickjacking on Buy / Challenge buttons). Not for admin pages: their stricter policy comes from
+      // proxy.ts, and OpenNext on Cloudflare would let the one from here replace it (Next.js' own server keeps the proxy's).
+      { source: "/((?!admin(?:/|$)).*)", headers: [csp] },
       { source: "/:path*", has: [{ type: "header", key: "sec-fetch-dest", value: "iframe" }], headers: uncounted },
       { source: "/lagos", headers: uncounted },
-      // Admin is never framed, not even by those sites (later entries win for the same header).
-      {
-        source: "/admin/:path*",
-        headers: [
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "Content-Security-Policy", value: csp("'none'") },
-        ],
-      },
+      // Admin is never framed, not even by those sites.
+      { source: "/admin/:path*", headers: [{ key: "X-Frame-Options", value: "DENY" }] },
     ];
   },
 };

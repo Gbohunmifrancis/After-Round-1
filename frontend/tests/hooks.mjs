@@ -1,11 +1,15 @@
 // Lets the tests load the app's own TypeScript modules as they are: Node strips the types; this resolves the "@/…" alias and imports
 // without a file ending the way the bundler does. Used by `npm test`.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const SRC = new URL("../src/", import.meta.url);
 const CONFIG = new URL("../next.config.ts", import.meta.url).href;
+
+// Next.js' server modules expect what its own server sets up before it loads them.
+globalThis.AsyncLocalStorage ??= AsyncLocalStorage;
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -19,6 +23,7 @@ registerHooks({
         if (/\.[a-z]+$/.test(file) && existsSync(file)) return next(pathToFileURL(file).href + page, context);
       }
     }
-    return next(specifier, context);
+    // Next.js has no list of its entry points, and Node wants the file's ending.
+    return next(specifier === "next/server" ? "next/server.js" : specifier, context);
   },
 });

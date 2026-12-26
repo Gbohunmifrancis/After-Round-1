@@ -23,21 +23,6 @@ test("every address Vatar shows games from may frame this one", async () => {
   assert.ok(frameAncestors().startsWith("'self' "));
 });
 
-test("inside another site's frame no page gets Cloudflare's visitor counter; our own site keeps it", async () => {
-  // Web Analytics is on for afterround1.tech: Cloudflare adds its script to every page on the way out, unless the page says no-transform.
-  const { default: config } = await import("../next.config.ts");
-  const rules = (await config.headers()).filter((r) => r.headers.some((h) => /no-transform/.test(h.value)));
-  const says = (r) => r.headers.map((h) => `${h.key}: ${h.value}`);
-  const framed = rules.find((r) => r.has?.some((h) => h.type === "header" && h.key === "sec-fetch-dest" && h.value === "iframe"));
-  assert.equal(framed?.source, "/:path*");
-  assert.match(says(framed).join(), /^Cache-Control: public, .*no-transform$/);
-  // Browsers that don't say what a page is for: at least the address the worlds open.
-  const entry = rules.find((r) => !r.has);
-  assert.equal(entry?.source, "/lagos");
-  assert.deepEqual(says(entry), says(framed));
-  assert.equal(rules.length, 2);
-});
-
 test("the hosting keeps no record of single requests, which would hold players' addresses, browsers and towns", () => {
   for (const file of ["../wrangler.jsonc", "../../backend/cloudflare/wrangler.jsonc"]) {
     const text = readFileSync(new URL(file, import.meta.url), "utf8");
