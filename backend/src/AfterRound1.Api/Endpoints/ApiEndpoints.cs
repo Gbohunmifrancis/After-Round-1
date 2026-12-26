@@ -23,6 +23,7 @@ public sealed record ComputerMatchRequest(string? Difficulty, int? ScoreTarget, 
 public sealed record AddBotRequest(string? Difficulty, string? CharacterId = null);
 public sealed record TargetRequest(int Target, string? ClientActionId);
 public sealed record FingerRequest(int Value, string? ClientActionId);
+public sealed record PauseRequest(bool Paused);
 public sealed record LockRequest(string? ClientActionId);
 public sealed record BidRequest(long Amount, string? ClientActionId);
 public sealed record PurchaseRequest(string ItemId, string? IdempotencyKey);
@@ -386,6 +387,9 @@ public static class ApiEndpoints
             await orchestrator.LeaveAsync(matchId, user.PlayerId());
             return Results.NoContent();
         }).RequireAuthorization();
+        // The world around the game paused it or lets it go on (docs/vatar.md); the answer says whether this match stands still.
+        api.MapPost("/matches/{matchId}/pause", async (string matchId, PauseRequest req, ClaimsPrincipal user, MatchOrchestrator orchestrator) =>
+            Results.Ok(new { paused = await orchestrator.PauseAsync(matchId, user.PlayerId(), req.Paused) })).RequireAuthorization();
 
         // ---- Shop, leaderboards ---------------------------------------------
         api.MapGet("/shop/catalog", (ClaimsPrincipal user, PlayerService players, ShopService shop) => Results.Ok(shop.Catalog(players.Require(user.PlayerId())))).RequireAuthorization();

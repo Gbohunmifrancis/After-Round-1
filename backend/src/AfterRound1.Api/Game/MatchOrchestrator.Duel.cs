@@ -228,6 +228,11 @@ public sealed partial class MatchOrchestrator
     public Task<ActionOutcome> PressGaugeAsync(string matchId, string playerId, string? duelId, string? clientActionId) =>
         WithMatch(matchId, (s, events) =>
         {
+            if (s.FindPlayer(playerId) is not null)
+            {
+                Resume(s, events);
+            }
+
             var d = s.CurrentDuel;
             if (s.Phase != MatchPhase.SlapDuel || d is null || d.Status != "Live" || (duelId is not null && duelId != d.DuelId))
             {

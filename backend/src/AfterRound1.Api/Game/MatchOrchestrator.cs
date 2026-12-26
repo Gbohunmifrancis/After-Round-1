@@ -652,6 +652,16 @@ public sealed partial class MatchOrchestrator
                     return 0;
                 }
 
+                if (state.PausedAt is { } since)
+                {
+                    if (now - since < MaxPause)
+                    {
+                        return 0;
+                    }
+
+                    Resume(state, events);
+                }
+
                 RunBots(state, events, now);
                 RunDuelBots(state, events, now);
                 CheckAbandonment(state, events, now);
@@ -1927,6 +1937,8 @@ public sealed partial class MatchOrchestrator
             return ValidationResult.Fail(RuleErrorCodes.WrongPhase, $"That action belongs to the {expected} phase; the match is in {s.Phase}.");
         }
 
+        // A move says better than anything that the player is back.
+        RunClocks(s);
         player.LastSeenAt = _clock.UtcNow;
         return null;
     }
@@ -2237,7 +2249,8 @@ public sealed partial class MatchOrchestrator
             s.EndsAt,
             s.Welcome,
             s.TournamentId,
-            ChatOpen?.Invoke(s) ?? false);
+            ChatOpen?.Invoke(s) ?? false,
+            s.IsActive && s.PausedAt is not null);
     }
 
     private PrivateSelectionView BuildPrivate(MatchState s, string playerId)
