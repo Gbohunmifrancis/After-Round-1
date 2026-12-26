@@ -2,7 +2,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { Fragment, useEffect, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
-import Svg, { Circle, ClipPath, Defs, G, LinearGradient as SvgGradient, Path, Rect, Stop } from "react-native-svg";
+import Svg, { ClipPath, Defs, G, LinearGradient as SvgGradient, Path, Rect, Stop } from "react-native-svg";
 import { useCached } from "@/lib/cache";
 import { gameApi, type LeagueRow, type LeagueView } from "@/shared/game-api";
 import { useSession } from "@/shared/session";
@@ -15,12 +15,12 @@ const LEAGUE_COLORS: [string, string][] = [
   ["#eef2f6", "#7d8794"],
   ["#ffe08a", "#b9831a"],
   ["#a9ecff", "#2b7fb8"],
-  ["#f5c443", "#b9831a"],
+  [C.yellow, "#b9831a"],
 ];
 const NAMES = ["Bronze", "Silver", "Gold", "Diamond", "Crown"];
 
-/** Lagos Life's brand (the web's LagosLifeBrand.tsx): gold crown, green gem, green-white-green band, on its near-black. */
-const LL = { ink: "#151311", inkSoft: "#221e1a", gold: "#f5c443", goldDeep: "#b9831a", cream: "#fdf3dc", green: "#109a5c", mint: "#2fc28a" } as const;
+/** The crown's colours (the web's CrownBrand.tsx). It is After Round 1's own: the names, logos and looks of Vatar's worlds may not be used (docs/vatar.md). */
+const CROWN = { ink: "#121735", inkSoft: "#232c66", gold: C.yellow, goldDeep: "#b9831a", cream: "#fdf3dc", green: C.green, mint: C.greenGlow } as const;
 
 /** "2d 4h", "5h 12m", "9m": time left until `endsAt`. */
 function timeLeft(endsAt: string, now: number): string {
@@ -40,7 +40,6 @@ function useNow(everyMs = 30_000): number {
   return now;
 }
 
-/** This week's league (GET /leagues), kept for offline and refreshed every minute while shown. */
 /** Opens the Lagos Life link from the server, but only an https link to Lagos Life itself (never another scheme or site). */
 function openLagosLife(url: string) {
   try {
@@ -51,31 +50,49 @@ function openLagosLife(url: string) {
   }
 }
 
+/** This week's league (GET /leagues), kept for offline and refreshed every minute while shown. */
 export function useLeague() {
   const player = useSession((x) => x.player);
   return useCached<LeagueView>(player ? `league:${player.id}` : null, () => gameApi.leagues(), [], 60_000);
 }
 
-/** Lagos Life's crown mark. */
-export function LagosLifeMark({ size = 24 }: { size?: number }) {
+/** Thumb to little finger: where each starts from the left, and how far down its tip is (the web's CrownBrand.tsx). */
+const FINGERS = [
+  [11, 31],
+  [27, 13],
+  [43, 5],
+  [59, 12],
+  [75, 26],
+];
+
+/** Kente from left to right: where each stripe starts (of 100) and its colour. */
+const KENTE: [number, string][] = [
+  [0, C.green],
+  [30, C.yellow],
+  [38, C.coral],
+  [62, C.yellow],
+  [70, C.green],
+];
+
+/** The five fingers of the crown in a 100 × 80 box; what they stand on hides their lower ends. */
+function CrownFingers({ fill = CROWN.gold }: { fill?: string }) {
+  return FINGERS.map(([x, top]) => <Rect key={x} x={x} y={top} width={14} height={66 - top} rx={7} fill={fill} stroke={CROWN.goldDeep} strokeWidth={3.5} />);
+}
+
+/** After Round 1's crown: a hand held up on a band of kente. */
+export function CrownMark({ size = 24 }: { size?: number }) {
   return (
-    <Svg width={size} height={size * 0.8} viewBox="0 0 100 80" accessibilityLabel="Lagos Life">
-      <Path d="M14 58 L18 24 L36 42 L50 16 L64 42 L82 24 L86 58 Z" fill={LL.gold} stroke={LL.goldDeep} strokeWidth={4} strokeLinejoin="round" />
-      <Path d="M50 30 L57 39 L50 48 L43 39 Z" fill={LL.mint} />
-      <Rect x={12} y={56} width={76} height={17} rx={6} fill={LL.green} />
-      <Rect x={40} y={56} width={20} height={17} fill="#ffffff" />
-      {[
-        [18, 21],
-        [50, 13],
-        [82, 21],
-      ].map(([cx, cy]) => (
-        <Circle key={cx} cx={cx} cy={cy} r={7} fill={LL.cream} stroke={LL.goldDeep} strokeWidth={3} />
+    <Svg width={size} height={size * 0.8} viewBox="0 0 100 80" accessibilityLabel="Crown">
+      <CrownFingers />
+      {KENTE.map(([x, color], i) => (
+        <Rect key={x} x={8 + x * 0.84} y={54} width={((KENTE[i + 1]?.[0] ?? 100) - x) * 0.84} height={20} fill={color} />
       ))}
+      <Rect x={8} y={54} width={84} height={20} rx={4} fill="none" stroke={CROWN.goldDeep} strokeWidth={3.5} />
     </Svg>
   );
 }
 
-/** A league's shield: its metal, the green-white-green band across it, and the crown on the Crown League. */
+/** A league's shield: its metal with a band of kente across it, and the crown on the Crown League. */
 export function LeagueBadge({ tier, size = 48, dim = false }: { tier: number; size?: number; dim?: boolean }) {
   const t = Math.max(0, Math.min(4, tier));
   const [light, deep] = LEAGUE_COLORS[t];
@@ -96,13 +113,13 @@ export function LeagueBadge({ tier, size = 48, dim = false }: { tier: number; si
         <Path d={shield} fill={`url(#${id})`} stroke={deep} strokeWidth={5} strokeLinejoin="round" />
         <Path d="M50 18 L80 29 V54 C80 72 67 85 50 93 C33 85 20 72 20 54 V29 Z" fill="rgba(0,0,0,0.18)" />
         <G clipPath={`url(#${id}c)`}>
-          <Rect x={0} y={66} width={100} height={14} fill={LL.green} />
-          <Rect x={40} y={66} width={20} height={14} fill="#fff" />
+          {KENTE.map(([x, color]) => (
+            <Rect key={x} x={x} y={66} width={100 - x} height={14} fill={color} />
+          ))}
         </G>
         {t >= 4 ? (
-          <G transform="translate(22 24) scale(.56)">
-            <Path d="M14 58 L18 24 L36 42 L50 16 L64 42 L82 24 L86 58 Z" fill={LL.cream} stroke={LL.goldDeep} strokeWidth={5} strokeLinejoin="round" />
-            <Path d="M50 30 L57 39 L50 48 L43 39 Z" fill={LL.mint} />
+          <G transform="translate(22 27) scale(.56)">
+            <CrownFingers fill={CROWN.cream} />
           </G>
         ) : (
           Array.from({ length: t + 1 }, (_, i) => {
@@ -142,13 +159,13 @@ export function LeagueCard() {
                   ? `#${me.rank} of ${size} · danger zone, climb out`
                   : `#${me.rank} of ${size} · ${me.points.toLocaleString()} RP`
               : view.canJoin
-                ? "Win prizes when you play from Lagos Life"
+                ? `Play people to join a group of ${view.groupSize}`
                 : "Create a free account to play in the leagues"}
           </Text>
         </View>
         {me ? (
           <View style={[s.rankBox, { backgroundColor: me.zone === "up" ? "rgba(47,194,138,0.2)" : me.zone === "down" ? "rgba(255,90,90,0.18)" : "rgba(0,0,0,0.35)" }]}>
-            <Text style={[s.rankText, { color: me.zone === "up" ? LL.mint : me.zone === "down" ? "#ff7b7b" : C.yellow }]}>#{me.rank}</Text>
+            <Text style={[s.rankText, { color: me.zone === "up" ? CROWN.mint : me.zone === "down" ? "#ff7b7b" : C.yellow }]}>#{me.rank}</Text>
           </View>
         ) : (
           <Text style={[s.rankText, { color: C.yellow, fontSize: 26 }]}>›</Text>
@@ -158,24 +175,26 @@ export function LeagueCard() {
   );
 }
 
-/** The league's coins are paid to Lagos Life players: where to play for them. */
-export function LagosLifeInvite({ url, top }: { url: string; top: number }) {
+/** The league's coins are paid to players in Lagos Life: where to play for them. Its name only in the words "available in Lagos Life" (docs/vatar.md). */
+function LagosLifeInvite({ url, top }: { url: string; top: number }) {
   return (
-    <LinearGradient colors={[LL.inkSoft, LL.ink]} style={s.invite}>
+    <LinearGradient colors={[CROWN.inkSoft, CROWN.ink]} style={s.invite}>
       <View style={s.band}>
-        <View style={{ flex: 38, backgroundColor: LL.green }} />
-        <View style={{ flex: 24, backgroundColor: "#fff" }} />
-        <View style={{ flex: 38, backgroundColor: LL.green }} />
+        {KENTE.map(([x, color], i) => (
+          <View key={x} style={{ flex: (KENTE[i + 1]?.[0] ?? 100) - x, backgroundColor: color }} />
+        ))}
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12 }}>
-        <LagosLifeMark size={40} />
+        <CrownMark size={40} />
         <View style={{ flex: 1 }}>
-          <Text style={[s.cardTitle, { color: LL.gold, fontSize: 16 }]}>Want the coins? Play from Lagos Life</Text>
-          <Text style={s.inviteText}>The top 3 of every group win up to {top.toLocaleString()} coins when they play the league from Lagos Life&apos;s Games app.</Text>
+          <Text style={[s.cardTitle, { color: CROWN.gold, fontSize: 16 }]}>Want the coins?</Text>
+          <Text style={s.inviteText}>
+            After Round 1 is also available in Lagos Life. From the Games app there, a top 3 finish in your group wins up to {top.toLocaleString()} coins.
+          </Text>
         </View>
       </View>
       <Pressable onPress={() => void openLagosLife(url)} accessibilityRole="link" style={({ pressed }) => [s.inviteBtn, pressed && { opacity: 0.85 }]}>
-        <Text style={s.inviteBtnText}>Play in Lagos Life ↗</Text>
+        <Text style={s.inviteBtnText}>Open the Games app ↗</Text>
       </Pressable>
     </LinearGradient>
   );
@@ -187,7 +206,7 @@ function Row({ r, tier }: { r: LeagueRow; tier: number }) {
       style={[
         s.row,
         { backgroundColor: r.isMe ? "rgba(245,196,67,0.18)" : r.zone === "up" ? "rgba(47,194,138,0.1)" : r.zone === "down" ? "rgba(255,90,90,0.09)" : "rgba(0,0,0,0.25)" },
-        r.isMe && { borderWidth: 2, borderColor: LL.gold },
+        r.isMe && { borderWidth: 2, borderColor: CROWN.gold },
       ]}
     >
       <Text style={[s.rowRank, { color: r.rank <= 3 ? LEAGUE_COLORS[tier][0] : "rgba(253,243,220,0.75)" }]}>{r.rank}</Text>
@@ -195,8 +214,8 @@ function Row({ r, tier }: { r: LeagueRow; tier: number }) {
       <Text style={s.rowName} numberOfLines={1}>
         {r.isMe ? "You" : r.displayName}
       </Text>
-      {r.lagosLife && <LagosLifeMark size={14} />}
-      {r.zone === "up" && <Text style={[s.zone, { color: LL.mint }]}>▲</Text>}
+      {r.lagosLife && <CrownMark size={14} />}
+      {r.zone === "up" && <Text style={[s.zone, { color: CROWN.mint }]}>▲</Text>}
       {r.zone === "down" && <Text style={[s.zone, { color: "#ff7b7b" }]}>▼</Text>}
       <Text style={s.rowPoints}>{r.points.toLocaleString()}</Text>
     </View>
@@ -215,7 +234,7 @@ export function LeagueBoard({ view }: { view: LeagueView }) {
     <View style={{ gap: 12 }}>
       {view.last && (
         <LinearGradient
-          colors={view.last.outcome === "up" ? [LL.green, "#0b6e42"] : view.last.outcome === "down" ? ["#7a2a2a", "#4a1c1c"] : ["rgba(0,0,0,0.35)", "rgba(0,0,0,0.35)"]}
+          colors={view.last.outcome === "up" ? [CROWN.green, "#0b6e42"] : view.last.outcome === "down" ? ["#7a2a2a", "#4a1c1c"] : ["rgba(0,0,0,0.35)", "rgba(0,0,0,0.35)"]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 0 }}
           style={s.last}
@@ -229,7 +248,7 @@ export function LeagueBoard({ view }: { view: LeagueView }) {
               Last week: #{view.last.rank} of {view.last.size} in {view.last.league}
               {view.last.prizeCoins > 0 ? ` · +${view.last.prizeCoins.toLocaleString()} coins` : ""}
             </Text>
-            {view.last.missedPrizeCoins > 0 && <Text style={[s.inviteText, { color: LL.gold }]}>From Lagos Life that finish wins {view.last.missedPrizeCoins.toLocaleString()} coins</Text>}
+            {view.last.missedPrizeCoins > 0 && <Text style={[s.inviteText, { color: CROWN.gold }]}>Also available in Lagos Life, where that finish wins {view.last.missedPrizeCoins.toLocaleString()} coins</Text>}
           </View>
         </LinearGradient>
       )}
@@ -247,15 +266,15 @@ export function LeagueBoard({ view }: { view: LeagueView }) {
         <Text style={s.muted}>Ends Sunday midnight, Lagos time</Text>
         <View style={s.stats}>
           <View style={s.stat}>
-            <Text style={[s.statValue, { color: LL.gold }]}>{timeLeft(view.endsAt, now)}</Text>
+            <Text style={[s.statValue, { color: CROWN.gold }]}>{timeLeft(view.endsAt, now)}</Text>
             <Text style={s.statLabel}>LEFT</Text>
           </View>
           <View style={s.stat}>
-            <Text style={[s.statValue, { color: view.me?.zone === "up" ? LL.mint : view.me?.zone === "down" ? "#ff7b7b" : C.cream }]}>{view.me ? `#${view.me.rank}` : "—"}</Text>
+            <Text style={[s.statValue, { color: view.me?.zone === "up" ? CROWN.mint : view.me?.zone === "down" ? "#ff7b7b" : C.cream }]}>{view.me ? `#${view.me.rank}` : "—"}</Text>
             <Text style={s.statLabel}>{view.me ? `OF ${group.length}` : "NOT IN YET"}</Text>
           </View>
           <View style={s.stat}>
-            <Text style={[s.statValue, { color: LL.mint }]}>{(view.me?.points ?? 0).toLocaleString()}</Text>
+            <Text style={[s.statValue, { color: CROWN.mint }]}>{(view.me?.points ?? 0).toLocaleString()}</Text>
             <Text style={s.statLabel}>RP THIS WEEK</Text>
           </View>
         </View>
@@ -268,7 +287,7 @@ export function LeagueBoard({ view }: { view: LeagueView }) {
             </View>
           ))}
         </View>
-        {!view.prizeEligible && <Text style={[s.muted, { marginTop: 4 }]}>Prizes go to players in Lagos Life</Text>}
+        {!view.prizeEligible && <Text style={[s.muted, { marginTop: 4 }]}>The coins go to players with a crown beside their name</Text>}
       </LinearGradient>
 
       {!view.prizeEligible && view.canJoin && <LagosLifeInvite url={view.lagosLifeUrl} top={top} />}
@@ -296,7 +315,7 @@ export function LeagueBoard({ view }: { view: LeagueView }) {
             {group.map((r) => (
               <Fragment key={r.playerId}>
                 {r.rank === lastUp + 1 && lastUp > 0 && view.tier < 4 && (
-                  <Text style={[s.divider, { color: LL.mint }]}>▲ MOVE UP TO {NAMES[view.tier + 1].toUpperCase()}</Text>
+                  <Text style={[s.divider, { color: CROWN.mint }]}>▲ MOVE UP TO {NAMES[view.tier + 1].toUpperCase()}</Text>
                 )}
                 {r.rank === firstDown && <Text style={[s.divider, { color: "#ff7b7b" }]}>▼ DROP TO {NAMES[view.tier - 1].toUpperCase()}</Text>}
                 <Row r={r} tier={view.tier} />
@@ -307,9 +326,9 @@ export function LeagueBoard({ view }: { view: LeagueView }) {
       </LinearGradient>
 
       <Text style={[s.muted, { paddingHorizontal: 8 }]}>
-        Groups of {view.groupSize}, ranked by Round Points from matches against people. Players from the app, the web and Lagos Life share the groups. On
-        Sunday night the top {view.promoteTop} move up and the bottom {view.relegateBottom} drop down; the top 3 win coins when they play from Lagos Life.
-        Skip a week and you keep your league.
+        Groups of {view.groupSize}, ranked by Round Points from matches against people. Everyone shares the groups, wherever they play. On Sunday night the
+        top {view.promoteTop} move up and the bottom {view.relegateBottom} drop down; the top 3 win coins if they have the crown. Skip a week and you keep your
+        league.
       </Text>
     </View>
   );
@@ -322,10 +341,10 @@ const s = StyleSheet.create({
   cardSub: { fontFamily: F.bodyBlack, fontSize: 11, color: C.muted },
   rankBox: { minWidth: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
   rankText: { fontFamily: F.heading, fontSize: 20 },
-  invite: { borderRadius: 22, overflow: "hidden", borderWidth: 2, borderColor: LL.gold },
+  invite: { borderRadius: 22, overflow: "hidden", borderWidth: 2, borderColor: CROWN.gold },
   band: { flexDirection: "row", height: 6 },
   inviteText: { fontFamily: F.bodyBlack, fontSize: 11, color: "rgba(253,243,220,0.8)", marginTop: 2 },
-  inviteBtn: { marginHorizontal: 12, marginBottom: 12, minHeight: 44, paddingVertical: 6, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: LL.green, borderBottomWidth: 4, borderBottomColor: "#0b6e42" },
+  inviteBtn: { marginHorizontal: 12, marginBottom: 12, minHeight: 44, paddingVertical: 6, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: CROWN.green, borderBottomWidth: 4, borderBottomColor: "#0b6e42" },
   inviteBtnText: { fontFamily: F.heading, fontSize: 16, color: "#fff" },
   last: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 22, padding: 12 },
   panel: { borderRadius: 22, padding: 12, borderWidth: 2, borderColor: C.yellow },
@@ -339,11 +358,11 @@ const s = StyleSheet.create({
   statLabel: { fontFamily: F.bodyBlack, fontSize: 9, letterSpacing: 1, color: C.muted },
   prizes: { flexDirection: "row", justifyContent: "center", gap: 8, marginTop: 10 },
   prize: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: "rgba(245,196,67,0.14)" },
-  prizeText: { fontFamily: F.bodyBlack, fontSize: 12, color: LL.gold },
+  prizeText: { fontFamily: F.bodyBlack, fontSize: 12, color: CROWN.gold },
   row: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 14, paddingHorizontal: 8, paddingVertical: 6 },
   rowRank: { fontFamily: F.heading, fontSize: 16, width: 26, textAlign: "center" },
   rowName: { flex: 1, fontFamily: F.bodyBlack, fontSize: 13, color: C.cream },
   zone: { fontFamily: F.bodyBlack, fontSize: 12 },
-  rowPoints: { fontFamily: F.bodyBlack, fontSize: 12, color: LL.gold, width: 60, textAlign: "right" },
+  rowPoints: { fontFamily: F.bodyBlack, fontSize: 12, color: CROWN.gold, width: 60, textAlign: "right" },
   divider: { fontFamily: F.bodyBlack, fontSize: 9, letterSpacing: 1, textAlign: "center", marginVertical: 4 },
 });
