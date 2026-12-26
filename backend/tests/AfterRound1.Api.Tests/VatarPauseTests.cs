@@ -41,9 +41,9 @@ public class VatarPauseTests : IClassFixture<VatarFactory>
     }
 
     /// <summary>A match against the computer, at the first number pick, with the computer's number already called.</summary>
-    private static async Task<string> AgainstTheComputer(HttpClient c, int scoreTarget = 3)
+    private static async Task<string> AgainstTheComputer(HttpClient c, int scoreTarget = 3, bool useAuction = false)
     {
-        var start = await c.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Sharp", scoreTarget, useAuction = false });
+        var start = await c.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Sharp", scoreTarget, useAuction });
         start.EnsureSuccessStatusCode();
         var id = (await start.Content.ReadFromJsonAsync<MatchEnvelope>(Json))!.Match.MatchId;
         await WaitFor(c, id, m => m.Phase == "TargetSelection");
@@ -68,6 +68,7 @@ public class VatarPauseTests : IClassFixture<VatarFactory>
             s.PhaseDeadline -= by;
             s.EndsAt -= by;
             foreach (var p in s.Players) p.LastSeenAt -= by;
+            foreach (var a in s.Round!.Auctions.Values) a.ClosesAt -= by;
         }
 
         await Task.Delay(800);
@@ -77,7 +78,7 @@ public class VatarPauseTests : IClassFixture<VatarFactory>
     public async Task A_match_against_the_computer_stands_still_and_goes_on_where_it_was()
     {
         var me = await LagosAsync("Called Away");
-        var matchId = await AgainstTheComputer(me);
+        var matchId = await AgainstTheComputer(me, useAuction: true);
         Assert.True(await Pause(me, matchId, true));
         var before = await View(me, matchId);
         Assert.True(before.Paused);
@@ -96,6 +97,7 @@ public class VatarPauseTests : IClassFixture<VatarFactory>
         // As much time to pick, and to play, as when it stopped.
         Assert.InRange(Left(after.PhaseDeadline, after) - Left(before.PhaseDeadline, before), -3, 0.5);
         Assert.InRange(Left(after.EndsAt, after) - Left(before.EndsAt, before), -3, 0.5);
+        Assert.InRange(Left(after.Auctions[0].ClosesAt, after) - Left(before.Auctions[0].ClosesAt, before), -3, 0.5);
 
         static double Left(DateTimeOffset? end, MatchView m) => (end!.Value - m.ServerTime).TotalSeconds;
     }

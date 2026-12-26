@@ -47,6 +47,11 @@ public sealed class UsernameService
             return new UsernameCheck(username, false, ex.Code, ex.Message, null, null);
         }
 
+        if (UsernamePolicy.PosesAsWorld(username))
+        {
+            return new UsernameCheck(username, false, "USERNAME_RESERVED", "That name is reserved.", UsernameClass.System.ToString(), null);
+        }
+
         var reserved = UsernamePolicy.FindReserved(_store, username);
         if (reserved is not null && (reserved.OwnerPlayerId is null || reserved.OwnerPlayerId != forPlayerId))
         {
@@ -55,7 +60,7 @@ public sealed class UsernameService
                 return new UsernameCheck(username, false, "USERNAME_TAKEN", "That username is taken. Try another one.", reserved.Class.ToString(), null);
             }
 
-            if (reserved.Class == UsernameClass.System || !reserved.ForSale)
+            if (!OnSaleTo(reserved, forPlayerId))
             {
                 return new UsernameCheck(username, false, "USERNAME_RESERVED", "That name is reserved.", reserved.Class.ToString(), null);
             }
@@ -67,6 +72,14 @@ public sealed class UsernameService
 
         return CheckTaken(username, forPlayerId) ?? new UsernameCheck(username, true, null, "Available", reserved?.Class.ToString(), null);
     }
+
+    /// <summary>
+    /// Whether a reserved name is for sale to this player (null: someone not signed in). The names of famous people are never sold to
+    /// players of a Vatar world: a game there may not pass for anybody (its Developer Agreement, section 4).
+    /// </summary>
+    public bool OnSaleTo(ReservedUsername name, string? playerId) =>
+        name.Class != UsernameClass.System && name.ForSale
+        && !(name.Class == UsernameClass.Celebrity && playerId is not null && _store.Players.TryGetValue(playerId, out var p) && p.IsVatar);
 
     private UsernameCheck? CheckTaken(string username, string? forPlayerId)
     {
@@ -140,7 +153,7 @@ public sealed class UsernameService
         var username = UsernamePolicy.Clean(raw.TrimStart('@'));
         UsernamePolicy.ValidateFormat(username);
         var key = UsernamePolicy.Normalize(username);
-        if (!_store.ReservedUsernames.TryGetValue(key, out var reserved) || reserved.Class == UsernameClass.System || !reserved.ForSale)
+        if (!_store.ReservedUsernames.TryGetValue(key, out var reserved) || !OnSaleTo(reserved, player.Id))
         {
             throw new ApiException("NOT_PREMIUM", "That name is not for sale.", 400);
         }

@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using AfterRound1.Api.Auth;
+using AfterRound1.Api.Domain;
 using AfterRound1.Api.Economy;
 using AfterRound1.Api.Infrastructure;
 using AfterRound1.Api.Payments;
@@ -119,6 +120,39 @@ public class VatarPrivacyTests : IClassFixture<VatarFactory>
         Assert.Equal("", Db.Read(ctx => ctx.Players.Where(p => p.Id == id).Select(p => p.Tagline).Single()));
         Assert.Equal("The Crown of Lagos: win the week on the board and Adé Eko is yours free. Slaps land harder.",
             Db.Read(ctx => ctx.Catalog.Where(i => i.Id == crown).Select(i => i.Description).Single()));
+    }
+
+    /// <summary>A pack of coins gives coins. Its text may say what they are enough for, if they are, and never sound as if that came with them.</summary>
+    [Fact]
+    public void A_coin_pack_says_what_it_is_truly_enough_for()
+    {
+        var shop = CatalogSeed.Items.Where(i => i.Unlock is null).ToList();
+        CatalogItem Pack(string id) => shop.Single(i => i.Id == id);
+        long Dearest(Func<CatalogItem, bool> of) => shop.Where(of).Max(i => i.PriceGameCoins);
+        Assert.Equal("A small top-up towards your next hand.", Pack("coins-500").Description);
+        foreach (var (id, says, dearest) in new[]
+                 {
+                     ("coins-1200", "Enough for Kechi, or for a Common hand with change.", Dearest(i => i.Name == "Kechi" || i is { Category: CatalogCategory.HandSkin, Tier: ItemTier.Common })),
+                     ("coins-3000", "Enough for any Rare character or hand.", Dearest(i => i is { Category: CatalogCategory.HandSkin or CatalogCategory.Character, Tier: ItemTier.Rare })),
+                     ("coins-10000", "Enough for a Legendary, like Madam Koi-Koi.", Dearest(i => i.Name == "Madam Koi-Koi")),
+                     ("coins-25000", "Enough for a Mythic hand, or for The Conductor and more.", Dearest(i => i.Name == "The Conductor" || i is { Category: CatalogCategory.HandSkin, Tier: ItemTier.Mythic })),
+                 })
+        {
+            Assert.Equal(says, Pack(id).Description);
+            Assert.True(Pack(id).GrantsGameCoins >= dearest, $"{id}: {dearest}");
+        }
+
+        Db.Tx(ctx =>
+        {
+            ctx.Catalog.Where(i => i.Id == "coins-500").ExecuteUpdate(u => u.SetProperty(i => i.Description, "Starter pack: a Common hand or a chant."));
+            ctx.Catalog.Where(i => i.Id == "coins-1200").ExecuteUpdate(u => u.SetProperty(i => i.Description, "Written by an admin."));
+        });
+        Db.Tx(ctx => ctx.Database.ExecuteSqlRaw(VatarRules.NamesSql));
+
+        string Says(string id) => Db.Read(ctx => ctx.Catalog.Where(i => i.Id == id).Select(i => i.Description).Single());
+        Assert.Equal("A small top-up towards your next hand.", Says("coins-500"));
+        Assert.Equal("Written by an admin.", Says("coins-1200"));
+        Db.Tx(ctx => ctx.Catalog.Where(i => i.Id == "coins-1200").ExecuteUpdate(u => u.SetProperty(i => i.Description, "Enough for Kechi, or for a Common hand with change.")));
     }
 
     /// <summary>Section 11 of the agreement: "Available in Lagos Life" is the one way we may use the name.</summary>

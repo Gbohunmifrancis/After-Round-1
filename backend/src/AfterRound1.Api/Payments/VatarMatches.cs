@@ -19,7 +19,8 @@ public sealed record VatarMatchState(
     string? Winner,
     string Mode,
     string? Nonce,
-    long Pot);
+    long Pot,
+    DateTimeOffset? StartedAt = null);
 
 public sealed record VatarMatchPlayer(string PlayerId, string Name);
 
@@ -146,7 +147,8 @@ public sealed partial class VatarMatchClient : IVatarMatchApi
                 Str(b, "winner"),
                 Str(b, "mode") ?? mode,
                 Str(b, "nonce"),
-                Num(b, "pot"));
+                Num(b, "pot"),
+                Num(b, "startedAt") is > 0 and var ms ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null);
         }
     }
 

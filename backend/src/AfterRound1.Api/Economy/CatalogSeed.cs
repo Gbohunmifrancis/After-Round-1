@@ -248,11 +248,11 @@ public static class CatalogSeed
         new CatalogItem("chant-classic", CatalogCategory.ChantPack, "Classic Chant", "The original ready-set-drop beat.", 0, null, null, 0, "lagos-night", true),
         new CatalogItem("chant-talking-drum", CatalogCategory.ChantPack, "Talking Drum", "Dundun-led count with a crowd cheer.", 1200, null, null, 0, "owambe-gold", false),
         // Coin packs: the bigger the pack, the more coins per naira (1.2 coins per naira up to 2.5), and each one buys a tier outright.
-        new CatalogItem("coins-500", CatalogCategory.CoinPack, "600 Game Coins", "Starter pack: a Common hand or a chant.", 0, "500.00", "NGN", 600, "shop", false) { SortOrder = 1 },
-        new CatalogItem("coins-1200", CatalogCategory.CoinPack, "1,500 Game Coins", "Kechi, or a Common hand with change.", 0, "1000.00", "NGN", 1500, "shop", false) { SortOrder = 2 },
-        new CatalogItem("coins-3000", CatalogCategory.CoinPack, "3,500 Game Coins", "Owambe pack: any Rare character or hand.", 0, "2000.00", "NGN", 3500, "shop", false) { SortOrder = 3 },
-        new CatalogItem("coins-10000", CatalogCategory.CoinPack, "10,000 Game Coins", "Big Man pack: a Legendary, like Madam Koi-Koi.", 0, "5000.00", "NGN", 10000, "shop", false) { SortOrder = 4 },
-        new CatalogItem("coins-25000", CatalogCategory.CoinPack, "25,000 Game Coins", "Chairman pack: a Mythic hand, or The Conductor and more.", 0, "10000.00", "NGN", 25000, "shop", false) { SortOrder = 5 },
+        new CatalogItem("coins-500", CatalogCategory.CoinPack, "600 Game Coins", "A small top-up towards your next hand.", 0, "500.00", "NGN", 600, "shop", false) { SortOrder = 1 },
+        new CatalogItem("coins-1200", CatalogCategory.CoinPack, "1,500 Game Coins", "Enough for Kechi, or for a Common hand with change.", 0, "1000.00", "NGN", 1500, "shop", false) { SortOrder = 2 },
+        new CatalogItem("coins-3000", CatalogCategory.CoinPack, "3,500 Game Coins", "Enough for any Rare character or hand.", 0, "2000.00", "NGN", 3500, "shop", false) { SortOrder = 3 },
+        new CatalogItem("coins-10000", CatalogCategory.CoinPack, "10,000 Game Coins", "Enough for a Legendary, like Madam Koi-Koi.", 0, "5000.00", "NGN", 10000, "shop", false) { SortOrder = 4 },
+        new CatalogItem("coins-25000", CatalogCategory.CoinPack, "25,000 Game Coins", "Enough for a Mythic hand, or for The Conductor and more.", 0, "10000.00", "NGN", 25000, "shop", false) { SortOrder = 5 },
     };
 
     /// <summary>Game events a sound can be uploaded for. Anything without an upload uses the built-in synthesized sound.</summary>

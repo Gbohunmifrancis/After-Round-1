@@ -24,12 +24,22 @@ public static class VatarRules
 
     /// <summary>
     /// Section 11: the game may say "Available in Lagos Life" and use the name nowhere else. The new texts are in the code; these are the
-    /// ones earlier versions had written into rows (anything an admin or a player has written themselves since stays).
+    /// ones earlier versions had written into rows (anything an admin or a player has written themselves since stays). And a pack of coins
+    /// says what it is enough for: "Starter pack: a Common hand" read as if the hand came with it, and it costs more than the pack gives
+    /// (their review: clear names, honest prices).
     /// </summary>
     public const string NamesSql = """
         UPDATE players SET tagline = '' WHERE tagline = 'Came through from Lagos Life.';
         UPDATE catalog_items SET description = replace(replace(description,
             'The Crown of Lagos. Lagos Life players only: win the week on the Lagos Life board', 'The Crown of Lagos: win the week on the board'),
             'on the Lagos Life board', 'on the board') WHERE id = 'char-ade-eko' AND description LIKE '%Lagos Life%';
+        UPDATE catalog_items SET description = CASE description
+            WHEN 'Starter pack: a Common hand or a chant.' THEN 'A small top-up towards your next hand.'
+            WHEN 'Kechi, or a Common hand with change.' THEN 'Enough for Kechi, or for a Common hand with change.'
+            WHEN 'Owambe pack: any Rare character or hand.' THEN 'Enough for any Rare character or hand.'
+            WHEN 'Big Man pack: a Legendary, like Madam Koi-Koi.' THEN 'Enough for a Legendary, like Madam Koi-Koi.'
+            WHEN 'Chairman pack: a Mythic hand, or The Conductor and more.' THEN 'Enough for a Mythic hand, or for The Conductor and more.'
+            ELSE description END
+            WHERE id IN ('coins-500', 'coins-1200', 'coins-3000', 'coins-10000', 'coins-25000');
         """;
 }

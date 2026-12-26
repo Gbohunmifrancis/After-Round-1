@@ -53,6 +53,7 @@ running container keeps the environment it started with, and a deploy restarts i
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The bootstrap admin (created at start if missing). `ADMIN_EMAILS` promotes on sign-up. |
 | `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET` | Payments. Without a key, web coin purchases are off (logged as critical). |
 | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Email. Without `SMTP_HOST`, mail only goes to the outbox table and the log. |
+| `VATAR_LIVE_SECRET`, `VATAR_LIVE_WEBHOOK_SECRET`, `VATAR_RESULTS_SECRET` and the `VATAR_TEST_*` ones | The game in Vatar's worlds (Lagos Life): sign-in, coin packs, matches. Without them nobody gets in from there. See [`docs/vatar.md`](../../docs/vatar.md). |
 
 CORS allows `afterround1.tech`, `www.afterround1.tech` and the website's workers.dev address (`Cors__Origins__*` in
 `wrangler.jsonc`). The website reads the API address at build time from `NEXT_PUBLIC_API_URL`.

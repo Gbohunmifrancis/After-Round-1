@@ -103,7 +103,7 @@ public sealed class AuctionRecord
     public required string FormulaVersion { get; init; }
     public required double Probability { get; init; }
     public required DateTimeOffset OpenedAt { get; init; }
-    public required DateTimeOffset ClosesAt { get; init; }
+    public required DateTimeOffset ClosesAt { get; set; }
     public List<BidRecord> Bids { get; } = new();
     /// <summary>Hold ids per bidder, so a raise only holds the delta and settlement can capture or release everything.</summary>
     public Dictionary<string, List<string>> HoldsByPlayer { get; } = new();

@@ -109,9 +109,19 @@ public static partial class UsernamePolicy
     /// <summary>Words a display name may not pose as (staff, the game itself), compared on the look-alike skeleton without spaces.</summary>
     private static readonly string[] StaffWords = ["admin", "moderator", "support", "official", "afterround", "afterroundone", "staff", "helpdesk"];
 
+    /// <summary>Vatar and its worlds: we are their guest, and nobody here may pass for them (their Developer Agreement, section 4).</summary>
+    private static readonly string[] WorldNames = ["vatar", "lagoslife", "naijalife"];
+
+    /// <summary>Whether a username or display name would pass for Vatar or one of its worlds ("The Vatar Team", "lagos_life_ng").</summary>
+    public static bool PosesAsWorld(string name)
+    {
+        var skeleton = Normalize(name).Replace("avatar", ""); // an ordinary word
+        return WorldNames.Any(w => skeleton.Contains(w, StringComparison.Ordinal));
+    }
+
     /// <summary>
-    /// A display name that would pass for the team ("Admin", "After Round 1 Support", "0fficial"): shown in invites and pushes, so
-    /// players aren't allowed to take one. Admins get theirs from the server.
+    /// A display name that would pass for the team ("Admin", "After Round 1 Support", "0fficial") or for Vatar: shown in invites and
+    /// pushes, so players aren't allowed to take one. Admins get theirs from the server.
     /// </summary>
     public static bool IsStaffLike(string? displayName)
     {
@@ -121,11 +131,11 @@ public static partial class UsernamePolicy
         }
 
         var skeleton = Normalize(displayName).Replace(" ", "").Replace("_", "").Replace(".", "").Replace("-", "");
-        return StaffWords.Any(w => skeleton.Contains(w, StringComparison.Ordinal));
+        return StaffWords.Any(w => skeleton.Contains(w, StringComparison.Ordinal)) || PosesAsWorld(displayName);
     }
 
     public static ApiException StaffLikeName() =>
-        new("DISPLAY_NAME_RESERVED", "That name is kept for the After Round 1 team. Pick another.", 400);
+        new("DISPLAY_NAME_RESERVED", "That name is reserved. Pick another.", 400);
 
     public static readonly string[] SystemNames =
     {

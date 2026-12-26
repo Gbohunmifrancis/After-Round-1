@@ -74,6 +74,14 @@ public sealed partial class MatchOrchestrator
             a.DueAt += stood;
         }
 
+        if (s.Round is { } round)
+        {
+            foreach (var a in round.Auctions.Values)
+            {
+                a.ClosesAt += stood;
+            }
+        }
+
         foreach (var p in s.Players)
         {
             p.LastSeenAt = _clock.UtcNow;
