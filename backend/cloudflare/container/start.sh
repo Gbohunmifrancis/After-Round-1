@@ -7,6 +7,7 @@
 #  2. Start Redis (a cache only: leaderboards rebuild from PostgreSQL when it is empty).
 #  3. Run the API as the non-root "app" user; EF Core migrations run at its startup.
 #  4. Save a backup every BACKUP_INTERVAL_SECONDS, and once more on shutdown (SIGTERM) after the API has stopped.
+# stop.test.mjs checks the last point against the real image.
 set -uo pipefail
 
 PGBIN=/usr/lib/postgresql/16/bin
@@ -34,12 +35,14 @@ if [ ! -s "$PGDATA/PG_VERSION" ]; then
 fi
 # Sized for the standard-1 instance (4 GiB shared with the API and Redis). Durability comes from the R2 backups, so the
 # write-ahead log is not fsynced on every commit.
-pg "$PGBIN/pg_ctl" -D "$PGDATA" -w -t 120 -l /var/log/postgresql/server.log start -o "\
-  -c listen_addresses=127.0.0.1 -c port=5432 -c max_connections=120 \
-  -c shared_buffers=512MB -c effective_cache_size=1536MB -c work_mem=8MB -c maintenance_work_mem=128MB \
-  -c synchronous_commit=off -c wal_compression=on -c max_wal_size=1GB -c jit=off \
-  -c idle_in_transaction_session_timeout=5min -c log_min_duration_statement=1000" \
-  || { cat /var/log/postgresql/server.log; exit 1; }
+start_postgres() {
+  pg "$PGBIN/pg_ctl" -D "$PGDATA" -w -t 120 -l /var/log/postgresql/server.log start -o "\
+    -c listen_addresses=127.0.0.1 -c port=5432 -c max_connections=120 \
+    -c shared_buffers=512MB -c effective_cache_size=1536MB -c work_mem=8MB -c maintenance_work_mem=128MB \
+    -c synchronous_commit=off -c wal_compression=on -c max_wal_size=1GB -c jit=off \
+    -c idle_in_transaction_session_timeout=5min -c log_min_duration_statement=1000"
+}
+start_postgres || { cat /var/log/postgresql/server.log; exit 1; }
 pg psql -q -h 127.0.0.1 -U postgres -tc "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'" | grep -q 1 \
   || pg createdb -h 127.0.0.1 -U postgres "$DB_NAME" || exit 1
 
@@ -77,14 +80,18 @@ upload() { # upload <name> <file>
   [ "$code" = "200" ] || { log "backup of $1 answered $code"; return 1; }
 }
 
-backup() {
-  local started=$SECONDS
+# One at a time (the brackets make it a process of its own that holds the lock): a stop in the middle of a regular save lets that
+# one finish first, so the newest copy is the one stored last.
+backup() (
+  exec 9>"$WORK/backup.lock"
+  flock -w 120 9 || log "the save before this one hangs; going on without it"
+  started=$SECONDS
   pg pg_dump -h 127.0.0.1 -U postgres -d "$DB_NAME" -Fc -Z 6 -f "$WORK/backup.dump.tmp" 2>&1 || { log "pg_dump FAILED"; return 1; }
   mv "$WORK/backup.dump.tmp" "$WORK/backup.dump"
   upload db "$WORK/backup.dump" || return 1
   tar -czf "$WORK/uploads.tar.gz" -C "$UPLOADS" . && upload uploads "$WORK/uploads.tar.gz"
   log "backup saved ($(stat -c %s "$WORK/backup.dump") bytes, $((SECONDS - started)) s)"
-}
+)
 
 backup_loop() {
   while true; do
@@ -103,20 +110,42 @@ export REDIS_URL="redis://127.0.0.1:6379"
 export ASPNETCORE_HTTP_PORTS=8080
 unset ConnectionStrings__Redis DATABASE_URL
 
-runuser -u app --preserve-environment -- dotnet /app/AfterRound1.Api.dll &
+# setpriv becomes the API, so API_PID is the API itself. runuser stays in between as its parent, and on a stop signal it gives the
+# API two seconds, or none at all if the signal comes twice.
+setpriv --reuid=app --regid=app --init-groups dotnet /app/AfterRound1.Api.dll &
 API_PID=$!
 log "API started (pid $API_PID, instance $INSTANCE_ID)"
 
 backup_loop &
 LOOP_PID=$!
 
+# Cloudflare sends the stop signal to every process in the container, not only to this script, and PostgreSQL then closes at once.
+# But the API still writes while it stops, and the last save has to read: so PostgreSQL is started again if it is gone or going.
+keep_postgres() {
+  pg psql -h 127.0.0.1 -U postgres -d "$DB_NAME" -qtAc "SELECT 1" >/dev/null 2>&1 && return 0
+  pg "$PGBIN/pg_ctl" -D "$PGDATA" -m fast -w -t 60 stop >/dev/null 2>&1 # still closing: wait until it has
+  log "PostgreSQL got the stop signal too: starting it again for the last save"
+  start_postgres
+}
+
+last_save() {
+  for _ in 1 2 3 4 5; do
+    keep_postgres && backup && return 0
+    sleep 1
+  done
+  log "FINAL BACKUP FAILED"
+}
+
 shutdown() {
+  trap '' TERM INT # nothing cuts the last save short
   log "stopping"
   kill "$LOOP_PID" 2>/dev/null
+  sleep 0.3 # PostgreSQL got the signal at the same moment as this script: let it act on it
+  keep_postgres
   kill -TERM "$API_PID" 2>/dev/null
   wait "$API_PID" 2>/dev/null
   API_EXIT=$?
-  backup || backup || log "FINAL BACKUP FAILED"
+  last_save
   pg "$PGBIN/pg_ctl" -D "$PGDATA" -m fast stop >/dev/null
   redis-cli -h 127.0.0.1 shutdown nosave >/dev/null 2>&1
   exit "${1:-$API_EXIT}"
@@ -126,9 +155,9 @@ trap 'shutdown 0' TERM INT
 # The API exiting on its own (a crash) also saves a final backup, then the container exits so Cloudflare restarts it.
 wait "$API_PID"
 API_EXIT=$?
+trap '' TERM INT
 log "API exited with $API_EXIT"
-API_PID=0
 kill "$LOOP_PID" 2>/dev/null
-backup || log "FINAL BACKUP FAILED"
+last_save
 pg "$PGBIN/pg_ctl" -D "$PGDATA" -m fast stop >/dev/null
 exit "$API_EXIT"

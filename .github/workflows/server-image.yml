@@ -1,0 +1,28 @@
+name: Server image
+
+# Builds the API container (backend/cloudflare/container) and stops it the way Cloudflare does: the last save has to hold everything.
+on:
+  pull_request:
+    paths:
+      - backend/cloudflare/**
+      - .github/workflows/server-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stop:
+    name: Stopping saves everything
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: docker build -f cloudflare/container/Dockerfile -t ar1-api .
+      - run: node --test cloudflare/container/stop.test.mjs
