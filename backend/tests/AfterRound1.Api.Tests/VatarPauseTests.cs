@@ -30,17 +30,26 @@ public class VatarPauseTests : IClassFixture<VatarFactory>
 
     private static async Task<MatchView> WaitFor(HttpClient c, string matchId, Func<MatchView, bool> done)
     {
-        for (var i = 0; i < 400; i++)
+        for (var until = DateTime.UtcNow.AddSeconds(20); DateTime.UtcNow < until; await Task.Delay(25))
         {
             var m = await View(c, matchId);
             if (done(m)) return m;
-            await Task.Delay(25);
         }
 
         throw new TimeoutException($"Never came; the match is in {(await View(c, matchId)).Phase}");
     }
 
-    /// <summary>A match against the computer, at the first number pick, with the computer's number already called.</summary>
+    /// <summary>The computer makes its next move at once. (In a player's first games it takes up to six seconds for each.)</summary>
+    private void Hurry(string matchId)
+    {
+        var s = _factory.Services.GetRequiredService<MatchOrchestrator>().Require(matchId);
+        lock (s.Lock)
+        {
+            foreach (var a in s.BotActions) a.DueAt = DateTimeOffset.MinValue;
+        }
+    }
+
+    /// <summary>A match against the computer, at the first number pick.</summary>
     private static async Task<string> AgainstTheComputer(HttpClient c, int scoreTarget = 3, bool useAuction = false)
     {
         var start = await c.PostAsJsonAsync("/api/v1/matches/computer", new { difficulty = "Sharp", scoreTarget, useAuction });
@@ -182,7 +191,11 @@ public class VatarPauseTests : IClassFixture<VatarFactory>
         var round = (await View(me, matchId)).RoundId;
         (await me.PostAsJsonAsync($"/api/v1/rounds/{round}/target", new { target = 5 })).EnsureSuccessStatusCode();
         (await me.PostAsJsonAsync($"/api/v1/rounds/{round}/lock", new { })).EnsureSuccessStatusCode();
-        var bot = (await WaitFor(me, matchId, m => m.Phase == "FingerSelection" && m.FingerLocked.Count == 1)).FingerLocked[0];
+        var bot = (await WaitFor(me, matchId, m =>
+        {
+            Hurry(matchId);
+            return m.Phase == "FingerSelection" && m.FingerLocked.Count == 1;
+        })).FingerLocked[0];
         var laid = _factory.Services.GetRequiredService<MatchOrchestrator>().Require(matchId).Round!.Fingers[bot];
         (await me.PostAsJsonAsync($"/api/v1/rounds/{round}/finger", new { value = 5 - laid })).EnsureSuccessStatusCode();
         (await me.PostAsJsonAsync($"/api/v1/rounds/{round}/lock", new { })).EnsureSuccessStatusCode();

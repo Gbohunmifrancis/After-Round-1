@@ -67,7 +67,7 @@ for test mode only: in a live match a missing player is waited for.
 
 ## Going live, and checking it
 
-1. Set the secrets, then deploy (merge, or run the workflow *Deploy API to Cloudflare* by hand).
+1. Set the secrets, then deploy (merge, or run the workflow *Deploy API (Cloudflare)* by hand).
 2. Open the sandbox at Vatar and go through their checklist: the game opens, a test purchase is paid, checked and delivered, and a test
    match is created, joined and its result posted.
 3. Send the game to review. After the approval, set the live secrets and deploy once more.
@@ -79,6 +79,6 @@ Tests: `VatarTests`, `VatarPrivacyTests`, `VatarPauseTests`, `VatarNamesTests`, 
 | What players see | Why |
 | --- | --- |
 | The world shows an empty frame | The world's address is missing in `vatar-worlds.ts` |
-| "Couldn't sign you in", and the API answers `VATAR_DISABLED` | The secret for that mode isn't set, or the container still runs with the old environment |
+| "After Round 1 isn't connected here yet." (`VATAR_DISABLED`) | The secret for that mode isn't set, or the container still runs with the old environment |
 | "This coin pack isn't on sale yet" | The product isn't in the dashboard under this id, or still waits for approval |
 | Matches never start | The results secret isn't set, or Vatar hasn't switched matches on |
