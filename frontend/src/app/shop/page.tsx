@@ -286,7 +286,7 @@ function Shop() {
                 >
                   {/* Coin stack graphic */}
                   <div className="flex shrink-0 flex-col items-center">
-                    <div className="flex -space-x-3">
+                    <div className="flex -space-x-7">
                       {Array.from({ length: Math.min(4, Math.ceil(item.grantsGameCoins / 800)) }).map((_, i) => (
                         <Coin key={i} size="hero" style={{ animationDelay: `${i * 0.2}s` }} />
                       ))}
@@ -295,8 +295,9 @@ function Shop() {
                   </div>
                   {/* Info */}
                   <div className="min-w-0 flex-1">
-                    <div className="heading truncate text-[1.05rem] leading-tight">{item.name}</div>
-                    <div className="line-clamp-1 text-[11px] text-muted">{item.description}</div>
+                    {/* The whole name and what it gives: nobody buys "3,50…". */}
+                    <div className="heading text-[1.05rem] leading-tight">{item.name}</div>
+                    <div className="line-clamp-2 text-[11px] text-muted">{item.description}</div>
                     {item.priceMoney && item.moneyCurrency !== PLAYGAMA_PRICE && (
                       <div className="mt-1 flex flex-wrap items-center gap-1">
                         <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-black text-cream/80">

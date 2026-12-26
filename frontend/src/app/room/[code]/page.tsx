@@ -15,7 +15,9 @@ import { useSession } from "@/lib/session";
 import { mergePresence } from "@/components/Players";
 import type { CatalogItemView, PresenceView, RoomView } from "@/lib/types";
 import { useConfirm } from "@/components/ConfirmSheet";
-import { isPlaygama } from "@/lib/host";
+import { inVatar, isPlaygama } from "@/lib/host";
+import { useHosted } from "@/lib/hosted";
+import { useInVatar } from "@/lib/vatar";
 
 type SlapMode = "Off" | "Practice" | "Stakes";
 
@@ -45,8 +47,9 @@ function CreateRoom() {
   const [auction, setAuction] = useState(true);
   const [isPublic, setIsPublic] = useState(true);
   const [format, setFormat] = useState<"elimination" | "rounds">("elimination");
-  // Inside Playgama slaps are never for coins (the server plays them as practice): no Stakes choice there.
-  const [slapDuel, setSlapDuel] = useState<SlapMode>(() => (isPlaygama() ? "Practice" : "Stakes"));
+  // Shown inside another site slaps are never for coins (the server plays them as practice): no Stakes choice there.
+  const hosted = useHosted();
+  const [slapDuel, setSlapDuel] = useState<SlapMode>(() => (isPlaygama() || inVatar() ? "Practice" : "Stakes"));
   const [powers, setPowers] = useState(true);
   const [clock, setClock] = useState<"3" | "5" | "10">("5");
   const [error, setError] = useState<string | null>(null);
@@ -144,10 +147,10 @@ function CreateRoom() {
             options={[
               ["Off", "Off", "No slaps"],
               ["Practice", "Practice", "Slaps, no coins"],
-              ...(isPlaygama() ? [] : [["Stakes", "Stakes", "Loser pays the slapper"] as [SlapMode, string, string]]),
+              ...(hosted ? [] : [["Stakes", "Stakes", "Loser pays the slapper"] as [SlapMode, string, string]]),
             ]}
           />
-          <p className="mt-1 px-1 text-[11px] text-muted">The champion slaps every loser, last place first. Coins only move between two people, never with bots.</p>
+          <p className="mt-1 px-1 text-[11px] text-muted">The champion slaps every loser, last place first. {hosted ? "No coins change hands." : "Coins only move between two people, never with bots."}</p>
         </div>
         <label className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-ink-soft px-3 py-2 text-sm">
           <span>
@@ -217,6 +220,8 @@ function Stepper({ label, value, min, max, onChange }: { label: string; value: n
 function RoomLobby({ code }: { code: string }) {
   const router = useRouter();
   const me = useSession((s) => s.player);
+  const vatar = useInVatar();
+  const hosted = useHosted();
   const [room, setRoom] = useState<RoomView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -371,7 +376,7 @@ function RoomLobby({ code }: { code: string }) {
             <p className="text-xs text-muted">
               {room.mode === "Group" ? (elimination ? `Elimination · board ${room.targetMin ?? 0}–${room.targetMax ?? room.players.length * 5}` : `Group · ${room.rounds} rounds`) : `1v1 · first to ${room.scoreTarget}`} · {room.auctionEnabled ? "auction on" : "no auction"} · {room.players.length}/
               {room.maxPlayers}
-              {room.slapDuel && room.slapDuel !== "Off" ? ` · slap duel ${room.slapDuel.toLowerCase()}` : ""}
+              {room.slapDuel && room.slapDuel !== "Off" ? ` · slap duel ${hosted ? "practice" : room.slapDuel.toLowerCase()}` : ""}
               {room.powers ? " · powers on" : ""}
               {room.timeLimitMinutes ? ` · ${room.timeLimitMinutes}-min clock` : ""}
             </p>
@@ -382,9 +387,14 @@ function RoomLobby({ code }: { code: string }) {
                 </span>
               ))}
             </div>
-            <button className="btn btn-ghost mt-3 w-full" onClick={share}>
-              📤 {copied ? "Copied!" : "Abeg join room — share link"}
-            </button>
+            {/* A Vatar world's frame gives no share sheet or clipboard: friends type the code. */}
+            {vatar ? (
+              <p className="mt-3 text-xs font-bold text-cream/80">Give friends this code. They type it under Join with a code.</p>
+            ) : (
+              <button className="btn btn-ghost mt-3 w-full" onClick={share}>
+                📤 {copied ? "Copied!" : "Abeg join room — share link"}
+              </button>
+            )}
           </section>
           <ul className="mt-3 grid grid-cols-2 gap-2">
             {room.players.map((p) => (
@@ -559,7 +569,7 @@ function RoomLobby({ code }: { code: string }) {
           <h2 className="text-lg font-extrabold">{preview.name}</h2>
           <p className="mt-1 text-sm text-muted">
             {preview.mode === "OneVsOne" ? "1 v 1" : `Up to ${preview.maxPlayers} players`} · {preview.players.length} seated
-            {preview.slapDuel === "Stakes" ? " · Slap duel for coins" : ""}
+            {preview.slapDuel === "Stakes" && !hosted ? " · Slap duel for coins" : ""}
           </p>
           {preview.ruleChips.length > 0 && <p className="mt-2 text-xs text-muted">{preview.ruleChips.join(" · ")}</p>}
           {error && (

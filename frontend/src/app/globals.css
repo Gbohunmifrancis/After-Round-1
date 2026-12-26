@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/* A Vatar world is light: it says so when the player is signed in (lib/vatar.ts sets data-world); until then the device's own setting. */
+@custom-variant world-light {
+  :root[data-world="light"] & {
+    @slot;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-world]) & {
+      @slot;
+    }
+  }
+}
+
 @theme {
   --color-ink: #11162e;
   --color-ink-deep: #0a0e22;
@@ -86,6 +98,20 @@ a {
     radial-gradient(circle at 90% 70%, rgba(246, 199, 68, 0.1), transparent 40%),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='none' stroke='%23a8c4ff' stroke-opacity='0.075' stroke-width='2'%3E%3Cpath d='M36 4 68 36 36 68 4 36z'/%3E%3Cpath d='M36 18 54 36 36 54 18 36z'/%3E%3Ccircle cx='36' cy='36' r='4'/%3E%3Cpath d='M0 0l10 10M72 0 62 10M0 72l10-10M72 72 62 62'/%3E%3C/g%3E%3Cg fill='%23a8c4ff' fill-opacity='0.06'%3E%3Ccircle cx='36' cy='8' r='2'/%3E%3Ccircle cx='36' cy='64' r='2'/%3E%3Ccircle cx='8' cy='36' r='2'/%3E%3Ccircle cx='64' cy='36' r='2'/%3E%3C/g%3E%3C/svg%3E");
   background-attachment: fixed;
+}
+
+/* The loading screen and the page behind it at the game's address for Vatar's worlds wear the world's look, so neither flashes the
+   other one (their rule). The game itself is night, always. */
+.world-look {
+  @variant world-light {
+    color-scheme: light;
+    --color-cream: #2b2440;
+    --color-muted: #6a6280;
+    --color-yellow: #b97f0c;
+    --color-white: #2b2440;
+    background-color: #f7efdc;
+    background-image: radial-gradient(ellipse 120% 60% at 50% -10%, rgba(246, 199, 68, 0.35), transparent 60%), radial-gradient(circle at 12% 85%, rgba(14, 159, 110, 0.12), transparent 40%);
+  }
 }
 
 .kente-strip {
@@ -777,6 +803,17 @@ a {
   filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.5));
   animation: splash-drop 0.75s cubic-bezier(0.3, 0.6, 0.4, 1) both;
 }
+/* The logo's own night sky fades out into the dark look; on the light one it is a plaque of that sky. (Not in the components layer:
+   .splash-drop above would win.) */
+.world-look .plaque {
+  @variant world-light {
+    -webkit-mask-image: none;
+    mask-image: none;
+    background: linear-gradient(#181f4a, #101a3c 55%, #0e1933);
+    border-radius: 1.5rem;
+    box-shadow: 0 10px 24px rgba(43, 36, 64, 0.3);
+  }
+}
 .splash-slam {
   transform: rotate(var(--r));
   filter: drop-shadow(4px 8px 6px rgba(0, 0, 0, 0.5));
@@ -785,6 +822,11 @@ a {
 .splash-ready {
   text-shadow: 0 4px 0 #7a5208, 0 8px 14px rgba(0, 0, 0, 0.5);
   animation: splash-ready 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) 1.45s both;
+}
+.world-look .splash-ready {
+  @variant world-light {
+    text-shadow: none;
+  }
 }
 .splash-spark {
   position: absolute;
@@ -892,6 +934,13 @@ a {
   background: linear-gradient(90deg, var(--color-green-glow), var(--color-yellow), var(--color-coral));
   box-shadow: 0 0 12px rgba(246, 199, 68, 0.7);
   animation: splash-bar 1.3s ease-in-out infinite;
+}
+
+/* A Vatar world has paused the game (lib/vatar.ts): everything that moves stands still until it goes on. */
+:root[data-paused] *,
+:root[data-paused] *::before,
+:root[data-paused] *::after {
+  animation-play-state: paused !important;
 }
 
 .reduced-motion *,

@@ -7,6 +7,7 @@ import { gameApi } from "./game-api";
 import { getAccessToken } from "./http";
 import { useSession } from "./session";
 import type { ActionOutcome, DuelView, GameEvent, LeaderboardView, MatchEnvelope, MatchView, PresenceView, PrivateSelectionView } from "./types";
+import { useVatar } from "./vatar";
 
 /** Match event types beyond StateChanged that the UI reacts to. Payload shapes mirror backend Realtime/GameEvents.cs. */
 export interface PlayerEscapedPayload {
@@ -49,6 +50,8 @@ export interface MatchController {
   lastEvent: GameEvent | null;
   /** Milliseconds to add to Date.now() to approximate server time. */
   serverOffset: number;
+  /** A Vatar world has paused the game: the clocks on the page stand still. */
+  still: boolean;
   selectTarget: (target: number) => Promise<ActionOutcome>;
   selectFinger: (value: number) => Promise<ActionOutcome>;
   lock: () => Promise<ActionOutcome>;
@@ -253,6 +256,15 @@ export function useMatch(matchId: string | null): MatchController {
     [refresh],
   );
 
+  // A Vatar world paused the game or lets it go on: so does the match, if nobody else at the table is waiting (docs/vatar.md). A match
+  // that is still standing when the game is opened again goes on too.
+  const paused = useVatar((s) => s.paused);
+  const standing = !!match?.paused;
+  const playing = !!match && !match.result;
+  useEffect(() => {
+    if (matchId && playing && paused !== standing) api.pauseMatch(matchId, paused).catch(() => undefined);
+  }, [matchId, playing, paused, standing]);
+
   const roundIndex = match?.roundIndex ?? 0;
   const roundId = match?.roundId ?? "";
 
@@ -264,6 +276,7 @@ export function useMatch(matchId: string | null): MatchController {
       error,
       lastEvent,
       serverOffset,
+      still: paused || standing,
       selectTarget: (target) => invoke("SelectTarget", () => api.selectTarget(roundId, target), matchId, roundIndex, target),
       selectFinger: (value) => invoke("SelectFingerValue", () => api.selectFinger(roundId, value), matchId, roundIndex, value),
       lock: () => invoke("LockSelections", () => api.lock(roundId), matchId, roundIndex),
@@ -296,7 +309,7 @@ export function useMatch(matchId: string | null): MatchController {
         };
       },
     }),
-    [match, mine, status, error, lastEvent, serverOffset, invoke, matchId, roundId, roundIndex, refresh],
+    [match, mine, status, error, lastEvent, serverOffset, paused, standing, invoke, matchId, roundId, roundIndex, refresh],
   );
 
   return controller;

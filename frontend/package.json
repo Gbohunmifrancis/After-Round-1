@@ -9,7 +9,8 @@
     "cf:build": "next build && node scripts/cf-middleware-trace.mjs && opennextjs-cloudflare build --skipNextBuild",
     "cf:preview": "npm run cf:build && opennextjs-cloudflare preview",
     "cf:deploy": "npm run cf:build && opennextjs-cloudflare deploy",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --import ./tests/hooks.mjs --test \"tests/*.test.mjs\""
   },
   "dependencies": {
     "@microsoft/signalr": "^10.0.11",

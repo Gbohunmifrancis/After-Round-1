@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Confetti } from "./Confetti";
 import { Modal } from "./Modal";
+import { PracticeNote } from "./Powers";
 import { api } from "@/lib/api";
 import { contentUrl } from "@/lib/game-api";
 import { useLobbyEvents } from "@/lib/realtime";
@@ -165,6 +166,7 @@ export function UnlockGuide() {
                   <span className="chip !py-0.5 text-[11px]">{p.usesPerMatch > 0 ? `${p.usesPerMatch}× a match` : "always on"}</span>
                 </div>
                 <p className="mt-1 text-sm text-cream/90">{p.description}</p>
+                <PracticeNote kind={p.kind} />
                 {how && (
                   <p className="mt-1.5 text-xs font-bold text-green-glow">
                     {how.when}: <span className="text-cream/90">{how.how}</span>

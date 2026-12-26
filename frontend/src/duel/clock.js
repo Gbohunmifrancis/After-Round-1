@@ -1,7 +1,8 @@
-// One clock per duel screen, driven by requestAnimationFrame: now() = performance.now().
+// One clock per duel screen, driven by requestAnimationFrame: now() = performance.now(), less the time it was held.
 //   clock.onTick(fn)   fn(now, dt) every frame (update state). Returns unsubscribe.
 //   clock.onRender(fn) fn(now) every frame, after the ticks (draw). Returns unsubscribe.
 //   clock.after(ms, fn) run fn once at now()+ms (inside the loop). Returns cancel().
+//   clock.hold(on)     stand still / go on from there: nothing planned is skipped or comes all at once.
 export function createClock({ reducedMotion = false } = {}) {
   const ticks = new Set();
   const renders = new Set();
@@ -10,6 +11,8 @@ export function createClock({ reducedMotion = false } = {}) {
   let raf = 0;
   let last = 0;
   let running = false;
+  let heldAt = null;
+  let lost = 0; // ms spent held
 
   function runTimers(now) {
     if (!timers.length) return;
@@ -23,7 +26,7 @@ export function createClock({ reducedMotion = false } = {}) {
   const clock = {
     capture: false,
     reducedMotion,
-    now: () => performance.now(),
+    now: () => (heldAt ?? performance.now()) - lost,
     onTick(fn) {
       ticks.add(fn);
       return () => ticks.delete(fn);
@@ -44,12 +47,25 @@ export function createClock({ reducedMotion = false } = {}) {
     setReducedMotion(on) {
       clock.reducedMotion = !!on;
     },
+    hold(on) {
+      if (on === (heldAt !== null)) return;
+      if (on) heldAt = performance.now();
+      else {
+        lost += performance.now() - heldAt;
+        heldAt = null;
+      }
+    },
     start() {
       if (running) return;
       running = true;
-      last = performance.now();
-      const loop = (t) => {
+      last = clock.now();
+      const loop = (frame) => {
         if (!running) return;
+        if (heldAt !== null) {
+          raf = requestAnimationFrame(loop);
+          return;
+        }
+        const t = frame - lost;
         const dt = Math.min(100, t - last);
         last = t;
         runTimers(t);

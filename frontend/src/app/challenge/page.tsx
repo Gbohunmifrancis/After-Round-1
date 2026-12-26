@@ -15,7 +15,7 @@ import type { ChallengeView, PlayerView } from "@/lib/types";
 import { useBusy } from "@/lib/busy";
 
 import { palette } from "@/lib/palette";
-import { useInPlaygama } from "@/lib/playgama";
+import { useHosted } from "@/lib/hosted";
 export default function ChallengePage() {
   const router = useRouter();
   const me = useSession((s) => s.player);
@@ -26,7 +26,7 @@ export default function ChallengePage() {
   const [ranked, setRanked] = useState(false);
   const [challenge, setChallenge] = useState<ChallengeView | null>(null);
   const [copied, setCopied] = useState(false);
-  const pg = useInPlaygama();
+  const hosted = useHosted();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,7 +44,7 @@ export default function ChallengePage() {
     }
     if (type === "ChallengeDeclined") {
       sfx("error");
-      setError("Your rival declined. Try someone else or share the link.");
+      setError("Your rival declined. Try someone else.");
     }
   });
 
@@ -107,7 +107,7 @@ export default function ChallengePage() {
       <section className="mt-4">
         <h2 className="eyebrow mb-2">Online now</h2>
         {players.length === 0 ? (
-          <div className="panel flat p-4 text-sm text-muted">Nobody else is online right now. Share a challenge link instead, or play the computer.</div>
+          <div className="panel flat p-4 text-sm text-muted">Nobody else is online right now. {hosted ? "Play the computer, or give a friend a room code." : "Share a challenge link instead, or play the computer."}</div>
         ) : (
           <ul className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pb-2 pt-1">
             {players.map((p) => (
@@ -214,8 +214,8 @@ export default function ChallengePage() {
       <button className="btn3d xl mt-4 w-full" onClick={() => send(false)} disabled={!rival || sending} aria-busy={sending}>
         <Icon name="send" size={24} /> Send Challenge <span className="ml-auto">›</span>
       </button>
-      {/* Inside Playgama there are no links to the website: challenge a player by name instead. */}
-      {!pg && (
+      {/* Shown inside another site there are no links to ours: challenge a player by name instead. */}
+      {!hosted && (
         <button className="btn3d dark mt-3 w-full" onClick={() => (challenge ? copyLink(challenge) : send(true))}>
           <Icon name="link" size={20} /> {copied ? "Link copied!" : "Copy Challenge Link"}
         </button>

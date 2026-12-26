@@ -1,20 +1,16 @@
 import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
+import { frameAncestors } from "./src/lib/vatar-worlds";
 
 /**
- * Lagos Life (and the other Vatar worlds) show the game in a frame in their Games app (lib/vatar.ts), and Playgama in its catalog
- * (lib/playgama.ts): only those sites may frame it.
- * X-Frame-Options can't list sites, so framing is controlled by CSP frame-ancestors alone (every current browser honours it).
+ * Vatar's worlds show the game in a frame in their Games app and Playgama in its catalog (src/lib/vatar-worlds.ts): only those sites may
+ * frame it. X-Frame-Options can't list sites, so framing is controlled by CSP frame-ancestors alone (every current browser honours it).
  */
-const VATAR_WORLDS = ["https://lagoslife.app", "https://www.lagoslife.app", "https://naijalife.app", "https://www.naijalife.app", "https://lagoslife.eliysites.com"];
-/** Playgama shows the game (public/playgama/index.html) in its catalog's frame; the game frame inside it has Playgama as an ancestor too. */
-const PLAYGAMA = ["https://playgama.com", "https://*.playgama.com"];
-
 const csp = (frameAncestors: string) => `frame-ancestors ${frameAncestors}; base-uri 'self'; object-src 'none'; form-action 'self'`;
 
 const securityHeaders = [
   // Never framed by any other site (clickjacking on Buy / Challenge buttons).
-  { key: "Content-Security-Policy", value: csp(`'self' ${[...VATAR_WORLDS, ...PLAYGAMA].join(" ")}`) },
+  { key: "Content-Security-Policy", value: csp(frameAncestors()) },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(self)" },
@@ -33,7 +29,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      // Admin is never framed, not even by Lagos Life (later entries win for the same header).
+      // Admin is never framed, not even by those sites (later entries win for the same header).
       {
         source: "/admin/:path*",
         headers: [

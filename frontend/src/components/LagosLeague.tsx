@@ -3,19 +3,19 @@
 import Link from "next/link";
 import { Fragment, useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
-import { LL, LL_PANEL, LagosLifeBand, LagosLifeMark, timeLeft } from "@/components/LagosLifeBrand";
+import { CROWN, CROWN_PANEL, CrownFingers, CrownMark, KENTE, KenteBand, timeLeft } from "@/components/CrownBrand";
 import { gameApi, type LagosLeagueRow, type LagosLeagueView } from "@/lib/game-api";
 
-import { palette } from "@/lib/palette";
 import { Coin } from "@/components/Coin";
-import { useOutsideLinks } from "@/lib/playgama";
+import { useOutsideLinks } from "@/lib/hosted";
+import { useInVatar } from "@/lib/vatar";
 /** Bronze, Silver, Gold, Diamond, Crown: [light, deep]. */
 export const LEAGUE_COLORS: [string, string][] = [
   ["#f0b27a", "#8a4f22"],
   ["#eef2f6", "#7d8794"],
   ["#ffe08a", "#b9831a"],
   ["#a9ecff", "#2b7fb8"],
-  [LL.gold, LL.goldDeep],
+  [CROWN.gold, CROWN.goldDeep],
 ];
 const NAMES = ["Bronze", "Silver", "Gold", "Diamond", "Crown"];
 
@@ -28,14 +28,14 @@ function useNow(everyMs = 30_000): number {
   return now;
 }
 
-/** After Round 1's own panel (players outside Lagos Life): its navy and a gold edge. */
-const AR1_PANEL = { background: "linear-gradient(180deg, #232c66, #121735)", boxShadow: "0 0 0 2px var(--color-yellow), 0 8px 0 rgba(0,0,0,.35)" } as const;
+/** Who can win the league's coins: a Vatar world's players. Its testers read the same words, though a test player is never paid. */
+const useWinsCoins = (view: LagosLeagueView | null): boolean => useInVatar() || !!view?.prizeEligible;
 
-/** The league's panel: Lagos Life's near-black and crown band inside Lagos Life, After Round 1's navy everywhere else. */
+/** The league's panel, with the kente on top for players who can win its coins (Lagos Life's). */
 function Panel({ lagos, className = "", children, label }: { lagos: boolean; className?: string; children: React.ReactNode; label?: string }) {
   return (
-    <section className={`overflow-hidden rounded-3xl ${className}`} style={lagos ? LL_PANEL : AR1_PANEL} aria-label={label}>
-      {lagos && <LagosLifeBand />}
+    <section className={`overflow-hidden rounded-3xl ${className}`} style={CROWN_PANEL} aria-label={label}>
+      {lagos && <KenteBand />}
       {children}
     </section>
   );
@@ -76,7 +76,6 @@ export function useLagosLeagueState(enabled: boolean): { view: LagosLeagueView |
   return { view, failed: failed && !view, retry: () => setAttempt((n) => n + 1) };
 }
 
-/** A league's shield: its metal, the green-white-green band across it, and Lagos Life's crown on the Crown League. */
 /** The server's Lagos Life link, only if it is an https link to Lagos Life (never javascript: or another site). */
 function lagosLifeHref(url: string): string {
   try {
@@ -88,6 +87,7 @@ function lagosLifeHref(url: string): string {
   return "https://lagoslife.app";
 }
 
+/** A league's shield: its metal with a band of kente across it, and the crown on the Crown League. */
 export function LeagueBadge({ tier, size = 48, dim = false }: { tier: number; size?: number; dim?: boolean }) {
   const [light, deep] = LEAGUE_COLORS[Math.max(0, Math.min(4, tier))];
   const id = `lg-${tier}-${size}`;
@@ -105,13 +105,13 @@ export function LeagueBadge({ tier, size = 48, dim = false }: { tier: number; si
       <path d="M50 8 L90 22 V54 C90 78 72 94 50 104 C28 94 10 78 10 54 V22 Z" fill={`url(#${id})`} stroke={deep} strokeWidth="5" strokeLinejoin="round" />
       <path d="M50 18 L80 29 V54 C80 72 67 85 50 93 C33 85 20 72 20 54 V29 Z" fill="rgba(0,0,0,.18)" />
       <g clipPath={`url(#${id}-c)`}>
-        <rect x="0" y="66" width="100" height="14" fill={LL.green} />
-        <rect x="40" y="66" width="20" height="14" fill="#fff" />
+        {KENTE.map(([x, color]) => (
+          <rect key={x} x={x} y="66" width={100 - x} height="14" fill={color} />
+        ))}
       </g>
       {tier >= 4 ? (
-        <g transform="translate(22 24) scale(.56)">
-          <path d="M14 58 L18 24 L36 42 L50 16 L64 42 L82 24 L86 58 Z" fill={LL.cream} stroke={LL.goldDeep} strokeWidth="5" strokeLinejoin="round" />
-          <path d="M50 30 L57 39 L50 48 L43 39 Z" fill={LL.mint} />
+        <g transform="translate(22 27) scale(.56)">
+          <CrownFingers fill={CROWN.cream} />
         </g>
       ) : (
         <g>
@@ -131,19 +131,19 @@ export function LagosLeagueCard({ preview }: { preview?: LagosLeagueView } = {})
   const loaded = useLagosLeague(!preview);
   const view = preview ?? loaded;
   const now = useNow();
+  const lagos = useWinsCoins(view);
   if (!view) return null;
   const me = view.me;
   const size = view.group?.length ?? 0;
   const color = LEAGUE_COLORS[view.tier][0];
-  const lagos = view.prizeEligible;
   return (
-    <Link href="/league" className="mt-4 block overflow-hidden rounded-3xl" style={lagos ? LL_PANEL : AR1_PANEL} data-sfx="open">
-      {lagos && <LagosLifeBand />}
+    <Link href="/league" className="mt-4 block overflow-hidden rounded-3xl" style={CROWN_PANEL} data-sfx="open">
+      {lagos && <KenteBand />}
       <div className="flex items-center gap-3 p-3">
         <LeagueBadge tier={view.tier} size={52} />
         <div className="min-w-0 flex-1">
-          <div className="eyebrow flex items-center gap-1 whitespace-nowrap" style={{ color: lagos ? LL.mint : palette.greenGlow }}>
-            {lagos && <LagosLifeMark size={13} />} <span className="truncate">Weekly league · {timeLeft(view.endsAt, now)} left</span>
+          <div className="eyebrow flex items-center gap-1 whitespace-nowrap" style={{ color: CROWN.mint }}>
+            {lagos && <CrownMark size={13} />} <span className="truncate">Weekly league · {timeLeft(view.endsAt, now)} left</span>
           </div>
           <div className="heading truncate text-lg leading-tight" style={{ color }}>
             {view.league} League
@@ -159,18 +159,18 @@ export function LagosLeagueCard({ preview }: { preview?: LagosLeagueView } = {})
                 ? "Create a free account to play in the leagues"
                 : lagos
                   ? "Play people or finish a mission to join a group of 30"
-                  : "Win prizes when you play from Lagos Life"}
+                  : "Play people to join a group of 30"}
           </div>
         </div>
         {me ? (
           <span
             className="heading flex h-11 min-w-11 items-center justify-center rounded-2xl px-2 text-xl tabular-nums"
-            style={{ background: me.zone === "up" ? "rgba(47,194,138,.2)" : me.zone === "down" ? "rgba(255,90,90,.18)" : "rgba(0,0,0,.35)", color: me.zone === "up" ? LL.mint : me.zone === "down" ? "#ff7b7b" : LL.gold }}
+            style={{ background: me.zone === "up" ? "rgba(47,194,138,.2)" : me.zone === "down" ? "rgba(255,90,90,.18)" : "rgba(0,0,0,.35)", color: me.zone === "up" ? CROWN.mint : me.zone === "down" ? "#ff7b7b" : CROWN.gold }}
           >
             #{me.rank}
           </span>
         ) : (
-          <span className="heading text-2xl" style={{ color: LL.gold }} aria-hidden>
+          <span className="heading text-2xl" style={{ color: CROWN.gold }} aria-hidden>
             ›
           </span>
         )}
@@ -186,7 +186,7 @@ function Row({ r, tier, lagos }: { r: LagosLeagueRow; tier: number; lagos: boole
       className={`flex items-center gap-2 rounded-2xl px-2 py-1.5 ${r.isMe ? "anim-pop" : ""}`}
       style={{
         background: r.isMe ? "rgba(245,196,67,.18)" : r.zone === "up" ? "rgba(47,194,138,.1)" : r.zone === "down" ? "rgba(255,90,90,.09)" : "rgba(0,0,0,.25)",
-        boxShadow: r.isMe ? `inset 0 0 0 2px ${LL.gold}` : undefined,
+        boxShadow: r.isMe ? `inset 0 0 0 2px ${CROWN.gold}` : undefined,
       }}
     >
       <span className="heading w-7 text-center text-base tabular-nums" style={{ color: prize ? LEAGUE_COLORS[tier][0] : "rgba(253,243,220,.75)" }}>
@@ -196,12 +196,12 @@ function Row({ r, tier, lagos }: { r: LagosLeagueRow; tier: number; lagos: boole
       <span className="min-w-0 flex-1 truncate text-[13px] font-black">{r.isMe ? "You" : r.displayName}</span>
       {/* Outside Lagos Life, mark who plays from it: they are the ones who win the coins. */}
       {!lagos && r.lagosLife && (
-        <span title="Plays from Lagos Life: wins the prizes" aria-label="Lagos Life player">
-          <LagosLifeMark size={14} />
+        <span title="Plays for the coins">
+          <CrownMark size={14} />
         </span>
       )}
       {r.zone === "up" && (
-        <span className="text-xs font-black" style={{ color: LL.mint }} aria-label="moves up">
+        <span className="text-xs font-black" style={{ color: CROWN.mint }} aria-label="moves up">
           ▲
         </span>
       )}
@@ -210,7 +210,7 @@ function Row({ r, tier, lagos }: { r: LagosLeagueRow; tier: number; lagos: boole
           ▼
         </span>
       )}
-      <span className="w-16 text-right text-[12px] font-black tabular-nums" style={{ color: LL.gold }}>
+      <span className="w-16 text-right text-[12px] font-black tabular-nums" style={{ color: CROWN.gold }}>
         {r.points.toLocaleString("en-NG")}
       </span>
     </li>
@@ -220,18 +220,18 @@ function Row({ r, tier, lagos }: { r: LagosLeagueRow; tier: number; lagos: boole
 /** The league page: the ladder, the clock, your group of 30 with its promotion and drop zones, the prizes, and how last week went. */
 export function LagosLeagueBoard({ view }: { view: LagosLeagueView | null }) {
   const now = useNow();
+  const lagos = useWinsCoins(view);
   if (!view) return <div className="mt-6 text-center text-sm text-muted">Loading your league…</div>;
   const tierPrizes = view.tiers[view.tier]?.prizes ?? [];
   const group = view.group ?? [];
   const lastUp = group.filter((r) => r.zone === "up").at(-1)?.rank ?? 0;
   const firstDown = group.find((r) => r.zone === "down")?.rank ?? Infinity;
-  const lagos = view.prizeEligible;
   return (
     <>
       {view.last && (
         <section
           className="anim-bounce-in mt-1 flex items-center gap-3 rounded-3xl p-3"
-          style={{ background: view.last.outcome === "up" ? `linear-gradient(90deg, ${LL.green}, #0b6e42)` : view.last.outcome === "down" ? "linear-gradient(90deg,#7a2a2a,#4a1c1c)" : "rgba(0,0,0,.35)" }}
+          style={{ background: view.last.outcome === "up" ? `linear-gradient(90deg, ${CROWN.green}, #0b6e42)` : view.last.outcome === "down" ? "linear-gradient(90deg,#7a2a2a,#4a1c1c)" : "rgba(0,0,0,.35)" }}
         >
           <LeagueBadge tier={view.last.newTier} size={40} />
           <div className="min-w-0 flex-1 text-[12px] font-bold leading-snug text-cream">
@@ -241,8 +241,8 @@ export function LagosLeagueBoard({ view }: { view: LagosLeagueView | null }) {
             Last week: #{view.last.rank} of {view.last.size} in {view.last.league}
             {view.last.prizeCoins > 0 ? ` · +${view.last.prizeCoins.toLocaleString("en-NG")} coins` : ""}
             {view.last.missedPrizeCoins > 0 && (
-              <span className="mt-0.5 flex items-center gap-1 text-[11px]" style={{ color: LL.gold }}>
-                <LagosLifeMark size={13} /> From Lagos Life that finish wins {view.last.missedPrizeCoins.toLocaleString("en-NG")} coins
+              <span className="mt-0.5 flex items-center gap-1 text-[11px]" style={{ color: CROWN.gold }}>
+                <CrownMark size={13} /> Also available in Lagos Life, where that finish wins {view.last.missedPrizeCoins.toLocaleString("en-NG")} coins
               </span>
             )}
           </div>
@@ -273,31 +273,31 @@ export function LagosLeagueBoard({ view }: { view: LagosLeagueView | null }) {
 
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
             <div className="rounded-2xl p-2" style={{ background: "rgba(0,0,0,.35)" }}>
-              <div className="heading text-lg" style={{ color: LL.gold }}>{timeLeft(view.endsAt, now)}</div>
+              <div className="heading text-lg" style={{ color: CROWN.gold }}>{timeLeft(view.endsAt, now)}</div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-muted">left</div>
             </div>
             <div className="rounded-2xl p-2" style={{ background: "rgba(0,0,0,.35)" }}>
-              <div className="heading text-lg" style={{ color: view.me?.zone === "up" ? LL.mint : view.me?.zone === "down" ? "#ff7b7b" : LL.cream }}>
+              <div className="heading text-lg" style={{ color: view.me?.zone === "up" ? CROWN.mint : view.me?.zone === "down" ? "#ff7b7b" : CROWN.cream }}>
                 {view.me ? `#${view.me.rank}` : "—"}
               </div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-muted">{view.me ? `of ${group.length}` : "not in yet"}</div>
             </div>
             <div className="rounded-2xl p-2" style={{ background: "rgba(0,0,0,.35)" }}>
-              <div className="heading text-lg" style={{ color: LL.mint }}>{(view.me?.points ?? 0).toLocaleString("en-NG")}</div>
+              <div className="heading text-lg" style={{ color: CROWN.mint }}>{(view.me?.points ?? 0).toLocaleString("en-NG")}</div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-muted">RP this week</div>
             </div>
           </div>
 
           <div className="mt-3 flex items-center justify-center gap-2" aria-label="Prizes">
             {tierPrizes.map((coins, i) => (
-              <span key={i} className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-black" style={{ background: "rgba(245,196,67,.14)", color: LL.gold }}>
+              <span key={i} className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-black" style={{ background: "rgba(245,196,67,.14)", color: CROWN.gold }}>
                 <span aria-hidden>{["🥇", "🥈", "🥉"][i]}</span>
                 <Coin size="xs" />
                 {coins.toLocaleString("en-NG")}
               </span>
             ))}
           </div>
-          {!lagos && <p className="mt-1 text-center text-[10px] font-bold text-muted">Prizes go to players in Lagos Life</p>}
+          {!lagos && <p className="mt-1 text-center text-[10px] font-bold text-muted">The coins go to players with a crown beside their name</p>}
         </div>
       </Panel>
 
@@ -333,8 +333,8 @@ export function LagosLeagueBoard({ view }: { view: LagosLeagueView | null }) {
             {group.map((r) => (
               <Fragment key={r.playerId}>
                 {r.rank === lastUp + 1 && lastUp > 0 && view.tier < 4 && (
-                  <li aria-hidden className="my-1 flex items-center gap-2 px-2 text-[10px] font-black uppercase tracking-wider" style={{ color: LL.mint }}>
-                    <span className="h-px flex-1" style={{ background: LL.mint }} /> ▲ move up to {NAMES[view.tier + 1]} <span className="h-px flex-1" style={{ background: LL.mint }} />
+                  <li aria-hidden className="my-1 flex items-center gap-2 px-2 text-[10px] font-black uppercase tracking-wider" style={{ color: CROWN.mint }}>
+                    <span className="h-px flex-1" style={{ background: CROWN.mint }} /> ▲ move up to {NAMES[view.tier + 1]} <span className="h-px flex-1" style={{ background: CROWN.mint }} />
                   </li>
                 )}
                 {r.rank === firstDown && (
@@ -342,7 +342,7 @@ export function LagosLeagueBoard({ view }: { view: LagosLeagueView | null }) {
                     <span className="h-px flex-1 bg-[#ff7b7b]" /> ▼ drop to {NAMES[view.tier - 1]} <span className="h-px flex-1 bg-[#ff7b7b]" />
                   </li>
                 )}
-                <Row r={r} tier={view.tier} lagos={view.prizeEligible} />
+                <Row r={r} tier={view.tier} lagos={lagos} />
               </Fragment>
             ))}
           </ol>
@@ -350,9 +350,9 @@ export function LagosLeagueBoard({ view }: { view: LagosLeagueView | null }) {
       </Panel>
 
       <p className="mt-3 px-2 text-center text-[11px] font-bold leading-snug text-muted">
-        Groups of {view.groupSize}, ranked by Round Points from matches against people{lagos ? " and daily missions" : ""}. Players from the web, the app and
-        Lagos Life share the groups. On Sunday night the top {view.promoteTop} move up and the bottom {view.relegateBottom} drop down; the top 3 win coins
-        when they play from Lagos Life. Skip a week and you keep your league.
+        Groups of {view.groupSize}, ranked by Round Points from matches against people{lagos ? " and daily missions" : ""}. Everyone shares the groups,
+        wherever they play. On Sunday night the top {view.promoteTop} move up and the bottom {view.relegateBottom} drop down
+        {lagos ? "; a top 3 finish wins you coins" : "; the top 3 win coins if they have the crown"}. Skip a week and you keep your league.
       </p>
     </>
   );
@@ -362,27 +362,27 @@ export function LagosLeagueBoard({ view }: { view: LagosLeagueView | null }) {
  * For players outside Lagos Life: the league's coins are paid to Lagos Life players, so here is where to play for them (Lagos Life's
  * Games app, which opens this same account's game in its frame).
  */
-export function LagosLifeInvite({ url, top, compact = false }: { url: string; top: number; compact?: boolean }) {
-  // Not inside Playgama: it sends players to another site.
+function LagosLifeInvite({ url, top }: { url: string; top: number }) {
+  // Not where the game is shown inside another site: it sends players away from there.
   const links = useOutsideLinks();
   if (!links) return null;
   return (
-    <section className={`overflow-hidden rounded-3xl ${compact ? "mt-3" : "mt-3"}`} style={LL_PANEL} aria-label="Win the prizes in Lagos Life">
-      <LagosLifeBand />
+    <section className="mt-3 overflow-hidden rounded-3xl" style={CROWN_PANEL} aria-label="Play for the coins">
+      <KenteBand />
       <div className="flex items-center gap-3 p-3">
-        <LagosLifeMark size={compact ? 34 : 42} />
+        <CrownMark size={42} />
         <div className="min-w-0 flex-1">
-          <div className="heading text-base leading-tight" style={{ color: LL.gold }}>
-            Want the coins? Play from Lagos Life
+          <div className="heading text-base leading-tight" style={{ color: CROWN.gold }}>
+            Want the coins?
           </div>
           <p className="mt-0.5 text-[11px] font-bold leading-snug text-cream/80">
-            The top 3 of every group win up to {top.toLocaleString("en-NG")} coins when they play the league from Lagos Life&apos;s Games app.
+            After Round 1 is also available in Lagos Life. From the Games app there, a top 3 finish in your group wins up to {top.toLocaleString("en-NG")} coins.
           </p>
         </div>
       </div>
       <div className="px-3 pb-3">
-        <a href={lagosLifeHref(url)} target="_blank" rel="noopener noreferrer" className="btn3d w-full !h-11 text-base" style={{ background: `linear-gradient(180deg, ${LL.mint}, ${LL.green})` }} data-sfx="open">
-          Play in Lagos Life ↗
+        <a href={lagosLifeHref(url)} target="_blank" rel="noopener noreferrer" className="btn3d w-full !h-11 text-base" style={{ background: `linear-gradient(180deg, ${CROWN.mint}, ${CROWN.green})` }} data-sfx="open">
+          Open the Games app ↗
         </a>
       </div>
     </section>

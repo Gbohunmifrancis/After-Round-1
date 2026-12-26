@@ -260,6 +260,8 @@ export interface MatchView {
   tournamentId?: string | null;
   /** The table's chat is open: a game between people (never the computer). Older servers leave it out. */
   chat?: boolean;
+  /** The match stands still while a Vatar world has paused the game (docs/vatar.md). */
+  paused?: boolean;
 }
 
 export interface BidView {
@@ -710,7 +712,6 @@ export interface FeaturedCharacter {
   tier: string;
 }
 
-/** A Lagos Life tournament (arena): entry fee in Game Coins, random 1v1s for its minutes, the top three share the pot. */
 export interface TournamentChatMessage {
   id: string;
   kind: "player" | "system";
@@ -769,6 +770,7 @@ export interface GbeduView {
   serverTime: string;
 }
 
+/** A Lagos Life tournament (arena): free to enter, random 1v1s for its minutes, the top three share the pot. */
 export interface TournamentView {
   id: string;
   name: string;
@@ -777,12 +779,10 @@ export interface TournamentView {
   opensAt: string;
   startsAt: string;
   endsAt: string;
-  entryFee: number;
   entrants: number;
   minPlayers: number;
+  /** The house's prize: entry is free. */
   pot: number;
-  /** Coins the organisers added to the pot on top of the entry fees. */
-  bonusPrize?: number;
   prizes: number[];
   leaderboardBonus: number[];
   prizeCharacter?: { id: string; name: string; assetUrl?: string | null; description: string } | null;

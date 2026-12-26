@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 
+/** A Vatar world has paused the game (lib/vatar.ts): loops that draw frame by frame leave the picture as it is. */
+export const standsStill = () => document.documentElement.dataset.paused !== undefined;
+
 /**
  * True once the page has loaded and the browser has gone idle (or after `maxWaitMs`). Gates heavy extras such as the 3D lobby
  * backdrop so their download and first frame don't compete with the form or buttons becoming tappable.

@@ -1,22 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useBusy } from "@/lib/busy";
 import { fmtMoney } from "@/lib/format";
-import { ApiError } from "@/lib/http";
 import { sfx } from "@/lib/sound";
-import { matchErrorMessage, vatarMatches, type VatarMatch } from "@/lib/vatar";
-
-/** Keep asking our server to play a match Vatar says is playing, while the other players' games catch up. */
-const PLAY_RETRY_MS = 2_000;
-const PLAY_GIVE_UP_MS = 90_000;
+import { matchErrorMessage, vatarCode, vatarMatches, type VatarMatch } from "@/lib/vatar";
+import { worldTable } from "@/lib/world-table";
 
 /**
- * Lagos Life staked matches (inside the Lagos Life frame only): stake the world's game money on a match against other players. Lagos
- * Life's own sheet takes the stake and holds the pot; when the table fills we play the match here, and Lagos Life pays the winner the
- * pot less its 5% (a draw gives every stake back). Hidden until the server says staked matches are on.
+ * Matches through a Vatar world (inside its frame only): with friends by a code, or paired with somebody there; as a friendly, or for
+ * the world's game money. Its own sheet takes the stake and it holds the pot; when the table fills we play the match here, and the
+ * world pays the winner the pot less its 5% (a draw gives every stake back). Hidden until our server and the world both have them on.
  */
 export function LagosStakes() {
   const router = useRouter();
@@ -26,9 +22,23 @@ export function LagosStakes() {
   const [seats, setSeats] = useState(2);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /** The world hasn't switched matches on for this game, or friendlies only. */
+  const [closed, setClosed] = useState(false);
+  const [friendlies, setFriendlies] = useState(false);
   const [starting, setStarting] = useState(false);
   const [busy, run] = useBusy();
-  const handedOff = useRef<string | null>(null);
+  // The table is full: play it here (every player's game asks; all get the same match of ours).
+  const [table] = useState(() =>
+    worldTable({
+      play: api.playVatarMatch,
+      starting: setStarting,
+      seated: (matchId) => {
+        sfx("open");
+        router.push(`/match/${matchId}`);
+      },
+      failed: setError,
+    }),
+  );
 
   useEffect(() => {
     api
@@ -48,44 +58,25 @@ export function LagosStakes() {
         const current = await m.current();
         if (alive) setMatch(current);
       })
-      .catch(() => undefined);
+      .catch((e) => alive && setClosed(vatarCode(e) === "not_available" || vatarCode(e) === "not_multiplayer"));
     return () => {
       alive = false;
       off?.();
     };
   }, [config?.enabled]);
 
-  // The table is full: play it here (every player's game asks; all get the same match of ours).
-  useEffect(() => {
-    if (match?.status !== "playing" || handedOff.current === match.id) return;
-    handedOff.current = match.id;
-    const id = match.id;
-    const until = Date.now() + PLAY_GIVE_UP_MS;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const attempt = async () => {
-      setStarting(true);
-      try {
-        const { matchId } = await api.playVatarMatch(id);
-        sfx("open");
-        router.push(`/match/${matchId}`);
-      } catch (e) {
-        const code = e instanceof ApiError ? e.code : "";
-        // The other players' games haven't caught up yet: keep trying for a while.
-        if ((code === "LAGOS_PLAYER_NOT_READY" || code === "LAGOS_MATCH_NOT_PLAYING" || code === "VATAR_UNAVAILABLE" || code === "NETWORK") && Date.now() < until) {
-          timer = setTimeout(() => void attempt(), PLAY_RETRY_MS);
-          return;
-        }
-        setStarting(false);
-        setError(e instanceof Error ? e.message : "Couldn't start the match.");
-      }
-    };
-    void attempt();
-    return () => clearTimeout(timer);
-  }, [match, router]);
+  useEffect(() => table.tell(match), [table, match]);
+  useEffect(() => table.stop, [table]);
 
-  if (!config?.enabled) return null;
-  const chosen = stake ?? config.stakes[Math.min(1, config.stakes.length - 1)] ?? 0;
+  if (!config?.enabled || closed) return null;
+  const chosen = friendlies ? 0 : (stake ?? 0);
   const open = match && match.status === "open" ? match : null;
+
+  const again = () => {
+    setError(null);
+    table.stop();
+    table.tell(match);
+  };
 
   const act = (fn: (m: Awaited<ReturnType<typeof vatarMatches>>) => Promise<VatarMatch | unknown>) =>
     run(async () => {
@@ -95,6 +86,7 @@ export function LagosStakes() {
         const next = await fn(m);
         if (next && typeof next === "object" && "id" in next) setMatch(next as VatarMatch);
       } catch (e) {
+        if (vatarCode(e) === "friendly_only") setFriendlies(true);
         const msg = matchErrorMessage(e);
         if (msg) {
           sfx("error");
@@ -104,24 +96,28 @@ export function LagosStakes() {
     });
 
   return (
-    <section className="panel mt-4 p-4" aria-label="Staked matches">
+    <section className="panel mt-4 p-4" aria-label="Matches with friends">
       <h2 className="heading text-center text-xl">
-        🪙 Stake a <span className="text-yellow">match</span>
+        🤝 Match with <span className="text-yellow">friends</span>
       </h2>
-      <p className="mt-1 text-center text-xs font-bold text-muted">
-        Play other Lagos Life players for the world&apos;s game money. The winner takes the pot, less Lagos Life&apos;s 5%. A draw gives every stake back.
-      </p>
+      <p className="mt-1 text-center text-xs font-bold text-muted">Create one and share its code, or be paired with somebody here.</p>
 
       {starting || match?.status === "playing" ? (
-        <p className="mt-4 text-center font-black text-green-glow" role="status">
-          Everyone&apos;s in. Setting the table…
-        </p>
+        error ? (
+          <button className="btn3d sm mt-4 w-full" onClick={again}>
+            Try again
+          </button>
+        ) : (
+          <p className="mt-4 text-center font-black text-green-glow" role="status">
+            Everyone&apos;s in. Setting the table…
+          </p>
+        )
       ) : open ? (
         <div className="mt-4 space-y-3 text-center">
           <p className="text-xs font-black uppercase tracking-widest text-muted">Your match code</p>
           <p className="title-3d digits text-4xl tracking-[0.3em]">{open.code}</p>
           <p className="text-sm font-bold">
-            {fmtMoney(open.stake)} each · {open.players.length}/{open.seats} players
+            {open.stake > 0 ? `${fmtMoney(open.stake)} each` : "Friendly"} · {open.players.length}/{open.seats} players
           </p>
           <ul className="flex flex-wrap justify-center gap-1.5 text-xs font-bold">
             {open.players.map((p) => (
@@ -134,21 +130,28 @@ export function LagosStakes() {
             Share the code: the match starts when every seat is taken.
           </p>
           <button className="btn btn-ghost w-full" disabled={busy} aria-busy={busy} onClick={() => void act((m) => m.leave().then(() => setMatch(null)))}>
-            {busy ? "Leaving…" : "Leave and get my stake back"}
+            {busy ? "Leaving…" : open.stake > 0 ? "Leave and get my stake back" : "Leave"}
           </button>
         </div>
       ) : (
         <div className="mt-4 space-y-3">
-          <div>
-            <p className="mb-1 text-[11px] font-black uppercase tracking-widest text-muted">Stake each</p>
-            <div className="grid grid-cols-4 gap-1.5">
-              {config.stakes.map((s) => (
-                <button key={s} type="button" aria-pressed={chosen === s} onClick={() => setStake(s)} className={`rounded-xl py-2 text-sm font-black transition ${chosen === s ? "bg-yellow text-ink" : "bg-ink-deep/70 text-cream"}`}>
-                  {fmtMoney(s)}
-                </button>
-              ))}
+          {!friendlies && (
+            <div>
+              <p className="mb-1 text-[11px] font-black uppercase tracking-widest text-muted">Stake each</p>
+              <div className="grid grid-cols-5 gap-1.5">
+                {config.stakes.map((s) => (
+                  <button key={s} type="button" aria-pressed={chosen === s} onClick={() => setStake(s)} className={`rounded-xl py-2 text-sm font-black transition ${chosen === s ? "bg-yellow text-ink" : "bg-ink-deep/70 text-cream"}`}>
+                    {s > 0 ? fmtMoney(s) : "None"}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-xs text-muted">
+                {chosen > 0
+                  ? "The world's game money, never real money. The winner takes the pot, less the world's 5%. A draw gives every stake back."
+                  : "A friendly: nobody stakes anything."}
+              </p>
             </div>
-          </div>
+          )}
           <div>
             <p className="mb-1 text-[11px] font-black uppercase tracking-widest text-muted">Players</p>
             <div className="grid grid-cols-3 gap-1.5">

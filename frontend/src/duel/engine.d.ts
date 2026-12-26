@@ -23,6 +23,7 @@ export interface DuelEngine {
   bus: DuelBus;
   clock: DuelClock;
   sound: DuelSound;
+  hold(on: boolean): void;
   dispose(): void;
 }
 

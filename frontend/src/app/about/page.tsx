@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { GetTheApp } from "@/components/GetTheApp";
+import { Hosted } from "@/components/Hosted";
 import { OrynthBadge } from "@/components/OrynthBadge";
 import { Shell, TopBar } from "@/components/Shell";
 
@@ -32,7 +33,9 @@ export default function AboutPage() {
         </p>
         <h2 className="font-display text-xl text-yellow">Free to play</h2>
         <p>
-          The game is free. It is supported by optional Game Coin packs and by ads on a few pages (never during a match). You can read exactly what we collect and how ads work in our{" "}
+          <Hosted there="The game is free. It is paid for by optional Game Coin packs, and there are no ads. You can read exactly what we keep about you in our">
+            The game is free. It is supported by optional Game Coin packs and by ads on a few pages (never during a match). You can read exactly what we collect and how ads work in our
+          </Hosted>{" "}
           <Link href="/privacy" className="font-bold text-green-glow underline">
             privacy policy
           </Link>

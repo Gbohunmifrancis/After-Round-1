@@ -12,6 +12,7 @@ import { StoryFace, Stars } from "@/components/story/Stars";
 import { ApiError } from "@/lib/api";
 import { mediaUrl } from "@/lib/assets";
 import { sfx } from "@/lib/sound";
+import { useHosted } from "@/lib/hosted";
 import { useSession } from "@/lib/session";
 import { POWER_INFO, STORY_ART, chapterLabel, hasSeen, hintCopy, markSeen, syncSeen, opponentName, rewardHandName, type DialogueLine, type LevelView, type StoryScriptView, type StoryView } from "@/lib/story";
 import { loadScript, loadStory, storyApi } from "@/lib/story-api";
@@ -22,6 +23,7 @@ export default function LevelIntroPage({ params }: { params: Promise<{ id: strin
   const { id } = use(params);
   const router = useRouter();
   const player = useSession((s) => s.player);
+  const hosted = useHosted();
   const [data, setData] = useState<{ story: StoryView; script: StoryScriptView } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [scene, setScene] = useState<{ lines: DialogueLine[]; caption: string } | null>(null);
@@ -232,11 +234,15 @@ export default function LevelIntroPage({ params }: { params: Promise<{ id: strin
               👋🏾
             </span>
             <div>
-              <div className="heading text-base text-[#ff8f80]">Slap Duel: Stakes</div>
+              <div className="heading text-base text-[#ff8f80]">Slap Duel: {hosted ? "Practice" : "Stakes"}</div>
               <p className="text-[12px] font-semibold leading-snug text-cream/85">
-                {finale
-                  ? "The last one left at the table is slapped by the champion, for coins."
-                  : `Lose and ${slapper} slaps you and takes coins (normal caps; your protected floor is safe). Win and you slap back, taking coins from the gods' purse.`}
+                {hosted
+                  ? finale
+                    ? "The last one left at the table is slapped by the champion. No coins change hands."
+                    : `Lose and ${slapper} slaps you. Win and you slap back. No coins change hands.`
+                  : finale
+                    ? "The last one left at the table is slapped by the champion, for coins."
+                    : `Lose and ${slapper} slaps you and takes coins (normal caps; your protected floor is safe). Win and you slap back, taking coins from the gods' purse.`}
               </p>
             </div>
           </section>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useHosted } from "@/lib/hosted";
 import { Avatar } from "./Avatar";
 import type { MatchPlayerView, PowerStateView } from "@/lib/types";
 
@@ -17,6 +18,11 @@ export const POWER_LOOK: Record<string, { icon: string; short: string; tone: str
 
 export function powerLook(kind: string) {
   return POWER_LOOK[kind] ?? { icon: "⚡", short: kind, tone: "from-[#c264ff] to-[#4a1060]" };
+}
+
+/** Where slaps are only practice (lib/hosted.ts), the one power that takes coins has nothing to take: say so before anyone buys it. */
+export function PracticeNote({ kind }: { kind: string }) {
+  return useHosted() && kind === "CoinLeech" ? <span className="block text-xs font-black text-yellow">Slaps are just for fun here, so it takes no coins.</span> : null;
 }
 
 /** A row of power badges (passive powers show what they do; used-up ones are dimmed). */

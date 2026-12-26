@@ -1,15 +1,14 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
-import { useInVatar } from "@/lib/vatar";
-import { useInPlaygama } from "@/lib/playgama";
+import { useHosted, useOutsideLinks } from "@/lib/hosted";
 import { useInApp } from "@/lib/app-bridge";
 
 /**
  * "Get the app": the Android app on Google Play. Links to the Play Store listing with Google's
  * official badge. The rating shows only when NEXT_PUBLIC_PLAY_RATING (and optionally
  * NEXT_PUBLIC_PLAY_RATING_COUNT) are set from the real Play Console numbers, never a made-up score.
- * Hidden inside the app itself.
+ * Hidden inside the app itself and where the game is shown inside another site.
  */
 export const PLAY_URL =
   process.env.NEXT_PUBLIC_PLAY_STORE_URL?.trim() ||
@@ -21,9 +20,9 @@ const BADGE =
 
 export function GetTheApp({ className = "", compact = false }: { className?: string; compact?: boolean }) {
   const app = useInApp();
-  const vatar = useInVatar();
-  const pg = useInPlaygama();
-  if (app || vatar || pg) return null;
+  const hosted = useHosted();
+  const outside = useOutsideLinks();
+  if (app || hosted || !outside) return null;
 
   // Two rows so nothing is squeezed on narrow phones: icon, title, rating and blurb on top; the live strip with Google's badge below.
   return (

@@ -12,6 +12,7 @@ import { copy } from "@/lib/copy";
 import { sfx, sound } from "@/lib/sound";
 import type { DuelView, MatchView } from "@/lib/types";
 import { useInVatar } from "@/lib/vatar";
+import { useHosted } from "@/lib/hosted";
 import { playgamaInterstitial, useInPlaygama } from "@/lib/playgama";
 import { fmtInt } from "@/lib/format";
 
@@ -33,6 +34,7 @@ export function ResultScreen({ match, me, onRematch }: Props) {
   const rewards = result.rewards[me];
   const vatar = useInVatar();
   const pg = useInPlaygama();
+  const hosted = useHosted();
   // Lagos Life daily missions finished by this match (the server adds them to the reward lines).
   const missionsDone = rewards?.lines.filter((l) => l.label.startsWith("Mission: ")) ?? [];
   // Lagos Life welcome rewards: the first match win ever, or a one-point loss in a welcome game.
@@ -161,7 +163,7 @@ export function ResultScreen({ match, me, onRematch }: Props) {
       )}
       {(firstWin || goodGame) && (
         <section
-          className={`anim-bounce-in mt-3 rounded-3xl px-4 py-3 text-center ${firstWin ? "bg-gradient-to-r from-[#f5c443] to-[#ff8a5c] text-ink" : "bg-ink-deep/70 text-cream"}`}
+          className={`anim-bounce-in mt-3 rounded-3xl px-4 py-3 text-center ${firstWin ? "bg-gradient-to-r from-yellow to-[#ff8a5c] text-ink" : "bg-ink-deep/70 text-cream"}`}
           aria-label={firstWin ? "First win" : "Good game"}
         >
           <p className="heading text-xl">{firstWin ? "🎉 Your first win!" : "💪 So close!"}</p>
@@ -175,12 +177,12 @@ export function ResultScreen({ match, me, onRematch }: Props) {
       {missionsDone.length > 0 && (
         <section className="mt-2 space-y-1.5" aria-label="Missions completed">
           {missionsDone.map((l, i) => (
-            <div key={i} className="anim-bounce-in flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#109a5c] to-[#0b6e42] px-3 py-2" style={{ animationDelay: `${300 + i * 180}ms` }}>
-              <span className="anim-stamp flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#2fc28a] text-sm font-black text-[#151311]" aria-hidden>
+            <div key={i} className="anim-bounce-in flex items-center gap-2 rounded-2xl bg-gradient-to-r from-green to-green-deep px-3 py-2" style={{ animationDelay: `${300 + i * 180}ms` }}>
+              <span className="anim-stamp flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-green-glow text-sm font-black text-ink" aria-hidden>
                 ✓
               </span>
               <span className="min-w-0 flex-1 truncate text-[13px] font-black text-white">{l.label.slice("Mission: ".length)}</span>
-              <span className="rounded-full bg-black/25 px-2 py-0.5 text-[11px] font-black text-[#f5c443]">+{fmtInt(l.amount)} RP</span>
+              <span className="rounded-full bg-black/25 px-2 py-0.5 text-[11px] font-black text-yellow">+{fmtInt(l.amount)} RP</span>
             </div>
           ))}
         </section>
@@ -220,13 +222,15 @@ export function ResultScreen({ match, me, onRematch }: Props) {
             🏆 Back to the tournament
           </Link>
         ) : match.lagosStake ? (
-          // A staked match is one game: Lagos Life pays the pot; a new stake starts from the Play page.
+          // A match through the world is one game: it pays the pot; the next one starts from the Play page.
           <div className="space-y-2 text-center">
-            <p className="text-sm font-bold text-cream/90">
-              {match.result?.winners.length === 1 ? "Lagos Life pays the winner the pot." : "A draw: Lagos Life gives every stake back."}
-            </p>
+            {match.lagosStake.stake > 0 && (
+              <p className="text-sm font-bold text-cream/90">
+                {match.result?.winners.length === 1 ? "The world pays the winner the pot." : "A draw: every stake goes back."}
+              </p>
+            )}
             <Link href="/play" className="btn3d yellow xl w-full">
-              🪙 Stake another match
+              🤝 Another match
             </Link>
           </div>
         ) : rematchId ? (
@@ -243,16 +247,16 @@ export function ResultScreen({ match, me, onRematch }: Props) {
             {rematchError}
           </p>
         )}
-        {/* Inside Playgama: a short Playgama ad on the way out of the result (never before a rematch, whose clock is already running),
-            and no Share (it links to the website). */}
-        <div className={`grid gap-2 ${pg ? "grid-cols-2" : "grid-cols-3"}`}>
+        {/* Inside Playgama: a short Playgama ad on the way out of the result (never before a rematch, whose clock is already running).
+            No Share inside another site: it links to ours. */}
+        <div className={`grid gap-2 ${hosted ? "grid-cols-2" : "grid-cols-3"}`}>
           <Link href="/" className="btn3d blue sm" onClick={() => pg && playgamaInterstitial()}>
             <Icon name="home" size={18} /> Home
           </Link>
           <Link href="/challenge" className="btn3d sm" onClick={() => pg && playgamaInterstitial()}>
             <Icon name="users" size={18} /> Challenge
           </Link>
-          {!pg && (
+          {!hosted && (
             <button className="btn3d coral sm" onClick={share}>
               <Icon name="share" size={18} /> {shared ? "Shared" : "Share"}
             </button>
@@ -314,7 +318,7 @@ function EliminationBoard({ match, me }: { match: MatchView; me: string }) {
         <h2 className="eyebrow !tracking-[0.18em]">Final standings</h2>
         {duels.length > 0 && (
           <span className="chip !py-0.5 text-[10px]">
-            👋 {landed}/{duels.length} slaps landed · {match.slapDuel === "Stakes" ? "Stakes" : "Practice"}
+            👋 {landed}/{duels.length} slaps landed · {duels.some((d) => d.stakes) ? "Stakes" : "Practice"}
           </span>
         )}
       </div>

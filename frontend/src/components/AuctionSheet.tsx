@@ -18,6 +18,8 @@ interface Props {
   initialTarget?: number | null;
   onBid: (auctionId: string, amount: number) => Promise<ActionOutcome>;
   serverOffset: number;
+  /** The match is paused: its clock stands still. */
+  still: boolean;
 }
 
 /** Two hands for numbers above five (7 = 5 + 2), like the concept cards. */
@@ -32,7 +34,7 @@ function TargetHands({ n, size }: { n: number; size: number }) {
 }
 
 /** Optional number auction: parchment cards, demand labels, refund policy and a spend-safe bid stepper. */
-export function AuctionSheet({ onClose, auctions, mine, me, available, initialTarget, onBid, serverOffset }: Props) {
+export function AuctionSheet({ onClose, auctions, mine, me, available, initialTarget, onBid, serverOffset, still }: Props) {
   const openAuctions = useMemo(() => auctions.filter((a) => a.status === "Open"), [auctions]);
   const [userTarget, setUserTarget] = useState<number | null>(null);
   const target = userTarget ?? initialTarget ?? openAuctions[0]?.target ?? null;
@@ -44,9 +46,10 @@ export function AuctionSheet({ onClose, auctions, mine, me, available, initialTa
   const [now, setNow] = useState(() => Date.now() + serverOffset);
 
   useEffect(() => {
+    if (still) return;
     const id = setInterval(() => setNow(Date.now() + serverOffset), 500);
     return () => clearInterval(id);
-  }, [serverOffset]);
+  }, [serverOffset, still]);
 
   const secondsLeft = current ? Math.max(0, Math.ceil((Date.parse(current.closesAt) - now) / 1000)) : 0;
   const myBid = mine?.myBids.find((b) => b.auctionId === current?.auctionId);

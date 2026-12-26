@@ -1,5 +1,5 @@
 "use client";
-import { isPlaygama } from "./host";
+import { inVatar, isPlaygama } from "./host";
 import { kv } from "./kv";
 
 /**
@@ -12,6 +12,8 @@ import { kv } from "./kv";
  *
  * Both are sent as headers on sign-up, sign-in and guest creation only. Clearing site data or using another browser resets them: this
  * stops casual duplicate accounts, not a determined person.
+ *
+ * Neither exists inside a Vatar world: its rules forbid tracking and fingerprinting players, and it says itself who is playing.
  */
 
 const KEY = "ar1-device-id";
@@ -36,9 +38,9 @@ function newId(): string {
   return `d_${raw.replace(/-/g, "")}`;
 }
 
-/** This browser's device id (created on first use). */
+/** This browser's device id (created on first use); null inside a Vatar world. */
 export function deviceId(): string | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined" || inVatar()) return null;
   let id: string | null = null;
   try {
     id = kv.getItem(KEY);
@@ -83,9 +85,9 @@ async function sha256Hex(text: string): Promise<string> {
 
 let fpCache: Promise<string> | null = null;
 
-/** The light fingerprint hash (stable for one browser on one device). */
+/** The light fingerprint hash (stable for one browser on one device); null inside a Vatar world. */
 export function fingerprint(): Promise<string> | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined" || inVatar()) return null;
   fpCache ??= (() => {
     const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
     const parts = [

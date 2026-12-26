@@ -14,9 +14,10 @@ const TIER_COLOR: Record<string, string> = { Common: "#b8c0dc", Rare: palette.gr
 
 /**
  * The home banner: one character at a time, the portrait plus a slim name tag (name and title). Tapping the tag opens the character's
- * sheet with everything they can do, so the home screen stays clean while the powers are one tap away.
+ * sheet with everything they can do, so the home screen stays clean while the powers are one tap away. `low`: the banner is a strip, so
+ * the portrait hangs from its top, and what is cut off is the legs.
  */
-export function Spotlight() {
+export function Spotlight({ low = false }: { low?: boolean }) {
   const reduced = usePrefs((s) => s.reducedMotion);
   const [items, setItems] = useState<ShopItemView[]>([]);
   const [i, setI] = useState(0);
@@ -44,7 +45,7 @@ export function Spotlight() {
           key={c.id}
           src={art}
           alt=""
-          className="anim-bounce-in absolute -right-6 bottom-0 h-[300px] w-auto max-w-[64%] object-contain"
+          className={`anim-bounce-in absolute -right-6 h-[300px] w-auto max-w-[64%] object-contain ${low ? "top-0" : "bottom-0"}`}
           style={{ maskImage: "radial-gradient(ellipse 70% 75% at 60% 45%, #000 55%, transparent 80%)" }}
         />
       )}

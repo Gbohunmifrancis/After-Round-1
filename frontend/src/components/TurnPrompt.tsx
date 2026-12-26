@@ -4,16 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { Avatar } from "./Avatar";
 import type { MatchView } from "@/lib/types";
 
-/** Seconds left until an ISO deadline (server time), ticking every 250 ms. */
-function useSecondsLeft(deadline: string | null | undefined, serverOffset: number) {
+/** Seconds left until an ISO deadline (server time), ticking every 250 ms; `still`: the match is paused. */
+function useSecondsLeft(deadline: string | null | undefined, serverOffset: number, still: boolean) {
   const [left, setLeft] = useState<number | null>(null);
   useEffect(() => {
-    if (!deadline) return;
+    if (!deadline || still) return;
     const tick = () => setLeft(Math.max(0, Math.ceil((Date.parse(deadline) - (Date.now() + serverOffset)) / 1000)));
     tick();
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [deadline, serverOffset]);
+  }, [deadline, serverOffset, still]);
   return deadline ? left : null;
 }
 
@@ -26,11 +26,11 @@ function useSecondsLeft(deadline: string | null | undefined, serverOffset: numbe
  * `compact` (Lagos Life's short frame, where the prompt sits over the top edge of the table): every prompt is one slim pill, the
  * late warning included, so none of them covers the board.
  */
-export function TurnPrompt({ match, me, myTurn, watching, serverOffset, compact = false }: { match: MatchView; me: string; myTurn: boolean; watching: boolean; serverOffset: number; compact?: boolean }) {
+export function TurnPrompt({ match, me, myTurn, watching, serverOffset, still = false, compact = false }: { match: MatchView; me: string; myTurn: boolean; watching: boolean; serverOffset: number; still?: boolean; compact?: boolean }) {
   const phase = match.phase;
   const waiting = (match.waitingFor ?? []).filter((id) => id !== me);
   const iAmLate = !!match.overtime && (match.waitingFor ?? []).includes(me);
-  const left = useSecondsLeft(match.phaseDeadline, serverOffset);
+  const left = useSecondsLeft(match.phaseDeadline, serverOffset, still);
   const buzzed = useRef<string | null>(null);
   const key = `${match.roundIndex}:${phase}`;
 

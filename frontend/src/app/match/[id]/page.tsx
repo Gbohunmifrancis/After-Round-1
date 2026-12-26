@@ -28,6 +28,7 @@ import { StoryResult } from "@/components/story/StoryResult";
 import { refreshBalance } from "@/lib/api";
 import { playerColors } from "@/lib/assets";
 import { copy } from "@/lib/copy";
+import { leaveMessage } from "@/lib/leave";
 import { useRoomBackdrop, useRoomLook } from "@/lib/catalog";
 import { useFitWidth } from "@/lib/fit";
 import { useInVatar } from "@/lib/vatar";
@@ -178,12 +179,13 @@ function useCountdownTicks(deadline: string | null | undefined, serverOffset: nu
 }
 
 /** Room games: the whole-match clock, counting down to the end (ahead then wins; level is a draw that shares the prize, no slaps). */
-function MatchClock({ endsAt, serverOffset }: { endsAt: string; serverOffset: number }) {
+function MatchClock({ endsAt, serverOffset, still }: { endsAt: string; serverOffset: number; still: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (still) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [still]);
   const left = Math.max(0, Math.ceil((Date.parse(endsAt) - (now + serverOffset)) / 1000));
   const urgent = left <= 30;
   return (
@@ -218,7 +220,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   const leaveMatch = async () => {
     const sure = await askConfirm({
       title: "Leave the match?",
-      message: "You'll forfeit it: it counts as a loss.",
+      message: match ? leaveMessage(match) : "You'll forfeit it: it counts as a loss.",
       confirm: "Leave match",
       cancel: "Keep playing",
       destructive: true,
@@ -286,7 +288,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
   }, [slapDuelOn]);
 
   const selecting = match?.phase === "TargetSelection" || match?.phase === "FingerSelection";
-  useCountdownTicks(match?.phaseDeadline, ctl.serverOffset, !!selecting && !watching);
+  useCountdownTicks(match?.phaseDeadline, ctl.serverOffset, !!selecting && !watching && !ctl.still);
   // The table's song: the call at each new round, "gbede ooh" on every drop (lite mode too: it's only sound, no animation).
   const chant = useChant(match, !!match);
 
@@ -642,7 +644,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         {/* Lagos Life's narrow frame at a crowded table: your card is a chip too, so every player fits on one row above the table. */}
         <ScoreCard player={leftSeat} label={spectator ? (leftSeat?.displayName ?? "") : "You"} me={!spectator} scoreTarget={match.scoreTarget} compact={vatar} mini={vatar && crowded} elimination={elimination} target={targetOf(leftSeat?.playerId ?? myId)} />
         <div className="flex shrink-0 flex-col items-center">
-          {!finished && phase !== "Lobby" ? <Countdown deadline={match.phaseDeadline} serverOffset={ctl.serverOffset} total={phaseTotal(match)} size={vatar ? 46 : 64} label={phase === "Reveal" ? "next" : match.overtime ? "left!" : "secs"} /> : <span className="heading text-xl text-muted">VS</span>}
+          {!finished && phase !== "Lobby" ? <Countdown deadline={match.phaseDeadline} serverOffset={ctl.serverOffset} still={ctl.still} total={phaseTotal(match)} size={vatar ? 46 : 64} label={phase === "Reveal" ? "next" : match.overtime ? "left!" : "secs"} /> : <span className="heading text-xl text-muted">VS</span>}
         </div>
         <div className={`flex min-w-0 flex-1 justify-end px-1 pb-2 pt-2.5 ${crowded ? "flex-wrap gap-x-1.5 gap-y-3" : "gap-1.5 overflow-x-auto scrollbar-none"}`}>
           {opponents.map((o) => (
@@ -661,7 +663,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
           <PowerBadges powers={myPowers} />
         </div>
       )}
-      {match.endsAt && !finished && phase !== "Lobby" && phase !== "SlapDuel" && <MatchClock endsAt={match.endsAt} serverOffset={ctl.serverOffset} />}
+      {match.endsAt && !finished && phase !== "Lobby" && phase !== "SlapDuel" && <MatchClock endsAt={match.endsAt} serverOffset={ctl.serverOffset} still={ctl.still} />}
       {spectator && !finished && (
         <p className="mt-2 flex items-center justify-center gap-1.5 rounded-full bg-sky/15 px-3 py-1 text-center text-[11px] font-black uppercase tracking-[0.12em] text-sky" role="status">
           <Icon name="eye" size={14} /> You&apos;re watching · watchers don&apos;t play or score
@@ -672,7 +674,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       )}
       {match.lagosStake && (
         <p className="mt-2 text-center text-[11px] font-black uppercase tracking-[0.15em] text-yellow">
-          🪙 Staked: {fmtMoney(match.lagosStake.stake)} each · winner takes {fmtMoney(match.lagosStake.winnerTakes)}
+          {match.lagosStake.stake > 0 ? `🪙 Staked: ${fmtMoney(match.lagosStake.stake)} each · winner takes ${fmtMoney(match.lagosStake.winnerTakes)}` : "🤝 Friendly match"}
         </p>
       )}
       {match.vsComputer && !finished && !vatar && (
@@ -711,7 +713,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
             // it: nothing sits on the board over the hands.
             <div className="relative z-20 flex h-8 items-center justify-center text-center [&_button]:pointer-events-auto">
               {myTurn || match.overtime ? (
-                <TurnPrompt compact match={match} me={myId} myTurn={myTurn} watching={watching} serverOffset={ctl.serverOffset} />
+                <TurnPrompt compact match={match} me={myId} myTurn={myTurn} watching={watching} serverOffset={ctl.serverOffset} still={ctl.still} />
               ) : (
                 // While the shout is on, it is the title (one "Gbede ooh", not two stacked).
                 <h1 key={banner.title} className={`anim-pop title-3d ${phase === "Reveal" ? "gold" : ""} whitespace-nowrap text-[1.15rem] leading-none ${chant.gbede ? "invisible" : ""}`}>
@@ -729,7 +731,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
               {verdict}
             </h1>
             <p className="mt-1 text-[11px] font-bold text-cream/80">{banner.sub}</p>
-            <TurnPrompt match={match} me={myId} myTurn={myTurn} watching={watching} serverOffset={ctl.serverOffset} />
+            <TurnPrompt match={match} me={myId} myTurn={myTurn} watching={watching} serverOffset={ctl.serverOffset} still={ctl.still} />
           </div>
           )}
 
@@ -876,7 +878,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
               promptSignUp("bid in the auction");
             }
             return o;
-          }} serverOffset={ctl.serverOffset} />
+          }} serverOffset={ctl.serverOffset} still={ctl.still} />
       )}
     </Shell>
   );

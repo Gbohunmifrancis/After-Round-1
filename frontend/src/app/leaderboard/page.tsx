@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { LagosCrownBanner, useLagosCrown } from "@/components/LagosCrown";
-import { LagosLifeTag } from "@/components/LagosLifeBrand";
+import { CrownTag } from "@/components/CrownBrand";
 import { Avatar } from "@/components/Avatar";
 import { Icon } from "@/components/Icon";
 import { Shell, TopBar } from "@/components/Shell";
@@ -44,7 +44,7 @@ function Leaderboard() {
   const params = useSearchParams();
   const [picked, setScope] = useState<string | null>(null);
   const scope = picked ?? (vatar && params.get("tab") !== "weekly" ? LAGOS : "weekly");
-  const tabs = vatar ? ([[LAGOS, "Lagos Life"], ...SCOPES] as const) : SCOPES;
+  const tabs = vatar ? ([[LAGOS, "Lagos"], ...SCOPES] as const) : SCOPES;
   const crown = useLagosCrown(vatar);
   const [boards, setBoards] = useState<Record<string, LeaderboardView>>({});
   const [pulse, setPulse] = useState(0);
@@ -109,12 +109,12 @@ function Leaderboard() {
         label="Leaderboard"
         value={scope}
         onChange={setScope}
-        items={tabs.map(([k, l]) => ({ id: k, label: k === LAGOS ? <LagosLifeTag label="Lagos" size={14} className="justify-center" /> : l }))}
+        items={tabs.map(([k, l]) => ({ id: k, label: k === LAGOS ? <CrownTag label={l} size={14} className="justify-center" /> : l }))}
       />
       {scope === LAGOS && <LagosCrownBanner crown={crown} />}
       {scope === LAGOS ? (
         <p className="mt-2 text-center text-xs text-muted">
-          Lagos Life players only · Round Points from matches against real players · {board?.period ?? "…"}
+          The crown race · Round Points from matches against real players · {board?.period ?? "…"}
         </p>
       ) : (
       <p className="mt-2 flex flex-wrap items-center justify-center gap-x-2 text-center text-xs text-muted">

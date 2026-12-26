@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Confetti } from "@/components/Confetti";
-import { LL, LL_PANEL, LagosLifeBand, LagosLifeMark, timeLeft } from "@/components/LagosLifeBrand";
+import { CROWN, CROWN_PANEL, CrownMark, KenteBand, timeLeft } from "@/components/CrownBrand";
 import { gameApi, type LagosMission, type LagosMissionsView } from "@/lib/game-api";
 import { sfx } from "@/lib/sound";
 
@@ -11,8 +11,8 @@ import { Coin } from "@/components/Coin";
 import { kv } from "@/lib/kv";
 /** Easy, medium, hard: mint, gold, coral. */
 const DIFFICULTY: Record<LagosMission["difficulty"], { label: string; color: string }> = {
-  easy: { label: "Easy", color: LL.mint },
-  medium: { label: "Medium", color: LL.gold },
+  easy: { label: "Easy", color: CROWN.mint },
+  medium: { label: "Medium", color: CROWN.gold },
   hard: { label: "Hard", color: "#ff8a5c" },
 };
 
@@ -92,7 +92,7 @@ function MissionRow({ m, fresh }: { m: LagosMission; fresh: boolean }) {
       <div className="flex items-center gap-2">
         <span
           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-black ${fresh ? "anim-stamp" : ""}`}
-          style={m.done ? { background: LL.mint, color: LL.ink } : { boxShadow: `inset 0 0 0 2px ${d.color}`, color: d.color }}
+          style={m.done ? { background: CROWN.mint, color: CROWN.ink } : { boxShadow: `inset 0 0 0 2px ${d.color}`, color: d.color }}
           aria-hidden
         >
           {m.done ? "✓" : m.difficulty === "easy" ? "1" : m.difficulty === "medium" ? "2" : "3"}
@@ -105,14 +105,14 @@ function MissionRow({ m, fresh }: { m: LagosMission; fresh: boolean }) {
           </div>
           <div className={`truncate text-[13px] font-black leading-tight ${m.done ? "text-cream/70 line-through decoration-2" : "text-cream"}`}>{m.title}</div>
         </div>
-        <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-black" style={{ background: m.done ? LL.mint : "rgba(245,196,67,.16)", color: m.done ? LL.ink : LL.gold }}>
+        <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-black" style={{ background: m.done ? CROWN.mint : "rgba(245,196,67,.16)", color: m.done ? CROWN.ink : CROWN.gold }}>
           +{m.roundPoints} RP
         </span>
       </div>
       {!m.done && (
         <div className="mt-1.5 flex items-center gap-2">
           <div className="h-2 flex-1 overflow-hidden rounded-full" style={{ background: "rgba(255,255,255,.08)" }}>
-            <div className="h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${pct}%`, background: `linear-gradient(90deg, ${LL.goldDeep}, ${LL.gold})` }} />
+            <div className="h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${pct}%`, background: `linear-gradient(90deg, ${CROWN.goldDeep}, ${CROWN.gold})` }} />
           </div>
           <span className="w-9 text-right text-[11px] font-black tabular-nums text-cream/80">
             {m.progress}/{m.target}
@@ -144,19 +144,19 @@ export function LagosMissionsCard({ preview, play = true, hideWhenDone = false }
   if (hideWhenDone && view.allDone && (!fresh.size || celebrated)) return null;
   const doneCount = view.missions.filter((m) => m.done).length;
   return (
-    <section className="relative mt-4 overflow-hidden rounded-3xl" style={LL_PANEL} aria-label="Daily missions">
+    <section className="relative mt-4 overflow-hidden rounded-3xl" style={CROWN_PANEL} aria-label="Daily missions">
       <Confetti fireKey={fresh.size ? [...fresh].join(",") : null} count={view.allDone ? 160 : 70} />
-      <LagosLifeBand />
+      <KenteBand />
       <div className="p-3">
         <div className="flex items-center gap-2">
-          <LagosLifeMark size={18} />
+          <CrownMark size={18} />
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-black uppercase tracking-[0.16em]" style={{ color: LL.mint }}>
+            <div className="text-[11px] font-black uppercase tracking-[0.16em]" style={{ color: CROWN.mint }}>
               Daily missions
             </div>
             <div className="text-[10px] font-bold text-muted">New ones in {timeLeft(view.resetsAt, now)} · Lagos midnight</div>
           </div>
-          <div className="heading text-lg tabular-nums" style={{ color: LL.gold }} aria-label={`${doneCount} of 3 done`}>
+          <div className="heading text-lg tabular-nums" style={{ color: CROWN.gold }} aria-label={`${doneCount} of 3 done`}>
             {doneCount}/3
           </div>
         </div>
@@ -169,7 +169,7 @@ export function LagosMissionsCard({ preview, play = true, hideWhenDone = false }
 
         <div
           className={`mt-2.5 flex items-center gap-2 rounded-2xl px-3 py-2 ${view.allDone && fresh.size ? "anim-pop" : ""}`}
-          style={{ background: view.allDone ? `linear-gradient(90deg, ${LL.green}, ${LL.mint})` : "rgba(245,196,67,.1)", boxShadow: view.allDone ? "none" : `inset 0 0 0 1px rgba(245,196,67,.35)` }}
+          style={{ background: view.allDone ? `linear-gradient(90deg, ${CROWN.green}, ${CROWN.mint})` : "rgba(245,196,67,.1)", boxShadow: view.allDone ? "none" : `inset 0 0 0 1px rgba(245,196,67,.35)` }}
         >
           <Coin size="sm" />
           <span className={`min-w-0 flex-1 text-[12px] font-black ${view.allDone ? "text-white" : "text-cream"}`}>
@@ -178,7 +178,7 @@ export function LagosMissionsCard({ preview, play = true, hideWhenDone = false }
           {!view.allDone && (
             <span className="flex gap-1" aria-hidden>
               {view.missions.map((m) => (
-                <span key={m.id} className="h-2.5 w-2.5 rounded-full" style={{ background: m.done ? LL.mint : "rgba(255,255,255,.18)" }} />
+                <span key={m.id} className="h-2.5 w-2.5 rounded-full" style={{ background: m.done ? CROWN.mint : "rgba(255,255,255,.18)" }} />
               ))}
             </span>
           )}

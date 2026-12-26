@@ -1,13 +1,14 @@
 import * as Sentry from "@sentry/nextjs";
+import { framed } from "./host";
 
 /**
  * What crash reports may say about the player: a scrambled id (the first 16 hex characters of SHA-256("ar1:" + playerId), the same on
- * the server and in the app, so Sentry can count the players an error hit; never a name, email or address) and which app they're in
- * ("web" or "lagoslife"). Does nothing when Sentry is off (no NEXT_PUBLIC_SENTRY_DSN).
+ * the server and in the app, so Sentry can count the players an error hit; never a name, email or address). Does nothing when Sentry is
+ * off: without NEXT_PUBLIC_SENTRY_DSN, and in the frame of a Vatar world or Playgama (instrumentation-client.ts).
  */
-export async function tagSentryPlayer(playerId: string | null, platform: "web" | "lagoslife" | "playgama") {
-  if (!process.env.NEXT_PUBLIC_SENTRY_DSN || platform === "playgama") return;
-  Sentry.setTag("platform", platform);
+export async function tagSentryPlayer(playerId: string | null) {
+  if (!process.env.NEXT_PUBLIC_SENTRY_DSN || framed()) return;
+  Sentry.setTag("platform", "web");
   if (!playerId || !globalThis.crypto?.subtle) {
     Sentry.setUser(null);
     return;

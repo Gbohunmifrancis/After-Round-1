@@ -2,7 +2,7 @@ import { isPlaygama, playgamaBridge, type PlaygamaBridge } from "./host";
 
 /**
  * Where the game keeps small things between visits (settings, "already seen" markers, the device id): the browser's localStorage on
- * the website and in Lagos Life, and Playgama's Bridge storage inside Playgama, whose rules forbid localStorage, sessionStorage and
+ * the website and in Vatar's worlds, and Playgama's Bridge storage inside Playgama, whose rules forbid localStorage, sessionStorage and
  * cookies. On Playgama everything lives under one Bridge key, read once at start-up (loadBridgeStorage) and written back a moment after
  * it changes, so a burst of changes is one save. Same API as localStorage, so callers keep their try/catch habits.
  */

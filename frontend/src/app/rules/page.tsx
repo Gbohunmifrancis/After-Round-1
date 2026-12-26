@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Shell, TopBar } from "@/components/Shell";
+import { Hosted } from "@/components/Hosted";
 import { LoopVideo } from "@/components/LoopVideo";
 
 export const metadata: Metadata = {
@@ -84,8 +85,8 @@ export default function RulesPage() {
         <Section title="6. The slap duel">
           <p>
             Like the playground version, the loser gets slapped, but here it is a timing duel. A needle sweeps across a gauge; each side presses once. The closer you stop it to the centre of the
-            green, the better: the winner&apos;s precision decides how hard the slap lands, and the loser&apos;s precision decides whether they dodge. Better hands sweep the needle more slowly. In
-            casual rooms a slap can move a few Game Coins, capped every day so nobody loses much.
+            green, the better: the winner&apos;s precision decides how hard the slap lands, and the loser&apos;s precision decides whether they dodge. Better hands sweep the needle more slowly.{" "}
+            <Hosted there="Slaps are just for fun: they never cost anybody a coin.">In casual rooms a slap can move a few Game Coins, capped every day so nobody loses much.</Hosted>
           </p>
           <div className="grid grid-cols-2 gap-2">
             <figure>

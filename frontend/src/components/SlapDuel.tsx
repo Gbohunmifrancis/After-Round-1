@@ -10,6 +10,7 @@ import { contentUrl, loadHands } from "@/lib/game-api";
 import type { SlapDuelPressPayload } from "@/lib/realtime";
 import { loadSoundOverrides, sound as appSound } from "@/lib/sound";
 import { usePrefs } from "@/lib/session";
+import { useVatar } from "@/lib/vatar";
 import type { ActionOutcome, CatalogItemView, DuelPressView, DuelView, GameEvent, MatchPlayerView, MatchView } from "@/lib/types";
 
 /** Duel art of one hand skin: sprites + anchors (see docs/slap-duel/preview SPEC.md §1). */
@@ -275,6 +276,11 @@ class DuelDirector {
     });
   }
 
+  /** The next duel, or this one from its start again (it was interrupted: the match had been paused). */
+  private isNew(d: DuelView) {
+    return !this.current || d.duelId !== this.current.duelId || (d.status === "Live" && d.startsAtMs > this.current.startsAtMs);
+  }
+
   /** Called with every new MatchView (socket or REST). */
   sync(m: MatchView) {
     this.match = m;
@@ -282,7 +288,7 @@ class DuelDirector {
     const d = m.duel ?? null;
     if (d) this.sample(d.serverNowMs);
     if (m.phase === "SlapDuel" && d) {
-      if (!this.current || d.duelId !== this.current.duelId) this.start(d);
+      if (this.isNew(d)) this.start(d);
       else {
         this.current = d;
         if (d.status === "Resolved" && (this.phase === "intro" || this.phase === "live")) this.resolve(d);
@@ -315,7 +321,7 @@ class DuelDirector {
     if (evt.type === "SlapDuelStarted") {
       const d = evt.payload as DuelView;
       this.sample(d.serverNowMs);
-      if (!this.current || d.duelId !== this.current.duelId) this.start(d);
+      if (this.isNew(d)) this.start(d);
     } else if (evt.type === "SlapDuelPress") {
       const p = evt.payload as SlapDuelPressPayload;
       if (!this.current || p.duelId !== this.current.duelId) return;
@@ -548,6 +554,9 @@ export function SlapDuel({ match, me, balance, subscribe, press, onDone, onCoins
   useEffect(() => {
     if (director.current && director.current.balance == null) director.current.balance = balance;
   }, [balance]);
+
+  const paused = useVatar((s) => s.paused);
+  useEffect(() => engine.current?.hold(paused), [paused]);
 
   useEffect(() => {
     engine.current?.bus.emit("duel:config", { sound: !muted, music, reducedMotion });

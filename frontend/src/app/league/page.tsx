@@ -1,7 +1,7 @@
 "use client";
 
 import { LagosLeagueBoard, useLagosLeagueState } from "@/components/LagosLeague";
-import { LagosLifeTag } from "@/components/LagosLifeBrand";
+import { CrownMark } from "@/components/CrownBrand";
 import { LagosMissionsCard } from "@/components/LagosMissions";
 import { LoadError } from "@/components/LoadError";
 import { Shell, TopBar } from "@/components/Shell";
@@ -13,7 +13,7 @@ export default function LeaguePage() {
   const { view: league, failed, retry } = useLagosLeagueState(true);
   return (
     <Shell hud>
-      <TopBar eyebrow={vatar ? "Lagos Life" : "Win your way up"} title="Weekly League" right={vatar ? <LagosLifeTag label="" size={22} /> : undefined} />
+      <TopBar eyebrow="Win your way up" title="Weekly League" right={vatar ? <CrownMark size={22} /> : undefined} />
       {failed ? <LoadError what="your league" onRetry={retry} className="mt-6" /> : <LagosLeagueBoard view={league} />}
       {vatar && <LagosMissionsCard />}
     </Shell>
