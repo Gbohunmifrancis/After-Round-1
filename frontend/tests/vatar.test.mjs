@@ -146,6 +146,59 @@ test("a pause of the world stops the sound and everything that moves, until it g
   assert.deepEqual(held, [true, false]);
 });
 
+/** An error of Vatar's own script: its message is only "Vatar: " and the code, and a code it doesn't know comes as "error". */
+const refusal = (code) => Object.assign(new Error(`Vatar: ${code}`), { code });
+
+test("a player never reads the raw words of Vatar's script, whatever goes wrong there", async () => {
+  const codes = ["timeout", "rate_limited", "busy", "payment_failed", "not_for_sale", "owned", "off", "signed_out", "too_soon", "bad_request", "error", "friendly_only", "limit", "not_found", "not_open", "not_multiplayer", "not_available", "not_framed"];
+  for (const code of codes) {
+    const page = openPage({ framedBy: WORLD, path: "/lagos" });
+    const no = async () => {
+      throw refusal(code);
+    };
+    page.window.Vatar = { init: no, purchase: no };
+    const game = await load("lib/vatar.ts");
+    await assert.rejects(game.startVatar());
+    const told = [game.useVatar.getState().error, game.matchErrorMessage(refusal(code)), await game.buyVatarPack("coins_600").catch((e) => e.message)];
+    for (const text of told) {
+      assert.match(text, /^[A-Z].{12,}\.$/, `${code}: ${text}`);
+      assert.doesNotMatch(text, /vatar|_/i, `${code}: ${text}`);
+    }
+  }
+  // Closing a sheet is no error; the words of our own server stay as they are.
+  const { ApiError, matchErrorMessage } = await load("lib/vatar.ts", "lib/http.ts");
+  assert.equal(matchErrorMessage(refusal("cancelled")), null);
+  assert.equal(matchErrorMessage(new ApiError("FORBIDDEN", "You're not seated in this match.", 403)), "You're not seated in this match.");
+});
+
+test("a world that is slow to answer can be asked again; only outside of one does the game say where to open it", async () => {
+  // The script says "not_framed" for both: nobody around us, and nobody answered within ten seconds.
+  const start = async (page) => {
+    page.window.Vatar = {
+      init: async () => {
+        throw refusal("not_framed");
+      },
+    };
+    const game = await load("lib/vatar.ts");
+    await assert.rejects(game.startVatar());
+    return [game.useVatar.getState().error, game.OPEN_THERE];
+  };
+  const [slow, there] = await start(openPage({ framedBy: WORLD, path: "/lagos" }));
+  assert.notEqual(slow, there);
+  assert.match(slow, /try again/i);
+  const [outside, open] = await start(openPage({ path: "/lagos" }));
+  assert.equal(outside, open);
+});
+
+test("matches that the world hasn't switched on for this game aren't offered; a hiccup doesn't hide them", async () => {
+  openPage({ framedBy: WORLD });
+  const { matchesClosed } = await load("lib/vatar.ts");
+  // Until they are allowed the world says not_available, which its script passes on as "error".
+  for (const code of ["not_available", "error", "not_multiplayer", "off"]) assert.equal(matchesClosed(refusal(code)), true, code);
+  for (const code of ["timeout", "rate_limited", "busy", "not_framed"]) assert.equal(matchesClosed(refusal(code)), false, code);
+  assert.equal(matchesClosed(new Error("Couldn't connect.")), false);
+});
+
 test("a match whose other player isn't there yet is asked for again, however often the world tells about it", async () => {
   openPage({ framedBy: WORLD });
   const { worldTable } = await load("lib/world-table.ts");

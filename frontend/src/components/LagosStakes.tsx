@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { useBusy } from "@/lib/busy";
 import { fmtMoney } from "@/lib/format";
 import { sfx } from "@/lib/sound";
-import { matchErrorMessage, vatarCode, vatarMatches, type VatarMatch } from "@/lib/vatar";
+import { matchErrorMessage, matchesClosed, vatarCode, vatarMatches, type VatarMatch } from "@/lib/vatar";
 import { worldTable } from "@/lib/world-table";
 
 /**
@@ -22,8 +22,9 @@ export function LagosStakes() {
   const [seats, setSeats] = useState(2);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
-  /** The world hasn't switched matches on for this game, or friendlies only. */
-  const [closed, setClosed] = useState(false);
+  /** The world has matches on for this game: not known before it has answered. */
+  const [offered, setOffered] = useState(false);
+  /** Friendlies only: stakes aren't switched on there yet. */
   const [friendlies, setFriendlies] = useState(false);
   const [starting, setStarting] = useState(false);
   const [busy, run] = useBusy();
@@ -56,9 +57,11 @@ export function LagosStakes() {
       .then(async (m) => {
         off = m.onUpdate((next) => alive && setMatch(next));
         const current = await m.current();
-        if (alive) setMatch(current);
+        if (!alive) return;
+        setMatch(current);
+        setOffered(true);
       })
-      .catch((e) => alive && setClosed(vatarCode(e) === "not_available" || vatarCode(e) === "not_multiplayer"));
+      .catch((e) => alive && setOffered(!matchesClosed(e)));
     return () => {
       alive = false;
       off?.();
@@ -68,7 +71,7 @@ export function LagosStakes() {
   useEffect(() => table.tell(match), [table, match]);
   useEffect(() => table.stop, [table]);
 
-  if (!config?.enabled || closed) return null;
+  if (!config?.enabled || !offered) return null;
   const chosen = friendlies ? 0 : (stake ?? 0);
   const open = match && match.status === "open" ? match : null;
 

@@ -2,6 +2,8 @@
 
 import { create } from "zustand";
 import { api, vatarSignIn } from "./api";
+import { framed } from "./host";
+import { ApiError } from "./http";
 import { useSession } from "./session";
 import { sound } from "./sound";
 
@@ -70,6 +72,12 @@ export async function vatarMatches(): Promise<VatarMatchApi> {
   return sdk.match;
 }
 
+/**
+ * No matches here: not switched on in this world, or not allowed for this game yet. The world says not_available then, but its script
+ * passes on only the codes it knows, and that one arrives as "error".
+ */
+export const matchesClosed = (e: unknown): boolean => ["not_available", "not_multiplayer", "off", "error"].includes(vatarCode(e) ?? "");
+
 /** Plain words for Vatar.match's error codes. */
 export function matchErrorMessage(e: unknown): string | null {
   switch (vatarCode(e)) {
@@ -91,7 +99,7 @@ export function matchErrorMessage(e: unknown): string | null {
     case "rate_limited":
       return "Too fast. Wait a few seconds and try again.";
     default:
-      return e instanceof Error && e.message ? e.message : "Couldn't start the match. Try again.";
+      return message(e, "Couldn't start the match. Try again.");
   }
 }
 
@@ -138,8 +146,25 @@ function loadSdk(): Promise<VatarSdk> {
 /** Outside a world's frame, at the address for it (app/lagos/page.tsx, app/tournament/page.tsx). */
 export const OPEN_THERE = "After Round 1 is also available in Lagos Life. Open it there, from the Games app.";
 
-const message = (e: unknown, fallback: string) =>
-  vatarCode(e) === "not_framed" ? OPEN_THERE : e instanceof Error && e.message ? e.message : fallback;
+const NO_ANSWER = "This world isn't answering. Check your connection, then try again.";
+const TROUBLE: Record<string, string> = {
+  timeout: NO_ANSWER,
+  not_framed: NO_ANSWER,
+  signed_out: "Sign in to this world first, then open the game again.",
+  off: "The games here are closed right now. Try again later.",
+  rate_limited: "Too fast. Wait a few seconds and try again.",
+};
+
+/**
+ * What the player reads. The message of an error from Vatar's script is only "Vatar: " and its code, so those get words of ours; errors
+ * of our own keep theirs. The script says not_framed for two things: no world around us, or one that didn't answer within ten seconds.
+ */
+function message(e: unknown, fallback: string): string {
+  const code = vatarCode(e);
+  if (code === "not_framed" && !framed()) return OPEN_THERE;
+  if (code && !(e instanceof ApiError)) return TROUBLE[code] ?? fallback;
+  return e instanceof Error && e.message ? e.message : fallback;
+}
 
 let starting: Promise<void> | null = null;
 let wired = false;
