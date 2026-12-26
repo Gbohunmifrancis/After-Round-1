@@ -15,13 +15,17 @@ client ──HTTPS / WebSocket──▶ Worker (src/index.ts) ──▶ one cont
   container after a deploy or crash and keep it awake.
 - **The database lives in R2.** Containers have no persistent disk, so `container/start.sh` restores the last
   `pg_dump` from R2 at start, saves a new one every `BACKUP_INTERVAL_SECONDS` (120), and saves once more on shutdown
-  (SIGTERM, after the API has stopped). Admin uploads (`/app/data/uploads`) are saved the same way. The container reaches R2
-  through the Worker (requests to `http://r2-backup.internal` are answered by the Worker's outbound handler), so it holds
-  no R2 keys. If the backup store can't be read at start, the container refuses to start rather than come up empty and
-  overwrite the backup. Each start draws an instance id; only the instance that restored last may save, so an old instance
-  still shutting down after a deploy can't overwrite the new one's data.
+  (SIGTERM, after the API has stopped). Cloudflare sends that signal to every process in the container at once, so
+  PostgreSQL closes too; the script starts it again for the last save. Admin uploads (`/app/data/uploads`) are saved the
+  same way. The container reaches R2 through the Worker (requests to `http://r2-backup.internal` are answered by the
+  Worker's outbound handler), so it holds no R2 keys. If the backup store can't be read at start, the container refuses to
+  start rather than come up empty and overwrite the backup. Each start draws an instance id; only the instance that restored
+  last may save, so an old instance still shutting down after a deploy can't overwrite the new one's data.
 - **What can be lost:** writes from the last couple of minutes if the container is killed without a clean shutdown
-  (hardware failure, out of memory). A clean stop (deploy, `sleepAfter`) saves everything first.
+  (hardware failure, out of memory). A clean stop (deploy, maintenance, `sleepAfter`) saves everything the database holds
+  first; only the visits of the last seconds may be missing in the statistics. `container/stop.test.mjs` checks it with the
+  real image (on GitHub: "Server image"). A deploy stops the old container with the script it was started with, so a change
+  to `start.sh` counts from the next stop on.
 - **Bucket layout:** `db/latest.dump` (pg_dump custom format), `db/daily/YYYY-MM-DD.dump` (first save of each day, kept
   until you delete it), `uploads/latest.tar.gz`, `owner`.
 
@@ -72,15 +76,16 @@ npx wrangler r2 object get afterround1-backups/db/latest.dump --remote --file la
 pg_restore -d <some database> --no-owner latest.dump      # inspect it locally
 ```
 
-**Restore an older copy:** upload it over the latest, then restart with a deploy:
+**Restore an older copy:** the running container saves every two minutes and once more when the deploy stops it, so first take
+the right to save away from it (only the `owner` may), then upload the older copy over the latest and deploy. The new container
+restores that copy and becomes the owner. Everything written since that copy is gone, so download the latest one first (above):
 
 ```bash
+echo nobody > owner
+npx wrangler r2 object put afterround1-backups/owner --remote --file owner
 npx wrangler r2 object put afterround1-backups/db/latest.dump --remote --file db-2026-12-01.dump
 npx wrangler deploy
 ```
-
-(The running container would overwrite `latest.dump` within two minutes, so upload and deploy right after each other, or
-better: deploy first with `BACKUP_INTERVAL_SECONDS` set very high, upload, deploy again.)
 
 **Move to a managed database later** (Neon, PlanetScale Postgres, Supabase): set the `DATABASE_URL` secret and remove the
 PostgreSQL part of `container/start.sh`; the API already reads `DATABASE_URL`.
