@@ -15,11 +15,11 @@ public sealed partial class AccountService
     /// Opening the game inside Lagos Life signs the player in with no screen of ours (Vatar forbids our own sign-in forms in its frame):
     /// the first time makes a full account (not a guest, so it stays and ranks) tied to their Vatar player, named after their Lagos Life
     /// name, with a free username and Lagos Life's starter coins; afterwards the same account. No email or password: Lagos Life is the
-    /// only way in. Vatar handles sign-up for its players, so the per-device and per-network sign-up limits don't apply here.
+    /// only way in. Vatar handles sign-up for its players, so the per-device and per-network sign-up limits don't apply here, and it
+    /// forbids tracking or fingerprinting them: nothing about the device, the browser or the network is read or kept.
     /// </summary>
-    public Player VatarSignIn(VatarPlayer vatar, ClientInfo? client = null)
+    public Player VatarSignIn(VatarPlayer vatar)
     {
-        client ??= ClientInfo.None;
         var key = VatarMode.Key(vatar.Mode, vatar.PlayerId);
         var now = _clock.UtcNow;
         if (_store.PlayerByVatarId(key) is { } linked)
@@ -35,7 +35,6 @@ public sealed partial class AccountService
                 p.LastLoginAt = now;
                 p.LastSeenAt = now;
             });
-            _guard.RecordLogin(linked, client);
             return linked;
         }
 
@@ -59,7 +58,6 @@ public sealed partial class AccountService
             LastSeenAt = now,
             LastLoginAt = now,
             City = "Lagos",
-            Tagline = "Came through from Lagos Life.",
             VatarId = key,
             Role = Roles.Player,
         };
@@ -77,8 +75,6 @@ public sealed partial class AccountService
                 {
                     _economy.Post(player.Id, Currency.GameCoins, starter, "starter_grant", "player", player.Id, $"starter:{player.Id}");
                 }
-
-                _guard.Record(player.Id, client, AccountGuard.Signup);
             });
         }
         catch (Exception ex) when (Db.IsUniqueViolation(ex, "ix_players_vatar_id"))

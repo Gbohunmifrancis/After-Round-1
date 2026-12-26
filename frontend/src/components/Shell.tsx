@@ -19,7 +19,8 @@ import { tagSentryPlayer } from "@/lib/telemetry";
 import { inVatar, reauthVatar, useVatar } from "@/lib/vatar";
 import { isPlaygama } from "@/lib/host";
 import { kvReady } from "@/lib/kv";
-import { playgamaGameReady, playgamaGameplay, reauthPlaygama, useInPlaygama, usePlaygama } from "@/lib/playgama";
+import { useHosted } from "@/lib/hosted";
+import { playgamaGameReady, playgamaGameplay, reauthPlaygama, usePlaygama } from "@/lib/playgama";
 import { useConsent } from "@/lib/consent";
 import { SplashScene } from "./Splash";
 import { ChinChin } from "./CookieConsent";
@@ -184,8 +185,8 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
   const { muted, music, reducedMotion, volume, lite, arrivals, toggleMuted, toggleMusic, toggleReducedMotion, setVolume, setLite, toggleArrivals } = usePrefs();
   const autoLite = useAutoLite();
   const liteOn = lite ?? autoLite;
-  // No cookie banner inside Playgama (nothing is stored in cookies there), so no cookie settings either.
-  const pg = useInPlaygama();
+  // No cookie banner where the game is shown inside another site (nothing there needs one), so no cookie settings either.
+  const hosted = useHosted();
   const row = "flex items-center justify-between rounded-2xl bg-ink-deep/60 px-4 py-3";
   const toggle = (on: boolean) => <SwitchKnob on={on} />;
   return (
@@ -246,7 +247,11 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
           {toggle(reducedMotion)}
         </button>
       </div>
-      {!pg && (
+      {hosted ? (
+        <Link href="/privacy" onClick={onClose} className="mt-2 block rounded-2xl bg-ink-deep/60 px-4 py-3 font-extrabold">
+          Privacy
+        </Link>
+      ) : (
       <button
         className="mt-2 flex w-full items-center justify-between rounded-2xl bg-ink-deep/60 px-4 py-3 font-extrabold"
         onClick={() => {
@@ -359,11 +364,11 @@ export function Shell({ children, nav = true, hud = false, className = "", publi
   const pgError = usePlaygama((s) => s.error);
   const pg = hydrated && isPlaygama();
 
-  // Crash reports: a scrambled player id and which app this is (lib/telemetry.ts).
+  // Crash reports: a scrambled player id (lib/telemetry.ts).
   const sentryPlayerId = useSession((s) => s.player?.id ?? null);
   useEffect(() => {
-    if (hydrated) void tagSentryPlayer(sentryPlayerId, pg ? "playgama" : vatar ? "lagoslife" : "web");
-  }, [hydrated, sentryPlayerId, vatar, pg]);
+    if (hydrated) void tagSentryPlayer(sentryPlayerId);
+  }, [hydrated, sentryPlayerId]);
 
   // Auth guard: anything but public pages needs a session, an account or a guest (signed-out visitors land on /login, where they can
   // sign up, sign in or play as a guest).

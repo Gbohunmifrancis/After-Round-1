@@ -226,6 +226,9 @@ export const api = {
     request<ActionOutcome>(`/auctions/${encodeURIComponent(auctionId)}/bids`, { method: "POST", body: JSON.stringify({ amount, clientActionId }) }),
   rematch: (matchId: string) => request<{ newMatchId?: string | null }>(`/matches/${encodeURIComponent(matchId)}/rematch`, { method: "POST" }),
   leaveMatch: (matchId: string) => request<void>(`/matches/${encodeURIComponent(matchId)}/leave`, { method: "POST" }),
+  /** Asks that this match stands still, or goes on; it only does when nobody else at the table is waiting. Sent even as the page goes to the background. */
+  pauseMatch: (matchId: string, paused: boolean) =>
+    request<{ paused: boolean }>(`/matches/${encodeURIComponent(matchId)}/pause`, { method: "POST", body: JSON.stringify({ paused }), keepalive: true }),
 
   catalog: () => request<ShopItemView[]>("/shop/catalog"),
   purchase: (itemId: string) => request<{ item: ShopItemView; balance: Balance }>("/shop/purchase", { method: "POST", body: JSON.stringify({ itemId, idempotencyKey: `${itemId}:${Date.now()}` }) }),

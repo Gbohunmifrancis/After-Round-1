@@ -1,6 +1,7 @@
 "use client";
 
 import { deviceId } from "./device";
+import { inVatar } from "./host";
 import { usePrefs, useSession, type AuthResult } from "./session";
 import { kvSession } from "./kv";
 
@@ -158,10 +159,23 @@ export function refreshSession(rejected?: string | null): Promise<boolean> {
   return inflight;
 }
 
+/** A Vatar world signs the player in on every page load (lib/vatar.ts): a call that comes earlier waits for that instead of failing. */
+function signedInThere(): Promise<string | null> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      stop();
+      resolve(useSession.getState().token);
+    };
+    const stop = useSession.subscribe((s) => s.token && done());
+    const timer = setTimeout(done, REFRESH_TIMEOUT_MS);
+  });
+}
+
 /** A usable access token (refreshed first when it is about to expire), or null when signed out. */
 export async function getAccessToken(): Promise<string | null> {
   const s = useSession.getState();
-  if (!s.token && !s.refreshToken) return null;
+  if (!s.token && !s.refreshToken) return inVatar() ? signedInThere() : null;
   if (!fresh()) await refreshSession();
   return useSession.getState().token;
 }

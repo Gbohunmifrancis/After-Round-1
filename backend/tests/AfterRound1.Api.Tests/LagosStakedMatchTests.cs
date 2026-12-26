@@ -81,9 +81,9 @@ public class LagosStakedMatchTests : IClassFixture<LagosStakeFactory>
 
     private static string NewVatarId() => "t_" + Guid.NewGuid().ToString("N")[..12];
 
-    private async Task<HttpClient> LagosAsync(string vatarPlayerId, string name)
+    private async Task<HttpClient> LagosAsync(string vatarPlayerId, string name, string mode = VatarMode.Test)
     {
-        var res = await _factory.CreateClient().PostAsJsonAsync("/api/v1/auth/vatar", new { session = $"sess|test|{vatarPlayerId}|{name}" });
+        var res = await _factory.CreateClient().PostAsJsonAsync("/api/v1/auth/vatar", new { session = $"sess|{mode}|{vatarPlayerId}|{name}" });
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var session = await res.Content.ReadFromJsonAsync<JsonElement>();
         var client = _factory.CreateClient();
@@ -212,6 +212,28 @@ public class LagosStakedMatchTests : IClassFixture<LagosStakeFactory>
     }
 
     [Fact]
+    public async Task A_friendly_is_the_first_choice_and_is_played_and_posted_without_a_stake()
+    {
+        var (va, vb) = (NewVatarId(), NewVatarId());
+        var a = await LagosAsync(va, "Friend A");
+        var b = await LagosAsync(vb, "Friend B");
+        // Vatar allows matches first and stakes later: until then friendlies are all that its players can play.
+        var choices = (await a.GetFromJsonAsync<JsonElement>("/api/v1/vatar/stakes")).GetProperty("stakes").EnumerateArray().Select(s => s.GetInt64()).ToArray();
+        Assert.Equal([0, 100, 500, 1_000, 5_000], choices);
+
+        var id = NewMatch(VatarMatchStatus.Playing, (va, "Friend A"), (vb, "Friend B"));
+        _factory.VatarMatches.Matches[id] = _factory.VatarMatches.Matches[id] with { Stake = 0, Pot = 0 };
+        var matchId = await Play(a, id);
+        Assert.Equal(matchId, await Play(b, id));
+        var view = (await Env(a, matchId)).Match;
+        Assert.Equal((0, 0, 0), (view.LagosStake!.Stake, view.LagosStake.Pot, view.LagosStake.WinnerTakes));
+
+        await WaitPhase(a, matchId, "TargetSelection");
+        (await b.PostAsync($"/api/v1/matches/{matchId}/leave", null)).EnsureSuccessStatusCode();
+        await WaitPosted(id, "draw");
+    }
+
+    [Fact]
     public async Task Leaving_before_the_first_round_is_a_draw_and_every_stake_comes_back()
     {
         var (va, vb) = (NewVatarId(), NewVatarId());
@@ -262,6 +284,40 @@ public class LagosStakedMatchTests : IClassFixture<LagosStakeFactory>
         });
         await staked.SweepAsync();
         await WaitPosted(orphan, "draw");
+    }
+
+    [Fact]
+    public async Task The_sandboxs_test_bot_is_played_by_the_computer_and_only_in_the_sandbox()
+    {
+        // The bot takes a seat in the world, and never opens our game: a while after the start, the computer sits down for it.
+        var (va, bot) = (NewVatarId(), NewVatarId());
+        var a = await LagosAsync(va, "Tester");
+        var id = NewMatch(VatarMatchStatus.Playing, (va, "Tester"), (bot, "Test bot"));
+        Assert.Equal("LAGOS_PLAYER_NOT_READY", await TestAuth.CodeOf(await a.PostAsync($"/api/v1/vatar/matches/{id}/play", null)));
+        _factory.VatarMatches.Matches[id] = _factory.VatarMatches.Matches[id] with { StartedAt = DateTimeOffset.UtcNow - LagosStakedMatches.TestBotGrace };
+        var matchId = await Play(a, id);
+
+        var view = (await Env(a, matchId)).Match;
+        Assert.Single(view.Players, p => p.IsBot);
+        Assert.Equal(2_000, view.LagosStake!.Pot);
+        await WaitPhase(a, matchId, "TargetSelection");
+        (await a.PostAsync($"/api/v1/matches/{matchId}/leave", null)).EnsureSuccessStatusCode();
+        await WaitPosted(id, "draw");
+
+        // Its win is posted under the id that the world gave it.
+        var second = NewMatch(VatarMatchStatus.Playing, (va, "Tester"), (bot, "Test bot"));
+        _factory.VatarMatches.Matches[second] = _factory.VatarMatches.Matches[second] with { StartedAt = DateTimeOffset.UtcNow - LagosStakedMatches.TestBotGrace };
+        var secondId = await Play(a, second);
+        var state = _factory.Services.GetRequiredService<AfterRound1.Api.Game.MatchOrchestrator>().Require(secondId);
+        Assert.Equal(bot, state.LagosStake!.VatarIdByPlayer[state.Players.Single(p => p.IsBot).PlayerId]);
+
+        // Never with real game money: there a missing player is waited for, however long it takes.
+        _factory.VatarMatches.LiveEnabled = true;
+        var (vl, gone) = ("p_" + NewVatarId()[2..], "p_" + NewVatarId()[2..]);
+        var live = await LagosAsync(vl, "Real", VatarMode.Live);
+        var liveMatch = NewMatch(VatarMatchStatus.Playing, (vl, "Real"), (gone, "Never Opened"));
+        _factory.VatarMatches.Matches[liveMatch] = _factory.VatarMatches.Matches[liveMatch] with { Mode = VatarMode.Live, StartedAt = DateTimeOffset.UtcNow.AddMinutes(-30) };
+        Assert.Equal("LAGOS_PLAYER_NOT_READY", await TestAuth.CodeOf(await live.PostAsync($"/api/v1/vatar/matches/{liveMatch}/play", null)));
     }
 
     [Fact]

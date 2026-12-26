@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Hosted, InVatar } from "@/components/Hosted";
 import { Shell, TopBar } from "@/components/Shell";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -18,14 +19,23 @@ export default function TermsPage() {
         <p>Welcome to After Round 1. By playing you agree to these terms.</p>
 
         <Section title="Your account">
-          <ul className="list-disc space-y-1 pl-5">
-            <li>Sign up with your email and a password, and keep your password to yourself. You&apos;re responsible for what happens on your account.</li>
-            <li>
-              You can also play as a guest. Guest coins, items and progress live only on the device you play on and are lost if you clear it, switch devices or don&apos;t play for 30 days.
-              Sign up to keep them: everything you earned as a guest comes with you.
-            </li>
-            <li>Guests can&apos;t buy coins, shop items or premium usernames.</li>
-          </ul>
+          <Hosted
+            there={
+              <p>
+                You play here as the player you already are, with the same name and picture. There is nothing to sign up for: we never ask you for an email address, a password or a card. Your coins,
+                items and progress are there again whenever you open the game here.
+              </p>
+            }
+          >
+            <ul className="list-disc space-y-1 pl-5">
+              <li>Sign up with your email and a password, and keep your password to yourself. You&apos;re responsible for what happens on your account.</li>
+              <li>
+                You can also play as a guest. Guest coins, items and progress live only on the device you play on and are lost if you clear it, switch devices or don&apos;t play for 30 days.
+                Sign up to keep them: everything you earned as a guest comes with you.
+              </li>
+              <li>Guests can&apos;t buy coins, shop items or premium usernames.</li>
+            </ul>
+          </Hosted>
         </Section>
 
         <Section title="Usernames">
@@ -50,10 +60,21 @@ export default function TermsPage() {
 
         <Section title="Slap duels">
           <p>
-            Losing a match means the winner slaps you in a timing duel, and a landed slap moves Game Coins from the loser to the winner. Duels against computer opponents work the same way. Losses are
-            capped per duel and per day, and a small part of your balance is always protected.
+            <Hosted there="Losing a match means the winner slaps you in a timing duel. Here that is just for fun: a slap never costs anybody a coin.">
+              Losing a match means the winner slaps you in a timing duel, and a landed slap moves Game Coins from the loser to the winner. Duels against computer opponents work the same way. Losses
+              are capped per duel and per day, and a small part of your balance is always protected.
+            </Hosted>
           </p>
         </Section>
+
+        <InVatar>
+          <Section title="Matches with a stake">
+            <p>
+              Two players can agree to play a match for the in-game money of the world they play in. That world holds the stakes and pays the winner by its own rules; we only tell it how the match
+              ended. Game Coins are never staked, and neither can be turned into real money.
+            </p>
+          </Section>
+        </InVatar>
 
         <Section title="Characters and powers">
           <p>

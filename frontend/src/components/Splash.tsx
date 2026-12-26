@@ -1,8 +1,11 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { VATAR_ENTRY } from "@/lib/host";
 import { useSession, usePrefs } from "@/lib/session";
+import { inVatar, useVatar } from "@/lib/vatar";
 import { Logo } from "./Logo";
 import { autoLite } from "@/lib/lite";
 import { kvSession } from "@/lib/kv";
@@ -86,7 +89,7 @@ function LogoSplash() {
       ].map(([x, y, s], i) => (
         <span key={i} className="splash-spark" style={{ left: `${x}%`, top: `${y}%`, ["--k" as string]: s, animationDelay: `${0.9 + i * 0.35}s` }} aria-hidden />
       ))}
-      <img src="/assets/brand/ar1-lockup.webp" alt="AR1: After Round 1. Same games, bigger vibes." width={720} height={496} className="splash-drop relative w-[min(84vw,21rem)]" draggable={false} />
+      <img src="/assets/brand/ar1-lockup.webp" alt="AR1: After Round 1. Same games, bigger vibes." width={720} height={496} className="splash-drop plaque relative w-[min(84vw,21rem)]" draggable={false} />
       <div className="relative mt-3 h-[7.5rem] w-[min(92vw,22rem)]" aria-hidden>
         {SPLASH_HANDS.map((h, n) => (
           <img
@@ -125,12 +128,31 @@ function storesHydrated(): Promise<void> {
   });
 }
 
+/** Inside a Vatar world: signed in there, or it failed (the page behind the loading screen says why). */
+function throughVatar(): Promise<void> {
+  const through = () => ["ready", "error"].includes(useVatar.getState().status);
+  if (!inVatar() || through()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const off = useVatar.subscribe(() => {
+      if (!through()) return;
+      off();
+      resolve();
+    });
+  });
+}
+
 /**
  * Full-screen loading screen shown from the very first paint (it is in the server HTML) until fonts and the saved session are
  * ready, then it fades out. Longer on the first open of a tab, brief on later reloads. A CSS failsafe hides it if scripts never run.
+ * At the game's address for Vatar's worlds (app/lagos/page.tsx) it wears the world's look and stays until the home screen is there.
  */
 export function BootSplash() {
-  const [phase, setPhase] = useState<"show" | "leaving" | "gone">("show");
+  const atEntry = usePathname().startsWith(VATAR_ENTRY);
+  const [entry] = useState(atEntry);
+  const goingHome = useVatar((s) => s.status === "ready") && atEntry;
+  const [loaded, setLoaded] = useState(false);
+  const [gone, setGone] = useState(false);
+  const leaving = loaded && !goingHome;
 
   useEffect(() => {
     let seen = false;
@@ -142,31 +164,31 @@ export function BootSplash() {
     }
     const started = performance.now();
     // Lite devices (Data Saver, slow data, small phones) skip the show and open as soon as they're ready. The first open of a tab plays
-    // the whole drop (logo, then the six hands); a reload only waits for the logo to land.
-    const minimum = autoLite() ? 0 : seen ? 900 : 1900;
+    // the whole drop (logo, then the six hands); a reload, or a Vatar world (its rule: open quickly), only waits for the logo to land.
+    const minimum = autoLite() ? 0 : seen || entry ? 900 : 1900;
     const fonts = document.fonts?.ready.then(() => undefined).catch(() => undefined) ?? Promise.resolve();
-    const cap = new Promise<void>((resolve) => window.setTimeout(resolve, 5000));
+    const cap = new Promise<void>((resolve) => window.setTimeout(resolve, entry ? 8000 : 5000));
     let timer: number | undefined;
     let active = true;
-    Promise.race([Promise.all([fonts, storesHydrated()]), cap]).then(() => {
+    Promise.race([Promise.all([fonts, storesHydrated(), throughVatar()]), cap]).then(() => {
       if (!active) return;
-      timer = window.setTimeout(() => setPhase("leaving"), Math.max(0, minimum - (performance.now() - started)));
+      timer = window.setTimeout(() => setLoaded(true), Math.max(0, minimum - (performance.now() - started)));
     });
     return () => {
       active = false;
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [entry]);
 
   useEffect(() => {
-    if (phase !== "leaving") return;
-    const t = window.setTimeout(() => setPhase("gone"), 450);
+    if (!leaving) return;
+    const t = window.setTimeout(() => setGone(true), 450);
     return () => window.clearTimeout(t);
-  }, [phase]);
+  }, [leaving]);
 
-  if (phase === "gone") return null;
+  if (gone) return null;
   return (
-    <div className={`splash-overlay adire ${phase === "leaving" ? "splash-leave" : ""}`} role="status" aria-live="polite" aria-label="Loading After Round 1">
+    <div className={`splash-overlay adire ${entry ? "world-look" : ""} ${leaving ? "splash-leave" : ""}`} role="status" aria-live="polite" aria-label="Loading After Round 1">
       <div className="kente-strip absolute inset-x-0 top-0" />
       <LogoSplash />
     </div>

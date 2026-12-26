@@ -36,7 +36,7 @@ public sealed class TournamentFactory : AppFactory
     }
 }
 
-/// <summary>Lagos Life tournaments (Game/Tournaments.cs): entry fee, random pairing, points, the end's payouts, refunds, and the chat's limits.</summary>
+/// <summary>Lagos Life tournaments (Game/Tournaments.cs): free entry, random pairing, points, the prizes the organisers give, and the chat's limits.</summary>
 public class TournamentTests : IClassFixture<TournamentFactory>
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
@@ -62,7 +62,7 @@ public class TournamentTests : IClassFixture<TournamentFactory>
     private static async Task<JsonElement> Current(HttpClient c) => await c.GetFromJsonAsync<JsonElement>("/api/v1/tournaments/current");
 
     /// <summary>An admin's tournament (one at a time, so any earlier one is called off first).</summary>
-    private async Task<string> NewTournament(long fee, string? prize = null)
+    private async Task<string> NewTournament(long pot = 0, string? prize = null)
     {
         foreach (var t in Db.Read(ctx => ctx.Tournaments.AsNoTracking().Where(x => x.Status == TournamentStatus.Scheduled || x.Status == TournamentStatus.Running).ToList()))
         {
@@ -70,7 +70,7 @@ public class TournamentTests : IClassFixture<TournamentFactory>
         }
 
         var admin = await _factory.AdminAsync();
-        var res = await admin.PostAsJsonAsync("/api/v1/admin/tournaments", new { name = "Test Arena", startsAt = DateTimeOffset.UtcNow.AddMinutes(30), minutes = 20, entryFee = fee, prizeCharacterId = prize });
+        var res = await admin.PostAsJsonAsync("/api/v1/admin/tournaments", new { name = "Test Arena", startsAt = DateTimeOffset.UtcNow.AddMinutes(30), minutes = 20, bonusPrize = pot, prizeCharacterId = prize });
         Assert.True(res.IsSuccessStatusCode, await res.Content.ReadAsStringAsync());
         var id = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
         // Entries open now.
@@ -138,33 +138,72 @@ public class TournamentTests : IClassFixture<TournamentFactory>
     }
 
     [Fact]
-    public async Task Entering_takes_the_fee_once_and_is_for_Lagos_Life_players()
+    public async Task Entry_is_free_and_for_Lagos_Life_players()
     {
-        var id = await NewTournament(fee: 40);
+        var id = await NewTournament(pot: 400);
         var (a, _) = await LagosAsync("Entrant");
         var before = await Coins(a);
         (await a.PostAsync($"/api/v1/tournaments/{id}/join", null)).EnsureSuccessStatusCode();
         (await a.PostAsync($"/api/v1/tournaments/{id}/join", null)).EnsureSuccessStatusCode();
-        Assert.Equal(before - 40, await Coins(a));
+        Assert.Equal(before, await Coins(a));
         var view = await Current(a);
         Assert.True(view.GetProperty("me").GetProperty("entered").GetBoolean());
         Assert.Equal(1, view.GetProperty("entrants").GetInt32());
+        Assert.Equal(400, view.GetProperty("pot").GetInt64()); // what the organisers give, however many enter
 
         var (web, _) = await _factory.PlayerAsync("Web Player");
         Assert.Equal(HttpStatusCode.NoContent, (await web.GetAsync("/api/v1/tournaments/current")).StatusCode);
         Assert.Equal("TOURNAMENT_CLOSED", await TestAuth.CodeOf(await web.PostAsync($"/api/v1/tournaments/{id}/join", null)));
+    }
 
-        // More than they have: nothing taken, not entered.
-        var pricey = await NewTournament(fee: 1_000_000);
-        var (poor, _) = await LagosAsync("Short Of Coins");
-        Assert.Equal(HttpStatusCode.PaymentRequired, (await poor.PostAsync($"/api/v1/tournaments/{pricey}/join", null)).StatusCode);
-        Assert.False((await Current(poor)).GetProperty("me").GetProperty("entered").GetBoolean());
+    /// <summary>A fee would make the pot a stake between players, which Vatar allows only in its world's own money, through its own matches.</summary>
+    [Fact]
+    public async Task Nobody_can_put_a_fee_on_a_tournament()
+    {
+        var id = await NewTournament();
+        var admin = await _factory.AdminAsync();
+        var starts = DateTimeOffset.UtcNow.AddHours(20);
+        Assert.Equal("TOURNAMENT_ENTRY_FREE", await TestAuth.CodeOf(await admin.PostAsJsonAsync("/api/v1/admin/tournaments", new { name = "With A Fee", startsAt = starts, minutes = 20, entryFee = 40 })));
+        Assert.Equal("TOURNAMENT_ENTRY_FREE", await TestAuth.CodeOf(await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{id}", new { entryFee = 40 })));
+        Assert.Equal("TOURNAMENT_ENTRY_FREE", await TestAuth.CodeOf(await admin.PutAsJsonAsync("/api/v1/admin/tournaments/daily", new { enabled = true, startLagos = "20:00", minutes = 20, entryFee = 40, minPlayers = 4 })));
+        Assert.Equal(0, Service.Require(id).EntryFee);
     }
 
     [Fact]
-    public async Task Too_few_players_at_the_start_calls_it_off_and_refunds_everyone()
+    public async Task A_tournament_from_when_entry_cost_coins_gives_them_back_once_and_keeps_its_pot()
     {
-        var id = await NewTournament(fee: 30);
+        var id = await NewTournament(pot: 50);
+        var (a, aId) = await LagosAsync("Early Bird");
+        var (b, _) = await LagosAsync("Late Bird");
+        var before = await Coins(a);
+        // As the earlier version left it: a fee of 30, paid by one entrant.
+        _factory.Services.GetRequiredService<EconomyService>().Post(aId, Currency.GameCoins, -30, "tournament_entry", "tournament", id, $"tournament:{id}:entry:{aId}");
+        Db.Tx(ctx =>
+        {
+            ctx.Tournaments.Where(t => t.Id == id).ExecuteUpdate(u => u.SetProperty(t => t.EntryFee, 30));
+            ctx.TournamentEntries.Add(new TournamentEntryRow { TournamentId = id, PlayerId = aId, FeePaid = 30, JoinedAt = DateTimeOffset.UtcNow });
+        });
+        Assert.Equal(before - 30, await Coins(a));
+
+        await Service.TickAsync();
+        await Service.TickAsync();
+        Assert.Equal(before, await Coins(a));
+        var view = await Current(a);
+        Assert.True(view.GetProperty("me").GetProperty("entered").GetBoolean());
+        Assert.Equal((0L, 80L), (view.GetProperty("entryFee").GetInt64(), view.GetProperty("pot").GetInt64())); // 50 from the organisers, and the 30 the pot had already
+
+        // From now on it's free, and calling it off gives nothing back a second time.
+        var bBefore = await Coins(b);
+        (await b.PostAsync($"/api/v1/tournaments/{id}/join", null)).EnsureSuccessStatusCode();
+        Assert.Equal(bBefore, await Coins(b));
+        Service.Cancel(id, "test over");
+        Assert.Equal((before, bBefore), (await Coins(a), await Coins(b)));
+    }
+
+    [Fact]
+    public async Task Too_few_players_at_the_start_calls_it_off()
+    {
+        var id = await NewTournament(pot: 90);
         var (a, _) = await LagosAsync("Lonely One");
         var before = await Coins(a);
         (await a.PostAsync($"/api/v1/tournaments/{id}/join", null)).EnsureSuccessStatusCode();
@@ -179,7 +218,9 @@ public class TournamentTests : IClassFixture<TournamentFactory>
     {
         var store = _factory.Services.GetRequiredService<InMemoryStore>();
         var prize = store.Catalog.Values.First(c => c.Category == CatalogCategory.Character && !c.DefaultOwned && !c.StoryOnly && c.BotDifficulty is null).Id;
-        var id = await NewTournament(fee: 50, prize);
+        // One that was called off before its time doesn't hide this one's result at the end.
+        Service.Cancel(await NewTournament(), "test: called off");
+        var id = await NewTournament(pot: 200, prize);
         var (a, aId) = await LagosAsync("Champion");
         var (b, bId) = await LagosAsync("Runner Up");
         var (c, cId) = await LagosAsync("Third");
@@ -208,7 +249,7 @@ public class TournamentTests : IClassFixture<TournamentFactory>
 
         await EndNow(id);
         Assert.Equal(TournamentStatus.Finished, Service.Require(id).Status);
-        // Pot 4 × 50 = 200: 100 / 60 / 40. D never played: no place, no prize.
+        // 200 from the organisers: 100 / 60 / 40. D never played: no place, no prize.
         Assert.Equal(coinsBefore[aId] + 100, await Coins(a) - TournamentGameCoins(aId, id));
         Assert.Equal(coinsBefore[cId] + 60, await Coins(c) - TournamentGameCoins(cId, id));
         Assert.Equal(coinsBefore[bId] + 40, await Coins(b) - TournamentGameCoins(bId, id));
@@ -240,31 +281,56 @@ public class TournamentTests : IClassFixture<TournamentFactory>
         var admin = await _factory.AdminAsync();
         // Twelve hours away (Lagos time), clear of the test tournaments that start in half an hour.
         var at = (DateTimeOffset.UtcNow.AddHours(13)).ToString("HH:00", System.Globalization.CultureInfo.InvariantCulture);
-        var saved = await admin.PutAsJsonAsync("/api/v1/admin/tournaments/daily", new { enabled = true, startLagos = at, minutes = 15, entryFee = 70, prizeCharacterId = prize, minPlayers = 5 });
+        var saved = await admin.PutAsJsonAsync("/api/v1/admin/tournaments/daily", new { enabled = true, startLagos = at, minutes = 15, bonusPrize = 70, prizeCharacterId = prize, minPlayers = 5 });
         Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
         var daily = Db.Read(ctx => ctx.Tournaments.AsNoTracking().Single(t => t.Auto && t.Status == TournamentStatus.Scheduled));
         Assert.Equal(prize, daily.PrizeCharacterId);
-        Assert.Equal(70, daily.EntryFee);
+        Assert.Equal((0L, 70L), (daily.EntryFee, daily.BonusPrize));
         Assert.Equal(5, daily.MinPlayers);
         Assert.Equal(TimeSpan.FromMinutes(15), daily.EndsAt - daily.StartsAt);
         Assert.Equal(prize, (await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/tournaments/daily")).GetProperty("prizeCharacterId").GetString());
-        Assert.Equal("BAD_START_TIME", await TestAuth.CodeOf(await admin.PutAsJsonAsync("/api/v1/admin/tournaments/daily", new { enabled = true, startLagos = "25:00", minutes = 15, entryFee = 70, minPlayers = 5 })));
+        Assert.Equal("BAD_START_TIME", await TestAuth.CodeOf(await admin.PutAsJsonAsync("/api/v1/admin/tournaments/daily", new { enabled = true, startLagos = "25:00", minutes = 15, minPlayers = 5 })));
 
-        // Edit before it starts: the prize and name any time; the fee only while nobody has entered.
-        var edited = await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{daily.Id}", new { name = "Friday Showdown", entryFee = 90 });
+        // Edit before it starts: the prizes and name any time; its length only while nobody has entered.
+        var edited = await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{daily.Id}", new { name = "Friday Showdown", bonusPrize = 90, minutes = 25 });
         Assert.True(edited.IsSuccessStatusCode, await edited.Content.ReadAsStringAsync());
         Assert.Equal("Friday Showdown", Service.Require(daily.Id).Name);
-        Assert.Equal(90, Service.Require(daily.Id).EntryFee);
+        Assert.Equal(90, Service.Require(daily.Id).BonusPrize);
+        Assert.Equal(TimeSpan.FromMinutes(25), Service.Require(daily.Id).EndsAt - Service.Require(daily.Id).StartsAt);
 
         // Daily off: the next one (nobody entered) goes.
-        (await admin.PutAsJsonAsync("/api/v1/admin/tournaments/daily", new { enabled = false, startLagos = at, minutes = 15, entryFee = 70, minPlayers = 5 })).EnsureSuccessStatusCode();
+        (await admin.PutAsJsonAsync("/api/v1/admin/tournaments/daily", new { enabled = false, startLagos = at, minutes = 15, minPlayers = 5 })).EnsureSuccessStatusCode();
         Assert.False(Db.Read(ctx => ctx.Tournaments.AsNoTracking().Any(t => t.Auto && t.Status == TournamentStatus.Scheduled)));
     }
 
     [Fact]
-    public async Task The_organisers_can_add_a_bonus_to_the_pot_and_edit_within_the_rules()
+    public void Daily_settings_saved_when_entry_cost_coins_are_free_now_with_a_pot_from_the_organisers()
     {
-        var id = await NewTournament(fee: 20);
+        var settings = _factory.Services.GetRequiredService<SettingsRepository>();
+        var was = settings.Get(TournamentService.DailySettingsKey);
+        try
+        {
+            // (Off, so that the clock running beside this test makes none of them.)
+            settings.Set(TournamentService.DailySettingsKey, """{"Enabled":false,"StartLagos":"19:30","Minutes":25,"EntryFee":100,"PrizeCharacterId":null,"MinPlayers":6,"BonusPrize":0}""");
+            Assert.Equal(new TournamentDailySettings(false, "19:30", 25, null, 6, Service.Options.DailyBonusPrize), Service.Daily());
+            Assert.True(Service.Options.DailyBonusPrize > 0);
+
+            // A bonus the organisers had chosen stays; one they set to nothing since then too.
+            settings.Set(TournamentService.DailySettingsKey, """{"Enabled":false,"StartLagos":"19:30","Minutes":25,"EntryFee":100,"PrizeCharacterId":null,"MinPlayers":6,"BonusPrize":1200}""");
+            Assert.Equal(1_200, Service.Daily().BonusPrize);
+            settings.Set(TournamentService.DailySettingsKey, """{"Enabled":false,"StartLagos":"19:30","Minutes":25,"PrizeCharacterId":null,"MinPlayers":6,"BonusPrize":0}""");
+            Assert.Equal(0, Service.Daily().BonusPrize);
+        }
+        finally
+        {
+            settings.Set(TournamentService.DailySettingsKey, was ?? """{"Enabled":false,"StartLagos":"20:00","Minutes":20,"PrizeCharacterId":null,"MinPlayers":4,"BonusPrize":0}""");
+        }
+    }
+
+    [Fact]
+    public async Task The_organisers_can_raise_the_pot_and_edit_within_the_rules()
+    {
+        var id = await NewTournament(pot: 60);
         var admin = await _factory.AdminAsync();
         var players = new List<HttpClient>();
         for (var i = 0; i < 3; i++)
@@ -274,13 +340,13 @@ public class TournamentTests : IClassFixture<TournamentFactory>
             players.Add(c);
         }
 
-        // People entered at this fee and start: those stay; the bonus, name and minimum can change.
-        Assert.Equal("TOURNAMENT_HAS_ENTRANTS", await TestAuth.CodeOf(await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{id}", new { entryFee = 30 })));
+        // People entered for this start and length: those stay; the pot, name and minimum can change.
+        Assert.Equal("TOURNAMENT_HAS_ENTRANTS", await TestAuth.CodeOf(await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{id}", new { minutes = 40 })));
         Assert.Equal("TOURNAMENT_HAS_ENTRANTS", await TestAuth.CodeOf(await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{id}", new { startsAt = DateTimeOffset.UtcNow.AddHours(3) })));
-        (await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{id}", new { bonusPrize = 500, name = "Big Pot Arena" })).EnsureSuccessStatusCode();
+        (await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{id}", new { bonusPrize = 560, name = "Big Pot Arena" })).EnsureSuccessStatusCode();
         var view = await Current(players[0]);
-        Assert.Equal(3 * 20 + 500, view.GetProperty("pot").GetInt64());
-        Assert.Equal(500, view.GetProperty("bonusPrize").GetInt64());
+        Assert.Equal(560, view.GetProperty("pot").GetInt64());
+        Assert.Equal(560, view.GetProperty("bonusPrize").GetInt64());
         Assert.Equal("Big Pot Arena", view.GetProperty("name").GetString());
         Assert.Contains(view.GetProperty("chat").EnumerateArray(), m => m.GetProperty("text").GetString()!.Contains("added 500 coins"));
 
@@ -289,14 +355,13 @@ public class TournamentTests : IClassFixture<TournamentFactory>
         Assert.Equal("BONUS_ONLY_UP", await TestAuth.CodeOf(await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{id}", new { bonusPrize = 100 })));
         Assert.Equal("TOURNAMENT_STARTED", await TestAuth.CodeOf(await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{id}", new { minPlayers = 9 })));
         (await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{id}", new { bonusPrize = 800 })).EnsureSuccessStatusCode();
-        Assert.Equal(3 * 20 + 800, (await Current(players[0])).GetProperty("pot").GetInt64());
+        Assert.Equal(800, (await Current(players[0])).GetProperty("pot").GetInt64());
 
-        // Nobody entered yet: the start, length and fee can move too.
-        var fresh = await NewTournament(fee: 10);
+        // Nobody entered yet: the start and length can move too.
+        var fresh = await NewTournament();
         var later = DateTimeOffset.UtcNow.AddHours(4);
-        (await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{fresh}", new { startsAt = later, minutes = 30, entryFee = 25 })).EnsureSuccessStatusCode();
+        (await admin.PutAsJsonAsync($"/api/v1/admin/tournaments/{fresh}", new { startsAt = later, minutes = 30 })).EnsureSuccessStatusCode();
         var moved = Service.Require(fresh);
-        Assert.Equal(25, moved.EntryFee);
         Assert.InRange((moved.StartsAt - later).Duration().TotalSeconds, 0, 1);
         Assert.Equal(TimeSpan.FromMinutes(30), moved.EndsAt - moved.StartsAt);
     }
@@ -304,7 +369,7 @@ public class TournamentTests : IClassFixture<TournamentFactory>
     [Fact]
     public async Task The_chat_is_for_entrants_one_message_every_30s_no_links_and_messages_fade()
     {
-        var id = await NewTournament(fee: 0);
+        var id = await NewTournament();
         var (a, _) = await LagosAsync("Chatty");
         var (outsider, _) = await LagosAsync("Lurker");
         (await a.PostAsync($"/api/v1/tournaments/{id}/join", null)).EnsureSuccessStatusCode();

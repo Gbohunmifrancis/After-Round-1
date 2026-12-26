@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { Coin } from "@/components/Coin";
-import { LL, LagosLifeMark, timeLeft } from "@/components/LagosLifeBrand";
+import { CROWN, CrownMark, timeLeft } from "@/components/CrownBrand";
 import { gbeduAt, gbeduHours, useGbedu } from "@/components/GbeduHour";
 import { LagosMissionsCard, useLagosMissions } from "@/components/LagosMissions";
 import { LeagueBadge, useLagosLeague } from "@/components/LagosLeague";
@@ -34,9 +34,9 @@ const clock = (ms: number) => {
 };
 
 /** One tile of the home's "today" row: a fixed-size card that snaps into place as the row is swiped. */
-function Tile({ children, onClick, href, accent = LL.gold, label }: { children: React.ReactNode; onClick?: () => void; href?: string; accent?: string; label: string }) {
+function Tile({ children, onClick, href, accent = CROWN.gold, label }: { children: React.ReactNode; onClick?: () => void; href?: string; accent?: string; label: string }) {
   const cls = "relative flex h-[132px] w-[74%] max-w-[290px] shrink-0 snap-start flex-col overflow-hidden rounded-3xl p-3 text-left transition active:scale-[.97]";
-  const style = { background: `linear-gradient(160deg, ${LL.inkSoft}, ${LL.ink})`, boxShadow: `0 0 0 2px ${accent}, 0 6px 0 rgba(0,0,0,.35)` };
+  const style = { background: `linear-gradient(160deg, ${CROWN.inkSoft}, ${CROWN.ink})`, boxShadow: `0 0 0 2px ${accent}, 0 6px 0 rgba(0,0,0,.35)` };
   return href ? (
     <Link href={href} className={cls} style={style} aria-label={label} data-sfx="open">
       {children}
@@ -55,9 +55,9 @@ function Ring({ value, done, size = 34 }: { value: number; done: boolean; size?:
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="4" />
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={done ? LL.mint : LL.gold} strokeWidth="4" strokeLinecap="round" strokeDasharray={`${c * Math.min(1, value)} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} className="transition-[stroke-dasharray] duration-700" />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={done ? CROWN.mint : CROWN.gold} strokeWidth="4" strokeLinecap="round" strokeDasharray={`${c * Math.min(1, value)} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} className="transition-[stroke-dasharray] duration-700" />
       {done && (
-        <path d={`M${size * 0.32} ${size * 0.52} l${size * 0.12} ${size * 0.12} l${size * 0.24} -${size * 0.26}`} fill="none" stroke={LL.mint} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+        <path d={`M${size * 0.32} ${size * 0.52} l${size * 0.12} ${size * 0.12} l${size * 0.24} -${size * 0.26}`} fill="none" stroke={CROWN.mint} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
       )}
     </svg>
   );
@@ -103,9 +103,9 @@ export function LagosToday() {
     return {
       key: "gbedu",
       node: (
-        <Tile href="/play?people=1" label={g.on ? "Gbedu Hour is on: play a person" : `Gbedu Hour ${gbeduHours(gbedu)}`} accent={g.on ? LL.mint : "#ff8a5c"}>
-          <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.14em]" style={{ color: g.on ? LL.mint : "#ff8a5c" }}>
-            {g.on && <span className="h-2 w-2 animate-pulse rounded-full" style={{ background: LL.mint }} aria-hidden />}
+        <Tile href="/play?people=1" label={g.on ? "Gbedu Hour is on: play a person" : `Gbedu Hour ${gbeduHours(gbedu)}`} accent={g.on ? CROWN.mint : "#ff8a5c"}>
+          <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.14em]" style={{ color: g.on ? CROWN.mint : "#ff8a5c" }}>
+            {g.on && <span className="h-2 w-2 animate-pulse rounded-full" style={{ background: CROWN.mint }} aria-hidden />}
             Gbedu Hour {g.on ? "· live" : ""}
           </div>
           <div className="mt-1 flex items-center gap-2">
@@ -122,7 +122,7 @@ export function LagosToday() {
               {g.on ? `${clock(g.ms)} left` : `${gbeduHours(gbedu)} · in ${clock(g.ms)}`}
             </span>
             {g.on && (
-              <span className="rounded-full px-3 py-1 text-[12px] font-black text-ink" style={{ background: LL.mint }}>
+              <span className="rounded-full px-3 py-1 text-[12px] font-black text-ink" style={{ background: CROWN.mint }}>
                 Play
               </span>
             )}
@@ -139,9 +139,9 @@ export function LagosToday() {
     tiles.push({
       key: "tournament",
       node: (
-        <Tile href="/tournament" label={`Tournament: ${t.name}`} accent={t.phase === "running" ? LL.mint : LL.gold}>
-          <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.14em]" style={{ color: t.phase === "running" ? LL.mint : LL.gold }}>
-            {t.phase === "running" && <span className="h-2 w-2 animate-pulse rounded-full" style={{ background: LL.mint }} aria-hidden />}
+        <Tile href="/tournament" label={`Tournament: ${t.name}`} accent={t.phase === "running" ? CROWN.mint : CROWN.gold}>
+          <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.14em]" style={{ color: t.phase === "running" ? CROWN.mint : CROWN.gold }}>
+            {t.phase === "running" && <span className="h-2 w-2 animate-pulse rounded-full" style={{ background: CROWN.mint }} aria-hidden />}
             Tournament
           </div>
           <div className="mt-1 line-clamp-1 text-[15px] font-black text-cream">{t.name}</div>
@@ -149,10 +149,10 @@ export function LagosToday() {
             {line}
           </div>
           <div className="mt-auto flex items-center justify-between">
-            <span className="flex items-center gap-1 text-[13px] font-black" style={{ color: LL.gold }}>
-              <Coin size="sm" /> {fmtInt(t.pot)} pot
+            <span className="flex items-center gap-1 text-[13px] font-black" style={{ color: CROWN.gold }}>
+              <Coin size="sm" /> {fmtInt(t.pot)} in prizes
             </span>
-            <span className="rounded-full px-3 py-1 text-[12px] font-black text-ink" style={{ background: LL.gold }}>
+            <span className="rounded-full px-3 py-1 text-[12px] font-black text-ink" style={{ background: CROWN.gold }}>
               {t.me?.entered ? "Open" : t.phase === "finished" ? "View" : "Enter"}
             </span>
           </div>
@@ -168,15 +168,15 @@ export function LagosToday() {
     tiles.push({
       key: "missions",
       node: (
-        <Tile onClick={() => setMissionsOpen(true)} label={`Daily missions: ${done} of 3 done`} accent={LL.mint}>
-          <div className="text-[11px] font-black uppercase tracking-[0.14em]" style={{ color: LL.mint }}>
+        <Tile onClick={() => setMissionsOpen(true)} label={`Daily missions: ${done} of 3 done`} accent={CROWN.mint}>
+          <div className="text-[11px] font-black uppercase tracking-[0.14em]" style={{ color: CROWN.mint }}>
             Daily missions
           </div>
           <div className="mt-2 flex items-center gap-2">
             {missions.missions.map((m) => (
               <Ring key={m.id} value={m.progress / Math.max(1, m.target)} done={m.done} />
             ))}
-            <span className="heading ml-auto text-2xl tabular-nums" style={{ color: LL.gold }}>
+            <span className="heading ml-auto text-2xl tabular-nums" style={{ color: CROWN.gold }}>
               {done}/3
             </span>
           </div>
@@ -197,7 +197,7 @@ export function LagosToday() {
       key: "league",
       node: (
         <Tile href="/league" label={`${league.league} League, rank ${me.rank}`}>
-          <div className="text-[11px] font-black uppercase tracking-[0.14em]" style={{ color: LL.gold }}>
+          <div className="text-[11px] font-black uppercase tracking-[0.14em]" style={{ color: CROWN.gold }}>
             Weekly league
           </div>
           <div className="mt-1 flex items-center gap-2">
@@ -206,7 +206,7 @@ export function LagosToday() {
               <div className="truncate text-[15px] font-black text-cream">{league.league} League</div>
               <div className="text-[12px] font-bold text-cream/80">{fmtInt(me.points)} points</div>
             </div>
-            <span className="heading ml-auto text-3xl" style={{ color: me.zone === "up" ? LL.mint : me.zone === "down" ? "#ff8a5c" : LL.gold }}>
+            <span className="heading ml-auto text-3xl" style={{ color: me.zone === "up" ? CROWN.mint : me.zone === "down" ? "#ff8a5c" : CROWN.gold }}>
               #{me.rank}
             </span>
           </div>
@@ -224,11 +224,11 @@ export function LagosToday() {
       key: "crown",
       node: (
         <Tile href="/leaderboard?tab=lagos" label={`Crown of Lagos: win ${crown.prize.name}`}>
-          <div className="text-[11px] font-black uppercase tracking-[0.14em]" style={{ color: LL.gold }}>
+          <div className="text-[11px] font-black uppercase tracking-[0.14em]" style={{ color: CROWN.gold }}>
             Crown of Lagos
           </div>
           <div className="mt-1 flex items-center gap-2">
-            {art ? <img src={art} alt="" className="h-11 w-11 rounded-xl object-cover" /> : <LagosLifeMark size={34} />}
+            {art ? <img src={art} alt="" className="h-11 w-11 rounded-xl object-cover" /> : <CrownMark size={34} />}
             <div className="min-w-0">
               <div className="truncate text-[15px] font-black text-cream">Win {crown.prize.name}</div>
               <div className="text-[12px] font-bold text-cream/80">{crown.me ? `You're #${crown.me.rank}` : "Play people to enter"}</div>
@@ -259,7 +259,7 @@ export function LagosToday() {
       {tiles.length > 1 && (
         <div className="mt-1 flex justify-center gap-1.5" aria-hidden>
           {tiles.map((t, i) => (
-            <span key={t.key} className={`h-1.5 rounded-full transition-all ${i === Math.min(active, tiles.length - 1) ? "w-5" : "w-1.5"}`} style={{ background: i === Math.min(active, tiles.length - 1) ? LL.gold : "rgba(255,255,255,.2)" }} />
+            <span key={t.key} className={`h-1.5 rounded-full transition-all ${i === Math.min(active, tiles.length - 1) ? "w-5" : "w-1.5"}`} style={{ background: i === Math.min(active, tiles.length - 1) ? CROWN.gold : "rgba(255,255,255,.2)" }} />
           ))}
         </div>
       )}

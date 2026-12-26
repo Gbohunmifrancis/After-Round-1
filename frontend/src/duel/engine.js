@@ -20,6 +20,11 @@ export function createDuelEngine(root, { reducedMotion = false, sound: soundOn =
     clock,
     view,
     sound,
+    /** Everything stands still and silent, and goes on from there. */
+    hold(on) {
+      clock.hold(on);
+      sound.hold(on);
+    },
     dispose() {
       clock.stop();
       sound.detach();

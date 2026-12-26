@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "./Modal";
+import { PracticeNote } from "./Powers";
 import { sound } from "@/lib/sound";
 import { usePrefs } from "@/lib/session";
 import { contentUrl } from "@/lib/game-api";
@@ -119,6 +120,7 @@ export function CharacterSheet({ item, open, onClose, action }: { item: ShopItem
                         {p.name} <span className="text-[11px] text-[#e7b6ff]">· {p.kind === "SteadyBreath" ? "every duel" : `${p.usesPerMatch}× per match`}</span>
                       </span>
                       <span className="block text-xs font-bold text-cream/85">{p.description}</span>
+                      <PracticeNote kind={p.kind} />
                       {reach && <span className="block text-[10px] font-black uppercase tracking-wider text-[#e7b6ff]/80">{reach.area}</span>}
                     </span>
                   </li>

@@ -133,6 +133,7 @@ export function createSound() {
   let attached = false;
   let ctx = null;
   let unlocked = false;
+  let held = false;
   const live = { ctx: null, mix: null, handles: new Map(), custom: new Map() };
   let overrides = {}; // sound event → URL
   let musicLoop = null;
@@ -152,6 +153,13 @@ export function createSound() {
   const timing = []; // last live schedules (debug): { name, t, now, cur, when, out }
 
   const capture = () => !!clock?.capture;
+
+  /** Silent while the page is hidden or the duel is held. */
+  function wake() {
+    if (!ctx || !unlocked) return;
+    if (document.hidden || held) ctx.suspend().catch(() => {});
+    else ctx.resume().catch(() => {});
+  }
 
   /** Output delay after scheduling: the mix chain's look-ahead plus the device's own latency (capped). */
   const outLatency = () => CHAIN_LATENCY + Math.min(MAX_DEVICE_LATENCY, ctx.outputLatency || ctx.baseLatency || 0);
@@ -455,11 +463,7 @@ export function createSound() {
       for (const type of ["pointerdown", "keydown", "touchend", "click"]) window.addEventListener(type, u, { capture: true, passive: true });
       // The app's scheduler pattern: keep music on time even when animation frames stall (rAF drives the clock).
       const iv = setInterval(() => tick(clock.now()), 25);
-      const vis = () => {
-        if (!ctx || !unlocked) return;
-        if (document.hidden) ctx.suspend().catch(() => {});
-        else ctx.resume().catch(() => {});
-      };
+      const vis = () => wake();
       document.addEventListener("visibilitychange", vis);
       cleanup.push(() => {
         for (const type of ["pointerdown", "keydown", "touchend", "click"]) window.removeEventListener(type, u, { capture: true });
@@ -485,6 +489,12 @@ export function createSound() {
     setOverrides(map) {
       overrides = { ...(map || {}) };
       decodeOverrides();
+    },
+
+    /** Silent until it goes on (the clock stands still for that time too: engine.hold). */
+    hold(on) {
+      held = on;
+      wake();
     },
 
     /** Master volume, 0..1 (the app's volume preference). */
@@ -515,7 +525,7 @@ export function createSound() {
           return;
         }
       }
-      if (ctx.state === "suspended") ctx.resume().catch(() => {});
+      if (ctx.state === "suspended" && !held) ctx.resume().catch(() => {});
       if (!unlocked) {
         unlocked = true;
         api.setVolume(volume);

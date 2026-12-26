@@ -15,7 +15,8 @@ public sealed record PlayerPlatforms(IReadOnlyList<string> Platforms, string Las
 /// <summary>
 /// Which apps each player used in the last <see cref="WindowDays"/> days, for the admin Players list (badges and the Web / Mobile / Both
 /// filter). Read from <c>player_platform_days</c> (written by <see cref="ActivityTracker"/>) and kept in memory for up to
-/// <see cref="MaxAge"/>, so the dashboard's 15-second polling costs one grouped query a minute at most.
+/// <see cref="MaxAge"/>, so the dashboard's 15-second polling costs one grouped query a minute at most. Lagos Life accounts only ever play
+/// inside Lagos Life, and no days are recorded for them: their account says it.
 /// </summary>
 public sealed class PlatformIndex
 {
@@ -36,10 +37,6 @@ public sealed class PlatformIndex
         _clock = clock;
         _store = store;
     }
-
-    /// <summary>Lagos Life accounts only ever play inside Lagos Life (days recorded before it was its own platform say "web").</summary>
-    private string PlatformOf(string playerId, string platform) =>
-        _store is not null && _store.Players.TryGetValue(playerId, out var p) && p.IsVatar ? ClientPlatform.LagosLife : platform;
 
     /// <summary>Drops the cached index so the next read rebuilds it (tests; the dashboard just waits up to a minute).</summary>
     public void Invalidate()
@@ -69,8 +66,12 @@ public sealed class PlatformIndex
             .ToList());
         var map = rows.GroupBy(r => r.PlayerId).ToDictionary(
             g => g.Key,
-            g => new PlayerPlatforms(g.Select(r => PlatformOf(r.PlayerId, r.Platform)).Distinct().OrderBy(p => p, StringComparer.Ordinal).ToList(),
-                PlatformOf(g.Key, g.MaxBy(r => r.Last)!.Platform)));
+            g => new PlayerPlatforms(g.Select(r => r.Platform).Distinct().OrderBy(p => p, StringComparer.Ordinal).ToList(), g.MaxBy(r => r.Last)!.Platform));
+        foreach (var lagos in _store?.Players.Values.Where(p => p.IsVatar) ?? [])
+        {
+            map[lagos.Id] = new PlayerPlatforms([ClientPlatform.LagosLife], ClientPlatform.LagosLife);
+        }
+
         lock (_gate)
         {
             _cache = (now, map);

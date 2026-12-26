@@ -399,8 +399,9 @@ public sealed class LeagueSettlementService : BackgroundService
     {
         var league = Leagues.Name(m.Tier);
         var placed = $"You finished #{rank} of {size} in your {league} League group for {m.Week}.";
-        // Outside Lagos Life a top-3 finish pays nothing: say what it would have paid, and where to play for it.
-        var coins = prize > 0 ? $" {prize:N0} Game Coins are yours." : missed > 0 ? $" Play the league from Lagos Life and that finish wins {missed:N0} Game Coins." : "";
+        // Outside Lagos Life a top-3 finish pays nothing: say what it would have paid, and where to play for it (in the only words Vatar
+        // allows us with the name in them: "available in Lagos Life").
+        var coins = prize > 0 ? $" {prize:N0} Game Coins are yours." : missed > 0 ? $" After Round 1 is also available in Lagos Life: there, that finish wins {missed:N0} Game Coins." : "";
         return outcome switch
         {
             "up" => ($"Promoted to {Leagues.Name(newTier)} League!", $"{placed}{coins} The {Leagues.Name(newTier)} League pays bigger prizes."),

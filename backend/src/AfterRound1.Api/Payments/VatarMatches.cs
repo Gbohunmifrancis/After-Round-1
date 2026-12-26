@@ -19,7 +19,8 @@ public sealed record VatarMatchState(
     string? Winner,
     string Mode,
     string? Nonce,
-    long Pot);
+    long Pot,
+    DateTimeOffset? StartedAt = null);
 
 public sealed record VatarMatchPlayer(string PlayerId, string Name);
 
@@ -117,7 +118,7 @@ public sealed partial class VatarMatchClient : IVatarMatchApi
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
             _log.LogWarning(ex, "Vatar GET /matches/{MatchId} failed", matchId);
-            throw new ApiException("VATAR_UNAVAILABLE", "We couldn't reach Lagos Life right now. Try again in a moment.", 503);
+            throw new ApiException("VATAR_UNAVAILABLE", "We couldn't check that match right now. Try again in a moment.", 503);
         }
 
         using (res)
@@ -130,7 +131,7 @@ public sealed partial class VatarMatchClient : IVatarMatchApi
             if (!res.IsSuccessStatusCode)
             {
                 _log.LogWarning("Vatar GET /matches/{MatchId} answered HTTP {Status}", matchId, (int)res.StatusCode);
-                throw new ApiException("VATAR_UNAVAILABLE", "We couldn't reach Lagos Life right now. Try again in a moment.", 503);
+                throw new ApiException("VATAR_UNAVAILABLE", "We couldn't check that match right now. Try again in a moment.", 503);
             }
 
             var b = await res.Content.ReadFromJsonAsync<JsonElement>(ct);
@@ -146,7 +147,8 @@ public sealed partial class VatarMatchClient : IVatarMatchApi
                 Str(b, "winner"),
                 Str(b, "mode") ?? mode,
                 Str(b, "nonce"),
-                Num(b, "pot"));
+                Num(b, "pot"),
+                Num(b, "startedAt") is > 0 and var ms ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null);
         }
     }
 

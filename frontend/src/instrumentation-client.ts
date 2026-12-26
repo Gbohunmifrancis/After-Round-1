@@ -37,14 +37,14 @@ if (typeof globalThis.structuredClone !== "function") {
   (globalThis as { structuredClone?: unknown }).structuredClone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 }
 
-// Crash and error reports to Sentry, only when NEXT_PUBLIC_SENTRY_DSN is set (Vercel). Nothing personal is sent (no IP addresses, no
-// cookies, no session replay: Lagos Life allows no personal data), and performance is sampled lightly.
+// Crash and error reports to Sentry, only when NEXT_PUBLIC_SENTRY_DSN is set. Nothing personal is sent (no IP addresses, no cookies, no
+// session replay), and performance is sampled lightly.
 import * as Sentry from "@sentry/nextjs";
-import { isPlaygama } from "./lib/host";
+import { framed } from "./lib/host";
 
-// Not inside Playgama, whose rules allow no outside analytics or tracking.
+// Not in a frame: the rules of Vatar's worlds and of Playgama allow no tracking or outside analytics of their players.
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
-if (dsn && !isPlaygama()) {
+if (dsn && !framed()) {
   Sentry.init({
     dsn,
     environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT ?? process.env.NEXT_PUBLIC_VERCEL_ENV ?? "development",

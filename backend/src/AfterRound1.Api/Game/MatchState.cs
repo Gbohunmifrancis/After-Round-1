@@ -103,7 +103,7 @@ public sealed class AuctionRecord
     public required string FormulaVersion { get; init; }
     public required double Probability { get; init; }
     public required DateTimeOffset OpenedAt { get; init; }
-    public required DateTimeOffset ClosesAt { get; init; }
+    public required DateTimeOffset ClosesAt { get; set; }
     public List<BidRecord> Bids { get; } = new();
     /// <summary>Hold ids per bidder, so a raise only holds the delta and settlement can capture or release everything.</summary>
     public Dictionary<string, List<string>> HoldsByPlayer { get; } = new();
@@ -120,7 +120,7 @@ public sealed class BotAction
     public required string PlayerId { get; init; }
     public required MatchPhase Phase { get; init; }
     public required int RoundIndex { get; init; }
-    public required DateTimeOffset DueAt { get; init; }
+    public required DateTimeOffset DueAt { get; set; }
 }
 
 public sealed class RoundState
@@ -259,6 +259,9 @@ public sealed class MatchState
 
     /// <summary>The match clock runs out at this time (set when the first round starts, for a ruleset with a time limit).</summary>
     public DateTimeOffset? EndsAt { get; set; }
+
+    /// <summary>The match stands still since this time (<see cref="MatchOrchestrator.PauseAsync"/>); null while it runs.</summary>
+    public DateTimeOffset? PausedAt { get; set; }
 
     /// <summary>The match clock ran out: the leader won, or <see cref="SharedDraw"/> drew and shared the win prize.</summary>
     public bool TimeUp { get; set; }

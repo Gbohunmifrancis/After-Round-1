@@ -6,6 +6,7 @@ import { Icon } from "./Icon";
 import { ApiError, refreshBalance } from "@/lib/api";
 import { gameApi } from "@/lib/game-api";
 import { sfx } from "@/lib/sound";
+import { useInVatar } from "@/lib/vatar";
 import { useIsGuest, useSession } from "@/lib/session";
 import type { PremiumUsername, UsernameCheck } from "@/lib/types";
 
@@ -63,6 +64,8 @@ export function UsernameCard() {
   const balance = useSession((s) => s.balance);
   const setPlayer = useSession((s) => s.setPlayer);
   const guest = useIsGuest();
+  // The server never sells a famous name to a Vatar world's players (UsernameService.OnSaleTo).
+  const premiumNames = useInVatar() ? "game words" : "game words, famous names";
   const [draft, setDraft] = useState("");
   const [premium, setPremium] = useState<PremiumUsername[]>([]);
   const [busy, setBusy] = useState(false);
@@ -132,7 +135,9 @@ export function UsernameCard() {
         <span className="heading ml-2 min-w-0 truncate text-lg">{player.username ? `@${player.username}` : <span className="text-muted">no tag yet</span>}</span>
       </div>
       <p className="mt-1 text-[11px] font-bold text-muted">
-        {guest ? "Guests don't have a username yet: pick one when you sign up. Premium names (game words, famous names) are bought with Game Coins once you have an account." : "Usernames are unique. Change to any free name, or buy a premium one (game words, famous names) with Game Coins."}
+        {guest
+          ? `Guests don't have a username yet: pick one when you sign up. Premium names (${premiumNames}) are bought with Game Coins once you have an account.`
+          : `Usernames are unique. Change to any free name, or buy a premium one (${premiumNames}) with Game Coins.`}
       </p>
       <div className="relative mt-3">
         <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-black text-muted">@</span>

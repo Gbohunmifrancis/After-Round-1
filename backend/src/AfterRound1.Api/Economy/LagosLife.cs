@@ -298,8 +298,8 @@ public sealed class LagosCrownService : BackgroundService
             {
                 _economy.Post(runner.Id, Currency.GameCoins, coins, "lagos_crown_place", "lagos_crown", week.Label, $"lagos-crown:{week.Label}:place{place}:{runner.Id}");
                 var name = _store.Catalog.GetValueOrDefault(LagosLifeEconomy.CrownItemId)?.Name ?? "the crown";
-                _notices.Add(runner.Id, "lagos_crown", place == 2 ? "2nd in Lagos Life!" : "3rd in Lagos Life!",
-                    $"Number {place} on the Lagos Life board for {week.Label}, so close to {name}! {coins:N0} Game Coins are yours. Go again!", LagosLifeEconomy.CrownItemId);
+                _notices.Add(runner.Id, "lagos_crown", place == 2 ? "2nd on the weekly board!" : "3rd on the weekly board!",
+                    $"Number {place} on the board for {week.Label}, so close to {name}! {coins:N0} Game Coins are yours. Go again!", LagosLifeEconomy.CrownItemId);
                 _log.LogInformation("Lagos Life crown {Week}: {Place} place {PlayerId} with {Score} Round Points ({Coins} coins)", week.Label, place, runner.Id, entry.Score, coins);
             }
             catch (Exception ex)
@@ -320,8 +320,8 @@ public sealed class LagosCrownService : BackgroundService
                 _economy.Post(player.Id, Currency.GameCoins, coins, "lagos_crown_prize", "lagos_crown", week, key);
             }
 
-            _notices.Add(player.Id, "lagos_crown", "You won the Lagos Life crown again!",
-                $"Number one in Lagos Life for {week}. You already have {crown.Name}, so {coins:N0} Game Coins are yours instead.", crown.Id);
+            _notices.Add(player.Id, "lagos_crown", "You won the Crown of Lagos again!",
+                $"Number one on the board for {week}. You already have {crown.Name}, so {coins:N0} Game Coins are yours instead.", crown.Id);
             return "coins";
         }
 
@@ -339,7 +339,7 @@ public sealed class LagosCrownService : BackgroundService
                 ItemId = crown.Id,
                 Action = "grant",
                 Source = "lagos_crown",
-                Reason = $"Lagos Life weekly #1 ({week})",
+                Reason = $"Crown of Lagos, weekly #1 ({week})",
                 Actor = "system",
                 IdempotencyKey = key,
                 At = _clock.UtcNow,
@@ -347,7 +347,7 @@ public sealed class LagosCrownService : BackgroundService
             ctx.SaveChanges();
         });
         _notices.Add(player.Id, "lagos_crown", $"You won {crown.Name}!",
-            $"Number one in Lagos Life for {week}. {crown.Name}, the Crown of Lagos, is yours: equip them from the shop's Characters tab.", crown.Id);
+            $"Number one on the board for {week}. {crown.Name}, the Crown of Lagos, is yours: equip them from the shop's Characters tab.", crown.Id);
         return "character";
     }
 

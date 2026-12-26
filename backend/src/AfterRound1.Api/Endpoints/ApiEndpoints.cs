@@ -23,6 +23,7 @@ public sealed record ComputerMatchRequest(string? Difficulty, int? ScoreTarget, 
 public sealed record AddBotRequest(string? Difficulty, string? CharacterId = null);
 public sealed record TargetRequest(int Target, string? ClientActionId);
 public sealed record FingerRequest(int Value, string? ClientActionId);
+public sealed record PauseRequest(bool Paused);
 public sealed record LockRequest(string? ClientActionId);
 public sealed record BidRequest(long Amount, string? ClientActionId);
 public sealed record PurchaseRequest(string ItemId, string? IdempotencyKey);
@@ -162,11 +163,11 @@ public static class ApiEndpoints
         {
             if (!vatar.Enabled)
             {
-                throw new ApiException("VATAR_DISABLED", "Lagos Life isn't connected to After Round 1 yet.", 503);
+                throw new ApiException("VATAR_DISABLED", "After Round 1 isn't connected here yet.", 503);
             }
 
             var identity = await vatar.VerifySessionAsync(req.Session ?? "", http.RequestAborted);
-            var player = accounts.VatarSignIn(identity, ClientInfo.From(http));
+            var player = accounts.VatarSignIn(identity);
             return Results.Ok(Session(http, player, tokens.IssuePair(player, UserAgent(http)), players, economy));
         }).AllowAnonymous().RequireRateLimiting("vatar");
 
@@ -386,6 +387,9 @@ public static class ApiEndpoints
             await orchestrator.LeaveAsync(matchId, user.PlayerId());
             return Results.NoContent();
         }).RequireAuthorization();
+        // The world around the game paused it or lets it go on (docs/vatar.md); the answer says whether this match stands still.
+        api.MapPost("/matches/{matchId}/pause", async (string matchId, PauseRequest req, ClaimsPrincipal user, MatchOrchestrator orchestrator) =>
+            Results.Ok(new { paused = await orchestrator.PauseAsync(matchId, user.PlayerId(), req.Paused) })).RequireAuthorization();
 
         // ---- Shop, leaderboards ---------------------------------------------
         api.MapGet("/shop/catalog", (ClaimsPrincipal user, PlayerService players, ShopService shop) => Results.Ok(shop.Catalog(players.Require(user.PlayerId())))).RequireAuthorization();
@@ -443,8 +447,9 @@ public static class ApiEndpoints
 
         // Lagos Life staked matches (Payments/LagosStakedMatches.cs): whether they're on for this player, and the game of ours that plays
         // a Vatar match once Vatar says it's playing (every seated player's game asks; all get the same one).
+        // 0 is a friendly: Vatar allows a game's matches first and their stakes later.
         api.MapGet("/vatar/stakes", (ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Payments.LagosStakedMatches staked) =>
-            Results.Ok(new { enabled = staked.EnabledFor(players.Require(user.PlayerId())), stakes = new[] { 100, 500, 1_000, 5_000 }, seats = new[] { 2, 3, 4 } })).RequireAuthorization();
+            Results.Ok(new { enabled = staked.EnabledFor(players.Require(user.PlayerId())), stakes = new[] { 0, 100, 500, 1_000, 5_000 }, seats = new[] { 2, 3, 4 } })).RequireAuthorization();
         api.MapPost("/vatar/matches/{vatarMatchId}/play", async (string vatarMatchId, ClaimsPrincipal user, PlayerService players, AfterRound1.Api.Payments.LagosStakedMatches staked, HttpContext http) =>
             Results.Ok(await staked.PlayAsync(players.Require(user.PlayerId()), vatarMatchId, http.RequestAborted))).RequireAuthorization().RequireRateLimiting("create");
 

@@ -79,6 +79,10 @@ public class LagosMissionsAndLeaguesTests : IClassFixture<LagosLeagueFactory>
     }
 
     [Fact]
+    public void No_mission_asks_for_a_win_with_coins_at_stake() =>
+        Assert.DoesNotContain(MissionService.Pool, m => m.Title.Contains("stake", StringComparison.OrdinalIgnoreCase));
+
+    [Fact]
     public async Task Missions_pay_round_points_once_and_all_three_pay_a_few_coins()
     {
         var (c, id) = await LagosAsync("Mission Runner");
@@ -165,7 +169,7 @@ public class LagosMissionsAndLeaguesTests : IClassFixture<LagosLeagueFactory>
         Assert.Equal(20, await Prize(l2));
         Assert.Equal(0, await Prize(l3));
         var notices = await web.GetFromJsonAsync<JsonElement>("/api/v1/me/notices");
-        Assert.Contains(notices.EnumerateArray(), n => n.GetProperty("kind").GetString() == "league" && n.GetProperty("body").GetString()!.Contains("Lagos Life"));
+        Assert.Contains(notices.EnumerateArray(), n => n.GetProperty("kind").GetString() == "league" && n.GetProperty("body").GetString()!.Contains("available in Lagos Life"));
     }
 
     [Fact]
@@ -184,7 +188,7 @@ public class LagosMissionsAndLeaguesTests : IClassFixture<LagosLeagueFactory>
             for (var i = 0; i < 100 && (await Env()).Match.Phase != phase; i++) await Task.Delay(50);
         }
 
-        // A calls 5, the hands make 5: A wins (staked: the slap duel is for coins).
+        // A calls 5, the hands make 5: A wins.
         await WaitPhase("TargetSelection");
         var round = (await Env()).Match.RoundId;
         await a.PostAsJsonAsync($"/api/v1/rounds/{round}/target", new { target = 5 });
@@ -207,7 +211,7 @@ public class LagosMissionsAndLeaguesTests : IClassFixture<LagosLeagueFactory>
         Assert.Equal("Completed", env.Match.Phase);
 
         var view = await a.GetFromJsonAsync<MissionsView>("/api/v1/lagos/missions", Json);
-        var counted = new[] { nameof(MissionKind.PlayPeople), nameof(MissionKind.WinPeople), nameof(MissionKind.WinStaked), nameof(MissionKind.ExactTotal) };
+        var counted = new[] { nameof(MissionKind.PlayPeople), nameof(MissionKind.WinPeople), nameof(MissionKind.ExactTotal) };
         Assert.All(view!.Missions.Where(m => counted.Contains(m.Kind)), m => Assert.True(m.Progress >= 1, $"{m.Id} should have moved"));
         // A mission finished by this match shows on the result.
         foreach (var m in view.Missions.Where(m => m.Done))

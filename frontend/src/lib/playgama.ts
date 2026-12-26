@@ -31,12 +31,6 @@ export const usePlaygama = create<PlaygamaState>(() => ({ status: "off", error: 
 /** Reactive "inside Playgama" for rendering: false on the server and during hydration. */
 export const useInPlaygama = () => usePlaygama((s) => s.status !== "off");
 
-/** Links to other sites: never inside Playgama unless Playgama allows them on this platform (bridge.platform.isExternalLinksAllowed). */
-export const useOutsideLinks = () => {
-  const pg = useInPlaygama();
-  return !pg || !!playgamaBridge()?.platform.isExternalLinksAllowed;
-};
-
 const DEVICE_KEY = "ar1-pg-key";
 
 /** The random key that identifies this player on this device when they aren't signed in to Playgama (kept in Playgama's storage). */

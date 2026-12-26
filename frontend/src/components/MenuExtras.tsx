@@ -7,7 +7,8 @@ import { Modal } from "./Modal";
 import { gameApi } from "@/lib/game-api";
 import { sfx } from "@/lib/sound";
 import { useInVatar } from "@/lib/vatar";
-import { useInPlaygama, useOutsideLinks } from "@/lib/playgama";
+import { useOutsideLinks } from "@/lib/hosted";
+import { useInPlaygama } from "@/lib/playgama";
 
 /** The developer's site (Credits). */
 export const DEVELOPER_URL = "https://dev-francis.tech/";

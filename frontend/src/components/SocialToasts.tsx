@@ -4,9 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
 import { Avatar } from "./Avatar";
+import { toAnnounce, type ArrivalsPayload } from "@/lib/arrivals";
 import type { FriendEventPayload } from "@/lib/game-api";
 import { useLobbyEvents, type LobbyTopic } from "@/lib/realtime";
-import { usePrefs } from "@/lib/session";
+import { usePrefs, useSession } from "@/lib/session";
 import { sfx } from "@/lib/sound";
 
 interface Toast {
@@ -16,11 +17,6 @@ interface Toast {
   /** Arrivals: how many more people came online with them. */
   more?: number;
   others?: string[];
-}
-
-interface ArrivalsPayload {
-  players: FriendEventPayload[];
-  more: number;
 }
 
 const TEXT: Record<Toast["kind"], (t: Toast) => string> = {
@@ -62,7 +58,7 @@ export function SocialToasts() {
       if (type === "PlayersOnline") {
         const batch = payload as ArrivalsPayload;
         const now = Date.now();
-        const people = batch.players.filter((p) => now - (friendSeen.current.get(p.playerId) ?? 0) > 15_000);
+        const people = toAnnounce(batch, useSession.getState().player?.id, (id) => now - (friendSeen.current.get(id) ?? 0) <= 15_000);
         if (people.length === 0) return;
         show({ kind: "arrival", p: people[0], others: people.slice(1).map((p) => p.displayName), more: batch.more }, 4200);
         return;

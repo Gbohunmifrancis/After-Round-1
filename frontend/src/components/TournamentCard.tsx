@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Coin } from "@/components/Coin";
-import { LL, LL_PANEL, LagosLifeBand, LagosLifeMark, timeLeft } from "@/components/LagosLifeBrand";
+import { CROWN, CROWN_PANEL, CrownMark, KenteBand, timeLeft } from "@/components/CrownBrand";
 import { gameApi } from "@/lib/game-api";
 import { fmtInt } from "@/lib/format";
 import type { TournamentView } from "@/lib/types";
@@ -36,22 +36,22 @@ export function TournamentCard() {
         ? "Finished · see who won"
         : `Starts in ${timeLeft(t.startsAt, now)}`;
   return (
-    <Link href="/tournament" className="relative mt-4 block overflow-hidden rounded-3xl" style={LL_PANEL} data-sfx="open">
-      <LagosLifeBand />
+    <Link href="/tournament" className="relative mt-4 block overflow-hidden rounded-3xl" style={CROWN_PANEL} data-sfx="open">
+      <KenteBand />
       <div className="flex items-center gap-3 p-3">
         <span className="text-3xl" aria-hidden>
           🏆
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <LagosLifeMark size={14} />
-            <span className="truncate text-[13px] font-black" style={{ color: LL.gold }}>
+            <CrownMark size={14} />
+            <span className="truncate text-[13px] font-black" style={{ color: CROWN.gold }}>
               {t.name}
             </span>
           </div>
           <div className={`text-[11px] font-black ${t.phase === "running" ? "text-green-glow" : "text-cream/80"}`}>{line}</div>
           <div className="flex items-center gap-1 text-[11px] font-bold text-muted">
-            {t.entrants} in · pot <Coin size="sm" /> {fmtInt(t.pot)}
+            {t.entrants} in · prizes <Coin size="sm" /> {fmtInt(t.pot)}
             {t.prizeCharacter ? ` · winner gets ${t.prizeCharacter.name}` : ""}
           </div>
         </div>

@@ -216,11 +216,11 @@ export default function HomePage() {
       {/* A one-time "New!" card for a feature that just shipped (today: chat at the table). */}
       <WhatsNew />
       {/* Hero with live 3D backdrop */}
-      {/* Shorter on short screens and inside Lagos Life's frame, so Play Now is always above the bottom bar on first view. */}
-      <section className={`relative -mx-4 overflow-hidden ${vatar ? "h-[104px]" : "h-[min(330px,36dvh)]"}`}>
+      {/* Shorter on short screens and inside a Vatar world's frame, so Play Now and today's row are above the bottom bar on first view. */}
+      <section className={`relative -mx-4 overflow-hidden ${vatar ? "h-[min(190px,25dvh)]" : "h-[min(330px,36dvh)]"}`}>
         {/* Lite mode: no 3D backdrop (its engine is never downloaded); otherwise it loads once the page is idle. */}
         {!lite && idle && <LobbyScene className="absolute inset-0" reducedMotion={reduced} board={false} hands={4} />}
-        <Spotlight />
+        <Spotlight low={vatar} />
         <div className="absolute left-2 top-4">
           <Logo size="md" />
         </div>

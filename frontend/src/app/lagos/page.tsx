@@ -1,45 +1,48 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { LL, LagosLifeMark } from "@/components/LagosLifeBrand";
+import { useEffect, useState } from "react";
 import { Logo } from "@/components/Logo";
-import { enterVatar, startVatar, useVatar } from "@/lib/vatar";
+import { framed } from "@/lib/host";
+import { OPEN_THERE, startVatar, useVatar } from "@/lib/vatar";
 
 /**
- * The game's address in Lagos Life (register https://afterround1.tech/lagos in the Vatar dashboard). Turns on Lagos Life mode, signs in
- * with the player's Lagos Life identity, then opens the home screen. Outside Lagos Life's frame it says where to open the game instead.
+ * The game's address for Vatar's worlds (https://afterround1.tech/lagos in their dashboard): signs in with the player the world names,
+ * then opens the home screen. The loading screen stays up until then (components/Splash.tsx), so this page only shows when that takes
+ * long, when it fails, or when someone opens the address outside a world. In the world's look, dark or light (globals.css, .world-look).
  */
 export default function LagosEntry() {
   const router = useRouter();
-  const status = useVatar((s) => s.status);
   const error = useVatar((s) => s.error);
+  const [outside, setOutside] = useState(false);
 
   useEffect(() => {
-    if (window.self === window.top) {
-      useVatar.setState({ status: "error", error: "Open After Round 1 from the Games app in Lagos Life." });
+    if (!framed()) {
+      queueMicrotask(() => setOutside(true));
       return;
     }
-    enterVatar();
     startVatar()
       .then(() => router.replace("/"))
       .catch(() => undefined);
   }, [router]);
 
   return (
-    <main className="adire flex min-h-dvh flex-col items-center justify-center gap-6 px-6 text-center">
-      <Logo />
-      <div className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.2em]" style={{ color: LL.mint }}>
-        <span className="text-cream/50">on</span> <LagosLifeMark size={22} /> Lagos Life
-      </div>
-      {status === "error" ? (
+    <main className="adire world-look flex min-h-dvh flex-col items-center justify-center gap-6 px-6 text-center">
+      <span className="plaque">
+        <Logo />
+      </span>
+      {outside || error ? (
         <>
-          <p className="max-w-xs text-sm font-bold text-cream/90" role="alert">
-            {error}
+          <p className="max-w-xs text-sm font-bold text-cream" role={error ? "alert" : undefined}>
+            {error ?? OPEN_THERE}
           </p>
-          {typeof window !== "undefined" && window.self !== window.top && (
+          {error ? (
             <button className="btn3d" onClick={() => window.location.reload()} data-sfx="open">
               Try again
+            </button>
+          ) : (
+            <button className="btn3d" onClick={() => router.replace("/")} data-sfx="open">
+              Play on this website
             </button>
           )}
         </>

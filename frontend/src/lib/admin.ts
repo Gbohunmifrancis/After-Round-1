@@ -404,13 +404,12 @@ export interface AdminTournament {
   opensAt: string;
   startsAt: string;
   endsAt: string;
-  entryFee: number;
   minPlayers: number;
   prizeCharacterId?: string | null;
   entrants: number;
+  /** The prize the top three share: bonusPrize, and what was paid in when entry still cost coins. */
   pot: number;
   cancelReason?: string | null;
-  /** Coins the organisers add on top of the entry fees (part of the pot). */
   bonusPrize: number;
 }
 
@@ -419,7 +418,6 @@ export interface TournamentDaily {
   enabled: boolean;
   startLagos: string;
   minutes: number;
-  entryFee: number;
   prizeCharacterId?: string | null;
   minPlayers: number;
   bonusPrize: number;
@@ -439,9 +437,9 @@ export const admin = {
   setTournamentDaily: (body: TournamentDaily) => request<TournamentDaily>("/tournaments/daily", json("PUT", body)),
   gbedu: () => request<GbeduSettings>("/gbedu"),
   setGbedu: (body: GbeduSettings) => request<GbeduSettings>("/gbedu", json("PUT", body)),
-  updateTournament: (id: string, body: { name?: string; prizeCharacterId?: string; entryFee?: number; minutes?: number; minPlayers?: number; bonusPrize?: number; startsAt?: string }) =>
+  updateTournament: (id: string, body: { name?: string; prizeCharacterId?: string; minutes?: number; minPlayers?: number; bonusPrize?: number; startsAt?: string }) =>
     request<AdminTournament>(`/tournaments/${encodeURIComponent(id)}`, json("PUT", body)),
-  createTournament: (body: { name: string; startsAt: string; minutes: number; entryFee: number; prizeCharacterId?: string | null; minPlayers: number; bonusPrize: number }) =>
+  createTournament: (body: { name: string; startsAt: string; minutes: number; prizeCharacterId?: string | null; minPlayers: number; bonusPrize: number }) =>
     request<AdminTournament>("/tournaments", json("POST", body)),
   cancelTournament: (id: string, reason: string) => request<AdminTournament[]>(`/tournaments/${encodeURIComponent(id)}/cancel`, json("POST", { reason })),
   errors: (source: string, period: string, lagos: boolean) => request<ErrorsView>(`/errors${qs({ source, period, lagos: lagos || undefined })}`),

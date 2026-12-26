@@ -192,9 +192,9 @@ public static class GameContentEndpoints
         // ---- Usernames ----------------------------------------------------------------------
         api.MapGet("/usernames/check", (string? username, ClaimsPrincipal user, UsernameService usernames) =>
             Results.Ok(usernames.Check(username, AuthClaims.PlayerId(user)))).AllowAnonymous();
-        api.MapGet("/usernames/premium", (string? q, int? take, InMemoryStore store) =>
+        api.MapGet("/usernames/premium", (string? q, int? take, ClaimsPrincipal user, UsernameService usernames, InMemoryStore store) =>
             Results.Ok(store.ReservedUsernames.Values
-                .Where(r => r.Class != UsernameClass.System && r.ForSale && r.OwnerPlayerId is null && (string.IsNullOrWhiteSpace(q) || r.Name.Contains(q.Trim(), StringComparison.OrdinalIgnoreCase)))
+                .Where(r => usernames.OnSaleTo(r, AuthClaims.PlayerId(user)) && r.OwnerPlayerId is null && (string.IsNullOrWhiteSpace(q) || r.Name.Contains(q.Trim(), StringComparison.OrdinalIgnoreCase)))
                 .OrderBy(r => r.Class).ThenBy(r => r.Name).Take(Math.Clamp(take ?? 60, 1, 200))
                 .Select(r => new { r.Name, Class = r.Class.ToString(), r.PriceGameCoins }))).AllowAnonymous();
         api.MapPost("/usernames/premium", (PremiumUsernameRequest req, ClaimsPrincipal user, PlayerService players, UsernameService usernames, AccountSecurity security) =>

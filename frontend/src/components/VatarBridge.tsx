@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect } from "react";
+import { VATAR_ENTRY } from "@/lib/host";
 import { inVatar, startVatar } from "@/lib/vatar";
 
 /**
- * In Lagos Life mode (lib/vatar.ts), signs in through Lagos Life on every page load in the frame: the site root or any other page the
- * Vatar dashboard's game address points at, and reloads. The /lagos entry page starts it itself.
+ * Inside a Vatar world (lib/vatar.ts), signs in there on every page load in the frame: the site root or any other page the dashboard's
+ * game address points at, and reloads. The game's address for them (app/lagos/page.tsx) starts it itself.
  */
 export function VatarBridge() {
   useEffect(() => {
-    if (inVatar() && !window.location.pathname.startsWith("/lagos")) startVatar().catch(() => undefined);
+    if (inVatar() && !window.location.pathname.startsWith(VATAR_ENTRY)) startVatar().catch(() => undefined);
   }, []);
   return null;
 }

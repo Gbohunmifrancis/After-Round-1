@@ -6,6 +6,7 @@ using AfterRound1.Api.Infrastructure;
 using AfterRound1.Api.Payments;
 using AfterRound1.Api.Persistence;
 using AfterRound1.Rules;
+using AfterRound1.Rules.Bots;
 using Microsoft.EntityFrameworkCore;
 
 namespace AfterRound1.Api.Persistence
@@ -73,21 +74,29 @@ namespace AfterRound1.Api.Payments
         private readonly IVatarMatchApi _api;
         private readonly InMemoryStore _store;
         private readonly MatchOrchestrator _orchestrator;
+        private readonly PlayerService _players;
         private readonly Db _db;
         private readonly ISystemClock _clock;
         private readonly ILogger<LagosStakedMatches> _log;
         private readonly ConcurrentDictionary<string, SemaphoreSlim> _starting = new();
         private readonly ConcurrentDictionary<string, SemaphoreSlim> _settling = new();
 
-        public LagosStakedMatches(IVatarMatchApi api, InMemoryStore store, MatchOrchestrator orchestrator, Db db, ISystemClock clock, ILogger<LagosStakedMatches> log)
+        public LagosStakedMatches(IVatarMatchApi api, InMemoryStore store, MatchOrchestrator orchestrator, PlayerService players, Db db, ISystemClock clock, ILogger<LagosStakedMatches> log)
         {
             _api = api;
             _store = store;
             _orchestrator = orchestrator;
+            _players = players;
             _db = db;
             _clock = clock;
             _log = log;
         }
+
+        /// <summary>
+        /// In the sandbox, Vatar's test bot can take a seat, and it never opens our game: this long after the start the computer plays
+        /// for whoever hasn't. Never in a live match, where a real player's game money is at stake.
+        /// </summary>
+        public static readonly TimeSpan TestBotGrace = TimeSpan.FromSeconds(8);
 
         /// <summary>First to this many round wins in a 1v1; 3–4 players play an elimination table.</summary>
         public const int OneVsOneTarget = 3;
@@ -102,7 +111,7 @@ namespace AfterRound1.Api.Payments
         {
             if (caller.VatarId is not { } key || caller.IsBot)
             {
-                throw ApiException.Forbidden("Staked matches are played inside Lagos Life.");
+                throw ApiException.Forbidden("Staked matches aren't open to this account.");
             }
 
             var (mode, vatarPlayerId) = VatarMode.Split(key);
@@ -149,19 +158,20 @@ namespace AfterRound1.Api.Payments
                 if (string.IsNullOrEmpty(match.Nonce) || match.Players.Count is < 2 or > 4)
                 {
                     _log.LogError("Lagos Life match {MatchId} has no nonce or {Count} players: not played", vatarMatchId, match.Players.Count);
-                    throw new ApiException("LAGOS_MATCH_UNPLAYABLE", "Lagos Life sent a match we can't play. Every stake comes back when it times out.", 409);
+                    throw new ApiException("LAGOS_MATCH_UNPLAYABLE", "We can't play that match. Every stake comes back when it times out.", 409);
                 }
 
                 // Everyone seated must have opened the game once (that's how their Lagos Life player gets an account here).
                 var seated = new List<Player>();
                 foreach (var p in match.Players)
                 {
-                    if (_store.PlayerByVatarId(VatarMode.Key(mode, p.PlayerId)) is not { } account)
+                    var account = _store.PlayerByVatarId(VatarMode.Key(mode, p.PlayerId));
+                    if (account is null && mode == VatarMode.Test && _clock.UtcNow - match.StartedAt >= TestBotGrace)
                     {
-                        throw new ApiException("LAGOS_PLAYER_NOT_READY", $"Waiting for {p.Name} to open the game.", 409);
+                        account = _players.CreateBot(0, BotDifficulty.Chill, seated.Where(s => s.IsBot).Select(s => s.CharacterId!).ToHashSet());
                     }
 
-                    seated.Add(account);
+                    seated.Add(account ?? throw new ApiException("LAGOS_PLAYER_NOT_READY", $"Waiting for {p.Name} to open the game.", 409));
                 }
 
                 var ruleset = seated.Count == 2

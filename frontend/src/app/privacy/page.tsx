@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Shell, TopBar } from "@/components/Shell";
 import { CookieSettingsButton } from "@/components/CookieConsent";
+import { Hosted } from "@/components/Hosted";
+import { OutsideLink } from "@/components/OutsideLink";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -11,12 +13,32 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+/** Players of a world read this first (it stands above the rest there), everybody else after what we keep on our own site. */
+function FromAWorld() {
+  return (
+    <Section title="Playing from a world’s Games app">
+      <p>After Round 1 is also available in Lagos Life. There the game knows less about you:</p>
+      <ul className="list-disc space-y-1 pl-5">
+        <li>
+          We get a made-up player id, your display name and, if you have one, your picture. No email address, no password and no phone number, and we can&apos;t tell from them who you are.
+        </li>
+        <li>We keep your game (matches, points, coins, items) under that id. We don&apos;t keep your IP address, your device or a fingerprint of it.</li>
+        <li>No ads, no tracking and no crash reports.</li>
+        <li>You pay on that world&apos;s own sheet. We only learn which coin pack was paid for, so that we can give you the coins.</li>
+        <li>We use all this only to run the game for you. Other players see your name, your picture and how you rank. Nobody else gets any of it, and we delete it when you ask us to.</li>
+      </ul>
+    </Section>
+  );
+}
+
 export default function PrivacyPage() {
   return (
     <Shell nav={false} publicPage>
       <TopBar title="Privacy" back="/login" />
       <article className="panel space-y-5 p-5 text-sm leading-relaxed text-cream/90">
         <p>This policy explains what After Round 1 keeps about you, why, and what you can do about it.</p>
+
+        <Hosted there={<FromAWorld />} />
 
         <Section title="What we keep">
           <ul className="list-disc space-y-1 pl-5">
@@ -45,6 +67,10 @@ export default function PrivacyPage() {
             </li>
           </ul>
         </Section>
+
+        <Hosted>
+          <FromAWorld />
+        </Hosted>
 
         <Section title="How we use it">
           <ul className="list-disc space-y-1 pl-5">
@@ -96,24 +122,16 @@ export default function PrivacyPage() {
               Unless you turn on <b>Personalised ads</b> in your cookie choices, we ask Google for non-personalised ads only, which are chosen from the page and your general location rather than
               your browsing history. Google may still use cookies to limit how often you see an ad and to fight fraud.
             </li>
-            <li>No ad code loads until you have made your cookie choice. Inside the Android app and Lagos Life there are no ads at all.</li>
+            <li>No ad code loads until you have made your cookie choice. Inside the Android app there are no ads at all.</li>
             <li>
               You can opt out of personalised advertising at{" "}
-              <a href="https://adssettings.google.com" className="font-bold text-green-glow underline" target="_blank" rel="noreferrer">
-                Google Ads Settings
-              </a>{" "}
+              <OutsideLink href="https://adssettings.google.com">Google Ads Settings</OutsideLink>{" "}
               or opt out of some third-party vendors&apos; cookies at{" "}
-              <a href="https://www.aboutads.info/choices" className="font-bold text-green-glow underline" target="_blank" rel="noreferrer">
-                aboutads.info
-              </a>
-              .
+              <OutsideLink href="https://www.aboutads.info/choices">aboutads.info</OutsideLink>.
             </li>
             <li>
               Learn{" "}
-              <a href="https://www.google.com/policies/privacy/partners/" className="font-bold text-green-glow underline" target="_blank" rel="noreferrer">
-                how Google uses data when you use our partners&apos; sites or apps
-              </a>
-              .
+              <OutsideLink href="https://www.google.com/policies/privacy/partners/">how Google uses data when you use our partners&apos; sites or apps</OutsideLink>.
             </li>
             <li>We never send Google your name, email, username or anything else that identifies you.</li>
           </ul>

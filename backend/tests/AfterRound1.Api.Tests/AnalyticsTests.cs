@@ -73,20 +73,35 @@ public class AnalyticsTests : IClassFixture<AnalyticsFactory>
         S<AnalyticsReportService>().Report(DateOnly.FromDateTime(from.DateTime), DateOnly.FromDateTime(to.DateTime), admins, fresh: true);
 
 
+    /// <summary>Vatar forbids tracking its players: they are counted from the matches they finished, and no log of their days, sittings or devices is kept.</summary>
     [Fact]
-    public void Lagos_Life_players_are_their_own_platform_never_web()
+    public void Lagos_Life_players_are_their_own_platform_counted_from_their_matches_alone()
     {
         var clock = _factory.Clock;
         clock.Fixed = Lagos(2034, 3, 7, 10);
         var lagos = S<AccountService>().VatarSignIn(new AfterRound1.Api.Payments.VatarPlayer($"t_{Guid.NewGuid():N}"[..14], "Lagos Analyst", "test"));
         var web = Account("Web Analyst");
         var tracker = S<ActivityTracker>();
-        // What the requests say ("web" from the browser in Lagos Life's frame, as recorded before Lagos Life was its own platform).
-        tracker.SeenOn(lagos.Id, ClientPlatform.Web);
-        tracker.PlayedOn("m-lagos", lagos.Id, ClientPlatform.Web);
+        // A sitting of the Lagos Life player's, with one finished match.
+        S<PresenceService>().Connected(lagos.Id);
+        S<PlayerRepository>().Touch(lagos);
+        tracker.SeenOn(lagos.Id, ClientPlatform.LagosLife);
+        tracker.PlayedOn("m-lagos", lagos.Id, ClientPlatform.LagosLife);
+        S<PresenceService>().Disconnected(lagos.Id);
+        S<Db>().Tx(ctx =>
+        {
+            ctx.Matches.Add(new MatchRecord
+            {
+                Id = "m-lagos", RulesetId = "test", Mode = "OneVsOne", Phase = "Completed", Outcome = "Won",
+                PlayersJson = "[]", ResultJson = "{}", RoundsJson = "[]", DuelsJson = "[]", CreatedAt = clock.UtcNow, EndedAt = clock.UtcNow,
+            });
+            ctx.MatchParticipants.Add(new MatchParticipant { MatchId = "m-lagos", PlayerId = lagos.Id, DisplayName = lagos.DisplayName, Won = true, EndedAt = clock.UtcNow });
+        });
         tracker.PlayedOn("m-web", web.Id, ClientPlatform.Web);
         tracker.FlushPlatforms();
         Flush();
+        Assert.Equal(0, S<Db>().Read(ctx => ctx.ActivityDays.Count(d => d.PlayerId == lagos.Id) + ctx.Sessions.Count(s => s.PlayerId == lagos.Id)
+            + ctx.PlatformDays.Count(d => d.PlayerId == lagos.Id) + ctx.MatchPlatforms.Count(m => m.PlayerId == lagos.Id)));
 
         var r = Report(Lagos(2034, 3, 7), Lagos(2034, 3, 7));
         var lagosTotal = r.Platforms.Totals.Single(t => t.Platform == ClientPlatform.LagosLife);
@@ -95,6 +110,8 @@ public class AnalyticsTests : IClassFixture<AnalyticsFactory>
         Assert.Equal((1, 1, 1), (webTotal.Active, webTotal.Played, webTotal.Matches));
         Assert.Equal((1L, 1L, 0L), (r.Platforms.LagosLife, r.Platforms.WebOnly, r.Platforms.Both));
         Assert.Equal((1L, 1L), (r.Kpis.NewLagosLife, r.Kpis.ActiveLagosLife));
+        Assert.Equal((2L, 2L), (r.Kpis.ActiveUsers, r.Active.Single().Dau));
+        Assert.Equal(1, r.TopPlayers.Single(t => t.PlayerId == lagos.Id).ActiveDays);
         Assert.Equal(1, r.Signups.Single().LagosLife);
         Assert.Equal(2, r.Signups.Single().Accounts);
 

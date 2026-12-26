@@ -2,31 +2,35 @@
 
 import { create } from "zustand";
 import { api, vatarSignIn } from "./api";
+import { framed } from "./host";
+import { ApiError } from "./http";
 import { useSession } from "./session";
 import { sound } from "./sound";
-import { isPlaygama } from "./host";
+
+export { inVatar } from "./host";
 
 /**
- * Lagos Life (the first Vatar world) shows this site in a locked-down frame in its Games app (https://lagoslife.app/developers/docs).
- * The game is opened at /lagos, which turns on "Lagos Life mode" for the rest of the visit (sessionStorage, so it survives reloads in
- * the frame but never leaks into a normal visit). In that mode:
- * - Vatar's SDK gives the player's identity on every frame load: the stored session is kept when it belongs to that same Lagos Life
- *   player, otherwise it signs in (POST /auth/vatar), so two people sharing a phone never see each other's account. No sign-in,
- *   sign-out or account screens of ours.
- * - Coin packs are Lagos Life's own list, paid through Vatar's pay sheet; the server checks and credits each purchase (claims are safe
- *   to repeat), including ones paid while the game was closed (Vatar.purchases() on start, Vatar.onPurchase while open).
- * - Total Round Points go to the Lagos Life leaderboard (Vatar.submitScore: one per 20 s, the latest value wins).
- * - No ads, cookie banner, app install prompts or coin stakes (the server makes every duel with a Lagos Life player practice).
- * - Vatar's pause (backgrounded, pay sheet open) silences the game's audio.
+ * Vatar's worlds (Lagos Life first) show this site in a locked-down frame in their Games app. Their rules, and how the game keeps each
+ * of them: docs/vatar.md. The frame opens the game at /lagos; lib/host.ts (inVatar) says whether this page is in one. There:
+ * - Vatar's SDK gives the player's identity on every frame load: the stored session is kept when it belongs to that same player,
+ *   otherwise it signs in (POST /auth/vatar), so two people sharing a phone never see each other's account. No sign-in, sign-out or
+ *   account screens of ours, and no device id, fingerprint or crash reports.
+ * - Coin packs are a list of their own, paid through Vatar's pay sheet; the server checks and credits each purchase (claims are safe to
+ *   repeat), including ones paid while the game was closed (Vatar.purchases() on start, Vatar.onPurchase while open).
+ * - Total Round Points go to the world's leaderboard (Vatar.submitScore: one per 20 s, the latest value wins).
+ * - No ads, cookie banner, app install prompts, links to other sites, sharing or stakes in our coins (the server makes every duel with
+ *   one of these players practice). The frame allows no new windows, clipboard or fullscreen either.
+ * - Vatar's pause (backgrounded, pay sheet open) silences the game and stops everything that moves.
+ * - The world's name may be used in one way only, "Available in Lagos Life": no text for players says it otherwise (tests/names.test.mjs).
  */
 
+/** Always from them, never a copy of ours. */
 export const VATAR_SDK = "https://lagoslife.app/sdk/vatar-games-v1.js";
-const FLAG = "ar1-vatar";
 
 type VatarPurchase = { purchaseId: string; productId: string };
 
 interface VatarSdk {
-  init(): Promise<{ player: { id: string; name: string; avatar: string | null }; session: string; mode: "test" | "live" }>;
+  init(): Promise<{ player: { id: string; name: string; avatar: string | null }; session: string; mode: "test" | "live"; theme?: string }>;
   session(): Promise<{ session: string; exp: number }>;
   purchase(productId: string): Promise<VatarPurchase>;
   onPurchase(fn: (p: VatarPurchase) => void): () => void;
@@ -34,11 +38,12 @@ interface VatarSdk {
   submitScore(n: number): Promise<{ best: number; accepted: boolean }>;
   onPause(fn: () => void): () => void;
   onResume(fn: () => void): () => void;
+  onTheme?(fn: (theme: string) => void): () => void;
   /** Staked matches (missing on an SDK without them). */
   match?: VatarMatchApi;
 }
 
-/** A Lagos Life match (Vatar.match): the world holds the stakes; our server plays it and posts the result. */
+/** A match of the world's (Vatar.match): it holds the stakes; our server plays it and posts the result. */
 export interface VatarMatch {
   id: string;
   code: string;
@@ -67,6 +72,12 @@ export async function vatarMatches(): Promise<VatarMatchApi> {
   return sdk.match;
 }
 
+/**
+ * No matches here: not switched on in this world, or not allowed for this game yet. The world says not_available then, but its script
+ * passes on only the codes it knows, and that one arrives as "error".
+ */
+export const matchesClosed = (e: unknown): boolean => ["not_available", "not_multiplayer", "off", "error"].includes(vatarCode(e) ?? "");
+
 /** Plain words for Vatar.match's error codes. */
 export function matchErrorMessage(e: unknown): string | null {
   switch (vatarCode(e)) {
@@ -74,9 +85,9 @@ export function matchErrorMessage(e: unknown): string | null {
       return null;
     case "not_available":
     case "not_multiplayer":
-      return "Staked matches aren't switched on for this game yet.";
+      return "Matches aren't switched on for this game yet.";
     case "friendly_only":
-      return "Only friendly matches for now: stakes aren't switched on yet.";
+      return "Only friendlies for now: stakes aren't switched on yet. Nothing was staked.";
     case "limit":
       return "That's over a stake or daily limit. Try a smaller stake, or another opponent.";
     case "not_found":
@@ -84,83 +95,27 @@ export function matchErrorMessage(e: unknown): string | null {
     case "not_open":
       return "That match is full, has started or is over.";
     case "busy":
-      return "Finish what's open in Lagos Life first.";
+      return "Something is still open. Finish or close it first.";
     case "rate_limited":
       return "Too fast. Wait a few seconds and try again.";
     default:
-      return e instanceof Error && e.message ? e.message : "Lagos Life couldn't start the match. Try again.";
+      return message(e, "Couldn't start the match. Try again.");
   }
 }
 
 /** An SDK error: Vatar puts a code on it (cancelled, payment_failed, not_framed, too_soon, …). */
 export const vatarCode = (e: unknown): string | undefined => (e as { code?: string } | null)?.code;
 
-let memoryFlag = false;
-
-function framed(): boolean {
-  try {
-    return window.self !== window.top;
-  } catch {
-    // A cross-origin parent can make the comparison throw: that is a frame too.
-    return true;
-  }
-}
-
-/** The sites that frame the game (same list as frame-ancestors in next.config.ts). */
-const VATAR_WORLDS = ["https://lagoslife.app", "https://www.lagoslife.app", "https://naijalife.app", "https://www.naijalife.app", "https://lagoslife.eliysites.com"];
-
-/**
- * Framed by a Vatar world, whatever page the frame opened (the game address in the Vatar dashboard may be the site root rather than
- * /lagos): the frame's ancestors where the browser lists them (Chrome, Safari), else the referrer of the first load (Firefox).
- */
-function framedByVatar(): boolean {
-  try {
-    const ancestors = (window.location as Location & { ancestorOrigins?: DOMStringList }).ancestorOrigins;
-    if (ancestors && ancestors.length > 0) return Array.from(ancestors).some((o) => VATAR_WORLDS.includes(o));
-    return !!document.referrer && VATAR_WORLDS.includes(new URL(document.referrer).origin);
-  } catch {
-    return false;
-  }
-}
-
-/** True in Lagos Life mode: inside a Vatar world's frame (opened through /lagos, or any page of the site). */
-export function inVatar(): boolean {
-  if (typeof window === "undefined" || !framed() || isPlaygama()) return false;
-  if (memoryFlag) return true;
-  try {
-    if (sessionStorage.getItem(FLAG) !== null) return true;
-  } catch {
-    // Storage blocked: fall back to who framed us.
-  }
-  if (framedByVatar()) {
-    memoryFlag = true;
-    return true;
-  }
-  return false;
-}
-
-function markVatar(mode: string) {
-  memoryFlag = true;
-  try {
-    sessionStorage.setItem(FLAG, mode);
-  } catch {
-    // Storage blocked in the frame: the in-memory flag covers this page load.
-  }
-}
-
-/** Turns Lagos Life mode on before the SDK has answered (the /lagos entry page), so the rest of the app waits for it. */
-export function enterVatar() {
-  markVatar("pending");
-}
-
 interface VatarState {
+  /** Where the sign-in through Vatar is: Shell holds pages until it is ready. */
   status: "off" | "starting" | "ready" | "error";
   mode: "test" | "live" | null;
   error: string | null;
+  /** The world has paused the game (its onPause, until onResume). */
+  paused: boolean;
 }
 
-/** Where the Lagos Life sign-in is: Shell holds pages until it is ready. */
-export const useVatar = create<VatarState>(() => ({ status: "off", mode: null, error: null }));
+export const useVatar = create<VatarState>(() => ({ status: "off", mode: null, error: null, paused: false }));
 
 /** Reactive inVatar() for rendering: false on the server and during hydration. */
 export function useInVatar(): boolean {
@@ -177,8 +132,9 @@ function loadSdk(): Promise<VatarSdk> {
     const s = document.createElement("script");
     s.src = VATAR_SDK;
     s.async = true;
-    s.onload = () => (w.Vatar ? resolve(w.Vatar) : reject(new Error("Lagos Life didn't load.")));
-    s.onerror = () => reject(new Error("Couldn't reach Lagos Life. Check your connection and open the game again."));
+    const failed = () => reject(new Error("Couldn't connect. Check your connection and open the game again."));
+    s.onload = () => (w.Vatar ? resolve(w.Vatar) : failed());
+    s.onerror = failed;
     document.head.appendChild(s);
   }).catch((e) => {
     sdkPromise = null;
@@ -187,23 +143,60 @@ function loadSdk(): Promise<VatarSdk> {
   return sdkPromise;
 }
 
-const message = (e: unknown, fallback: string) =>
-  vatarCode(e) === "not_framed" ? "Open After Round 1 from the Games app in Lagos Life." : e instanceof Error && e.message ? e.message : fallback;
+/** Outside a world's frame, at the address for it (app/lagos/page.tsx, app/tournament/page.tsx). */
+export const OPEN_THERE = "After Round 1 is also available in Lagos Life. Open it there, from the Games app.";
+
+const NO_ANSWER = "This world isn't answering. Check your connection, then try again.";
+const TROUBLE: Record<string, string> = {
+  timeout: NO_ANSWER,
+  not_framed: NO_ANSWER,
+  signed_out: "Sign in to this world first, then open the game again.",
+  off: "The games here are closed right now. Try again later.",
+  rate_limited: "Too fast. Wait a few seconds and try again.",
+};
+
+/**
+ * What the player reads. The message of an error from Vatar's script is only "Vatar: " and its code, so those get words of ours; errors
+ * of our own keep theirs. The script says not_framed for two things: no world around us, or one that didn't answer within ten seconds.
+ */
+function message(e: unknown, fallback: string): string {
+  const code = vatarCode(e);
+  if (code === "not_framed" && !framed()) return OPEN_THERE;
+  if (code && !(e instanceof ApiError)) return TROUBLE[code] ?? fallback;
+  return e instanceof Error && e.message ? e.message : fallback;
+}
 
 let starting: Promise<void> | null = null;
 let wired = false;
 
+/** The world's look, dark or light, for the screens between it and the game (globals.css, .world-look). */
+function wear(theme: string | undefined) {
+  if (theme === "dark" || theme === "light") document.documentElement.dataset.world = theme;
+}
+
 /**
- * Signs in through Lagos Life (single flight): load the SDK, Vatar.init(), POST /auth/vatar. Then, once per page load: pause/resume,
- * purchase listeners, recovery of paid-but-undelivered purchases, and leaderboard updates.
+ * The phone went to the background or the pay sheet opened: silence, and everything that moves stands still (globals.css, lib/idle.ts).
+ * The clocks follow `paused`: the match's own on the server (lib/realtime.ts) and the slap duel's (components/SlapDuel.tsx).
+ */
+function pause(on: boolean) {
+  useVatar.setState({ paused: on });
+  sound.hold(on);
+  const { dataset } = document.documentElement;
+  if (on) dataset.paused = "";
+  else delete dataset.paused;
+}
+
+/**
+ * Signs in through Vatar (single flight): load the SDK, Vatar.init(), POST /auth/vatar. Then, once per page load: pause/resume, the
+ * world's look, purchase listeners, recovery of paid-but-undelivered purchases, and leaderboard updates.
  */
 export function startVatar(): Promise<void> {
   starting ??= (async () => {
     useVatar.setState({ status: "starting", error: null });
     const sdk = await loadSdk();
     const init = await sdk.init();
-    markVatar(init.mode);
-    // Same Lagos Life player as the stored session: keep it (the token refresh keeps it alive) instead of a sign-in on every frame load.
+    wear(init.theme);
+    // Same player as the stored session: keep it (the token refresh keeps it alive) instead of a sign-in on every frame load.
     // A different player on this phone, or no session, signs in afresh.
     const stored = useSession.getState();
     if (!(stored.refreshToken && stored.account?.lagosLifeId === `${init.mode}:${init.player.id}`)) await vatarSignIn(init.session);
@@ -214,7 +207,7 @@ export function startVatar(): Promise<void> {
     }
   })().catch((e) => {
     starting = null;
-    useVatar.setState({ status: "error", error: message(e, "Lagos Life couldn't sign you in. Close the game and open it again.") });
+    useVatar.setState({ status: "error", error: message(e, "Couldn't sign you in. Close the game and open it again.") });
     throw e;
   });
   return starting;
@@ -227,13 +220,14 @@ export async function reauthVatar(): Promise<void> {
     const { session } = await sdk.session();
     await vatarSignIn(session);
   } catch (e) {
-    useVatar.setState({ status: "error", error: message(e, "Lagos Life couldn't sign you in again. Close the game and open it again.") });
+    useVatar.setState({ status: "error", error: message(e, "Couldn't sign you in again. Close the game and open it again.") });
   }
 }
 
 function wire(sdk: VatarSdk) {
-  sdk.onPause(() => sound.hold(true));
-  sdk.onResume(() => sound.hold(false));
+  sdk.onPause(() => pause(true));
+  sdk.onResume(() => pause(false));
+  sdk.onTheme?.(wear);
   // Paid outside a purchase() we are waiting on (e.g. confirmed late): credit it.
   sdk.onPurchase((p) => void claim(p.purchaseId).catch(() => undefined));
   // Paid before a crash or a closed tab, never delivered: credit now.
@@ -314,7 +308,7 @@ function claim(purchaseId: string): Promise<number> {
 }
 
 /**
- * Buys a Lagos Life coin pack: Vatar's pay sheet (the game is paused meanwhile), then the server credits it. Resolves with the coins,
+ * Buys one of the coin packs sold there: Vatar's pay sheet (the game is paused meanwhile), then the server credits it. Resolves with the coins,
  * or null when the player closed the sheet.
  */
 export async function buyVatarPack(productId: string): Promise<number | null> {
@@ -326,11 +320,12 @@ export async function buyVatarPack(productId: string): Promise<number | null> {
     if (vatarCode(e) === "cancelled") return null;
     if (vatarCode(e) === "payment_failed") throw new Error("The payment didn't go through. You weren't charged.");
     if (vatarCode(e) === "busy") throw new Error("A payment is already open. Finish or close it first.");
-    // The pack isn't on sale in Lagos Life (not created, still in review, or switched off in the developer dashboard).
-    if (vatarCode(e) === "not_for_sale") throw new Error("This coin pack isn't on sale in Lagos Life yet. Try again later.");
+    // The pack isn't on sale there (not created, still in review, or switched off in the developer dashboard).
+    if (vatarCode(e) === "not_for_sale") throw new Error("This coin pack isn't on sale yet. Try again later.");
     if (vatarCode(e) === "owned") throw new Error("You already own this.");
-    if (vatarCode(e) === "off") throw new Error("Payments for this game are switched off in Lagos Life right now.");
-    throw new Error(message(e, "Couldn't open the Lagos Life payment."));
+    if (vatarCode(e) === "off") throw new Error("Payments for this game are switched off right now.");
+    if (vatarCode(e) === "rate_limited") throw new Error("Too fast. Wait a few seconds and try again.");
+    throw new Error(message(e, "Couldn't open the payment."));
   }
   return claim(paid.purchaseId);
 }

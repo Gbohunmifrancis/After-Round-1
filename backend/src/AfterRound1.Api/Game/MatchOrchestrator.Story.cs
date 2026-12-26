@@ -77,10 +77,9 @@ public sealed partial class MatchOrchestrator
     }
 
     /// <summary>
-    /// Set at startup: daily missions for a finished match (Economy/Missions.cs). Given whether its slap duels were for coins, returns what
-    /// each player finished just now.
+    /// Set at startup: daily missions for a finished match (Economy/Missions.cs). Returns what each player finished just now.
     /// </summary>
-    public Func<MatchState, bool, IReadOnlyDictionary<string, IReadOnlyList<AfterRound1.Api.Economy.MissionDone>>>? MissionsFinished { get; set; }
+    public Func<MatchState, IReadOnlyDictionary<string, IReadOnlyList<AfterRound1.Api.Economy.MissionDone>>>? MissionsFinished { get; set; }
 
     /// <summary>Records the match's daily-mission progress and puts any mission finished just now on the result.</summary>
     private void FinishMissions(MatchState s)
@@ -92,7 +91,7 @@ public sealed partial class MatchOrchestrator
 
         try
         {
-            foreach (var (playerId, done) in record(s, SlapModeFor(s) == SlapDuelMode.Stakes))
+            foreach (var (playerId, done) in record(s))
             {
                 lock (s.Lock)
                 {

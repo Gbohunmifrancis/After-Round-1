@@ -57,6 +57,10 @@ public sealed class RoomService
             ruleset = ruleset with { SlapDuel = slapMode };
         }
 
+        if (host.NoCoinStakes && ruleset.SlapDuel == SlapDuelMode.Stakes)
+        {
+            ruleset = ruleset with { SlapDuel = SlapDuelMode.Practice };
+        }
 
         var minutes = req.TimeLimitMinutes is { } m && TimeLimitMinutesOptions.Contains(m) ? m : DefaultTimeLimitMinutes;
         ruleset = ruleset with { TimeLimitSeconds = minutes * 60 };

@@ -6,8 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { Coin } from "@/components/Coin";
-import { useConfirm } from "@/components/ConfirmSheet";
-import { LL, LL_PANEL, LagosLifeBand, LagosLifeMark } from "@/components/LagosLifeBrand";
+import { CROWN, CROWN_PANEL, CrownMark, KenteBand } from "@/components/CrownBrand";
 import { Shell, TopBar } from "@/components/Shell";
 import { contentUrl, gameApi } from "@/lib/game-api";
 import { fmtInt } from "@/lib/format";
@@ -31,8 +30,8 @@ const clock = (ms: number) => {
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 
 /**
- * The Lagos Life tournament: an arena of quick random 1v1s for its minutes. Enter for Game Coins, tap "Find my next game" to be paired,
- * a win is 3 points and a draw 1; the top three share the pot, the winner also takes the prize character, and the top three get Round
+ * The Lagos Life tournament: an arena of quick random 1v1s for its minutes. Enter for free, tap "Find my next game" to be paired,
+ * a win is 3 points and a draw 1; the top three share the house's pot, the winner also takes the prize character, and the top three get Round
  * Points for the league. Its chat is small on purpose: entrants only, one message every 30 seconds, and messages fade after two minutes.
  */
 export default function TournamentPage() {
@@ -44,7 +43,6 @@ export default function TournamentPage() {
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [offset, setOffset] = useState(0);
-  const [confirmSheet, askConfirm] = useConfirm();
 
   const load = useCallback(async () => {
     try {
@@ -96,17 +94,13 @@ export default function TournamentPage() {
       setView(await fn());
     } catch (e) {
       sfx("error");
-      setError(e instanceof ApiError && e.code === "INSUFFICIENT_CREDITS" ? "You don't have enough coins to enter. Top up in the shop." : e instanceof Error ? e.message : "That didn't work.");
+      setError(e instanceof Error ? e.message : "That didn't work.");
     } finally {
       setBusy(false);
     }
   }
 
   async function enter(t: TournamentView) {
-    const ok =
-      t.entryFee === 0 ||
-      (await askConfirm({ title: `Enter ${t.name}?`, message: `${fmtInt(t.entryFee)} Game Coins go into the pot. The top three share it.`, confirm: `Enter for ${fmtInt(t.entryFee)}`, cancel: "Not now" }));
-    if (!ok) return;
     await run(() => gameApi.joinTournament(t.id));
     sfx("coin");
   }
@@ -115,7 +109,7 @@ export default function TournamentPage() {
     return (
       <Shell hud>
         <TopBar title="Tournament" back="/" />
-        <p className="panel mt-4 p-5 text-center text-sm font-bold text-cream/85">Tournaments are played in Lagos Life. Open After Round 1 from Lagos Life to join one.</p>
+        <p className="panel mt-4 p-5 text-center text-sm font-bold text-cream/85">After Round 1 is also available in Lagos Life, and tournaments are played there. Open it from the Games app to join one.</p>
       </Shell>
     );
 
@@ -153,15 +147,14 @@ export default function TournamentPage() {
   return (
     <Shell hud>
       <TopBar title="Tournament" back="/" />
-      {confirmSheet}
 
-      <section className="relative mt-3 overflow-hidden rounded-3xl" style={LL_PANEL} aria-label={t.name}>
-        <LagosLifeBand />
+      <section className="relative mt-3 overflow-hidden rounded-3xl" style={CROWN_PANEL} aria-label={t.name}>
+        <KenteBand />
         <div className="p-4">
           <div className="flex items-center gap-2">
-            <LagosLifeMark size={20} />
+            <CrownMark size={20} />
             <div className="min-w-0 flex-1">
-              <h1 className="heading truncate text-xl" style={{ color: LL.gold }}>
+              <h1 className="heading truncate text-xl" style={{ color: CROWN.gold }}>
                 {t.name}
               </h1>
               <p className={`text-xs font-black ${t.phase === "running" ? "text-green-glow" : "text-cream/80"}`} role="timer">
@@ -189,7 +182,7 @@ export default function TournamentPage() {
             <div className="mt-2 flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#3a2a06] to-black/30 p-2">
               {t.prizeCharacter.assetUrl ? <img src={contentUrl(t.prizeCharacter.assetUrl) ?? undefined} alt="" className="h-14 w-14 shrink-0 object-contain" /> : <span className="text-3xl">🎁</span>}
               <div className="min-w-0">
-                <div className="text-[11px] font-black uppercase tracking-wider" style={{ color: LL.gold }}>
+                <div className="text-[11px] font-black uppercase tracking-wider" style={{ color: CROWN.gold }}>
                   Winner also gets
                 </div>
                 <div className="truncate text-sm font-black text-cream">{t.prizeCharacter.name}</div>
@@ -199,13 +192,12 @@ export default function TournamentPage() {
           )}
 
           <p className="mt-2 text-center text-[11px] font-bold text-muted">
-            Entry {t.entryFee > 0 ? `${fmtInt(t.entryFee)} coins` : "free"} · pot {fmtInt(t.pot)}
-            {t.bonusPrize ? ` (incl. ${fmtInt(t.bonusPrize)} bonus)` : ""} · random 1v1s, first to {t.scoreTarget}, {t.matchMinutes}-min clock · win {t.winPoints} pts, draw {t.drawPoints}
+            Entry free · {fmtInt(t.pot)} coins in prizes · random 1v1s, first to {t.scoreTarget}, {t.matchMinutes}-min clock · win {t.winPoints} pts, draw {t.drawPoints}
           </p>
 
           <div className="mt-3">
             {t.phase === "cancelled" ? (
-              <p className="rounded-2xl bg-coral/15 px-3 py-2 text-center text-sm font-bold text-coral">{t.cancelReason ?? "This tournament was called off. Entry fees were refunded."}</p>
+              <p className="rounded-2xl bg-coral/15 px-3 py-2 text-center text-sm font-bold text-coral">{t.cancelReason ?? "This tournament was called off."}</p>
             ) : t.phase === "finished" ? (
               mine?.place ? (
                 <p className="rounded-2xl bg-green/25 px-3 py-2 text-center text-sm font-black text-green-glow">
@@ -218,7 +210,7 @@ export default function TournamentPage() {
             ) : !mine?.entered ? (
               mine?.canJoin ? (
                 <button className="btn3d yellow w-full" disabled={busy} aria-busy={busy} onClick={() => void enter(t)}>
-                  {t.entryFee > 0 ? <>Enter for <Coin size="sm" /> {fmtInt(t.entryFee)}</> : "Enter for free"}
+                  Enter for free
                 </button>
               ) : (
                 <p className="text-center text-sm font-bold text-cream/80">{mine?.cannotJoinReason ?? "Entries are closed."}</p>
@@ -275,7 +267,7 @@ export default function TournamentPage() {
                 <span className="text-[11px] font-bold text-muted">
                   {s.wins}W {s.draws}D {s.losses}L
                 </span>
-                <span className="w-10 text-right text-sm font-black" style={{ color: LL.gold }}>
+                <span className="w-10 text-right text-sm font-black" style={{ color: CROWN.gold }}>
                   {s.points}
                 </span>
               </li>

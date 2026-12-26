@@ -1,6 +1,8 @@
+import { VATAR_WORLDS } from "./vatar-worlds";
+
 /**
  * Which host the game runs inside, worked out synchronously so that even code that runs at start-up (stores, device id) behaves right
- * from its first call. Playgama: Playgama opens public/playgama/index.html, which holds the Bridge SDK (window.bridge) and shows the game
+ * from its first call. Vatar's worlds: see inVatar below. Playgama: Playgama opens public/playgama/index.html, which holds the Bridge SDK (window.bridge) and shows the game
  * in a frame on the same site, so the game reaches the Bridge as window.parent.bridge (lib/playgama.ts).
  */
 
@@ -57,3 +59,40 @@ export function playgamaBridge(): PlaygamaBridge | null {
 
 /** True inside Playgama: no browser storage or cookies, no ads but the Bridge's, no sign-in screens. */
 export const isPlaygama = () => playgamaBridge() !== null;
+
+/** Shown inside another page, whoever's it is. */
+export function framed(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    // A page of another site around us can make the comparison throw: that is a frame too.
+    return true;
+  }
+}
+
+/** The game's address for Vatar's worlds: https://afterround1.tech/lagos in their dashboard (app/lagos/page.tsx). */
+export const VATAR_ENTRY = "/lagos";
+const VATAR_FLAG = "ar1-vatar";
+let vatarSeen = false;
+
+/**
+ * True inside a Vatar world (lib/vatar.ts), on whatever page the frame opens. Chrome and Safari name the pages around the frame. Firefox
+ * doesn't, and Vatar's frame sends no referrer: there the game's address for them tells, and the rest of the visit remembers it
+ * (sessionStorage for a reload, so a normal visit never gets it; in memory where the frame's storage is blocked).
+ */
+export function inVatar(): boolean {
+  if (vatarSeen) return true;
+  if (!framed() || isPlaygama()) return false;
+  const around = (window.location as Location & { ancestorOrigins?: ArrayLike<string> }).ancestorOrigins;
+  if (around && around.length > 0) return (vatarSeen = Array.from(around).some((o) => VATAR_WORLDS.includes(o)));
+  try {
+    if (window.location.pathname.startsWith(VATAR_ENTRY)) {
+      vatarSeen = true;
+      sessionStorage.setItem(VATAR_FLAG, "1");
+    } else vatarSeen = sessionStorage.getItem(VATAR_FLAG) !== null;
+  } catch {
+    // Storage blocked: this page load remembers it.
+  }
+  return vatarSeen;
+}

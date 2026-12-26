@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { standsStill } from "@/lib/idle";
 import { sfx } from "@/lib/sound";
 import { TABLE_R, TableEnvironment } from "./environment";
 import { FlatHand, HAND_LENGTH } from "./flatHand";
@@ -709,7 +710,7 @@ export class TableWorld {
   private loop = () => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
-    if (!this.visible) return;
+    if (!this.visible || standsStill()) return;
     const dt = Math.min(0.05, this.clock.getDelta());
     const now = performance.now();
     const t = now / 1000;
