@@ -410,7 +410,7 @@ function PlayerPanel({ id, onSelect }: { id: string; onSelect: (id: string | nul
   async function remove() {
     const why = await confirm({
       title: `Delete ${p.displayName}?`,
-      body: "Their account, coins, items, story progress, friends and history are removed for good. This can't be undone. Accounts with payments are refused (suspend them instead).",
+      body: "Their account, coins, items, story progress, friends and history are removed for good. This can't be undone. Accounts with payments on our own site are refused (suspend them instead).",
       confirmLabel: "Delete for good",
       tone: "coral",
       reason: { label: "Reason (for the audit log)", placeholder: "e.g. test account" },

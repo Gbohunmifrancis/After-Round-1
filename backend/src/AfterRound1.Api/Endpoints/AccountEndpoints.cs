@@ -317,8 +317,11 @@ public static class AccountEndpoints
             var now = clock.UtcNow;
             var rows = store.Players.Values.Where(p => !p.IsBot)
                 .Where(p => filter != "suspended" || p.IsSuspendedAt(now))
+                .Where(p => filter != "vatar" || p.IsVatar)
                 .Where(p => string.IsNullOrEmpty(term) || p.Id == q!.Trim() || p.DisplayName.Contains(term, StringComparison.OrdinalIgnoreCase)
-                            || (p.Username?.Contains(term, StringComparison.Ordinal) ?? false) || (p.EmailNormalized?.Contains(term, StringComparison.Ordinal) ?? false))
+                            || (p.Username?.Contains(term, StringComparison.Ordinal) ?? false) || (p.EmailNormalized?.Contains(term, StringComparison.Ordinal) ?? false)
+                            // The id Vatar knows them by, with or without the mode in front ("live:p_…"): that's what a request from them names.
+                            || (p.VatarId is { } id && (id.Equals(term, StringComparison.OrdinalIgnoreCase) || id.EndsWith($":{term}", StringComparison.OrdinalIgnoreCase))))
                 .OrderByDescending(p => p.IsSuspendedAt(now)).ThenByDescending(p => p.LastSeenAt)
                 .Take(Math.Clamp(take ?? 30, 1, 200))
                 .Select(p => Summary(p, clock));

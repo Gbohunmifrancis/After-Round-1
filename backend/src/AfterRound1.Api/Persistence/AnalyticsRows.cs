@@ -92,6 +92,9 @@ public sealed class GooglePlayPurchase
 /// <summary>A coin pack bought through Lagos Life's pay sheet (Payments/Vatar.cs), once per Vatar purchase; live ones feed the Revenue chart.</summary>
 public sealed class VatarPurchase
 {
+    /// <summary>The buyer of a purchase whose account has been deleted since (PlayerDeletionService): the sale stays for the books.</summary>
+    public const string Nobody = "";
+
     public required string PurchaseId { get; init; }
     public required string PlayerId { get; init; }
     public required string VatarPlayerId { get; init; }

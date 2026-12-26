@@ -16,6 +16,9 @@ const nunito = localFont({ src: "./fonts/nunito.woff2", variable: "--font-nunito
 const marker = localFont({ src: "./fonts/permanent-marker.woff2", variable: "--font-marker", display: "swap" });
 
 export const metadata: Metadata = {
+  // Where the preview picture of a shared link lies (opengraph-image.jpg). Vercel fills this in by itself, Cloudflare doesn't: without it
+  // the picture's address would begin with http://localhost:3000.
+  metadataBase: new URL("https://afterround1.tech"),
   title: "After Round 1",
   description: "Same games. Bigger vibes. A Nigerian-inspired finger-count game you play with your people.",
   applicationName: "After Round 1",

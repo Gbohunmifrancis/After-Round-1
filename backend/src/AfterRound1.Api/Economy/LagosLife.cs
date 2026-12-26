@@ -351,6 +351,16 @@ public sealed class LagosCrownService : BackgroundService
         return "character";
     }
 
+    /// <summary>Takes a player who is being deleted off the list of winners.</summary>
+    public void Forget(string playerId)
+    {
+        var history = History();
+        if (history.Any(w => w.PlayerId == playerId))
+        {
+            _settings.Set(HistoryKey, JsonSerializer.Serialize(history.Where(w => w.PlayerId != playerId)));
+        }
+    }
+
     public IReadOnlyList<LagosCrownWinner> History()
     {
         var raw = _settings.Get(HistoryKey);

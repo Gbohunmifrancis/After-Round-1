@@ -99,7 +99,7 @@ public class LagosStakedMatchTests : IClassFixture<LagosStakeFactory>
     }
 
     /// <summary>The game asks to play the Vatar match, then opens our match (as the match page does: that's how a player is at the table).</summary>
-    private static async Task<string> Play(HttpClient c, string vatarMatchId)
+    internal static async Task<string> Play(HttpClient c, string vatarMatchId)
     {
         var res = await c.PostAsync($"/api/v1/vatar/matches/{vatarMatchId}/play", null);
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
@@ -114,6 +114,27 @@ public class LagosStakedMatchTests : IClassFixture<LagosStakeFactory>
     {
         for (var i = 0; i < 300 && Array.IndexOf(phases, (await Env(c, matchId)).Match.Phase) < 0; i++) await Task.Delay(50);
         Assert.Contains((await Env(c, matchId)).Match.Phase, phases);
+    }
+
+    /// <summary>Three rounds, <paramref name="a"/> hitting 5 each time (the fingers change: nobody can show the same finger twice in a row).</summary>
+    internal static async Task FirstWins(HttpClient a, HttpClient b, string matchId)
+    {
+        foreach (var (fa, fb) in new[] { (2, 3), (1, 4), (3, 2) })
+        {
+            await WaitPhase(a, matchId, "TargetSelection");
+            var round = (await Env(a, matchId)).Match.RoundId;
+            await a.PostAsJsonAsync($"/api/v1/rounds/{round}/target", new { target = 5 });
+            await b.PostAsJsonAsync($"/api/v1/rounds/{round}/target", new { target = 9 });
+            await a.PostAsJsonAsync($"/api/v1/rounds/{round}/lock", new { });
+            await b.PostAsJsonAsync($"/api/v1/rounds/{round}/lock", new { });
+            await WaitPhase(a, matchId, "FingerSelection");
+            await a.PostAsJsonAsync($"/api/v1/rounds/{round}/finger", new { value = fa });
+            await b.PostAsJsonAsync($"/api/v1/rounds/{round}/finger", new { value = fb });
+            await a.PostAsJsonAsync($"/api/v1/rounds/{round}/lock", new { });
+            await b.PostAsJsonAsync($"/api/v1/rounds/{round}/lock", new { });
+        }
+
+        await WaitPhase(a, matchId, "Completed");
     }
 
     private async Task WaitPosted(string vatarMatchId, string winner)
@@ -182,23 +203,7 @@ public class LagosStakedMatchTests : IClassFixture<LagosStakeFactory>
         Assert.Equal(1_900, view.LagosStake.WinnerTakes);
         Assert.Equal("Practice", view.SlapDuel);
 
-        // Three rounds, Ada hitting 5 each time (the fingers change: nobody can show the same finger twice in a row).
-        foreach (var (fa, fb) in new[] { (2, 3), (1, 4), (3, 2) })
-        {
-            await WaitPhase(a, matchId, "TargetSelection");
-            var round = (await Env(a, matchId)).Match.RoundId;
-            await a.PostAsJsonAsync($"/api/v1/rounds/{round}/target", new { target = 5 });
-            await b.PostAsJsonAsync($"/api/v1/rounds/{round}/target", new { target = 9 });
-            await a.PostAsJsonAsync($"/api/v1/rounds/{round}/lock", new { });
-            await b.PostAsJsonAsync($"/api/v1/rounds/{round}/lock", new { });
-            await WaitPhase(a, matchId, "FingerSelection");
-            await a.PostAsJsonAsync($"/api/v1/rounds/{round}/finger", new { value = fa });
-            await b.PostAsJsonAsync($"/api/v1/rounds/{round}/finger", new { value = fb });
-            await a.PostAsJsonAsync($"/api/v1/rounds/{round}/lock", new { });
-            await b.PostAsJsonAsync($"/api/v1/rounds/{round}/lock", new { });
-        }
-
-        await WaitPhase(a, matchId, "Completed");
+        await FirstWins(a, b, matchId);
         await WaitPosted(id, va);
         Assert.Equal(id, _factory.VatarMatches.Posted.First(p => p.MatchId == id).MatchId);
         Assert.Equal("nonce-" + id, _factory.VatarMatches.Posted.First(p => p.MatchId == id).Nonce);

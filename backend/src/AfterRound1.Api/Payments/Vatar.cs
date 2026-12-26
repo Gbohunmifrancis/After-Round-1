@@ -449,8 +449,17 @@ public sealed class VatarBilling
 
         var key = LedgerKey(purchaseId);
         var already = _db.Read(ctx => ctx.Ledger.AsNoTracking().Any(e => e.IdempotencyKey == key));
-        _economy.Post(player.Id, Currency.GameCoins, pack.Coins, mode == VatarMode.Live ? "coin_purchase" : "coin_purchase_test", "lagos_life", purchaseId, key);
-        Record(player.Id, vatarPlayerId, p, pack.Coins);
+        if (!already && _db.Read(ctx => ctx.Set<VatarPurchase>().AsNoTracking().Any(x => x.PurchaseId == purchaseId && x.PlayerId == VatarPurchase.Nobody)))
+        {
+            // Bought by this player before their account was deleted: the coins went with it, and they start anew.
+            already = true;
+        }
+        else
+        {
+            _economy.Post(player.Id, Currency.GameCoins, pack.Coins, mode == VatarMode.Live ? "coin_purchase" : "coin_purchase_test", "lagos_life", purchaseId, key);
+            Record(player.Id, vatarPlayerId, p, pack.Coins);
+        }
+
         if (!already)
         {
             _log.LogInformation("Vatar {Mode} purchase {PurchaseId} credited {Coins} coins to {PlayerId}", mode, purchaseId, pack.Coins, player.Id);
