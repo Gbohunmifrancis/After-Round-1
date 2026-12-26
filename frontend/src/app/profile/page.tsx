@@ -205,7 +205,7 @@ export default function ProfilePage() {
               <li key={m.matchId} className="flex items-center justify-between gap-3 py-1.5">
                 <span className="min-w-0">
                   <b className={m.won ? "text-green-glow" : m.abandoned ? "text-coral" : "text-soft"}>{m.won ? "Won" : m.abandoned ? "Left" : m.placement ? `#${m.placement}` : "Lost"}</b>
-                  <span className="text-muted"> vs {others.slice(0, 3).join(", ")}{others.length > 3 ? ` +${others.length - 3}` : ""}</span>
+                  <span className="text-muted"> vs {others.slice(0, 3).join(", ") || "someone who has left"}{others.length > 3 ? ` +${others.length - 3}` : ""}</span>
                   <span className="block text-[11px] font-bold text-muted">{new Date(m.endedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>
                 </span>
                 <b className="shrink-0 text-yellow">+{m.roundPoints} RP</b>

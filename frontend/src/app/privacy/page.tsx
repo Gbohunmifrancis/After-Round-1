@@ -25,7 +25,7 @@ function FromAWorld() {
         <li>We keep your game (matches, points, coins, items) under that id. We don&apos;t keep your IP address, your device or a fingerprint of it.</li>
         <li>No ads, no tracking and no crash reports.</li>
         <li>You pay on that world&apos;s own sheet. We only learn which coin pack was paid for, so that we can give you the coins.</li>
-        <li>We use all this only to run the game for you. Other players see your name, your picture and how you rank. Nobody else gets any of it, and we delete it when you ask us to.</li>
+        <li>We use all this only to run the game for you. Other players see your name, your picture and how you rank. Nobody else gets any of it, and we delete it when you ask us to (Feedback in the game&apos;s menu).</li>
       </ul>
     </Section>
   );

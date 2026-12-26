@@ -44,6 +44,23 @@ Vatar shows a secret once. *Rotate* in their dashboard makes a new one, and the 
 | Nobody and nothing is impersonated | Famous people's names aren't sold to these players (`UsernameService.OnSaleTo`). Names that pass for Vatar or its worlds are reserved everywhere (`UsernamePolicy.PosesAsWorld`) |
 | Their names and logos aren't used, except to say "available in Lagos Life" | The crown, its kente band and the colours are our own (`components/CrownBrand.tsx`). `frontend/tests/names.test.mjs` fails when the names turn up in a text |
 | Keep the game free of vulnerabilities we know about, and tell them within 72 hours about anything that touches their players | On 26 December 2026 none were known: `npm audit` in `frontend` and `backend/cloudflare`, and `dotnet list backend/AfterRound1.slnx package --vulnerable --include-transitive`. Run them again before a new version |
+| What we hold about a player goes when they or Vatar ask for it, and when the game leaves their worlds | See *Deleting a player* below |
+
+## Deleting a player
+
+Their agreement (8.2 e) and our privacy page promise it. In the admin area under *Moderation*, search for the name, or for the id Vatar gives
+(`p_…`), and press *Delete*. A purchase through Vatar doesn't stand in the way. While the result of a match of theirs is still on its way to
+Vatar, the page asks to try again later: the others at that table are paid by it.
+
+Then the account is gone with everything in it, and so are the id and the name everywhere else (`Moderation/PlayerDeletionService.cs`). Two
+things stay, and neither says who it was: the sale in `vatar_purchases`, for the books and so that the same purchase can't be credited again
+to somebody who comes back, and matches that others played too, where the name is now "Deleted player".
+
+The daily copies of the database (`db/daily/` in the bucket `afterround1-backups`) still hold the old state until they are deleted. A lifecycle
+rule on the bucket can do that by itself, for example after 30 days.
+
+If the game leaves Vatar's worlds, all their players go. `GET /api/v1/admin/moderation/players?filter=vatar&take=200` lists them, and
+`POST /api/v1/admin/moderation/players/delete` takes up to 200 `playerIds` at a time; repeat both until the list is empty.
 
 ## Pause
 
@@ -75,7 +92,7 @@ for test mode only: in a live match a missing player is waited for.
 
 A change of the code goes live with its deploy, without a new review. A new address, webhook, listing or product goes back to them first.
 
-Tests: `VatarTests`, `VatarPrivacyTests`, `VatarPauseTests`, `VatarNamesTests`, `LagosStakedMatchTests` (API), `npm test` (web app).
+Tests: `VatarTests`, `VatarPrivacyTests`, `VatarDeletionTests`, `VatarPauseTests`, `VatarNamesTests`, `LagosStakedMatchTests` (API), `npm test` (web app).
 
 | What players see | Why |
 | --- | --- |
