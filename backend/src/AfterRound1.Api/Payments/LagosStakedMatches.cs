@@ -102,7 +102,7 @@ namespace AfterRound1.Api.Payments
         {
             if (caller.VatarId is not { } key || caller.IsBot)
             {
-                throw ApiException.Forbidden("Staked matches are played inside Lagos Life.");
+                throw ApiException.Forbidden("Staked matches aren't open to this account.");
             }
 
             var (mode, vatarPlayerId) = VatarMode.Split(key);
@@ -149,7 +149,7 @@ namespace AfterRound1.Api.Payments
                 if (string.IsNullOrEmpty(match.Nonce) || match.Players.Count is < 2 or > 4)
                 {
                     _log.LogError("Lagos Life match {MatchId} has no nonce or {Count} players: not played", vatarMatchId, match.Players.Count);
-                    throw new ApiException("LAGOS_MATCH_UNPLAYABLE", "Lagos Life sent a match we can't play. Every stake comes back when it times out.", 409);
+                    throw new ApiException("LAGOS_MATCH_UNPLAYABLE", "We can't play that match. Every stake comes back when it times out.", 409);
                 }
 
                 // Everyone seated must have opened the game once (that's how their Lagos Life player gets an account here).

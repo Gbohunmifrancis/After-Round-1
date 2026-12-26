@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 
 namespace AfterRound1.Api.Persistence
 {
-    /// <summary>A tournament (Game/Tournaments.cs). Entries, coins and prizes are written here, so a restart never loses anyone's fee.</summary>
+    /// <summary>A tournament (Game/Tournaments.cs). Entries and prizes are written here, so a restart never loses anyone's place.</summary>
     public sealed class TournamentRow
     {
         public required string Id { get; init; }
@@ -19,14 +19,16 @@ namespace AfterRound1.Api.Persistence
         public DateTimeOffset OpensAt { get; set; }
         public DateTimeOffset StartsAt { get; set; }
         public DateTimeOffset EndsAt { get; set; }
+
+        /// <summary>What entry cost before it became free (see <see cref="AfterRound1.Api.Game.TournamentService"/>); 0 since.</summary>
         public long EntryFee { get; set; }
 
-        /// <summary>Game Coins the organisers add to the pot on top of the entry fees (shared by the top three like the rest).</summary>
+        /// <summary>The Game Coins the organisers put up: the pot, shared by the top three.</summary>
         public long BonusPrize { get; set; }
         public int MinPlayers { get; set; }
         public string? PrizeCharacterId { get; set; }
 
-        /// <summary>Scheduled → Running → Finishing → Finished, or Cancelled (every fee refunded).</summary>
+        /// <summary>Scheduled → Running → Finishing → Finished, or Cancelled.</summary>
         public string Status { get; set; } = TournamentStatus.Scheduled;
 
         /// <summary>The daily one (made by the server), not an admin's.</summary>
@@ -46,6 +48,8 @@ namespace AfterRound1.Api.Persistence
         public int Draws { get; set; }
         public int Losses { get; set; }
         public int Played { get; set; }
+
+        /// <summary>Coins taken at entry and not given back yet; 0 since entry is free.</summary>
         public long FeePaid { get; init; }
         public DateTimeOffset JoinedAt { get; init; }
 
@@ -77,7 +81,9 @@ namespace AfterRound1.Api.Game
         public bool DailyEnabled { get; set; } = true;
         public string DailyStartLagos { get; set; } = "20:00";
         public int DailyMinutes { get; set; } = 20;
-        public long DailyEntryFee { get; set; } = 100;
+
+        /// <summary>The Game Coins the organisers put up, unless an admin chooses another pot.</summary>
+        public long DailyBonusPrize { get; set; } = 500;
 
         /// <summary>The character the daily's winner gets (a catalog character id); none when empty.</summary>
         public string? DailyPrizeCharacterId { get; set; }
@@ -85,15 +91,14 @@ namespace AfterRound1.Api.Game
         /// <summary>Entries open this long before the start.</summary>
         public int RegistrationOpensMinutesBefore { get; set; } = 120;
 
-        /// <summary>Fewer entrants than this at the start: called off, every fee back.</summary>
+        /// <summary>Fewer entrants than this at the start: called off.</summary>
         public int MinPlayers { get; set; } = 4;
 
         /// <summary>Late entries close this long before the end.</summary>
         public int LateEntryClosesMinutesBeforeEnd { get; set; } = 5;
 
-        /// <summary>The pot (every fee, less the house cut) is shared by the top three, in these percentages.</summary>
+        /// <summary>The pot is shared by the top three, in these percentages.</summary>
         public int[] PrizeSplit { get; set; } = [50, 30, 20];
-        public int HouseCutPercent { get; set; }
 
         /// <summary>Round Points for the top three, on top of their games' (they count on the Lagos Life leaderboard).</summary>
         public long[] LeaderboardBonus { get; set; } = [300, 200, 100];
@@ -131,23 +136,29 @@ namespace AfterRound1.Api.Game
     public sealed record TournamentAdminView(string Id, string Name, string Status, bool Auto, DateTimeOffset OpensAt, DateTimeOffset StartsAt, DateTimeOffset EndsAt, long EntryFee,
         int MinPlayers, string? PrizeCharacterId, int Entrants, long Pot, string? CancelReason, long BonusPrize = 0);
 
+    /// <param name="EntryFee">Refused above 0: entry is free.</param>
     public sealed record CreateTournamentRequest(string? Name, DateTimeOffset? StartsAt, int? Minutes, long? EntryFee, string? PrizeCharacterId, int? MinPlayers, long? BonusPrize = null);
 
     /// <summary>
-    /// Changes to a tournament. Before it starts: anything (its start, length and fee only while nobody has entered). While it runs: the
-    /// name, the prize character, and the bonus prize upwards.
+    /// Changes to a tournament. Before it starts: anything (its start and length only while nobody has entered). While it runs: the
+    /// name, the prize character, and the prize money upwards.
     /// </summary>
+    /// <param name="EntryFee">Refused above 0: entry is free.</param>
     public sealed record UpdateTournamentRequest(string? Name, string? PrizeCharacterId, long? EntryFee, int? Minutes, int? MinPlayers, long? BonusPrize = null, DateTimeOffset? StartsAt = null);
 
     /// <summary>The daily tournament, as set on the admin page (stored in app settings; the Tournament__Daily* settings are the defaults).</summary>
     /// <param name="StartLagos">"HH:mm", Lagos time (UTC+1).</param>
-    public sealed record TournamentDailySettings(bool Enabled, string StartLagos, int Minutes, long EntryFee, string? PrizeCharacterId, int MinPlayers, long BonusPrize = 0);
+    /// <param name="BonusPrize">The pot: what the organisers put up.</param>
+    /// <param name="EntryFee">Only in settings saved before entry became free; always 0 from <see cref="TournamentService.Daily"/>, refused above 0.</param>
+    public sealed record TournamentDailySettings(bool Enabled, string StartLagos, int Minutes, string? PrizeCharacterId, int MinPlayers, long BonusPrize = 0, long EntryFee = 0);
 
     /// <summary>
     /// Short Lagos Life tournaments, arena style: for the tournament's minutes, any entrant who taps "find my next game" is paired at random
     /// with another waiting entrant (not the one they just played, when there's a choice) for a quick 1v1. A win is <see cref="TournamentOptions.WinPoints"/>,
-    /// a draw <see cref="TournamentOptions.DrawPoints"/>; most points at the end wins. Entry costs Game Coins; the pot is shared by the top three
+    /// a draw <see cref="TournamentOptions.DrawPoints"/>; most points at the end wins. The organisers put up the pot, which the top three share
     /// (50/30/20 by default), the winner also gets the tournament's prize character, and the top three get Round Points for the leaderboard.
+    /// Entry is free, always: an entry fee would make the pot a stake between players, and Vatar allows stakes only in its world's own
+    /// money, through its own matches (Payments/LagosStakedMatches.cs).
     /// One tournament at a time: a daily one, and any an admin schedules (they may not overlap).
     /// Entries and payouts are in the database (idempotent ledger keys); who is waiting and which games are live are in memory, so a
     /// restart only costs the games being played at that moment.
@@ -207,7 +218,7 @@ namespace AfterRound1.Api.Game
         // Reading
         // ------------------------------------------------------------------
 
-        /// <summary>The tournament to show: the running one, else the next, else the one that just finished.</summary>
+        /// <summary>The tournament to show: the running one, else the next, else the one that just finished (or was called off, whenever it was planned for).</summary>
         public TournamentRow? Current()
         {
             var now = _clock.UtcNow;
@@ -217,7 +228,7 @@ namespace AfterRound1.Api.Game
                 var q = ctx.Tournaments.AsNoTracking();
                 return q.Where(t => t.Status == TournamentStatus.Running || t.Status == TournamentStatus.Finishing).OrderBy(t => t.StartsAt).FirstOrDefault()
                     ?? q.Where(t => t.Status == TournamentStatus.Scheduled).OrderBy(t => t.StartsAt).FirstOrDefault()
-                    ?? q.Where(t => (t.Status == TournamentStatus.Finished || t.Status == TournamentStatus.Cancelled) && t.EndsAt >= shownSince).OrderByDescending(t => t.EndsAt).FirstOrDefault();
+                    ?? q.Where(t => (t.Status == TournamentStatus.Finished || t.Status == TournamentStatus.Cancelled) && (t.FinishedAt ?? t.EndsAt) >= shownSince).OrderByDescending(t => t.FinishedAt ?? t.EndsAt).FirstOrDefault();
             });
         }
 
@@ -234,8 +245,8 @@ namespace AfterRound1.Api.Game
             _ => now < t.OpensAt ? "upcoming" : "registration",
         };
 
-        /// <summary>The entry fees (less the house cut) plus the organisers' bonus.</summary>
-        public long PotOf(TournamentRow t, int entrants) => t.EntryFee * entrants * (100 - Math.Clamp(_o.HouseCutPercent, 0, 100)) / 100 + Math.Max(0, t.BonusPrize);
+        /// <summary>What the organisers put up (and the fees of a tournament that finished when there still were any).</summary>
+        public static long PotOf(TournamentRow t, int entrants) => t.EntryFee * entrants + Math.Max(0, t.BonusPrize);
 
         /// <summary>The top three's shares of a pot (the rounding goes to first).</summary>
         public IReadOnlyList<long> Prizes(long pot)
@@ -297,7 +308,7 @@ namespace AfterRound1.Api.Game
 
             if (!Eligible(p))
             {
-                return "Tournaments are for Lagos Life players.";
+                return "Tournaments aren't open to this account.";
             }
 
             return Phase(t, now) switch
@@ -314,7 +325,7 @@ namespace AfterRound1.Api.Game
         // Players
         // ------------------------------------------------------------------
 
-        /// <summary>Pays the entry fee (Game Coins) and enters. Entering twice is a no-op (the fee is taken once).</summary>
+        /// <summary>Enters, for free. Entering twice is a no-op.</summary>
         public TournamentRow Join(Player p, string id)
         {
             var t = Require(id);
@@ -330,12 +341,6 @@ namespace AfterRound1.Api.Game
                 throw new ApiException("TOURNAMENT_CLOSED", why, 409);
             }
 
-            if (t.EntryFee > 0)
-            {
-                // Taken first, with a key of its own: a retry after a failure finds it paid and only adds the entry.
-                _economy.Post(p.Id, Currency.GameCoins, -t.EntryFee, "tournament_entry", "tournament", t.Id, $"tournament:{t.Id}:entry:{p.Id}");
-            }
-
             try
             {
                 _db.Tx(ctx =>
@@ -345,13 +350,13 @@ namespace AfterRound1.Api.Game
                         return;
                     }
 
-                    ctx.TournamentEntries.Add(new TournamentEntryRow { TournamentId = id, PlayerId = p.Id, FeePaid = t.EntryFee, JoinedAt = now });
+                    ctx.TournamentEntries.Add(new TournamentEntryRow { TournamentId = id, PlayerId = p.Id, JoinedAt = now });
                     ctx.SaveChanges();
                 });
             }
             catch (DbUpdateException)
             {
-                // Entered at the same moment from another tab: one entry, one fee.
+                // Entered at the same moment from another tab: one entry.
             }
 
             _chat.System(t.Id, $"{p.DisplayName} joined the tournament");
@@ -428,12 +433,12 @@ namespace AfterRound1.Api.Game
             }
 
             var minutes = Math.Clamp(req.Minutes ?? 20, 5, 120);
-            var fee = Math.Clamp(req.EntryFee ?? _o.DailyEntryFee, 0, 1_000_000);
+            RefuseFee(req.EntryFee);
             ValidPrize(req.PrizeCharacterId);
 
-            var t = NewRow(string.IsNullOrWhiteSpace(req.Name) ? "Lagos Arena" : req.Name.Trim()[..Math.Min(60, req.Name.Trim().Length)], starts, minutes, fee,
+            var t = NewRow(string.IsNullOrWhiteSpace(req.Name) ? "Lagos Arena" : req.Name.Trim()[..Math.Min(60, req.Name.Trim().Length)], starts, minutes,
                 req.PrizeCharacterId is { Length: > 0 } ? req.PrizeCharacterId : null, Math.Clamp(req.MinPlayers ?? _o.MinPlayers, 2, 64), auto: false, admin.Id,
-                Math.Clamp(req.BonusPrize ?? 0, 0, MaxBonus));
+                Math.Clamp(req.BonusPrize ?? _o.DailyBonusPrize, 0, MaxBonus));
             if (Overlapping(t) is { } other)
             {
                 throw new ApiException("TOURNAMENT_OVERLAP", $"\"{other.Name}\" runs then. One tournament at a time.", 409);
@@ -450,10 +455,12 @@ namespace AfterRound1.Api.Game
         /// <summary>The daily tournament's settings: what an admin saved, else the Tournament__Daily* defaults.</summary>
         public TournamentDailySettings Daily()
         {
-            var fallback = new TournamentDailySettings(_o.DailyEnabled, _o.DailyStartLagos, _o.DailyMinutes, _o.DailyEntryFee, _o.DailyPrizeCharacterId is { Length: > 0 } p ? p : null, _o.MinPlayers);
+            var fallback = new TournamentDailySettings(_o.DailyEnabled, _o.DailyStartLagos, _o.DailyMinutes, _o.DailyPrizeCharacterId is { Length: > 0 } p ? p : null, _o.MinPlayers, _o.DailyBonusPrize);
             try
             {
-                return _settings.Get(DailySettingsKey) is { Length: > 0 } raw ? System.Text.Json.JsonSerializer.Deserialize<TournamentDailySettings>(raw) ?? fallback : fallback;
+                var saved = _settings.Get(DailySettingsKey) is { Length: > 0 } raw ? System.Text.Json.JsonSerializer.Deserialize<TournamentDailySettings>(raw) ?? fallback : fallback;
+                // Saved when the entrants' fees made the pot: entry is free now, and the organisers put one up.
+                return saved.EntryFee > 0 ? saved with { EntryFee = 0, BonusPrize = saved.BonusPrize > 0 ? saved.BonusPrize : _o.DailyBonusPrize } : saved;
             }
             catch (System.Text.Json.JsonException)
             {
@@ -463,7 +470,7 @@ namespace AfterRound1.Api.Game
 
         /// <summary>
         /// Saves the daily settings. The next daily, if nobody has entered it yet, is remade with them (its prize character changes either
-        /// way); with entrants, its fee, start and length stay as they were advertised.
+        /// way); with entrants, its start and length stay as they were advertised.
         /// </summary>
         public TournamentDailySettings SetDaily(TournamentDailySettings s)
         {
@@ -472,11 +479,12 @@ namespace AfterRound1.Api.Game
                 throw new ApiException("BAD_START_TIME", "Start time is HH:mm, Lagos time (for example 20:00).");
             }
 
+            RefuseFee(s.EntryFee);
             ValidPrize(s.PrizeCharacterId);
             var saved = s with
             {
                 Minutes = Math.Clamp(s.Minutes, 5, 120),
-                EntryFee = Math.Clamp(s.EntryFee, 0, 1_000_000),
+                EntryFee = 0,
                 MinPlayers = Math.Clamp(s.MinPlayers, 2, 64),
                 BonusPrize = Math.Clamp(s.BonusPrize, 0, MaxBonus),
                 PrizeCharacterId = s.PrizeCharacterId is { Length: > 0 } ? s.PrizeCharacterId : null,
@@ -505,13 +513,13 @@ namespace AfterRound1.Api.Game
                 var entrants = _db.Read(ctx => ctx.TournamentEntries.Count(e => e.TournamentId == next.Id));
                 if (entrants == 0)
                 {
-                    // Nobody has paid for it: made again from the new settings (or not at all, if the daily is now off).
+                    // Nobody has entered it: made again from the new settings (or not at all, if the daily is now off).
                     _db.Tx(ctx => ctx.Tournaments.Where(t => t.Id == next.Id).ExecuteDelete());
                     EnsureDaily(_clock.UtcNow);
                 }
                 else
                 {
-                    // People entered on its terms: only the prize character changes, and the bonus only goes up.
+                    // People entered on its terms: only the prize character changes, and the prize money only goes up.
                     _db.Tx(ctx => ctx.Tournaments.Where(t => t.Id == next.Id).ExecuteUpdate(u => u.SetProperty(t => t.PrizeCharacterId, saved.PrizeCharacterId)
                         .SetProperty(t => t.BonusPrize, Math.Max(next.BonusPrize, saved.BonusPrize))));
                 }
@@ -533,26 +541,26 @@ namespace AfterRound1.Api.Game
                 throw new ApiException("TOURNAMENT_OVER", "That tournament is over: it can't be changed.", 409);
             }
 
+            RefuseFee(req.EntryFee);
             ValidPrize(req.PrizeCharacterId);
             var entrants = _db.Read(ctx => ctx.TournamentEntries.Count(e => e.TournamentId == id));
             var minutes = (int)Math.Round((t.EndsAt - t.StartsAt).TotalMinutes);
-            var feeChange = req.EntryFee is { } f && f != t.EntryFee;
             var lengthChange = req.Minutes is { } m && m != minutes;
             var startChange = req.StartsAt is { } s && s != t.StartsAt;
             var bonus = Math.Clamp(req.BonusPrize ?? t.BonusPrize, 0, MaxBonus);
-            if (running && (feeChange || lengthChange || startChange || (req.MinPlayers is { } mp && mp != t.MinPlayers)))
+            if (running && (lengthChange || startChange || (req.MinPlayers is { } mp && mp != t.MinPlayers)))
             {
-                throw new ApiException("TOURNAMENT_STARTED", "It's running: only the name, the prize character and the bonus prize (upwards) can change.", 409);
+                throw new ApiException("TOURNAMENT_STARTED", "It's running: only the name, the prize character and the prize money (upwards) can change.", 409);
             }
 
             if (running && bonus < t.BonusPrize)
             {
-                throw new ApiException("BONUS_ONLY_UP", "It's running: the bonus prize can only go up.", 409);
+                throw new ApiException("BONUS_ONLY_UP", "It's running: the prize money can only go up.", 409);
             }
 
-            if (entrants > 0 && (feeChange || lengthChange || startChange))
+            if (entrants > 0 && (lengthChange || startChange))
             {
-                throw new ApiException("TOURNAMENT_HAS_ENTRANTS", "People entered at this fee, start and length: those stay. The name, prize character, bonus prize and minimum players can still change.", 409);
+                throw new ApiException("TOURNAMENT_HAS_ENTRANTS", "People entered for this start and length: those stay. The name, prize character, prize money and minimum players can still change.", 409);
             }
 
             var starts = req.StartsAt ?? t.StartsAt;
@@ -563,7 +571,6 @@ namespace AfterRound1.Api.Game
 
             var name = string.IsNullOrWhiteSpace(req.Name) ? t.Name : req.Name.Trim()[..Math.Min(60, req.Name.Trim().Length)];
             var prize = req.PrizeCharacterId is null ? t.PrizeCharacterId : req.PrizeCharacterId.Length > 0 ? req.PrizeCharacterId : null;
-            var fee = Math.Clamp(req.EntryFee ?? t.EntryFee, 0, 1_000_000);
             var ends = starts.AddMinutes(Math.Clamp(req.Minutes ?? minutes, 5, 120));
             var opens = starts.AddMinutes(-Math.Max(0, _o.RegistrationOpensMinutesBefore));
             opens = startChange ? (opens < _clock.UtcNow ? _clock.UtcNow : opens) : t.OpensAt;
@@ -574,7 +581,7 @@ namespace AfterRound1.Api.Game
             }
 
             _db.Tx(ctx => ctx.Tournaments.Where(x => x.Id == id).ExecuteUpdate(u => u.SetProperty(x => x.Name, name).SetProperty(x => x.PrizeCharacterId, prize)
-                .SetProperty(x => x.EntryFee, fee).SetProperty(x => x.StartsAt, starts).SetProperty(x => x.OpensAt, opens).SetProperty(x => x.EndsAt, ends)
+                .SetProperty(x => x.StartsAt, starts).SetProperty(x => x.OpensAt, opens).SetProperty(x => x.EndsAt, ends)
                 .SetProperty(x => x.MinPlayers, min).SetProperty(x => x.BonusPrize, bonus)));
             if (bonus > t.BonusPrize)
             {
@@ -583,6 +590,14 @@ namespace AfterRound1.Api.Game
 
             Changed(id);
             return AdminView(Require(id), entrants);
+        }
+
+        private static void RefuseFee(long? fee)
+        {
+            if (fee > 0)
+            {
+                throw new ApiException("TOURNAMENT_ENTRY_FREE", "Entry is always free: Vatar's rules allow no stakes in our coins. Put up prize money instead.");
+            }
         }
 
         private void ValidPrize(string? characterId)
@@ -607,7 +622,7 @@ namespace AfterRound1.Api.Game
         /// <summary>The most an admin can add to a pot (a typo guard).</summary>
         public const long MaxBonus = 10_000_000;
 
-        private TournamentRow NewRow(string name, DateTimeOffset starts, int minutes, long fee, string? prize, int minPlayers, bool auto, string? by, long bonus = 0)
+        private TournamentRow NewRow(string name, DateTimeOffset starts, int minutes, string? prize, int minPlayers, bool auto, string? by, long bonus)
         {
             var opens = starts.AddMinutes(-Math.Max(0, _o.RegistrationOpensMinutesBefore));
             return new TournamentRow
@@ -617,7 +632,6 @@ namespace AfterRound1.Api.Game
                 OpensAt = opens < _clock.UtcNow ? _clock.UtcNow : opens,
                 StartsAt = starts,
                 EndsAt = starts.AddMinutes(minutes),
-                EntryFee = fee,
                 BonusPrize = bonus,
                 MinPlayers = minPlayers,
                 PrizeCharacterId = prize,
@@ -651,8 +665,10 @@ namespace AfterRound1.Api.Game
                 EnsureDaily(now);
                 var active = _db.Read(ctx => ctx.Tournaments.AsNoTracking()
                     .Where(t => t.Status == TournamentStatus.Scheduled || t.Status == TournamentStatus.Running || t.Status == TournamentStatus.Finishing).ToList());
-                foreach (var t in active)
+                foreach (var found in active)
                 {
+                    // (One that's paying out already finishes on its old terms.)
+                    var t = found.EntryFee > 0 && found.Status != TournamentStatus.Finishing ? MakeFree(found) : found;
                     if (t.Status == TournamentStatus.Scheduled && now >= t.StartsAt)
                     {
                         Start(t);
@@ -700,7 +716,7 @@ namespace AfterRound1.Api.Game
             }
 
             var day = (next + Lagos).ToString("ddd d MMM", System.Globalization.CultureInfo.InvariantCulture);
-            var t = NewRow($"Lagos Nights Arena · {day}", next, daily.Minutes, daily.EntryFee, daily.PrizeCharacterId, daily.MinPlayers, auto: true, null, daily.BonusPrize);
+            var t = NewRow($"Lagos Nights Arena · {day}", next, daily.Minutes, daily.PrizeCharacterId, daily.MinPlayers, auto: true, null, daily.BonusPrize);
             if (Overlapping(t) is not null)
             {
                 return; // an admin's tournament runs then
@@ -725,7 +741,7 @@ namespace AfterRound1.Api.Game
             var entrants = Entries(t.Id).Count;
             if (entrants < t.MinPlayers)
             {
-                CallOff(t, $"Only {entrants} {(entrants == 1 ? "player" : "players")} entered (it needs {t.MinPlayers}), so it was called off. Every entry fee has been refunded.");
+                CallOff(t, $"Only {entrants} {(entrants == 1 ? "player" : "players")} entered (it needs {t.MinPlayers}), so it was called off.");
                 return;
             }
 
@@ -837,7 +853,7 @@ namespace AfterRound1.Api.Game
         /// <summary>
         /// The end: everyone who played gets a place; the top three share the pot and get leaderboard Round Points; the winner gets the
         /// prize character. Marked Finishing first, and every payment has its own key, so a run that is cut short is finished, never paid twice.
-        /// Nobody played at all: every fee goes back.
+        /// Nobody played at all: it's called off.
         /// </summary>
         private void Finish(TournamentRow t)
         {
@@ -850,7 +866,7 @@ namespace AfterRound1.Api.Game
             var placed = Ranked(entries.Where(e => e.Played > 0)).ToList();
             if (placed.Count == 0)
             {
-                CallOff(t, "Nobody played a game, so every entry fee has been refunded.");
+                CallOff(t, "Nobody played a game, so nobody won.");
                 return;
             }
 
@@ -931,27 +947,59 @@ namespace AfterRound1.Api.Game
             return $" {item.Name} joins your crew: equip them from the shop's Characters tab.";
         }
 
-        /// <summary>Called off: every fee back (once each), and the entrants are told.</summary>
+        /// <summary>Called off, and the entrants are told.</summary>
         private void CallOff(TournamentRow t, string reason)
         {
             _db.Tx(ctx => ctx.Tournaments.Where(x => x.Id == t.Id).ExecuteUpdate(u => u.SetProperty(x => x.Status, TournamentStatus.Cancelled).SetProperty(x => x.CancelReason, reason)
                 .SetProperty(x => x.FinishedAt, _clock.UtcNow)));
-            foreach (var e in Entries(t.Id).Where(e => e.FeePaid > 0))
+            foreach (var e in Entries(t.Id))
             {
                 try
                 {
-                    _economy.Post(e.PlayerId, Currency.GameCoins, e.FeePaid, "tournament_refund", "tournament", t.Id, $"tournament:{t.Id}:refund:{e.PlayerId}");
+                    GiveBack(t, e);
                     _notices.Add(e.PlayerId, "tournament", $"{t.Name} was called off", reason, null, e.FeePaid);
                 }
                 catch (Exception ex)
                 {
-                    _log.LogError(ex, "Refunding {PlayerId} for tournament {Id} failed", e.PlayerId, t.Id);
+                    _log.LogError(ex, "Telling {PlayerId} that tournament {Id} is off failed", e.PlayerId, t.Id);
                 }
             }
 
             _chat.System(t.Id, reason);
             _ready.Clear();
             Changed(t.Id);
+        }
+
+        /// <summary>
+        /// A tournament from when entry cost coins, not finished yet: everyone gets theirs back, and the organisers put up the pot as it stood
+        /// (at least the usual one for a daily). The fee goes to 0 last, so a run cut short is done again; nobody is paid back twice.
+        /// </summary>
+        private TournamentRow MakeFree(TournamentRow t)
+        {
+            var entries = Entries(t.Id);
+            foreach (var e in entries)
+            {
+                GiveBack(t, e);
+            }
+
+            var pot = Math.Max(t.BonusPrize + entries.Sum(e => e.FeePaid), t.Auto ? _o.DailyBonusPrize : 0);
+            _db.Tx(ctx =>
+            {
+                ctx.TournamentEntries.Where(e => e.TournamentId == t.Id).ExecuteUpdate(u => u.SetProperty(e => e.FeePaid, 0));
+                ctx.Tournaments.Where(x => x.Id == t.Id).ExecuteUpdate(u => u.SetProperty(x => x.EntryFee, 0).SetProperty(x => x.BonusPrize, pot));
+            });
+            _chat.System(t.Id, $"Entry is free now. Every entry fee has been given back, and {pot:N0} coins are still in the pot.");
+            Changed(t.Id);
+            return Require(t.Id);
+        }
+
+        /// <summary>The coins an entrant paid to enter, back once (the ledger key is the entrant's own).</summary>
+        private void GiveBack(TournamentRow t, TournamentEntryRow e)
+        {
+            if (e.FeePaid > 0)
+            {
+                _economy.Post(e.PlayerId, Currency.GameCoins, e.FeePaid, "tournament_refund", "tournament", t.Id, $"tournament:{t.Id}:refund:{e.PlayerId}");
+            }
         }
 
         /// <summary>Tells the tournament page something changed (it reloads; the chat has its own pushes).</summary>

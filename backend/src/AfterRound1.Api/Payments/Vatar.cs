@@ -229,7 +229,7 @@ public sealed class VatarClient : IVatarClient
             case "invalid_token" or "expired":
                 return Invalid();
             case "game_off":
-                return new ApiException("VATAR_GAME_OFF", "After Round 1 is switched off in Lagos Life right now.", 503);
+                return new ApiException("VATAR_GAME_OFF", "After Round 1 is switched off here right now.", 503);
             case "rate_limited":
                 return new ApiException("RATE_LIMITED", "Too many requests. Wait a moment and try again.", 429);
             case "bad_secret":
@@ -243,11 +243,11 @@ public sealed class VatarClient : IVatarClient
 
     private static string? Str(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    private static ApiException Invalid() => new("VATAR_SESSION_INVALID", "Lagos Life couldn't confirm who you are. Close the game and open it again.", 401);
+    private static ApiException Invalid() => new("VATAR_SESSION_INVALID", "We couldn't confirm who you are. Close the game and open it again.", 401);
 
-    private static ApiException Off() => new("VATAR_DISABLED", "Lagos Life isn't connected to After Round 1 yet.", 503);
+    private static ApiException Off() => new("VATAR_DISABLED", "After Round 1 isn't connected here yet.", 503);
 
-    private static ApiException Unreachable() => new("VATAR_UNAVAILABLE", "We couldn't reach Lagos Life right now. Try again in a moment.", 503);
+    private static ApiException Unreachable() => new("VATAR_UNAVAILABLE", "We couldn't confirm that right now. Try again in a moment.", 503);
 }
 
 /// <summary>
@@ -405,18 +405,18 @@ public sealed class VatarBilling
     {
         if (player.VatarId is not { } vatarId)
         {
-            throw new ApiException("NOT_LAGOS_LIFE", "Only players who came in from Lagos Life can claim Lagos Life purchases.", 403);
+            throw new ApiException("NOT_LAGOS_LIFE", "This account can't claim that purchase.", 403);
         }
 
         purchaseId = purchaseId.Trim();
         if (purchaseId.Length is 0 or > 128)
         {
-            throw new ApiException("INVALID_PURCHASE", "That isn't a Lagos Life purchase.");
+            throw new ApiException("INVALID_PURCHASE", "That isn't a purchase of ours.");
         }
 
         var (mode, vatarPlayerId) = VatarMode.Split(vatarId);
         var p = await _vatar.GetPurchaseAsync(mode, purchaseId, ct)
-            ?? throw new ApiException("PURCHASE_NOT_PAID", "Lagos Life hasn't confirmed that payment yet. It will be added once it does.", 404);
+            ?? throw new ApiException("PURCHASE_NOT_PAID", "That payment isn't confirmed yet. It will be added once it is.", 404);
         if (p.PlayerId != vatarPlayerId || p.Mode != mode)
         {
             _log.LogWarning("Vatar purchase {PurchaseId} for {Owner} claimed by {PlayerId}", purchaseId, p.PlayerId, player.Id);
@@ -430,7 +430,7 @@ public sealed class VatarBilling
 
         if (p.Status is not ("paid" or "delivered"))
         {
-            throw new ApiException("PURCHASE_NOT_PAID", "Lagos Life hasn't confirmed that payment yet. It will be added once it does.", 404);
+            throw new ApiException("PURCHASE_NOT_PAID", "That payment isn't confirmed yet. It will be added once it is.", 404);
         }
 
         var pack = Products.FirstOrDefault(x => x.ProductId == p.ProductId);

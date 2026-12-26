@@ -28,7 +28,7 @@ public sealed class FakeVatar : IVatarClient
         var parts = session.Split('|');
         if (parts.Length != 4 || parts[0] != "sess")
         {
-            throw new ApiException("VATAR_SESSION_INVALID", "Lagos Life couldn't confirm who you are.", 401);
+            throw new ApiException("VATAR_SESSION_INVALID", "We couldn't confirm who you are.", 401);
         }
 
         return Task.FromResult(new VatarPlayer(parts[2], parts[3], parts[1]));
@@ -272,19 +272,68 @@ public class VatarTests : IClassFixture<VatarFactory>
     }
 
     [Fact]
-    public async Task Lagos_Life_rooms_keep_their_stakes()
+    public async Task Rooms_opened_from_Lagos_Life_slap_for_practice()
     {
-        var (c, _) = await LagosAsync(NewVatarId());
-        var room = await (await c.PostAsJsonAsync("/api/v1/rooms", new { mode = "group", maxPlayers = 4, slapDuel = "Stakes" })).Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("Stakes", room.GetProperty("slapDuel").GetString());
+        static async Task<string?> SlapDuelOf(HttpClient host, string? asked)
+        {
+            var room = await (await host.PostAsJsonAsync("/api/v1/rooms", new { mode = "group", maxPlayers = 4, slapDuel = asked })).Content.ReadFromJsonAsync<JsonElement>();
+            return room.GetProperty("slapDuel").GetString();
+        }
+
+        var (lagos, _) = await LagosAsync(NewVatarId());
+        Assert.Equal("Practice", await SlapDuelOf(lagos, "Stakes"));
+        Assert.Equal("Practice", await SlapDuelOf(lagos, null));
+        Assert.Equal("Off", await SlapDuelOf(lagos, "Off"));
+
+        var (web, _) = await _factory.PlayerAsync("Web Host");
+        Assert.Equal("Stakes", await SlapDuelOf(web, "Stakes"));
+    }
+
+    /// <summary>
+    /// Vatar's rules: players stake only the world's own money, through its own matches. Coins of ours, which are sold there, never move
+    /// between a Lagos Life player and anyone else, whoever wins.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task No_coins_move_in_a_slap_duel_with_a_Lagos_Life_player(bool lagosWins)
+    {
+        var (lagos, session) = await LagosAsync(NewVatarId(), "Lagos Slapper");
+        var lagosId = session.GetProperty("player").GetProperty("id").GetString()!;
+        var (web, webId) = await _factory.PlayerAsync("Web Slapper");
+        var env = await WinAndSlap(lagosWins ? lagos : web, lagosWins ? web : lagos, lagosWins ? webId : lagosId);
+
+        var resolved = env.Match.Result!.Duels!.Single();
+        Assert.Equal(lagosWins ? lagosId : webId, resolved.SlapperId);
+        Assert.Equal("Hit", resolved.Outcome);
+        Assert.False(resolved.Stakes);
+        Assert.Equal(0, resolved.Coins);
+        foreach (var c in new[] { lagos, web })
+        {
+            var ledger = await c.GetFromJsonAsync<JsonElement>("/api/v1/me/ledger");
+            Assert.DoesNotContain(ledger.EnumerateArray(), e => e.GetProperty("reasonCode").GetString()!.StartsWith("slap_"));
+        }
     }
 
     [Fact]
-    public async Task A_Lagos_Life_player_slaps_a_real_player_for_coins()
+    public async Task A_win_over_a_person_pays_half_the_coins_and_counts_on_the_weekly_board()
     {
-        var (a, session) = await LagosAsync(NewVatarId(), "Lagos Slapper");
+        var (a, session) = await LagosAsync(NewVatarId(), "Lagos Winner");
         var aId = session.GetProperty("player").GetProperty("id").GetString()!;
         var (b, bId) = await _factory.PlayerAsync("Web Loser");
+        await WinAndSlap(a, b, bId);
+
+        // The win is 50 coins on the web.
+        var ledger = await a.GetFromJsonAsync<JsonElement>("/api/v1/me/ledger");
+        Assert.Contains(ledger.EnumerateArray(), e => e.GetProperty("reasonCode").GetString() == "reward_match_win" && e.GetProperty("currency").GetString() == "GameCoins" && e.GetProperty("amount").GetInt64() == 25);
+        var board = await a.GetFromJsonAsync<JsonElement>("/api/v1/leaderboards?scope=weekly&board=lagos");
+        Assert.Contains(board.GetProperty("rows").EnumerateArray(), r => r.GetProperty("playerId").GetString() == aId);
+        Assert.DoesNotContain(board.GetProperty("rows").EnumerateArray(), r => r.GetProperty("playerId").GetString() == bId);
+    }
+
+    /// <summary>A first-to-1 challenge that <paramref name="a"/> wins, then <paramref name="a"/>'s slap on the beat; the finished match.</summary>
+    private static async Task<MatchEnvelope> WinAndSlap(HttpClient a, HttpClient b, string bId)
+    {
         var ch = await (await a.PostAsJsonAsync("/api/v1/challenges", new { challengedPlayerId = bId, scoreTarget = 1, useAuction = false })).Content.ReadFromJsonAsync<JsonElement>();
         var accept = await b.PostAsync($"/api/v1/challenges/{ch.GetProperty("id").GetString()}/accept", null);
         accept.EnsureSuccessStatusCode();
@@ -311,9 +360,6 @@ public class VatarTests : IClassFixture<VatarFactory>
         await WaitPhase("SlapDuel");
 
         var duel = (await Env()).Match.Duel!;
-        Assert.Equal(aId, duel.SlapperId);
-        Assert.True(duel.Stakes);
-
         var offset = duel.ServerNowMs - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var wait = duel.StartsAtMs + (long)(duel.ZoneCenter * duel.SlapperPeriodMs) - (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + offset);
         if (wait > 0) await Task.Delay((int)wait);
@@ -327,20 +373,8 @@ public class VatarTests : IClassFixture<VatarFactory>
             env = await Env();
         } while (env.Match.Phase != "Completed" && DateTime.UtcNow < deadline);
 
-        var resolved = env.Match.Result!.Duels!.Single();
-        Assert.Equal("Hit", resolved.Outcome);
-        Assert.True(resolved.Coins > 0);
-        var ledgerA = await a.GetFromJsonAsync<JsonElement>("/api/v1/me/ledger");
-        var ledgerB = await b.GetFromJsonAsync<JsonElement>("/api/v1/me/ledger");
-        Assert.Contains(ledgerA.EnumerateArray(), e => e.GetProperty("reasonCode").GetString() == "slap_win" && e.GetProperty("amount").GetInt64() == resolved.Coins);
-        Assert.Contains(ledgerB.EnumerateArray(), e => e.GetProperty("reasonCode").GetString() == "slap_loss" && e.GetProperty("amount").GetInt64() == resolved.Coins);
-
-        // A match against people pays a Lagos Life player half the coins a web player gets (the win is 50 coins on the web).
-        Assert.Contains(ledgerA.EnumerateArray(), e => e.GetProperty("reasonCode").GetString() == "reward_match_win" && e.GetProperty("currency").GetString() == "GameCoins" && e.GetProperty("amount").GetInt64() == 25);
-        // And it counts on the Lagos Life weekly board.
-        var board = await a.GetFromJsonAsync<JsonElement>("/api/v1/leaderboards?scope=weekly&board=lagos");
-        Assert.Contains(board.GetProperty("rows").EnumerateArray(), r => r.GetProperty("playerId").GetString() == aId);
-        Assert.DoesNotContain(board.GetProperty("rows").EnumerateArray(), r => r.GetProperty("playerId").GetString() == bId);
+        Assert.Equal("Completed", env.Match.Phase);
+        return env;
     }
 
     [Fact]

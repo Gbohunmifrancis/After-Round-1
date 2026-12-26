@@ -73,6 +73,19 @@ public sealed class AnalyticsReportService
     /// A player id with no <c>players</c> row is a guest the sweeper removed: still a person who was here.</summary>
     private const string Human = "(p.id IS NULL OR (NOT p.is_bot AND (@admins OR p.role <> 'admin')))";
 
+    /// <summary>
+    /// The days each Lagos Life player finished a match on: all that is known of when they play (<see cref="ActivityTracker"/> skips them).
+    /// From the 30-day window before the range to the last retention day after it.
+    /// </summary>
+    private const string LagosDays = """
+        (SELECT mp.player_id, (mp.ended_at AT TIME ZONE @tz)::date AS day, mp.match_id
+         FROM match_participants mp JOIN players v ON v.id = mp.player_id AND v.vatar_id IS NOT NULL
+         WHERE NOT mp.is_bot AND mp.ended_at >= (@lo::timestamp AT TIME ZONE @tz) AND mp.ended_at < ((@to::date + 31)::timestamp AT TIME ZONE @tz))
+        """;
+
+    /// <summary>Who used the game on which day: recorded for everyone on our own site and apps, from their matches for Lagos Life players.</summary>
+    private const string ActivityDays = $"(SELECT player_id, day FROM player_activity_days UNION SELECT player_id, day FROM {LagosDays} l)";
+
     private readonly Db _db;
     private readonly GameCalendar _calendar;
     private readonly ISystemClock _clock;
@@ -144,7 +157,7 @@ public sealed class AnalyticsReportService
         var active = q.Rows($"""
             WITH a AS (
               SELECT a.player_id, a.day, lead(a.day) OVER (PARTITION BY a.player_id ORDER BY a.day) AS nxt
-              FROM player_activity_days a LEFT JOIN players p ON p.id = a.player_id
+              FROM {ActivityDays} a LEFT JOIN players p ON p.id = a.player_id
               WHERE a.day BETWEEN @lo AND @to AND {Human}),
             e AS (
               SELECT day AS d, 1 AS dau, 1 AS wau, 1 AS mau FROM a
@@ -159,13 +172,13 @@ public sealed class AnalyticsReportService
             """, r => new ActiveDay(r.Date(0), r.Long(1), r.Long(2), r.Long(3), r.Long(3) == 0 ? 0 : Math.Round(r.Long(1) / (double)r.Long(3), 4)));
 
         var activeUsers = q.Scalar($"""
-            SELECT count(DISTINCT a.player_id) FROM player_activity_days a LEFT JOIN players p ON p.id = a.player_id
+            SELECT count(DISTINCT a.player_id) FROM {ActivityDays} a LEFT JOIN players p ON p.id = a.player_id
             WHERE a.day BETWEEN @from AND @to AND {Human}
             """);
 
         var activeLagos = q.Scalar($"""
-            SELECT count(DISTINCT a.player_id) FROM player_activity_days a JOIN players p ON p.id = a.player_id
-            WHERE a.day BETWEEN @from AND @to AND p.vatar_id IS NOT NULL AND {Human}
+            SELECT count(DISTINCT a.player_id) FROM {LagosDays} a JOIN players p ON p.id = a.player_id
+            WHERE a.day BETWEEN @from AND @to AND {Human}
             """);
 
         // ---- New people: guests vs accounts, and guests who signed up (same id: one person, counted once as a guest and once as a conversion).
@@ -197,9 +210,9 @@ public sealed class AnalyticsReportService
               WHERE ap.created_at >= @from_utc AND ap.created_at < @to_utc AND {Human})
             SELECT c.d0, count(*), count(a1.player_id), count(a7.player_id), count(a30.player_id)
             FROM c
-            LEFT JOIN player_activity_days a1 ON a1.player_id = c.player_id AND a1.day = c.d0 + 1
-            LEFT JOIN player_activity_days a7 ON a7.player_id = c.player_id AND a7.day = c.d0 + 7
-            LEFT JOIN player_activity_days a30 ON a30.player_id = c.player_id AND a30.day = c.d0 + 30
+            LEFT JOIN {ActivityDays} a1 ON a1.player_id = c.player_id AND a1.day = c.d0 + 1
+            LEFT JOIN {ActivityDays} a7 ON a7.player_id = c.player_id AND a7.day = c.d0 + 7
+            LEFT JOIN {ActivityDays} a30 ON a30.player_id = c.player_id AND a30.day = c.d0 + 30
             GROUP BY c.d0 ORDER BY c.d0
             """, r =>
         {
@@ -315,7 +328,7 @@ public sealed class AnalyticsReportService
               WHERE mp.ended_at >= @from_utc AND mp.ended_at < @to_utc AND NOT mp.is_bot AND {Human}
               GROUP BY mp.player_id ORDER BY matches DESC, wins DESC, mp.player_id LIMIT 25)
             SELECT m.player_id, COALESCE(p.display_name, '(removed guest)'), p.username, COALESCE(p.role, 'guest'), m.matches, m.wins, m.rp, m.coins,
-                   (SELECT count(*) FROM player_activity_days a WHERE a.player_id = m.player_id AND a.day BETWEEN @from AND @to), p.vatar_id IS NOT NULL
+                   (SELECT count(*) FROM {ActivityDays} a WHERE a.player_id = m.player_id AND a.day BETWEEN @from AND @to), p.vatar_id IS NOT NULL
             FROM m LEFT JOIN players p ON p.id = m.player_id ORDER BY m.matches DESC, m.wins DESC, m.player_id
             """, r => new TopPlayerRow(r.Str(0), r.Str(1), r.StrOrNull(2), r.Str(3), r.Long(4), r.Long(5), r.Long(6), r.Long(7), r.Long(8), r.Bool(9)));
 
@@ -323,14 +336,20 @@ public sealed class AnalyticsReportService
         // matches against the computer, which only the Android app plays).
         const string played = $$"""
             mp AS (
-              SELECT m.day AS d, CASE WHEN p.vatar_id IS NOT NULL THEN 'lagoslife' ELSE m.platform END AS platform, m.player_id, m.match_id
+              SELECT m.day AS d, m.platform, m.player_id, m.match_id
               FROM match_platforms m LEFT JOIN players p ON p.id = m.player_id WHERE m.day BETWEEN @from AND @to AND {{Human}}
+              UNION ALL
+              SELECT m.day, 'lagoslife', m.player_id, m.match_id
+              FROM {{LagosDays}} m LEFT JOIN players p ON p.id = m.player_id WHERE m.day BETWEEN @from AND @to AND {{Human}}
               UNION ALL
               SELECT (o.ended_at AT TIME ZONE @tz)::date, 'android', o.player_id, 'offline:' || o.player_id || ':' || o.client_match_id
               FROM offline_matches o LEFT JOIN players p ON p.id = o.player_id WHERE o.ended_at >= @from_utc AND o.ended_at < @to_utc AND {{Human}}),
             pa AS (
-              SELECT a.day AS d, CASE WHEN p.vatar_id IS NOT NULL THEN 'lagoslife' ELSE a.platform END AS platform, a.player_id
-              FROM player_platform_days a LEFT JOIN players p ON p.id = a.player_id WHERE a.day BETWEEN @from AND @to AND {{Human}})
+              SELECT a.day AS d, a.platform, a.player_id
+              FROM player_platform_days a LEFT JOIN players p ON p.id = a.player_id WHERE a.day BETWEEN @from AND @to AND {{Human}}
+              UNION
+              SELECT a.day, 'lagoslife', a.player_id
+              FROM {{LagosDays}} a LEFT JOIN players p ON p.id = a.player_id WHERE a.day BETWEEN @from AND @to AND {{Human}})
             """;
         var platformDays = q.Rows($$"""
             WITH {{played}},

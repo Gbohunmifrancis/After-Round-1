@@ -601,12 +601,12 @@ app.Use((ctx, next) =>
     {
         var platform = AfterRound1.Api.Infrastructure.ClientPlatform.For(ctx, playerId);
         ctx.RequestServices.GetService<AfterRound1.Api.Analytics.ActivityTracker>()?.SeenOn(playerId, platform);
-        // Crash reports carry only a scrambled player id (so Sentry can count the players an error hit) and the app they were in.
+        // Crash reports carry only the app and a scrambled player id, so Sentry can count the players an error hit (no id for Lagos Life's).
         if (Sentry.SentrySdk.IsEnabled)
         {
             Sentry.SentrySdk.ConfigureScope(scope =>
             {
-                scope.User = new Sentry.SentryUser { Id = AfterRound1.Api.Infrastructure.SentryPlayer.ScrambledId(playerId) };
+                scope.User = new Sentry.SentryUser { Id = AfterRound1.Api.Infrastructure.SentryPlayer.IdFor(playerId, platform) };
                 scope.SetTag("platform", platform);
             });
         }

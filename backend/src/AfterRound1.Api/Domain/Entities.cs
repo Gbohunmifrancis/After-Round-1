@@ -88,6 +88,12 @@ public sealed class Player
     /// <summary>Came in from Playgama: pays only through Playgama and has no email (the page hides account screens).</summary>
     public bool IsPlaygama => PlaygamaId is not null && !IsBot;
 
+    /// <summary>
+    /// Their coins are never at stake against another player: slap duels with them are practice and no mission or tournament asks for coins.
+    /// Vatar allows stakes only in its world's own money, through its own matches (Payments/LagosStakedMatches.cs); Playgama allows none.
+    /// </summary>
+    public bool NoCoinStakes => IsVatar || IsPlaygama;
+
     /// <summary>A Lagos Life player from the live world (not the sandbox, whose purchases are test payments).</summary>
     public bool IsVatarLive => IsVatar && VatarId!.StartsWith("live:", StringComparison.Ordinal);
 

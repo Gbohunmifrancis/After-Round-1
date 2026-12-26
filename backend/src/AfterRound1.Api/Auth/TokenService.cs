@@ -245,7 +245,8 @@ public sealed class TokenService
             TokenHash = Hash(token),
             CreatedAt = now,
             ExpiresAt = expires,
-            UserAgent = userAgent is { Length: > 256 } ua ? ua[..256] : userAgent,
+            // Not for Lagos Life players: Vatar allows no record of their browsers (Persistence/VatarRules.cs).
+            UserAgent = _store.Players.TryGetValue(playerId, out var p) && p.IsVatar ? null : userAgent is { Length: > 256 } ua ? ua[..256] : userAgent,
         });
         return (token, expires);
     }

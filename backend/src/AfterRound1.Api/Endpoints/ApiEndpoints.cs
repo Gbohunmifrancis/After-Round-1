@@ -162,11 +162,11 @@ public static class ApiEndpoints
         {
             if (!vatar.Enabled)
             {
-                throw new ApiException("VATAR_DISABLED", "Lagos Life isn't connected to After Round 1 yet.", 503);
+                throw new ApiException("VATAR_DISABLED", "After Round 1 isn't connected here yet.", 503);
             }
 
             var identity = await vatar.VerifySessionAsync(req.Session ?? "", http.RequestAborted);
-            var player = accounts.VatarSignIn(identity, ClientInfo.From(http));
+            var player = accounts.VatarSignIn(identity);
             return Results.Ok(Session(http, player, tokens.IssuePair(player, UserAgent(http)), players, economy));
         }).AllowAnonymous().RequireRateLimiting("vatar");
 

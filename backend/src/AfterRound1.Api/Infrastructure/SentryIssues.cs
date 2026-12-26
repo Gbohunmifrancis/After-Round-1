@@ -9,9 +9,13 @@ namespace AfterRound1.Api.Infrastructure;
 /// <summary>
 /// What crash reports may say about a player: a scrambled id (the same on the server, the web and the app, never reversible to an
 /// account without our player list: no name, email or address) and which app they were in. Lets Sentry count the players an error hit.
+/// Reports about a Lagos Life player's request say only which app: Vatar's players aren't to be told apart by anyone else.
 /// </summary>
 public static class SentryPlayer
 {
+    /// <summary>The id a report carries for someone playing in this app (<see cref="ClientPlatform"/>); null: none.</summary>
+    public static string? IdFor(string playerId, string platform) => platform == ClientPlatform.LagosLife ? null : ScrambledId(playerId);
+
     /// <summary>First 16 hex characters of SHA-256("ar1:" + playerId); the web (lib/telemetry.ts) and the app compute the same.</summary>
     public static string ScrambledId(string playerId) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("ar1:" + playerId)))[..16].ToLowerInvariant();

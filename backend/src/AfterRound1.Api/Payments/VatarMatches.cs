@@ -117,7 +117,7 @@ public sealed partial class VatarMatchClient : IVatarMatchApi
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
             _log.LogWarning(ex, "Vatar GET /matches/{MatchId} failed", matchId);
-            throw new ApiException("VATAR_UNAVAILABLE", "We couldn't reach Lagos Life right now. Try again in a moment.", 503);
+            throw new ApiException("VATAR_UNAVAILABLE", "We couldn't check that match right now. Try again in a moment.", 503);
         }
 
         using (res)
@@ -130,7 +130,7 @@ public sealed partial class VatarMatchClient : IVatarMatchApi
             if (!res.IsSuccessStatusCode)
             {
                 _log.LogWarning("Vatar GET /matches/{MatchId} answered HTTP {Status}", matchId, (int)res.StatusCode);
-                throw new ApiException("VATAR_UNAVAILABLE", "We couldn't reach Lagos Life right now. Try again in a moment.", 503);
+                throw new ApiException("VATAR_UNAVAILABLE", "We couldn't check that match right now. Try again in a moment.", 503);
             }
 
             var b = await res.Content.ReadFromJsonAsync<JsonElement>(ct);

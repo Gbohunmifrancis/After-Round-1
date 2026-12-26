@@ -20,6 +20,7 @@ public sealed class FeedbackRow
 
     /// <summary>"web", "app" or "lagos" (Lagos Life).</summary>
     public required string Platform { get; init; }
+    /// <summary>Their browser, to reproduce a bug. Null for Lagos Life players (Persistence/VatarRules.cs).</summary>
     public string? UserAgent { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 
@@ -87,7 +88,7 @@ public sealed class FeedbackService
                 Message = message,
                 Page = page,
                 Platform = platform,
-                UserAgent = userAgent is { Length: > 256 } ua ? ua[..256] : userAgent,
+                UserAgent = p.IsVatar ? null : userAgent is { Length: > 256 } ua ? ua[..256] : userAgent,
                 CreatedAt = now,
             };
             ctx.Feedback.Add(f);

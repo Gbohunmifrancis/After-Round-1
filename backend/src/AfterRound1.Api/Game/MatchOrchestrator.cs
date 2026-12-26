@@ -470,7 +470,7 @@ public sealed partial class MatchOrchestrator
 
             if (s.LagosStake is not null)
             {
-                return new RematchOutcome(false, "LAGOS_STAKE_NO_REMATCH", "A staked match is one game: start a new one from the Lagos Life staked matches.", null);
+                return new RematchOutcome(false, "LAGOS_STAKE_NO_REMATCH", "A staked match is one game: start a new one from the staked matches.", null);
             }
 
             if (s.TournamentId is not null)

@@ -210,7 +210,7 @@ public static class CatalogSeed
         // The Lagos Life exclusive (Economy/LagosLife.cs): sold only to Lagos Life players, at a price that takes serious buying, and
         // unlocked free by each week's Lagos Life #1. The strongest duel kit in the game. Art is uploaded in the admin catalog editor.
         Character(AfterRound1.Api.Economy.LagosLifeEconomy.CrownItemId, "Adé Eko", "", ItemTier.Mythic, 250_000, null,
-            "The Crown of Lagos. Lagos Life players only: win the week on the Lagos Life board and Adé Eko is yours free. Slaps land harder, take more coins, the needle crawls for them and the first slap that would land on them bounces off.",
+            "The Crown of Lagos: win the week on the board and Adé Eko is yours free. Slaps land harder, take more coins, the needle crawls for them and the first slap that would land on them bounces off.",
             new PowerGrant(PowerKind.DoubleSlap, 2), new PowerGrant(PowerKind.CoinLeech, 2), new PowerGrant(PowerKind.SlowNeedle, 2), new PowerGrant(PowerKind.IronPalm, 1)) with
         {
             AssetUrl = null,

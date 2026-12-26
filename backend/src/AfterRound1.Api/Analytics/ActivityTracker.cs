@@ -32,6 +32,7 @@ public sealed class AnalyticsOptions
 /// memory and written in batches by <see cref="AnalyticsWorker"/> every few seconds (one statement per 1,000 rows). A player is
 /// enqueued at most once per calendar day per process (the database's primary key makes repeats harmless anyway).
 /// New players and sign-ups are written in the same transaction as the player row (see <see cref="PlayerRepository"/>).
+/// Lagos Life players are left out: Vatar forbids tracking them, so the reports count them from the matches they finished instead.
 /// </summary>
 public sealed class ActivityTracker
 {
@@ -73,7 +74,7 @@ public sealed class ActivityTracker
     /// <summary>The player used the app now. O(1); written by the next flush.</summary>
     public void Seen(Player p)
     {
-        if (p.IsBot)
+        if (p.IsBot || p.IsVatar)
         {
             return;
         }
@@ -102,6 +103,11 @@ public sealed class ActivityTracker
 
         var signedUp = p.IsGuest ? (DateTime?)null : p.CreatedAt.UtcDateTime;
         ctx.Database.ExecuteSql($"INSERT INTO analytics_players (player_id, created_at, started_as_guest, signed_up_at) VALUES ({p.Id}, {p.CreatedAt.UtcDateTime}, {p.IsGuest}, {signedUp}) ON CONFLICT (player_id) DO NOTHING");
+        if (p.IsVatar)
+        {
+            return;
+        }
+
         var day = _calendar.DayOf(p.CreatedAt);
         ctx.Database.ExecuteSql($"INSERT INTO player_activity_days (player_id, day, first_seen_at) VALUES ({p.Id}, {day}, {p.CreatedAt.UtcDateTime}) ON CONFLICT DO NOTHING");
         _recorded[p.Id] = day;
@@ -174,7 +180,7 @@ public sealed class ActivityTracker
     /// <summary>The player used this app (<see cref="ClientPlatform"/>) now. O(1); written by the next flush.</summary>
     public void SeenOn(string playerId, string platform)
     {
-        if (platform == ClientPlatform.Unknown)
+        if (platform is ClientPlatform.Unknown or ClientPlatform.LagosLife)
         {
             return;
         }
@@ -193,7 +199,7 @@ public sealed class ActivityTracker
     /// <summary>The player sat down at a live match from this app (first join wins).</summary>
     public void PlayedOn(string matchId, string playerId, string platform)
     {
-        if (platform == ClientPlatform.Unknown)
+        if (platform is ClientPlatform.Unknown or ClientPlatform.LagosLife)
         {
             return;
         }
@@ -287,7 +293,7 @@ public sealed class ActivityTracker
     /// <summary>The player's first lobby connection (any tab or device) opened: continue a session that ended moments ago, or start one.</summary>
     public void SessionStarted(Player p)
     {
-        if (p.IsBot)
+        if (p.IsBot || p.IsVatar)
         {
             return;
         }

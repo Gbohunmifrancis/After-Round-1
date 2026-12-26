@@ -29,7 +29,6 @@ public enum MissionKind
     GreatSlap,
     PerfectSlap,
     Dodge,
-    WinStaked,
     Story,
     HuntCowrie,
     HuntCode,
@@ -50,10 +49,10 @@ public sealed record MissionDone(string Id, string Title, long RoundPoints, bool
 
 /// <summary>
 /// Daily missions for Lagos Life players: three a day (easy, medium, hard), picked for each player and fixed for the day, refreshed at
-/// midnight Lagos time. Mostly about matches against people (play, win, call the exact total, land Great or Perfect slaps, dodge slaps,
-/// win a staked match); a story level and the daily cowrie hunt are in the pool too, at most one of them a day. Each pays Round Points
-/// (which count in the weekly league); all three pay a few coins. Progress and rewards are written together, keyed per player, day and
-/// mission in the ledger, so nothing is paid twice.
+/// midnight Lagos time. Mostly about matches against people (play, win, call the exact total, land Great or Perfect slaps, dodge slaps);
+/// a story level and the daily cowrie hunt are in the pool too, at most one of them a day. Each pays Round Points (which count in the
+/// weekly league); all three pay a few coins. Progress and rewards are written together, keyed per player, day and mission in the ledger,
+/// so nothing is paid twice.
 /// </summary>
 public sealed class MissionService
 {
@@ -74,11 +73,9 @@ public sealed class MissionService
         new("m_hit5", MissionKind.ExactTotal, 1, 5, "Call the exact total 5 times"),
         new("m_great3", MissionKind.GreatSlap, 1, 3, "Land 3 Great or Perfect slaps"),
         new("m_dodge2", MissionKind.Dodge, 1, 2, "Dodge 2 slaps"),
-        new("m_staked1", MissionKind.WinStaked, 1, 1, "Win a staked match"),
         new("m_story1", MissionKind.Story, 1, 1, "Clear a story level"),
 
         new("h_win3", MissionKind.WinPeople, 2, 3, "Win 3 matches against people"),
-        new("h_staked2", MissionKind.WinStaked, 2, 2, "Win 2 staked matches"),
         new("h_hit10", MissionKind.ExactTotal, 2, 10, "Call the exact total 10 times"),
         new("h_perfect1", MissionKind.PerfectSlap, 2, 1, "Land a Perfect slap"),
         new("h_dodge4", MissionKind.Dodge, 2, 4, "Dodge 4 slaps"),
@@ -270,7 +267,7 @@ public sealed class MissionService
     /// A finished match: progress for each Lagos Life player in it. Only matches against people count (never the computer or a story level,
     /// whose clear is recorded by the story itself); a player who left early gets their hits and slaps but not the match.
     /// </summary>
-    public IReadOnlyDictionary<string, IReadOnlyList<MissionDone>> OnMatchFinished(MatchState s, bool stakes)
+    public IReadOnlyDictionary<string, IReadOnlyList<MissionDone>> OnMatchFinished(MatchState s)
     {
         var result = new Dictionary<string, IReadOnlyList<MissionDone>>();
         if (s.VsComputer || s.Story is not null || s.CancelReason is not null || s.Players.Count(p => !p.IsBot) < 2)
@@ -296,10 +293,6 @@ public sealed class MissionService
                 if (s.Score.Outcome == MatchOutcome.Won && s.Score.Winners.Contains(p.PlayerId))
                 {
                     Add(MissionKind.WinPeople);
-                    if (stakes)
-                    {
-                        Add(MissionKind.WinStaked);
-                    }
                 }
             }
 
