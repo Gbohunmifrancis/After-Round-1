@@ -6,7 +6,9 @@
 	"main": "src/index.ts",
 	"compatibility_date": "2026-11-01",
 	"compatibility_flags": ["nodejs_compat"],
-	"observability": { "enabled": true },
+	// Only the server's own notes about faults. A record of every request would keep players' addresses, browsers and towns for a week,
+	// and Vatar allows no personal data about its players (docs/vatar.md). `wrangler tail` still shows requests live.
+	"observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
 	// Also at https://afterround1-api.<account subdomain>.workers.dev, the address the website and mobile app use today.
 	"workers_dev": true,
 	// The afterround1.tech zone is in this Cloudflare account: Cloudflare creates the DNS record and certificate on deploy.

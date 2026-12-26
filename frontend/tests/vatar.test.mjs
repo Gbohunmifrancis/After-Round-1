@@ -1,5 +1,6 @@
 // What Vatar's worlds ask of this side of the game (docs/vatar.md): who may frame it, no device data, their look, and their pause.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { load, openPage } from "./browser.mjs";
 
@@ -35,6 +36,16 @@ test("inside another site's frame no page gets Cloudflare's visitor counter; our
   assert.equal(entry?.source, "/lagos");
   assert.deepEqual(says(entry), says(framed));
   assert.equal(rules.length, 2);
+});
+
+test("the hosting keeps no record of single requests, which would hold players' addresses, browsers and towns", () => {
+  for (const file of ["../wrangler.jsonc", "../../backend/cloudflare/wrangler.jsonc"]) {
+    const text = readFileSync(new URL(file, import.meta.url), "utf8");
+    const { observability } = JSON.parse(text.replace(/^\s*\/\/.*$/gm, "").replace(/,(\s*[}\]])/g, "$1"));
+    assert.equal(observability.enabled, true, `${file}: the server's own notes about faults stay`);
+    assert.equal(observability.logs?.invocation_logs, false, file);
+    assert.notEqual(observability.traces?.enabled, true, file);
+  }
 });
 
 test("the game knows it is in a Vatar world, whichever of its addresses is around it", async () => {
